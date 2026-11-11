@@ -63,6 +63,33 @@ int gff_defs(const gff_file *f, gff_def *out, int max);
 int gff_def_fields(const gff_file *f, const gff_def *d, gff_field *out,
                    int max);
 
+/* --- TOC chunk index (the "struct table" region is the TOC) ---
+ *
+ * TOC layout (verified against OpenDS gff-edit):
+ *   u32 types_offset (relative to TOC start), u32 free_list,
+ *   u16 num_types,
+ *   per type: kind[4], u32 raw_count (bit31 = segmented),
+ *     indexed:  raw_count entries of { i32 id, u32 location, u32 length }
+ *     segmented: i32 seg_count, i32 seg_loc_id, u32 num_entries,
+ *                num_entries x { i32 first_id, i32 num_chunks },
+ *                resolved via the seg_loc_id-th GFFI chunk's secondary
+ *                table: u32 entry_count + entries { u32 loc, u32 len }.
+ */
+typedef struct gff_chunk {
+    char kind[5];
+    int32_t id;
+    uint32_t location, length;
+} gff_chunk;
+
+/* Build the chunk index (indexed + segmented types). Returns the number
+ * of chunks, or -1 on malformed TOC. */
+int gff_index_chunks(gff_file *f);
+
+/* Find a chunk by kind + id (kind is 4 chars, NUL-padded). */
+const gff_chunk *gff_find(gff_file *f, const char *kind, int32_t id);
+int gff_chunk_count(const gff_file *f);
+const gff_chunk *gff_chunk_at(const gff_file *f, int i);
+
 /* Pointer into the loaded file (payload-relative helpers included). */
 engine_arena *gff_arena(const gff_file *f);
 const uint8_t *gff_file_bytes(const gff_file *f);

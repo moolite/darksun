@@ -70,4 +70,10 @@ CMakeFiles/dsrender.dir/tools/dsrender.c.o: \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/alloca.h \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-bsearch.h \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-float.h \
- /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib.h
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/string.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/locale_t.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__locale_t.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/strings.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/strings_fortified.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/string_fortified.h

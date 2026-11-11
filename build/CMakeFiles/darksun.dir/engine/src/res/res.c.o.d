@@ -23,6 +23,7 @@ CMakeFiles/darksun.dir/engine/src/res/res.c.o: \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-least.h \
  /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/arena.h \
  /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stddef.h \
+ /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/platform.h \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/string.h \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/locale_t.h \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__locale_t.h \

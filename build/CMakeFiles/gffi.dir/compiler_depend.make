@@ -6,6 +6,7 @@ CMakeFiles/gffi.dir/tools/gffi.c.o: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/
   /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/engine.h \
   /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/gff.h \
   /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/platform.h \
+  /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/res.h \
   /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdarg.h \
   /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stddef.h \
   /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdint.h \
@@ -147,17 +148,21 @@ CMakeFiles/gffi.dir/tools/gffi.c.o:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitflags.h:
 
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/uintn-identity.h:
+
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endian.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/strings.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio_lim.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endian.h:
-
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/timesize.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-least.h:
+
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/res.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/select2.h:
 
@@ -203,10 +208,6 @@ CMakeFiles/gffi.dir/tools/gffi.c.o:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/cookie_io_functions_t.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endianness.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/string_fortified.h:
-
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/tools/gffi.c:
 
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/engine.h:
@@ -222,6 +223,10 @@ CMakeFiles/gffi.dir/tools/gffi.c.o:
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/select-decl.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio2-decl.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endianness.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/string_fortified.h:
 
 /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdint.h:
 
@@ -274,5 +279,3 @@ CMakeFiles/gffi.dir/tools/gffi.c.o:
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/timer_t.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/typesizes.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/uintn-identity.h:

@@ -1,37 +1,50 @@
-/* engine/res.h — resource layer: region heap directory and tileset decode.
- * See wiki/formats/rgn.md. All decoding verified against SL RGN02/RGN1C. */
+/* engine/res.h — resource layer: region chunks, TILE/WALL bitmaps, palettes.
+ * Layouts verified in wiki/formats/rgn.md and against OpenDS. */
 #ifndef ENGINE_RES_H
 #define ENGINE_RES_H
 
 #include "engine/gff.h"
+#include "engine/platform.h"
 
 #define RES_TILE_W 16
 #define RES_TILE_H 16
+#define RES_MAP_W 112
+#define RES_MAP_H 112
 
+typedef struct res_bitmap {
+    uint16_t w, h;
+    uint8_t *px; /* palette indices, top-down, arena-owned */
+} res_bitmap;
+
+/* Decode frame 0 of a TILE/WALL/BMP chunk (bitmap container:
+ * { u32 size, u16 frame_count, u32 frame_offsets[], frames } with each
+ * frame { u16 w, u16 h, DS1-RLE rows }. Returns 0 on success. */
+int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out);
+
+/* Region heap directory from the GFFI chunk:
+ * { u32 count, u32 base, (count-1) x { u32 off, u32 size } }. */
 typedef struct res_heap_entry {
-    uint32_t off; /* payload-absolute */
-    uint32_t size;
+    uint32_t off, size;
 } res_heap_entry;
-
 typedef struct res_heap {
     res_heap_entry *entries;
     int count;
 } res_heap;
+int res_heap_parse(gff_file *f, res_heap *out);
 
-/* Parse the region's GFFI directory block (the labeled "GFFI" field).
- * Returns 0 on success. */
-int res_heap_parse(const gff_file *f, const gff_field *dir, res_heap *out);
+/* Palette: region's own PAL chunk (DS2), else RESOURCE.GFF's CPAL 200 /
+ * lowest PAL (DS1). res_f may be the region or RESOURCE; pass both when
+ * unsure: region first, then res. Returns 0 on success. */
+int res_palette_load(gff_file *region, gff_file *res, engine_palette *out);
 
-/* Convenience: find a labeled field among parsed fields. */
-const gff_field *res_find_field(const gff_field *fields, int n,
-                                const char *label);
+/* Load a specific palette chunk (e.g. CPAL 300 = DS1 "deep red" family)
+ * from `res`, falling back to the region's own PAL. */
+int res_palette_load_id(gff_file *region, gff_file *res, const char *kind,
+                        int32_t id, engine_palette *out);
 
-/* engine arena that owns the gff_file's memory (for sub-allocations). */
-engine_arena *gff_arena(const gff_file *f);
-
-/* Decode a tileset record (heap entry) into 256 palette indices.
- * Rows shorter than 16 px are zero-padded. Returns 0 on success. */
-int res_tileset_decode(const gff_file *f, const res_heap_entry *e,
-                       uint8_t px[RES_TILE_W * RES_TILE_H]);
+/* GMAP fields. */
+#define GMAP_WALL_INDEX(b) ((b) & 0x1F)
+#define GMAP_BLOCKED(b) (((b) & 0x40) != 0)
+#define GMAP_LOS(b) (((b) & 0x80) != 0)
 
 #endif
