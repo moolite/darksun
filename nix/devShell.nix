@@ -33,7 +33,12 @@ pkgs: {
   ];
   shellHook = ''
     # runtime
-    export LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath [ pkgs.sdl3 pkgs.libGL pkgs.libglvnd pkgs.vulkan-loader pkgs.mesa ]}:/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+    # NOTE: use the SYSTEM GL stack (one mesa/wayland closure from
+    # /run/opengl-driver + current-system). Mixing nixpkgs-pinned
+    # libwayland (1.25) with /run/opengl-driver mesa (linked 1.26) puts
+    # two libwayland versions in one process and mesa's EGL Wayland
+    # platform then fails (0x300c), killing every GL renderer.
+    export LD_LIBRARY_PATH=/run/opengl-driver/lib:/run/current-system/sw/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
     # build
     export CMAKE_PREFIX_PATH="${pkgs.sdl3.dev}:${pkgs.sdl3}:$CMAKE_PREFIX_PATH"
