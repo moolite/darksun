@@ -4,7 +4,10 @@
 CMakeFiles/dsun.dir/apps/dsun/main.c.o: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/apps/dsun/main.c \
   /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/arena.h \
   /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/engine.h \
+  /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/gff.h \
+  /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/map.h \
   /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/platform.h \
+  /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/res.h \
   /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdarg.h \
   /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stddef.h \
   /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdint.h \
@@ -152,13 +155,13 @@ libdarksun.a:
 
 /nix/store/w2r7v8x15bb75gicfvlq0h5dk8vn2kr2-libvorbis-1.3.7/lib/libvorbis.so.0:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitflags.h:
-
-/nix/store/nwk34lbl61csn4kcnwdf0qbwckimq1yf-libxkbcommon-1.13.1/lib/libxkbcommon.so.0:
-
 /nix/store/v65hjl87z7qlp6v8p2msp472nvbhqvyn-flac-1.5.0/lib/libFLAC.so.14:
 
+/nix/store/sj6rnss2dk4jvhgm8dl1lajlqkw4vr4h-libxrandr-1.5.5/lib/libXrandr.so.2:
+
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/timer_t.h:
+
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/gff.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/struct_timespec.h:
 
@@ -188,6 +191,12 @@ libdarksun.a:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/strings_fortified.h:
 
+/nix/store/s4jx3ma681hsjwn7svs332hax1vmhdbr-libdrm-2.4.133/lib/libdrm.so.2:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-float.h:
+
+/nix/store/dphsh3jff8w6n9p3xbfmkia5krqwv52f-glibc-2.42-103/lib/libc.so:
+
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio2.h:
 
 /nix/store/mhdban9k5rif6n21v9wqnxpbh9kbq647-libffi-3.8.0/lib/libffi.so.8:
@@ -199,6 +208,8 @@ libdarksun.a:
 CMakeFiles/dsun.dir/apps/dsun/main.c.o:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/sigset_t.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endianness.h:
 
 CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o:
 
@@ -212,6 +223,8 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o:
 
 /nix/store/2lr5y1sx6ik2nkw0czxr0v55hbyxks2a-libogg-1.3.6/lib/libogg.so.0:
 
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-least.h:
+
 /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stddef.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/time64.h:
@@ -224,14 +237,6 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o:
 
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/engine.h:
 
-/nix/store/dphsh3jff8w6n9p3xbfmkia5krqwv52f-glibc-2.42-103/lib/libm.so.6:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/string_fortified.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endianness.h:
-
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/cookie_io_functions_t.h:
 
 /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdarg.h:
@@ -243,6 +248,10 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o:
 /nix/store/llsn60g2l5l352dbfaasxg9rl24sdpi0-libxext-1.3.7/lib/libXext.so.6:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-intn.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/cdefs.h:
+
+/nix/store/dphsh3jff8w6n9p3xbfmkia5krqwv52f-glibc-2.42-103/lib/Scrt1.o:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__FILE.h:
 
@@ -272,6 +281,10 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o:
 
 /nix/store/7w5m578f3z4f4a8fpsc0ibjz8qx2kxps-libxcb-1.17.0/lib/libxcb.so.1:
 
+/nix/store/jm3r0jbia476dqimiq35gs8r7m3qg0i6-sdl3-3.4.10-lib/lib/libSDL3.so.0.4.10:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/select2.h:
+
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/arena.h:
 
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/apps/dsun/main.c:
@@ -279,8 +292,6 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o:
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/pthreadtypes.h:
 
 /nix/store/dphsh3jff8w6n9p3xbfmkia5krqwv52f-glibc-2.42-103/lib/librt.so.1:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-least.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio_lim.h:
 
@@ -296,11 +307,21 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o:
 
 /nix/store/5v61f4vqd8f1j9ad0c0k3sniwcqf4xq3-wayland-1.25.0/lib/libwayland-cursor.so.0:
 
-/nix/store/dphsh3jff8w6n9p3xbfmkia5krqwv52f-glibc-2.42-103/lib/libc.so:
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/string_fortified.h:
+
+/nix/store/dphsh3jff8w6n9p3xbfmkia5krqwv52f-glibc-2.42-103/lib/libm.so.6:
+
+/nix/store/nwk34lbl61csn4kcnwdf0qbwckimq1yf-libxkbcommon-1.13.1/lib/libxkbcommon.so.0:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitflags.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitstatus.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wchar.h:
+
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/res.h:
 
 /nix/store/aaay1yrfqyhkpgq97d11gw4i35992q83-libx11-1.8.14/lib/libX11.so.6:
 
@@ -334,10 +355,6 @@ CMakeFiles/platform_null.dir/platform/null/null_platform.c.o:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdlib.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/cdefs.h:
-
-/nix/store/dphsh3jff8w6n9p3xbfmkia5krqwv52f-glibc-2.42-103/lib/Scrt1.o:
-
 /nix/store/m8lfab3nv7bcm9ap675ib2jhd0yf2b9q-libsndfile-1.2.2/lib/libsndfile.so.1:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/select.h:
@@ -353,8 +370,6 @@ CMakeFiles/platform_null.dir/platform/null/null_platform.c.o:
 /nix/store/6z8b1b5xrh8cqffczybgn42qmpbdnsx3-libxau-1.0.12/lib/libXau.so.6:
 
 /nix/store/0d4kfdqyigyldxkwd9jh9x9al5m7jhah-dbus-1.16.2-lib/lib/libdbus-1.so.3:
-
-/nix/store/sj6rnss2dk4jvhgm8dl1lajlqkw4vr4h-libxrandr-1.5.5/lib/libXrandr.so.2:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/uintn-identity.h:
 
@@ -380,6 +395,8 @@ CMakeFiles/platform_null.dir/platform/null/null_platform.c.o:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/libc-header-start.h:
 
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/map.h:
+
 /nix/store/dphsh3jff8w6n9p3xbfmkia5krqwv52f-glibc-2.42-103/lib/libmvec.so.1:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__fpos_t.h:
@@ -396,10 +413,6 @@ CMakeFiles/platform_null.dir/platform/null/null_platform.c.o:
 
 /nix/store/hnc2kng1szkm9jd4fyq2cbvisr69li9a-libxscrnsaver-1.2.5/lib/libXss.so.1:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/select2.h:
-
-/nix/store/jm3r0jbia476dqimiq35gs8r7m3qg0i6-sdl3-3.4.10-lib/lib/libSDL3.so.0.4.10:
-
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-bsearch.h:
 
 /nix/store/n0j6k3hz3wsb6jka9z8vx4b2hdrlwc5z-libxfixes-6.0.2/lib/libXfixes.so.3:
@@ -407,7 +420,3 @@ CMakeFiles/platform_null.dir/platform/null/null_platform.c.o:
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endian.h:
 
 /nix/store/nscy9i4lgfpzi6hc7sq95k1nmh5xhsi8-libpulseaudio-17.0/lib/pulseaudio/libpulsecommon-17.0.so:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-float.h:
-
-/nix/store/s4jx3ma681hsjwn7svs332hax1vmhdbr-libdrm-2.4.133/lib/libdrm.so.2:

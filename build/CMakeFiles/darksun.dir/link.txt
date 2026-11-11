@@ -1,2 +1,2 @@
-/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/ar qc libdarksun.a CMakeFiles/darksun.dir/engine/src/sys/arena.c.o CMakeFiles/darksun.dir/engine/src/sys/palette.c.o CMakeFiles/darksun.dir/engine/src/gff/gff.c.o CMakeFiles/darksun.dir/engine/src/res/res.c.o
+/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/ar qc libdarksun.a CMakeFiles/darksun.dir/engine/src/sys/arena.c.o CMakeFiles/darksun.dir/engine/src/sys/palette.c.o CMakeFiles/darksun.dir/engine/src/gff/gff.c.o CMakeFiles/darksun.dir/engine/src/res/res.c.o CMakeFiles/darksun.dir/engine/src/map/region.c.o
 /nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/ranlib libdarksun.a

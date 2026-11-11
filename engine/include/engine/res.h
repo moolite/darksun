@@ -8,8 +8,11 @@
 
 #define RES_TILE_W 16
 #define RES_TILE_H 16
+#define TILE RES_TILE_W
 #define RES_MAP_W 128
 #define RES_MAP_H 98
+#define MAP_W RES_MAP_W
+#define MAP_H RES_MAP_H
 
 typedef struct res_bitmap {
     uint16_t w, h;

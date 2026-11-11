@@ -9,6 +9,7 @@ add_library(darksun
     engine/src/sys/palette.c
     engine/src/gff/gff.c
     engine/src/res/res.c
+    engine/src/map/region.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 

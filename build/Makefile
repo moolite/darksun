@@ -291,6 +291,30 @@ engine/src/gff/gff.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gff/gff.c.s
 .PHONY : engine/src/gff/gff.c.s
 
+engine/src/map/region.o: engine/src/map/region.c.o
+.PHONY : engine/src/map/region.o
+
+# target to build an object file
+engine/src/map/region.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/map/region.c.o
+.PHONY : engine/src/map/region.c.o
+
+engine/src/map/region.i: engine/src/map/region.c.i
+.PHONY : engine/src/map/region.i
+
+# target to preprocess a source file
+engine/src/map/region.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/map/region.c.i
+.PHONY : engine/src/map/region.c.i
+
+engine/src/map/region.s: engine/src/map/region.c.s
+.PHONY : engine/src/map/region.s
+
+# target to generate assembly for a file
+engine/src/map/region.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/map/region.c.s
+.PHONY : engine/src/map/region.c.s
+
 engine/src/res/res.o: engine/src/res/res.c.o
 .PHONY : engine/src/res/res.o
 
@@ -555,6 +579,9 @@ help:
 	@echo "... engine/src/gff/gff.o"
 	@echo "... engine/src/gff/gff.i"
 	@echo "... engine/src/gff/gff.s"
+	@echo "... engine/src/map/region.o"
+	@echo "... engine/src/map/region.i"
+	@echo "... engine/src/map/region.s"
 	@echo "... engine/src/res/res.o"
 	@echo "... engine/src/res/res.i"
 	@echo "... engine/src/res/res.s"
