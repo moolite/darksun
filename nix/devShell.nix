@@ -12,6 +12,7 @@ pkgs: {
     cmake
     ninja
     pkg-config
+    python3
 
     sdl3
     sdl3.dev
