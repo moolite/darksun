@@ -16,6 +16,7 @@ int main(int argc, char **argv)
     gff_file *f;
     const gff_chunk *c;
     const char *kind = "GPL ";
+    char kind_buf[5];
     int32_t id;
     const uint8_t *b;
     uint32_t len;
@@ -27,8 +28,12 @@ int main(int argc, char **argv)
         return 2;
     }
     id = (int32_t)strtol(argv[2], NULL, 0);
-    if (argc >= 4)
-        kind = argv[3];
+    if (argc >= 4) {
+        memset(kind_buf, ' ', 4);
+        kind_buf[4] = '\0';
+        memcpy(kind_buf, argv[3], strlen(argv[3]) < 4 ? strlen(argv[3]) : 4);
+        kind = kind_buf;
+    }
 
     f = gff_open(a, argv[1]);
     if (!f || gff_index_chunks(f) < 0) {

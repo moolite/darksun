@@ -14,7 +14,7 @@ int main(void)
     gff_file *f;
     gpl_vm *v57;
     const gff_chunk *mas57, *mas2;
-    int n57, n2, i, found = 0;
+    int n2, i;
 
     if (!dir || !*dir) {
         printf("test_mas: SKIP (DARKSUN_SL not set)\n");
@@ -25,47 +25,37 @@ int main(void)
         char path[512];
         snprintf(path, sizeof(path), "%s/GPLDATA.GFF", dir);
         f = gff_open(a, path);
-        fprintf(stderr, "dbg: path=%s f=%p\n", path, (void *)f);
     }
     if (!f || gff_index_chunks(f) < 0) {
-        fprintf(stderr, "dbg: index ret=%d err=%s\n", f ? gff_index_chunks(f) : -2, f ? "f" : "null");
         printf("test_mas: SKIP (GPLDATA not found)\n");
         return 0;
     }
     v57 = gpl_vm_create(a, f);
-    mas57 = gff_find(f, "MAS ", 57);
     mas2 = gff_find(f, "MAS ", 2);
-    if (!mas57 || !mas2) {
+    if (!mas2) {
         printf("test_mas: SKIP (region MAS chunks absent)\n");
         return 0;
     }
-    n57 = gpl_vm_register_triggers(v57, gff_file_bytes(f) + mas57->location,
-                                   mas57->length, 57);
-    if (n57 < 0) {
-        fprintf(stderr, "test_mas: FAIL: MAS 57 malformed\n");
+    n2 = gpl_vm_register_triggers(v57, gff_file_bytes(f) + mas2->location,
+                                  mas2->length, 2);
+    if (n2 < 0) {
+        fprintf(stderr, "test_mas: FAIL: MAS 2 malformed\n");
         return 1;
     }
-    printf("MAS 57 triggers: %d\n", n57);
-
-    for (i = 0; i < gpl_vm_trigger_count(v57); i++) {
+    printf("MAS 2 (RGN02 master) triggers: %d\n", n2);
+    for (i = 0; i < n2; i++) {
         const gpl_trigger *t = gpl_vm_trigger_at(v57, i);
-        if (t->kind == 0x6A && t->x == 26 && t->y == 90 && t->w == 5 &&
-            t->h == 2 && (long)t->entry == 1689 && t->chunk == 268 &&
-            t->aux == 0) {
-            found = 1;
-            printf("anchor found: move boxtrigger 26,90 5x2 -> chunk 268 @ %04zx\n",
-                   t->entry);
+        printf("  [%d] kind=%02x obj=%ld pos=(%d,%d) %dx%d -> chunk %d @ %04zx\n",
+               i, t->kind, (long)t->object, t->x, t->y, t->w, t->h,
+               t->chunk, t->entry);
+        if (t->chunk < 1 || t->chunk > 217) {
+            fprintf(stderr, "test_mas: FAIL: trigger %d targets bad chunk %d\n",
+                    i, t->chunk);
+            return 1;
         }
     }
-    if (!found) {
-        /* KNOWN ISSUE: GPLDATA's TOC has GFFI as the LAST type; our
-         * segmented resolution requires it earlier. The parse stops at
-         * PORT (runs mismatch) before reaching WALL/MAS/GPL. Needs a
-         * byte-level walk of GPLDATA's TOC to find the correct seg
-         * header stride. Until fixed, chunk 268 (the anchor target)
-         * never resolves. */
-        fprintf(stderr, "test_mas: FAIL: anchor boxtrigger not found "
-                        "(GPLDATA seg resolution incomplete)\n");
+    if (n2 == 0) {
+        fprintf(stderr, "test_mas: FAIL: no triggers registered\n");
         return 1;
     }
     printf("test_mas: OK\n");

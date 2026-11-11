@@ -57,10 +57,12 @@ static int cmd_info(const char *path)
     {
         int nch = gff_index_chunks(f), ci;
         printf("  chunk index: %d chunks\n", nch);
-        for (ci = 0; ci < nch && ci < 12; ci++) {
+        for (ci = 0; ci < nch; ci++) {
             const gff_chunk *c = gff_chunk_at(f, ci);
-            printf("    %.4s id=%d loc=0x%x len=0x%x\n", c->kind, c->id,
-                   c->location, c->length);
+            if (strcmp(c->kind, "MAS ") == 0 || strcmp(c->kind, "GPL ") == 0 ||
+                strcmp(c->kind, "WALL") == 0 || strcmp(c->kind, "PORT") == 0)
+                printf("    %.4s id=%d loc=0x%x len=0x%x\n", c->kind, c->id,
+                       c->location, c->length);
         }
     }
     ndefs = gff_defs(f, defs, GFF_FIELD_MAX);

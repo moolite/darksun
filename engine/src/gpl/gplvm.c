@@ -584,12 +584,21 @@ int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
                     t->chunk = vals[3];
                     t->aux = vals[4];
                 }
+            } else if (op == 0x70) {
+                /* usewith: (NAME_obj1, NAME_obj2, handler, chunk) */
+                t->object = vals[0];
+                t->aux = vals[1];
+                t->entry = (size_t)vals[2];
+                t->chunk = vals[3];
             } else {
                 t->entry = (size_t)vals[0];
                 t->chunk = vals[1];
                 t->object = vals[2];
             }
             registered++;
+            if (getenv("GPLVM_DEBUG"))
+                fprintf(stderr, "trig: op=%02x vals=[%ld %ld %ld %ld]\n", op,
+                        vals[0], vals[1], vals[2], vals[3]);
         }
     }
     return registered;
