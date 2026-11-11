@@ -62,6 +62,8 @@ set(CMAKE_DEPEND_INFO_FILES
   "CMakeFiles/gffi.dir/DependInfo.cmake"
   "CMakeFiles/dsrender.dir/DependInfo.cmake"
   "CMakeFiles/test_render.dir/DependInfo.cmake"
+  "CMakeFiles/test_gpl.dir/DependInfo.cmake"
+  "CMakeFiles/gpldis.dir/DependInfo.cmake"
   "CMakeFiles/dsun.dir/DependInfo.cmake"
   "CMakeFiles/platform_sdl3.dir/DependInfo.cmake"
   )

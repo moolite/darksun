@@ -218,6 +218,32 @@ test_render/fast:
 .PHONY : test_render/fast
 
 #=============================================================================
+# Target rules for targets named test_gpl
+
+# Build rule for target.
+test_gpl: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_gpl
+.PHONY : test_gpl
+
+# fast build rule for target.
+test_gpl/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpl.dir/build.make CMakeFiles/test_gpl.dir/build
+.PHONY : test_gpl/fast
+
+#=============================================================================
+# Target rules for targets named gpldis
+
+# Build rule for target.
+gpldis: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 gpldis
+.PHONY : gpldis
+
+# fast build rule for target.
+gpldis/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/gpldis.dir/build.make CMakeFiles/gpldis.dir/build
+.PHONY : gpldis/fast
+
+#=============================================================================
 # Target rules for targets named dsun
 
 # Build rule for target.
@@ -290,6 +316,30 @@ engine/src/gff/gff.s: engine/src/gff/gff.c.s
 engine/src/gff/gff.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gff/gff.c.s
 .PHONY : engine/src/gff/gff.c.s
+
+engine/src/gpl/gpl.o: engine/src/gpl/gpl.c.o
+.PHONY : engine/src/gpl/gpl.o
+
+# target to build an object file
+engine/src/gpl/gpl.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.o
+.PHONY : engine/src/gpl/gpl.c.o
+
+engine/src/gpl/gpl.i: engine/src/gpl/gpl.c.i
+.PHONY : engine/src/gpl/gpl.i
+
+# target to preprocess a source file
+engine/src/gpl/gpl.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.i
+.PHONY : engine/src/gpl/gpl.c.i
+
+engine/src/gpl/gpl.s: engine/src/gpl/gpl.c.s
+.PHONY : engine/src/gpl/gpl.s
+
+# target to generate assembly for a file
+engine/src/gpl/gpl.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.s
+.PHONY : engine/src/gpl/gpl.c.s
 
 engine/src/map/region.o: engine/src/map/region.c.o
 .PHONY : engine/src/map/region.o
@@ -483,6 +533,30 @@ tests/test_gff.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gff.dir/build.make CMakeFiles/test_gff.dir/tests/test_gff.c.s
 .PHONY : tests/test_gff.c.s
 
+tests/test_gpl.o: tests/test_gpl.c.o
+.PHONY : tests/test_gpl.o
+
+# target to build an object file
+tests/test_gpl.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpl.dir/build.make CMakeFiles/test_gpl.dir/tests/test_gpl.c.o
+.PHONY : tests/test_gpl.c.o
+
+tests/test_gpl.i: tests/test_gpl.c.i
+.PHONY : tests/test_gpl.i
+
+# target to preprocess a source file
+tests/test_gpl.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpl.dir/build.make CMakeFiles/test_gpl.dir/tests/test_gpl.c.i
+.PHONY : tests/test_gpl.c.i
+
+tests/test_gpl.s: tests/test_gpl.c.s
+.PHONY : tests/test_gpl.s
+
+# target to generate assembly for a file
+tests/test_gpl.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpl.dir/build.make CMakeFiles/test_gpl.dir/tests/test_gpl.c.s
+.PHONY : tests/test_gpl.c.s
+
 tests/test_render.o: tests/test_render.c.o
 .PHONY : tests/test_render.o
 
@@ -555,6 +629,30 @@ tools/gffi.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/gffi.dir/build.make CMakeFiles/gffi.dir/tools/gffi.c.s
 .PHONY : tools/gffi.c.s
 
+tools/gpldis.o: tools/gpldis.c.o
+.PHONY : tools/gpldis.o
+
+# target to build an object file
+tools/gpldis.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/gpldis.dir/build.make CMakeFiles/gpldis.dir/tools/gpldis.c.o
+.PHONY : tools/gpldis.c.o
+
+tools/gpldis.i: tools/gpldis.c.i
+.PHONY : tools/gpldis.i
+
+# target to preprocess a source file
+tools/gpldis.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/gpldis.dir/build.make CMakeFiles/gpldis.dir/tools/gpldis.c.i
+.PHONY : tools/gpldis.c.i
+
+tools/gpldis.s: tools/gpldis.c.s
+.PHONY : tools/gpldis.s
+
+# target to generate assembly for a file
+tools/gpldis.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/gpldis.dir/build.make CMakeFiles/gpldis.dir/tools/gpldis.c.s
+.PHONY : tools/gpldis.c.s
+
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -568,10 +666,12 @@ help:
 	@echo "... dsrender"
 	@echo "... dsun"
 	@echo "... gffi"
+	@echo "... gpldis"
 	@echo "... platform_null"
 	@echo "... platform_sdl3"
 	@echo "... test_arena"
 	@echo "... test_gff"
+	@echo "... test_gpl"
 	@echo "... test_render"
 	@echo "... apps/dsun/main.o"
 	@echo "... apps/dsun/main.i"
@@ -579,6 +679,9 @@ help:
 	@echo "... engine/src/gff/gff.o"
 	@echo "... engine/src/gff/gff.i"
 	@echo "... engine/src/gff/gff.s"
+	@echo "... engine/src/gpl/gpl.o"
+	@echo "... engine/src/gpl/gpl.i"
+	@echo "... engine/src/gpl/gpl.s"
 	@echo "... engine/src/map/region.o"
 	@echo "... engine/src/map/region.i"
 	@echo "... engine/src/map/region.s"
@@ -603,6 +706,9 @@ help:
 	@echo "... tests/test_gff.o"
 	@echo "... tests/test_gff.i"
 	@echo "... tests/test_gff.s"
+	@echo "... tests/test_gpl.o"
+	@echo "... tests/test_gpl.i"
+	@echo "... tests/test_gpl.s"
 	@echo "... tests/test_render.o"
 	@echo "... tests/test_render.i"
 	@echo "... tests/test_render.s"
@@ -612,6 +718,9 @@ help:
 	@echo "... tools/gffi.o"
 	@echo "... tools/gffi.i"
 	@echo "... tools/gffi.s"
+	@echo "... tools/gpldis.o"
+	@echo "... tools/gpldis.i"
+	@echo "... tools/gpldis.s"
 .PHONY : help
 
 

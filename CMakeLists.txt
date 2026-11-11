@@ -10,6 +10,7 @@ add_library(darksun
     engine/src/gff/gff.c
     engine/src/res/res.c
     engine/src/map/region.c
+    engine/src/gpl/gpl.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -34,6 +35,13 @@ target_link_libraries(dsrender PRIVATE darksun platform_null)
 add_executable(test_render tests/test_render.c)
 target_link_libraries(test_render PRIVATE darksun)
 add_test(NAME render COMMAND test_render)
+
+add_executable(test_gpl tests/test_gpl.c)
+target_link_libraries(test_gpl PRIVATE darksun)
+add_test(NAME gpl COMMAND test_gpl)
+
+add_executable(gpldis tools/gpldis.c)
+target_link_libraries(gpldis PRIVATE darksun)
 
 add_executable(dsun apps/dsun/main.c)
 target_link_libraries(dsun PRIVATE darksun platform_null)

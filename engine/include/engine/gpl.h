@@ -1,0 +1,43 @@
+/* engine/gpl.h — GPL bytecode reader/disassembler support (M4).
+ *
+ * Encoding per OpenDS gpl-bytecode.md + gpl-disasm (MIT), verified
+ * against their DS1 hand-traces. Expression decoder ports libgff's
+ * gpl_read_number. */
+#ifndef ENGINE_GPL_H
+#define ENGINE_GPL_H
+
+#include "engine/gff.h"
+
+/* Parameter spec kinds (subset we decode; CUSTOM = libgff-unknown). */
+enum {
+    GPL_P_NONE = 0,
+    GPL_P_FIXED,
+    GPL_P_LOADVAR,
+    GPL_P_LOG,
+    GPL_P_CUSTOM,
+    GPL_P_MENU,
+    GPL_P_SEARCH,
+    GPL_P_SETRECORD
+};
+
+/* Number of expression parameters for `op`, or -1 for CUSTOM/unknown. */
+int gpl_param_count(unsigned op);           /* -1 = custom */
+int gpl_param_kind(unsigned op);            /* GPL_P_* */
+const char *gpl_opcode_name(unsigned op);
+
+/* GPL expression tokens for one parameter. `value` is set when the
+ * expression is a single numeric immediate (branch targets); -1 when
+ * not. Returns bytes consumed (0 on failure). Text form (mnemonic-ish)
+ * written to out/outsz. */
+size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
+                       long *value, char *out, size_t outsz);
+
+/* Disassemble one instruction at `pos`. Fills mnemonic text into out
+ * (offset/opcode prefix printed by caller), returns bytes consumed,
+ * 0 if the opcode is CUSTOM/unknown (disassembly should stop), -1 on
+ * malformed input. Branch target (absolute byte offset) returned via
+ * *branch_to when the opcode branches (else -1). */
+size_t gpl_disasm_insn(const uint8_t *b, size_t len, size_t pos,
+                       long *branch_to, char *out, size_t outsz);
+
+#endif
