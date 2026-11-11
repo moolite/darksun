@@ -18,11 +18,10 @@ pkgs: {
     sdl3.dev
     xvfb
 
-    # DOSBox with the classic built-in debugger (--enable-debug);
-    # upstream fails against modern ncurses without NCURSES_INTERNALS.
-    (dosbox.overrideAttrs (a: {
-      configureFlags = (a.configureFlags or []) ++ [ "--enable-debug" ];
-      env.NIX_CFLAGS_COMPILE = (a.NIX_CFLAGS_COMPILE or "") + " -DNCURSES_INTERNALS";
+    # DOSBox-X (SDL2) built with the internal debugger + heavy debug.
+    # Correct configure switch is --enable-debug[=heavy] (NOT --enable-debugger).
+    (dosbox-x.overrideAttrs (a: {
+      configureFlags = (a.configureFlags or []) ++ [ "--enable-debug=heavy" ];
       buildInputs = (a.buildInputs or []) ++ [ ncurses ];
     }))
 
