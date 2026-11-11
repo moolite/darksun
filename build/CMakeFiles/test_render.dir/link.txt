@@ -1,1 +1,0 @@
-/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/gcc -Wl,--dependency-file=CMakeFiles/test_render.dir/link.d CMakeFiles/test_render.dir/tests/test_render.c.o -o test_render  libdarksun.a

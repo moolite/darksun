@@ -1,1 +1,0 @@
-/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/gcc -Wl,--dependency-file=CMakeFiles/dsrender.dir/link.d CMakeFiles/dsrender.dir/tools/dsrender.c.o CMakeFiles/platform_null.dir/platform/null/null_platform.c.o -o dsrender  libdarksun.a libdarksun.a
