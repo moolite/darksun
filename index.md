@@ -23,7 +23,7 @@ Sources: `~/Games/DarkSun/SL` (Shattered Lands) and `~/Games/DarkSun/DSWotR`
 2. [Region files](formats/rgn.md) — `RGN*.GFF` map/region layout.
 3. [Palettes](formats/palettes.md) — raw 6-bit DAC palettes; where they live.
 4. [Objects & items](formats/objects.md) — `OBJEX.GFF`, `ITEMS.BIN`, `SEGOBJEX.GFF`.
-5. [Save games](formats/saves.md) — `CHARSAVE.GFF` decoded (5 party slots × 495 B).
+5. [Save games](formats/saves.md) — DARKRUN (active party) + CHARSAVE (pool), RDFF schemas verified.
 6. [Graphics](formats/graphics.md) — FLI animations (`*.FLI`), tileset heap.
 7. [Audio](formats/audio.md) — `GM1/GM2.BNK`, `CINE.GFF`, MIDI/DIGPAK notes.
 5. [Event tables](formats/events.md) — region scripting (no ECL VM; ETAB records).

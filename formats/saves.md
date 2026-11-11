@@ -4,49 +4,51 @@ title: Save Games
 
 # Save Games
 
-`CHARSAVE.GFF`, `BACKSAVE.GFF`, `DARKSAVE.GFF`, `DARKRUN.GFF`. All GFF v3.0.
+**Status: verified against a live save (2026-11-11), cross-checked with
+OpenDS** (MIT) — their `tools/save-inspect` + `scripts/ds1-party-edit.py`
+decoded our real save correctly. All credit for the schema mapping goes to
+OpenDS; we verified it byte-for-byte on our own data.
 
-## CHARSAVE.GFF (SL, 2,915 B) — decoded
+## The two-file model (DS1)
 
-Header: 0x14=8, 0x18=7 (field count). Struct table at `0x9db`, size `0x188`.
-
-Field-def schema differs from RGN's simple `{label,type,count,off,size}`: each
-labeled group is `{label:4s, type:u32, count:u32, refs…}` where `type=5` groups
-carry 5 references `{u32 file_off, u32 struct_type, u32 slot_id}` — the first
-four with slot ids 0x10–0x13, the fifth without an id (empirical format).
-
-Payload layout (payload starts 0x1C, table at 0x9DB):
-
-| range | content |
+| file | role |
 |---|---|
-| 0x1C–0x25 | `TEXT` — party name, 9 B (`"Deestan\r\n"` = GOG default), no length prefix |
-| 0x25–0x30 | `PREF` — 11 B preferences (`01 00 64 3f 64 00 00 00 00 00 01`) |
-| 0x30–0x9DB | **5 party slots × 0x1EF (495) bytes**, slot k at 0x30 + k·0x1EF |
+| `DARKRUN.GFF` | **active party** — combat sub-blocks (SAVE/5) + character sub-blocks (SAVE/6), written together with `SAVE01.SAV` |
+| `CHARSAVE.GFF` | **character pool / templates** (not the active party); also rewritten on save |
 
-Each 495-byte slot (sub-offsets relative to slot base):
+(DS2 diverges: its `CHARSAVE.GFF` *is* the active party.)
 
-| sub-field | size | struct type | notes |
-|---|---:|---|---|
-| `CACT` | 2 | 0x02 | per-slot action/state byte pair |
-| `CHAR` | 0x13A (314) | 0x13A | main character record (stats/inventory — TBD) |
-| `SPST` | 0x8A (138) | 0x8A | spell/state? — TBD |
-| `PSST` | 0x22 (34) | 0x22 | — TBD |
-| `PSIN` | 7 | 0x07 | party-info (position/status?) — TBD |
+## DARKRUN.GFF (active party) — verified
 
-5 slots: DarkSun party = up to 4 PCs + NPC slots. Slot ids in refs are
-0x10–0x13 (+1 implicit).
+Party PCs' records live in the GFF chunk tree as RDFF-chained sub-blocks;
+`ds1-party-edit.py` resolves abs offsets (e.g. Gerakis combat@25027,
+char@27463). Combat record: `i16 hp, i16 psp, char_index, id, ready_item_index,
+weapon_index, pack_index, data[8], special_atk, special_def, icon, u8 ac, u8
+move, status, allegiance, data, i8 thac0, u8 priority, flags, u8 stats[6]
+(str dex con int wis cha), char name[18]`. Character record: `current_xp,
+high_xp, base_hp, high_hp, base_psp, id, _data1, legal_class, _data2, race,
+gender, alignment, stats[6], real_class[3], level[3], base_ac, base_move,
+magic_res, num_blows, num_attacks/dice/sides/bonuses[3], saving_throws[5],
+allegiance, size, spell_group, high_level[3], sound_fx, attack_sound,
+psi_group, palette…`
 
-## BACKSAVE.GFF (69 B) — decoded
+Live verification (our save, 2026-11-11): Gerakis HP54/PSP27, K'ratchek 18,
+Cermak 45, Cilla 7 — matched the in-game display exactly.
 
-Minimal file: payload = 9-byte party name, one struct def `{type 8, size 0x1e,
-1 field}` with field `TEXT` + table tail `{data_off=0x1c, data_len=9, pad}`.
+## CHARSAVE.GFF (character pool) — verified
 
-## DARKSAVE.GFF / DARKRUN.GFF (991 B each, identical here)
+Same GFF container; chunk groups per slot (our earlier decode confirmed):
+`TEXT` (pool name), `PREF`, and 5 slots × 495 B = `CACT`(2) + `CHAR`(314,
+RDFF-chained: combat → character → item[21 B each] → terminator) + `SPST`
+(138, spell bitmask) + `PSST` (34, psionics) + `PSIN` (7, sphere selection).
 
-Payload begins with 0x3b bytes of `-` characters — placeholder map/name state.
+The 314-B CHAR record's sub-blocks (verified against a real save — party
+"Garn/Aticus/Seneca/Deestan/Shandra" decoded with full stats, XP, race,
+alignment, inventory chains with `ds1_item` records `id/quantity/next/value/
+pack_index/item_index/icon/charges/special/slot/name_idx/bonus`).
 
-## TODO
+## Misc
 
-- [ ] CHAR sub-record: locate name/stats/xp/inventory inside 314 B.
-- [ ] Confirm 5-slot semantics (4 PCs + 1?).
-- [ ] WoTR CHARSAVE: 11,735 B, 117 field defs — much richer schema.
+- `BACKSAVE.GFF` (69 B): minimal stub — 9-byte party name + one struct def.
+- `DARKSAVE.GFF` (991 B): placeholder state (payload of `-` chars at first run).
+- Header field 0x14 = file_flags (0 in DS1 files, 8 in DS2 regions/CHARSAVE).
