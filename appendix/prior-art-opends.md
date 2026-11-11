@@ -53,6 +53,18 @@ always.**
 6. Header 0x14 = file_flags (their `Pinned 2026-09-05`); 0x18's "type-id
    counter" interpretation aligns with their libgff cross-check.
 
+## GPL decoding status (our engine, 2026-11-11)
+
+`engine/src/gpl/gpl.c` ports their expression decoder + param table;
+`tools/gpldis` disassembles chunks; `tests/test_gpl.c` validates against
+their DS1 GPLDATA chunk-9 hand-trace — all 8 branches match under the
+corpus-canonical param table. One open ambiguity documented: opends'
+hand-trace lists an extra `if@0x128 -> 0x12C` in chunk 9 that only
+decodes as an instruction if `gpl sound` (0x5D) takes **4** params,
+while their corpus table (libgff-derived) says **1**. We follow the
+corpus table; a DOSBox runtime trace of the while-loop body would
+settle it.
+
 ## Sound in modern emulators
 
 Their `audio-routing.md` treats Mel as documented code paths (state machine
