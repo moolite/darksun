@@ -53,6 +53,18 @@ always.**
 6. Header 0x14 = file_flags (their `Pinned 2026-09-05`); 0x18's "type-id
    counter" interpretation aligns with their libgff cross-check.
 
+## Segmented TOC resolution (our fix, 2026-11-11)
+
+GPLDATA.GFF's TOC lists **GFFI as the LAST type** — a single-pass indexer
+that resolves segmented types inline (the way gff-edit's description
+reads) fails for every type before GFFI. Our `gff_index_chunks` now:
+pass 1 collects all indexed chunks (incl. GFFI) and stashes segmented
+positions; pass 2 resolves each via its seg_loc_id-th GFFI chunk's
+secondary table. Seg header: `{u32 seg_count, i32 seg_loc_id, u32
+num_entries}` then runs `{ i32 first_id, i32 num_chunks }` (the runs
+begin at header+12 — counting them from header+4 reads seg_loc_id as a
+count, which silently produced "0 runs" for PORT/MAS).
+
 ## GPL decoding status (our engine, 2026-11-11)
 
 `engine/src/gpl/gpl.c` ports their expression decoder + param table;
