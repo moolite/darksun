@@ -11,6 +11,7 @@ add_library(darksun
     engine/src/res/res.c
     engine/src/map/region.c
     engine/src/gpl/gpl.c
+    engine/src/gpl/gplvm.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -39,6 +40,10 @@ add_test(NAME render COMMAND test_render)
 add_executable(test_gpl tests/test_gpl.c)
 target_link_libraries(test_gpl PRIVATE darksun)
 add_test(NAME gpl COMMAND test_gpl)
+
+add_executable(test_gplvm tests/test_gplvm.c)
+target_link_libraries(test_gplvm PRIVATE darksun)
+add_test(NAME gplvm COMMAND test_gplvm)
 
 add_executable(gpldis tools/gpldis.c)
 target_link_libraries(gpldis PRIVATE darksun)

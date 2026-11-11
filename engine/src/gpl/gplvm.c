@@ -1,0 +1,494 @@
+/* gplvm.c — minimal GPL interpreter.
+ * Branch semantics: OpenDS gpl-bytecode.md §5a (absolute byte offsets).
+ * Operators (0xD1..0xDF): Add, Minus, Times, Divide, And, Or, Equal,
+ * NotEqual, Greater, Less, GreaterEqual, LessEqual, Band, Bor, Bclr
+ * (names per opends; arithmetic verified on synthetic programs).
+ * Expressions: value { operator value }; parens recurse. */
+#include "engine/gplvm.h"
+#include "engine/gpl.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_VARS 8192
+#define MAX_STACK 256
+
+#define EXTENDED_VAR 0x40
+#define OPERATOR_OFFSET 0xD0
+#define OPERATOR_LAST 0xDF
+#define HI_OPEN_PAREN 0xE2
+#define HI_CLOSE_PAREN 0xE1
+
+struct gpl_vm {
+    engine_arena *arena;
+    gff_file *gpldata;
+    /* store: [slot 0=G 1=L][id]; flags and numbers kept separately */
+    uint8_t flags[2][MAX_VARS];
+    int32_t nums[2][MAX_VARS];
+    int32_t accum;
+    gpl_vm_effect_fn effect;
+    void *effect_ud;
+    int trace;
+    struct { int32_t chunk; size_t pc; } stack[MAX_STACK];
+    int sp;
+    int32_t chunk;
+    const uint8_t *code;
+    size_t code_len, pc;
+};
+
+gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata)
+{
+    gpl_vm *v = (gpl_vm *)engine_arena_alloc(arena, sizeof(*v), 16);
+    if (!v)
+        return NULL;
+    memset(v, 0, sizeof(*v));
+    v->arena = arena;
+    v->gpldata = gpldata;
+    return v;
+}
+
+void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn)
+{
+    v->effect = fn;
+    v->effect_ud = ud;
+}
+
+void gpl_vm_set_trace(gpl_vm *v, int enable)
+{
+    v->trace = enable;
+}
+
+long gpl_vm_get(gpl_vm *v, const char *kind, unsigned id)
+{
+    int slot = kind[0] == 'L' ? 1 : 0;
+    int flag = strcmp(kind, "GFLG") == 0 || strcmp(kind, "LFLG") == 0;
+    if (id >= MAX_VARS)
+        return 0;
+    return flag ? (v->flags[slot][id] ? 1 : 0) : v->nums[slot][id];
+}
+
+void gpl_vm_set(gpl_vm *v, const char *kind, unsigned id, long value)
+{
+    int slot = kind[0] == 'L' ? 1 : 0;
+    int flag = strcmp(kind, "GFLG") == 0 || strcmp(kind, "LFLG") == 0;
+    if (id >= MAX_VARS)
+        return;
+    if (flag)
+        v->flags[slot][id] = value ? 1 : 0;
+    else
+        v->nums[slot][id] = (int32_t)value;
+}
+
+/* --- expression evaluation --- */
+
+static int is_operator(unsigned b)
+{
+    return b >= 0xD1 && b <= 0xDF;
+}
+
+static long apply_op(unsigned cop, long a, long b)
+{
+    switch (cop) {
+    case 0xD1: return a + b;
+    case 0xD2: return a - b;
+    case 0xD3: return a * b;
+    case 0xD4: return b ? a / b : 0;
+    case 0xD7: return a == b;
+    case 0xD8: return a != b;
+    case 0xD9: return a > b;
+    case 0xDA: return a < b;
+    case 0xDB: return a >= b;
+    case 0xDC: return a <= b;
+    case 0xDD: return a & b;
+    case 0xDE: return a | b;
+    case 0xDF: return a & ~b;
+    case 0xD5: return a && b;  /* "And" — treated as logical-and */
+    case 0xD6: return a || b;  /* "Or"  — treated as logical-or */
+    default: return 0;
+    }
+}
+
+static const char *const KIND_NAMES[] = {
+    "LSTR", "LNUM", "LBYT", "LNAM", "LBIG", "GSTR", "GNUM", "GBYT",
+    "GNAM", "GBIG", NULL, NULL, "GFLG", "LFLG",
+};
+
+/* full evaluator: value { op value }, parens recurse */
+static size_t eval_expr(gpl_vm *v, const uint8_t *b, size_t len,
+                        size_t pos, long *out)
+{
+    long acc = 0;
+    unsigned pending = 0;
+    int have = 0;
+    size_t start = pos;
+
+    for (;;) {
+        unsigned cop;
+        long val = 0;
+        int have_val = 0;
+        if (pos >= len)
+            break;
+        cop = b[pos];
+        pos++;
+
+        if (cop == HI_CLOSE_PAREN) {
+            /* end of a parenthesized sub-expression */
+            pos--;
+            break;
+        }
+        if (cop == HI_OPEN_PAREN) {
+            size_t used = eval_expr(v, b, len, pos, &val);
+            if (!used)
+                break;
+            pos += used;
+            have_val = 1;
+            /* consume the matching close paren */
+            if (pos < len && b[pos] == HI_CLOSE_PAREN)
+                pos++;
+        } else if (cop < 0x80) { /* 14-bit immediate */
+            if (pos >= len)
+                break;
+            val = (long)((cop << 8) | b[pos]);
+            pos++;
+            have_val = 1;
+        } else {
+            int extended = cop < OPERATOR_OFFSET && (cop & EXTENDED_VAR) != 0;
+            unsigned dispatch = extended ? (cop & ~EXTENDED_VAR) : cop;
+            unsigned tag = dispatch & 0x7F;
+
+            if (tag >= 1 && tag <= 14 && KIND_NAMES[tag - 1] &&
+                tag != 0x0B && tag != 0x0C) {
+                unsigned id;
+                if (pos >= len)
+                    break;
+                id = b[pos];
+                pos++;
+                if (extended && pos < len) {
+                    id = id * 0x100 + b[pos];
+                    pos++;
+                }
+                val = gpl_vm_get(v, KIND_NAMES[tag - 1], id);
+                have_val = 1;
+            } else if (dispatch == 0x8B) { /* bignum: 2 x u16 */
+                unsigned hi, lo;
+                if (pos + 4 > len)
+                    break;
+                hi = (unsigned)((b[pos] << 8) | b[pos + 1]);
+                lo = (unsigned)((b[pos + 2] << 8) | b[pos + 3]);
+                pos += 4;
+                val = ((long)hi << 16) + (long)lo;
+                have_val = 1;
+            } else if (dispatch == 0x8F) { /* immediate byte (signed) */
+                if (pos >= len)
+                    break;
+                val = (long)(signed char)b[pos];
+                pos++;
+                have_val = 1;
+            } else if (dispatch == 0x91) { /* immediate name: -halfword */
+                unsigned h;
+                if (pos + 2 > len)
+                    break;
+                h = (unsigned)((b[pos] << 8) | b[pos + 1]);
+                pos += 2;
+                val = -(long)h;
+                have_val = 1;
+            } else if (dispatch == 0x8C) { /* retval: nested call */
+                unsigned inner;
+                if (pos >= len)
+                    break;
+                inner = b[pos];
+                pos++;
+                /* game-side opcode in value context: dispatch as effect,
+                 * value unknown (0) for now */
+                if (v->effect)
+                    v->effect(v->effect_ud, inner, gpl_opcode_name(inner)
+                                  ? gpl_opcode_name(inner) : "??", pos);
+                val = 0;
+                have_val = 1;
+            } else {
+                pos--; /* unknown byte: not part of this expression */
+                break;
+            }
+        }
+
+        if (have_val) {
+            if (!have) {
+                acc = val;
+                have = 1;
+            } else if (pending) {
+                acc = apply_op(pending, acc, val);
+                pending = 0;
+            } else {
+                acc = val;
+            }
+        }
+
+        /* continue only while an operator follows */
+        if (pos < len && is_operator(b[pos])) {
+            pending = b[pos];
+            pos++;
+            continue;
+        }
+        break;
+    }
+    *out = have ? acc : 0;
+    return pos == start ? 0 : pos - start;
+}
+
+/* --- instruction execution --- */
+
+/* Execute one instruction at pc. Returns bytes consumed; sets *halt when
+ * the program ends (exit gpl / ret with empty stack), *jump to the target
+ * when the instruction branches. Effects dispatched to the callback. */
+static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
+{
+    const uint8_t *b = v->code;
+    size_t len = v->code_len;
+    unsigned op = b[pc];
+    int kind = gpl_param_kind(op);
+    long vals[8];
+    size_t p = pc + 1;
+    int i;
+    *jump = (size_t)-1;
+
+    if (gpl_opcode_name(op) == NULL || kind == GPL_P_CUSTOM) {
+        fprintf(stderr, "gplvm: %04zx unknown opcode %02x\n", pc, op);
+        *halt = 1;
+        return 1;
+    }
+
+    memset(vals, 0, sizeof(vals));
+    if (kind == GPL_P_FIXED) {
+        int np = gpl_param_count(op);
+        for (i = 0; i < np && i < 8; i++) {
+            size_t used = eval_expr(v, b, len, p, &vals[i]);
+            if (!used) {
+                fprintf(stderr, "gplvm: %04zx %s param %d malformed\n",
+                        pc, gpl_opcode_name(op), i);
+                *halt = 1;
+                return 1;
+            }
+            p += used;
+        }
+    } else if (kind == GPL_P_LOADVAR) {
+        /* expression + datatype byte + var id */
+        size_t used = eval_expr(v, b, len, p, &vals[0]);
+        unsigned raw, datatype, extended, id;
+        const char *kn;
+        if (!used)
+            return 1;
+        p += used;
+        if (p >= len)
+            return 1;
+        raw = b[p];
+        datatype = raw & 0x7F;
+        extended = (datatype & EXTENDED_VAR) != 0;
+        datatype &= ~EXTENDED_VAR;
+        p++;
+        if (datatype >= 0x10)
+            return 1;
+        kn = KIND_NAMES[datatype - 1];
+        if (!kn)
+            return 1;
+        id = p < len ? b[p] : 0;
+        p++;
+        if (extended && p < len) {
+            id = id * 0x100 + b[p];
+            p++;
+        }
+        v->accum = gpl_vm_get(v, kn, id);
+        if (v->trace)
+            fprintf(stderr, "gplvm: %04zx load variable -> accum=%ld\n",
+                    pc, (long)v->accum);
+        return p - pc;
+    } else if (kind == GPL_P_LOG) {
+        if (v->effect)
+            v->effect(v->effect_ud, op, "gpl log", pc);
+        return p - pc;
+    } else {
+        /* MENU / SEARCH / SETRECORD: skeleton stops */
+        fprintf(stderr, "gplvm: %04zx %s: unsupported param kind\n", pc,
+                gpl_opcode_name(op));
+        *halt = 1;
+        return 1;
+    }
+
+    /* fixed-param opcodes: dispatch */
+    switch (op) {
+    case 0x00: /* exit gpl */
+    case 0x19: /* global ret */
+        *halt = 1;
+        break;
+    case 0x15: /* local ret */
+        if (v->sp == 0) {
+            *halt = 1;
+        } else {
+            v->sp--;
+            v->chunk = v->stack[v->sp].chunk;
+            v->code = gff_file_bytes(v->gpldata) +
+                      gff_find(v->gpldata, "GPL ", v->chunk)->location;
+            v->code_len = gff_find(v->gpldata, "GPL ", v->chunk)->length;
+            *jump = v->stack[v->sp].pc;
+        }
+        break;
+    case 0x12: /* jump */
+        *jump = (size_t)vals[0];
+        break;
+    case 0x13: /* local sub */
+        if (v->sp >= MAX_STACK) { *halt = 1; break; }
+        v->stack[v->sp].chunk = v->chunk;
+        v->stack[v->sp].pc = p;
+        v->sp++;
+        *jump = (size_t)vals[0];
+        break;
+    case 0x14: /* global sub: vals[0]=entry in chunk vals[1] */
+        if (v->sp >= MAX_STACK) { *halt = 1; break; }
+        v->stack[v->sp].chunk = v->chunk;
+        v->stack[v->sp].pc = p;
+        v->sp++;
+        if (v->effect)
+            v->effect(v->effect_ud, op, "global sub", vals[1]);
+        {
+            const gff_chunk *c = gff_find(v->gpldata, "GPL ", vals[1]);
+            if (c) {
+                v->chunk = vals[1];
+                v->code = gff_file_bytes(v->gpldata) + c->location;
+                v->code_len = c->length;
+                *jump = (size_t)vals[0];
+            } else {
+                *halt = 1;
+            }
+        }
+        break;
+    case 0x3E: /* if: jump when accum false */
+        if (!v->accum)
+            *jump = (size_t)vals[0];
+        break;
+    case 0x3F: /* else: jump when reached (true branch done) */
+        *jump = (size_t)vals[0];
+        break;
+    case 0x63: /* while: continue loop while accum true; exit via target */
+        if (v->accum)
+            *jump = (size_t)vals[0];
+        break;
+    case 0x64: /* wend: jump back to matching while */
+        *jump = (size_t)vals[0];
+        break;
+    case 0x27: /* ifcompare: if accum != vals[0], jump vals[1] */
+        if ((long)v->accum != vals[0])
+            *jump = (size_t)vals[1];
+        break;
+    case 0x18: /* load accum */
+        v->accum = vals[0];
+        break;
+    case 0x0E: /* toggle accum */
+        v->accum = !v->accum;
+        break;
+    case 0x17: /* compare accum with value */
+        v->accum = (v->accum == vals[0]);
+        break;
+    case 0x0F: /* getstatus (stub) */
+    case 0x10: /* getlos (stub) */
+    case 0x08: /* hunt (stub) */
+    case 0x09: /* getxy (stub) */
+    case 0x1E: /* nametonum: identity for now */
+        v->accum = vals[0];
+        break;
+    case 0x1F: /* numtoname (stub) */
+        break;
+    case 0x52: /* rand: deterministic LCG, no libc rand in core */
+        v->accum = vals[0] ? (1103515245u * (unsigned)(v->accum + pc + 1u)) %
+                                 vals[0]
+                           : 0;
+        break;
+    default:
+        if (v->effect)
+            v->effect(v->effect_ud, op, gpl_opcode_name(op), pc);
+        break;
+    }
+
+    /* variable arithmetic ops (0x01..0x07, 0x11, 0x76..0x7F): first
+     * expression is a variable reference, second a value */
+    if ((op >= 0x01 && op <= 0x07) || op == 0x11 ||
+        (op >= 0x76 && op <= 0x7F)) {
+        /* re-evaluate: expr0 is a variable token; apply op to stored var */
+        long varval = 0, delta = vals[1];
+        unsigned tag;
+        size_t q = pc + 1;
+        unsigned cop = b[q];
+        int ext;
+        const char *kn;
+        unsigned id;
+        q++;
+        ext = (cop < 0xD0) && (cop & EXTENDED_VAR) != 0;
+        tag = (cop & 0x7F);
+        kn = (tag >= 1 && tag <= 14) ? KIND_NAMES[tag - 1] : NULL;
+        if (!kn) {
+            *halt = 1;
+            return p - pc;
+        }
+        id = q < len ? b[q] : 0;
+        q++;
+        if (ext && q < len) {
+            id = id * 0x100 + b[q];
+            q++;
+        }
+        varval = gpl_vm_get(v, kn, id);
+        switch (op) {
+        case 0x02: varval = varval > 0 ? varval - 1 : varval; break;
+        case 0x03: case 0x06: varval -= 1; break;
+        case 0x04: case 0x07: varval -= 1; break;
+        case 0x05: varval += 1; break;
+        case 0x01: varval = delta ? varval / delta : varval; break;
+        case 0x11: varval *= delta; break;
+        case 0x76: varval += delta; break;
+        case 0x77: varval -= delta; break;
+        case 0x78: varval *= delta; break;
+        case 0x79: varval = delta ? varval / delta : varval; break;
+        case 0x7A: varval += delta; break;
+        case 0x7B: varval -= delta; break;
+        case 0x7C: varval *= delta; break;
+        case 0x7D: varval = delta ? varval / delta : varval; break;
+        case 0x7E: varval += delta; break;
+        case 0x7F: varval -= delta; break;
+        }
+        gpl_vm_set(v, kn, id, varval);
+        (void)ext; (void)tag;
+    }
+    return p - pc;
+}
+
+int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
+                    size_t entry)
+{
+    v->code = code;
+    v->code_len = len;
+    v->pc = entry;
+    v->sp = 0;
+
+    for (;;) {
+        int halt = 0;
+        size_t jump = (size_t)-1, used;
+        if (v->pc >= v->code_len)
+            break; /* ran off the end: treat as exit */
+        used = step_insn(v, v->pc, &halt, &jump);
+        if (!used)
+            return -1;
+        if (halt)
+            return 0;
+        v->pc = jump != (size_t)-1 ? jump : v->pc + used;
+    }
+    return 0;
+}
+
+int gpl_vm_run(gpl_vm *v, int32_t chunk_id, size_t entry)
+{
+    const gff_chunk *c = gff_find(v->gpldata, "GPL ", chunk_id);
+    if (!c)
+        return -1;
+    v->chunk = chunk_id;
+    v->code = gff_file_bytes(v->gpldata) + c->location;
+    v->code_len = c->length;
+    return gpl_vm_run_code(v, v->code, v->code_len, entry);
+}

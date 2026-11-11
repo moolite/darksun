@@ -156,6 +156,20 @@ CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.s"
 	/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/gcc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/gpl/gpl.c" -o CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.s
 
+CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o: CMakeFiles/darksun.dir/flags.make
+CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/gpl/gplvm.c
+CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o: CMakeFiles/darksun.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=$(CMAKE_PROGRESS_7) "Building C object CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o"
+	/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/gcc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -MD -MT CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o -MF CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o.d -o CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o -c "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/gpl/gplvm.c"
+
+CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing C source to CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.i"
+	/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/gcc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -E "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/gpl/gplvm.c" > CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.i
+
+CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling C source to assembly CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.s"
+	/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/gcc $(C_DEFINES) $(C_INCLUDES) $(C_FLAGS) -S "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/gpl/gplvm.c" -o CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.s
+
 # Object files for target darksun
 darksun_OBJECTS = \
 "CMakeFiles/darksun.dir/engine/src/sys/arena.c.o" \
@@ -163,7 +177,8 @@ darksun_OBJECTS = \
 "CMakeFiles/darksun.dir/engine/src/gff/gff.c.o" \
 "CMakeFiles/darksun.dir/engine/src/res/res.c.o" \
 "CMakeFiles/darksun.dir/engine/src/map/region.c.o" \
-"CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.o"
+"CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.o" \
+"CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o"
 
 # External object files for target darksun
 darksun_EXTERNAL_OBJECTS =
@@ -174,9 +189,10 @@ libdarksun.a: CMakeFiles/darksun.dir/engine/src/gff/gff.c.o
 libdarksun.a: CMakeFiles/darksun.dir/engine/src/res/res.c.o
 libdarksun.a: CMakeFiles/darksun.dir/engine/src/map/region.c.o
 libdarksun.a: CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.o
+libdarksun.a: CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o
 libdarksun.a: CMakeFiles/darksun.dir/build.make
 libdarksun.a: CMakeFiles/darksun.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=$(CMAKE_PROGRESS_7) "Linking C static library libdarksun.a"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=$(CMAKE_PROGRESS_8) "Linking C static library libdarksun.a"
 	$(CMAKE_COMMAND) -P CMakeFiles/darksun.dir/cmake_clean_target.cmake
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/darksun.dir/link.txt --verbose=$(VERBOSE)
 

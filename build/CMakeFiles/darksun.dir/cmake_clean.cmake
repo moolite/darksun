@@ -3,6 +3,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/darksun.dir/engine/src/gff/gff.c.o.d"
   "CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.o"
   "CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.o.d"
+  "CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o"
+  "CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o.d"
   "CMakeFiles/darksun.dir/engine/src/map/region.c.o"
   "CMakeFiles/darksun.dir/engine/src/map/region.c.o.d"
   "CMakeFiles/darksun.dir/engine/src/res/res.c.o"

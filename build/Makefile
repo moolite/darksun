@@ -231,6 +231,19 @@ test_gpl/fast:
 .PHONY : test_gpl/fast
 
 #=============================================================================
+# Target rules for targets named test_gplvm
+
+# Build rule for target.
+test_gplvm: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_gplvm
+.PHONY : test_gplvm
+
+# fast build rule for target.
+test_gplvm/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gplvm.dir/build.make CMakeFiles/test_gplvm.dir/build
+.PHONY : test_gplvm/fast
+
+#=============================================================================
 # Target rules for targets named gpldis
 
 # Build rule for target.
@@ -340,6 +353,30 @@ engine/src/gpl/gpl.s: engine/src/gpl/gpl.c.s
 engine/src/gpl/gpl.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gpl/gpl.c.s
 .PHONY : engine/src/gpl/gpl.c.s
+
+engine/src/gpl/gplvm.o: engine/src/gpl/gplvm.c.o
+.PHONY : engine/src/gpl/gplvm.o
+
+# target to build an object file
+engine/src/gpl/gplvm.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.o
+.PHONY : engine/src/gpl/gplvm.c.o
+
+engine/src/gpl/gplvm.i: engine/src/gpl/gplvm.c.i
+.PHONY : engine/src/gpl/gplvm.i
+
+# target to preprocess a source file
+engine/src/gpl/gplvm.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.i
+.PHONY : engine/src/gpl/gplvm.c.i
+
+engine/src/gpl/gplvm.s: engine/src/gpl/gplvm.c.s
+.PHONY : engine/src/gpl/gplvm.s
+
+# target to generate assembly for a file
+engine/src/gpl/gplvm.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gpl/gplvm.c.s
+.PHONY : engine/src/gpl/gplvm.c.s
 
 engine/src/map/region.o: engine/src/map/region.c.o
 .PHONY : engine/src/map/region.o
@@ -557,6 +594,30 @@ tests/test_gpl.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpl.dir/build.make CMakeFiles/test_gpl.dir/tests/test_gpl.c.s
 .PHONY : tests/test_gpl.c.s
 
+tests/test_gplvm.o: tests/test_gplvm.c.o
+.PHONY : tests/test_gplvm.o
+
+# target to build an object file
+tests/test_gplvm.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gplvm.dir/build.make CMakeFiles/test_gplvm.dir/tests/test_gplvm.c.o
+.PHONY : tests/test_gplvm.c.o
+
+tests/test_gplvm.i: tests/test_gplvm.c.i
+.PHONY : tests/test_gplvm.i
+
+# target to preprocess a source file
+tests/test_gplvm.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gplvm.dir/build.make CMakeFiles/test_gplvm.dir/tests/test_gplvm.c.i
+.PHONY : tests/test_gplvm.c.i
+
+tests/test_gplvm.s: tests/test_gplvm.c.s
+.PHONY : tests/test_gplvm.s
+
+# target to generate assembly for a file
+tests/test_gplvm.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gplvm.dir/build.make CMakeFiles/test_gplvm.dir/tests/test_gplvm.c.s
+.PHONY : tests/test_gplvm.c.s
+
 tests/test_render.o: tests/test_render.c.o
 .PHONY : tests/test_render.o
 
@@ -672,6 +733,7 @@ help:
 	@echo "... test_arena"
 	@echo "... test_gff"
 	@echo "... test_gpl"
+	@echo "... test_gplvm"
 	@echo "... test_render"
 	@echo "... apps/dsun/main.o"
 	@echo "... apps/dsun/main.i"
@@ -682,6 +744,9 @@ help:
 	@echo "... engine/src/gpl/gpl.o"
 	@echo "... engine/src/gpl/gpl.i"
 	@echo "... engine/src/gpl/gpl.s"
+	@echo "... engine/src/gpl/gplvm.o"
+	@echo "... engine/src/gpl/gplvm.i"
+	@echo "... engine/src/gpl/gplvm.s"
 	@echo "... engine/src/map/region.o"
 	@echo "... engine/src/map/region.i"
 	@echo "... engine/src/map/region.s"
@@ -709,6 +774,9 @@ help:
 	@echo "... tests/test_gpl.o"
 	@echo "... tests/test_gpl.i"
 	@echo "... tests/test_gpl.s"
+	@echo "... tests/test_gplvm.o"
+	@echo "... tests/test_gplvm.i"
+	@echo "... tests/test_gplvm.s"
 	@echo "... tests/test_render.o"
 	@echo "... tests/test_render.i"
 	@echo "... tests/test_render.s"

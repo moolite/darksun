@@ -71,6 +71,7 @@ all: CMakeFiles/gffi.dir/all
 all: CMakeFiles/dsrender.dir/all
 all: CMakeFiles/test_render.dir/all
 all: CMakeFiles/test_gpl.dir/all
+all: CMakeFiles/test_gplvm.dir/all
 all: CMakeFiles/gpldis.dir/all
 all: CMakeFiles/dsun.dir/all
 all: CMakeFiles/platform_sdl3.dir/all
@@ -85,6 +86,7 @@ codegen: CMakeFiles/gffi.dir/codegen
 codegen: CMakeFiles/dsrender.dir/codegen
 codegen: CMakeFiles/test_render.dir/codegen
 codegen: CMakeFiles/test_gpl.dir/codegen
+codegen: CMakeFiles/test_gplvm.dir/codegen
 codegen: CMakeFiles/gpldis.dir/codegen
 codegen: CMakeFiles/dsun.dir/codegen
 codegen: CMakeFiles/platform_sdl3.dir/codegen
@@ -103,6 +105,7 @@ clean: CMakeFiles/gffi.dir/clean
 clean: CMakeFiles/dsrender.dir/clean
 clean: CMakeFiles/test_render.dir/clean
 clean: CMakeFiles/test_gpl.dir/clean
+clean: CMakeFiles/test_gplvm.dir/clean
 clean: CMakeFiles/gpldis.dir/clean
 clean: CMakeFiles/dsun.dir/clean
 clean: CMakeFiles/platform_sdl3.dir/clean
@@ -115,12 +118,12 @@ clean: CMakeFiles/platform_sdl3.dir/clean
 CMakeFiles/darksun.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=1,2,3,4,5,6,7 "Built target darksun"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=1,2,3,4,5,6,7,8 "Built target darksun"
 .PHONY : CMakeFiles/darksun.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/darksun.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 7
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 8
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/darksun.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/darksun.dir/rule
@@ -132,7 +135,7 @@ darksun: CMakeFiles/darksun.dir/rule
 # codegen rule for target.
 CMakeFiles/darksun.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=1,2,3,4,5,6,7 "Finished codegen for target darksun"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=1,2,3,4,5,6,7,8 "Finished codegen for target darksun"
 .PHONY : CMakeFiles/darksun.dir/codegen
 
 # clean rule for target.
@@ -147,12 +150,12 @@ CMakeFiles/darksun.dir/clean:
 CMakeFiles/platform_null.dir/all: CMakeFiles/darksun.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/platform_null.dir/build.make CMakeFiles/platform_null.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/platform_null.dir/build.make CMakeFiles/platform_null.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=16 "Built target platform_null"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=17 "Built target platform_null"
 .PHONY : CMakeFiles/platform_null.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/platform_null.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 8
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 9
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/platform_null.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/platform_null.dir/rule
@@ -164,7 +167,7 @@ platform_null: CMakeFiles/platform_null.dir/rule
 # codegen rule for target.
 CMakeFiles/platform_null.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/platform_null.dir/build.make CMakeFiles/platform_null.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=16 "Finished codegen for target platform_null"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=17 "Finished codegen for target platform_null"
 .PHONY : CMakeFiles/platform_null.dir/codegen
 
 # clean rule for target.
@@ -179,12 +182,12 @@ CMakeFiles/platform_null.dir/clean:
 CMakeFiles/test_arena.dir/all: CMakeFiles/darksun.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_arena.dir/build.make CMakeFiles/test_arena.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_arena.dir/build.make CMakeFiles/test_arena.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=18,19 "Built target test_arena"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=19,20 "Built target test_arena"
 .PHONY : CMakeFiles/test_arena.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/test_arena.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 9
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 10
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_arena.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/test_arena.dir/rule
@@ -196,7 +199,7 @@ test_arena: CMakeFiles/test_arena.dir/rule
 # codegen rule for target.
 CMakeFiles/test_arena.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_arena.dir/build.make CMakeFiles/test_arena.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=18,19 "Finished codegen for target test_arena"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=19,20 "Finished codegen for target test_arena"
 .PHONY : CMakeFiles/test_arena.dir/codegen
 
 # clean rule for target.
@@ -211,12 +214,12 @@ CMakeFiles/test_arena.dir/clean:
 CMakeFiles/test_gff.dir/all: CMakeFiles/darksun.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gff.dir/build.make CMakeFiles/test_gff.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gff.dir/build.make CMakeFiles/test_gff.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=20,21 "Built target test_gff"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=21,22 "Built target test_gff"
 .PHONY : CMakeFiles/test_gff.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/test_gff.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 9
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 10
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_gff.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/test_gff.dir/rule
@@ -228,7 +231,7 @@ test_gff: CMakeFiles/test_gff.dir/rule
 # codegen rule for target.
 CMakeFiles/test_gff.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gff.dir/build.make CMakeFiles/test_gff.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=20,21 "Finished codegen for target test_gff"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=21,22 "Finished codegen for target test_gff"
 .PHONY : CMakeFiles/test_gff.dir/codegen
 
 # clean rule for target.
@@ -243,12 +246,12 @@ CMakeFiles/test_gff.dir/clean:
 CMakeFiles/gffi.dir/all: CMakeFiles/darksun.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/gffi.dir/build.make CMakeFiles/gffi.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/gffi.dir/build.make CMakeFiles/gffi.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=12,13 "Built target gffi"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=13,14 "Built target gffi"
 .PHONY : CMakeFiles/gffi.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/gffi.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 9
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 10
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/gffi.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/gffi.dir/rule
@@ -260,7 +263,7 @@ gffi: CMakeFiles/gffi.dir/rule
 # codegen rule for target.
 CMakeFiles/gffi.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/gffi.dir/build.make CMakeFiles/gffi.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=12,13 "Finished codegen for target gffi"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=13,14 "Finished codegen for target gffi"
 .PHONY : CMakeFiles/gffi.dir/codegen
 
 # clean rule for target.
@@ -276,12 +279,12 @@ CMakeFiles/dsrender.dir/all: CMakeFiles/darksun.dir/all
 CMakeFiles/dsrender.dir/all: CMakeFiles/platform_null.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsrender.dir/build.make CMakeFiles/dsrender.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsrender.dir/build.make CMakeFiles/dsrender.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=8,9 "Built target dsrender"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=9,10 "Built target dsrender"
 .PHONY : CMakeFiles/dsrender.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/dsrender.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 10
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 11
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/dsrender.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/dsrender.dir/rule
@@ -293,7 +296,7 @@ dsrender: CMakeFiles/dsrender.dir/rule
 # codegen rule for target.
 CMakeFiles/dsrender.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsrender.dir/build.make CMakeFiles/dsrender.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=8,9 "Finished codegen for target dsrender"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=9,10 "Finished codegen for target dsrender"
 .PHONY : CMakeFiles/dsrender.dir/codegen
 
 # clean rule for target.
@@ -308,12 +311,12 @@ CMakeFiles/dsrender.dir/clean:
 CMakeFiles/test_render.dir/all: CMakeFiles/darksun.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_render.dir/build.make CMakeFiles/test_render.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_render.dir/build.make CMakeFiles/test_render.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=24,25 "Built target test_render"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=27,28 "Built target test_render"
 .PHONY : CMakeFiles/test_render.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/test_render.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 9
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 10
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_render.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/test_render.dir/rule
@@ -325,7 +328,7 @@ test_render: CMakeFiles/test_render.dir/rule
 # codegen rule for target.
 CMakeFiles/test_render.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_render.dir/build.make CMakeFiles/test_render.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=24,25 "Finished codegen for target test_render"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=27,28 "Finished codegen for target test_render"
 .PHONY : CMakeFiles/test_render.dir/codegen
 
 # clean rule for target.
@@ -340,12 +343,12 @@ CMakeFiles/test_render.dir/clean:
 CMakeFiles/test_gpl.dir/all: CMakeFiles/darksun.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpl.dir/build.make CMakeFiles/test_gpl.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpl.dir/build.make CMakeFiles/test_gpl.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=22,23 "Built target test_gpl"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=23,24 "Built target test_gpl"
 .PHONY : CMakeFiles/test_gpl.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/test_gpl.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 9
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 10
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_gpl.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/test_gpl.dir/rule
@@ -357,7 +360,7 @@ test_gpl: CMakeFiles/test_gpl.dir/rule
 # codegen rule for target.
 CMakeFiles/test_gpl.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gpl.dir/build.make CMakeFiles/test_gpl.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=22,23 "Finished codegen for target test_gpl"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=23,24 "Finished codegen for target test_gpl"
 .PHONY : CMakeFiles/test_gpl.dir/codegen
 
 # clean rule for target.
@@ -366,18 +369,50 @@ CMakeFiles/test_gpl.dir/clean:
 .PHONY : CMakeFiles/test_gpl.dir/clean
 
 #=============================================================================
+# Target rules for target CMakeFiles/test_gplvm.dir
+
+# All Build rule for target.
+CMakeFiles/test_gplvm.dir/all: CMakeFiles/darksun.dir/all
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gplvm.dir/build.make CMakeFiles/test_gplvm.dir/depend
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gplvm.dir/build.make CMakeFiles/test_gplvm.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=25,26 "Built target test_gplvm"
+.PHONY : CMakeFiles/test_gplvm.dir/all
+
+# Build rule for subdir invocation for target.
+CMakeFiles/test_gplvm.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 10
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/test_gplvm.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
+.PHONY : CMakeFiles/test_gplvm.dir/rule
+
+# Convenience name for target.
+test_gplvm: CMakeFiles/test_gplvm.dir/rule
+.PHONY : test_gplvm
+
+# codegen rule for target.
+CMakeFiles/test_gplvm.dir/codegen:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gplvm.dir/build.make CMakeFiles/test_gplvm.dir/codegen
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=25,26 "Finished codegen for target test_gplvm"
+.PHONY : CMakeFiles/test_gplvm.dir/codegen
+
+# clean rule for target.
+CMakeFiles/test_gplvm.dir/clean:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gplvm.dir/build.make CMakeFiles/test_gplvm.dir/clean
+.PHONY : CMakeFiles/test_gplvm.dir/clean
+
+#=============================================================================
 # Target rules for target CMakeFiles/gpldis.dir
 
 # All Build rule for target.
 CMakeFiles/gpldis.dir/all: CMakeFiles/darksun.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/gpldis.dir/build.make CMakeFiles/gpldis.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/gpldis.dir/build.make CMakeFiles/gpldis.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=14,15 "Built target gpldis"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=15,16 "Built target gpldis"
 .PHONY : CMakeFiles/gpldis.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/gpldis.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 9
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 10
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/gpldis.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/gpldis.dir/rule
@@ -389,7 +424,7 @@ gpldis: CMakeFiles/gpldis.dir/rule
 # codegen rule for target.
 CMakeFiles/gpldis.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/gpldis.dir/build.make CMakeFiles/gpldis.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=14,15 "Finished codegen for target gpldis"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=15,16 "Finished codegen for target gpldis"
 .PHONY : CMakeFiles/gpldis.dir/codegen
 
 # clean rule for target.
@@ -406,12 +441,12 @@ CMakeFiles/dsun.dir/all: CMakeFiles/platform_null.dir/all
 CMakeFiles/dsun.dir/all: CMakeFiles/platform_sdl3.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsun.dir/build.make CMakeFiles/dsun.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsun.dir/build.make CMakeFiles/dsun.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=10,11 "Built target dsun"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=11,12 "Built target dsun"
 .PHONY : CMakeFiles/dsun.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/dsun.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 11
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 12
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/dsun.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/dsun.dir/rule
@@ -423,7 +458,7 @@ dsun: CMakeFiles/dsun.dir/rule
 # codegen rule for target.
 CMakeFiles/dsun.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsun.dir/build.make CMakeFiles/dsun.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=10,11 "Finished codegen for target dsun"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=11,12 "Finished codegen for target dsun"
 .PHONY : CMakeFiles/dsun.dir/codegen
 
 # clean rule for target.
@@ -438,12 +473,12 @@ CMakeFiles/dsun.dir/clean:
 CMakeFiles/platform_sdl3.dir/all: CMakeFiles/darksun.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/platform_sdl3.dir/build.make CMakeFiles/platform_sdl3.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/platform_sdl3.dir/build.make CMakeFiles/platform_sdl3.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=17 "Built target platform_sdl3"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=18 "Built target platform_sdl3"
 .PHONY : CMakeFiles/platform_sdl3.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/platform_sdl3.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 8
+	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 9
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/platform_sdl3.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" 0
 .PHONY : CMakeFiles/platform_sdl3.dir/rule
@@ -455,7 +490,7 @@ platform_sdl3: CMakeFiles/platform_sdl3.dir/rule
 # codegen rule for target.
 CMakeFiles/platform_sdl3.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/platform_sdl3.dir/build.make CMakeFiles/platform_sdl3.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=17 "Finished codegen for target platform_sdl3"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir="/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles" --progress-num=18 "Finished codegen for target platform_sdl3"
 .PHONY : CMakeFiles/platform_sdl3.dir/codegen
 
 # clean rule for target.
