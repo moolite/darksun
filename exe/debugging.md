@@ -4,29 +4,31 @@ title: DOSBox Debugging
 
 # DOSBox Debugging (DSUN.EXE)
 
-The devShell ships a DOSBox 0.74-3 built with `--enable-debug` (classic ncurses
-debugger). Launch from a terminal with a display:
+The devShell ships **DOSBox-X 2026.05 (SDL2)** built with `--enable-debug=heavy`
+(internal debugger + heavy debugging). Config helper `tools/debug/sl-debug.conf`
+already enables `[log] fileio`/`int21` (every open/read of CHARSAVE.GFF appears
+in the log) and `debuggerrun=debugger`.
+
+Launch from a terminal with a display:
 
 ```sh
 nix develop
-dosbox -debug -c "mount c ~/Games/DarkSun/SL/data" tools/debug/sl-debug.conf
+dosbox-x -conf tools/debug/sl-debug.conf -break-start
 ```
 
 The debugger window opens paused; the game window opens alongside.
 
-## Debugger quick reference (0.74)
+## DOSBox-X debugger extras
 
-| key/cmd | meaning |
+| cmd/flag | meaning |
 |---|---|
-| `?` | command list |
-| `BP seg:off` | execute breakpoint |
-| `BPINT n [AH=xx]` | break on interrupt (e.g. `BPINT 21 AH=3D` = file open) |
-| `BPM seg:off [RW]` | memory breakpoint (read/write watchpoint) |
-| `SR / SM` | search registers / memory for bytes |
-| `D seg:off` | dump memory; `DA` disassemble |
-| `E seg:off` | edit memory |
-| `G` / `S` | go / single-step |
-| `LOG` | toggle log window — **INT21 calls are logged there** |
+| `-break-start` | break into debugger before the program runs |
+| `-log-fileio` / `-log-int21` | log file I/O / INT21 from the command line (also `[log]` conf keys) |
+| `BP seg:off` / `BPINT n [AH=xx]` | breakpoints (same as classic DOSBox) |
+| `BPM seg:off [RW]` | memory watchpoints |
+| `SR` / `SM` | search registers / memory |
+| `HEAVY_DEBUG` build adds: step-over, register/variable views | |
+
 
 ## Session plan: map the 314-B `CHAR` record
 
