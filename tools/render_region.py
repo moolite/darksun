@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """render_region.py — python reference for dsrender (golden test).
-Usage: render_region.py REGION.GFF RESOURCE.GFF GPLDATA.GFF [vtx vty] [pal_id] OUT.ppm
-Layers: RMAP floors (TILE heap) + GMAP walls (WALL[region*100+w-1] in
-GPLDATA), DS1 RLE codec, CPAL palette (default 300). Byte-parity target
-with tools/dsrender.c."""
+Usage:
+  render_region.py REGION.GFF RESOURCE.GFF GPLDATA.GFF SEGOBJEX.GFF \
+      [vtx vty] [pal_id] [out.ppm]
+Layers: RMAP floors (TILE heap), GMAP walls (WALL[region*100+w-1] in
+GPLDATA), ETAB entities (OJFF anchor -> BMP sprite from SEGOBJEX).
+Byte-parity target with tools/dsrender.c."""
 import struct, sys, re, os
 
 def toc_chunks(b):
+    """Parse the GFF TOC into {kind: {id: (offset, length)}}."""
     toff, tlen = struct.unpack_from('<II', b, 12)
     types_off = struct.unpack_from('<I', b, toff)[0]
     nt = struct.unpack_from('<H', b, toff + types_off)[0]
@@ -35,8 +38,6 @@ def toc_chunks(b):
                 gffi[ids[k]] = (locs[k], lens[k])
         c += cnt*12
     chunks_sorted = sorted(gffi.items())
-    if not chunks_sorted:
-        chunks_sorted = sorted(out.get('GFFI', {}).items())
     for kind, sid, runs in segtypes:
         if sid >= len(chunks_sorted):
             continue
@@ -54,6 +55,7 @@ def toc_chunks(b):
     return out
 
 def decode_tile(seg):
+    """Decode frame 0 of a bitmap container (DS1 RLE, bottom-up rows)."""
     fc = struct.unpack_from('<H', seg, 4)[0]
     if fc == 0:
         return None, 0, 0
@@ -101,41 +103,43 @@ def decode_tile(seg):
     return px, W, H
 
 def main():
-    rgn_p, res_p, gpl_p = sys.argv[1], sys.argv[2], sys.argv[3]
-    vx = int(sys.argv[4]) if len(sys.argv) > 5 else 0
-    vy = int(sys.argv[5]) if len(sys.argv) > 5 else 0
-    pal_id = int(sys.argv[6]) if len(sys.argv) > 7 else 300
-    out = sys.argv[7] if len(sys.argv) > 7 else sys.argv[6]
+    rgn_p, res_p, gpl_p, obj_p = sys.argv[1:5]
+    vx = int(sys.argv[5]) if len(sys.argv) > 6 else 0
+    vy = int(sys.argv[6]) if len(sys.argv) > 7 else 0
+    pal_id = int(sys.argv[7]) if len(sys.argv) > 8 else 300
+    out = sys.argv[8] if len(sys.argv) > 8 else sys.argv[7]
     rgn = open(rgn_p, 'rb').read()
     res = open(res_p, 'rb').read()
     gpl = open(gpl_p, 'rb').read()
-    chunks = toc_chunks(rgn)
-    stoff, stsize = struct.unpack_from('<II', rgn, 12)
-    _t, _size, nf = struct.unpack_from('<IIH', rgn, stoff)
-    o = stoff + 10
-    for _ in range(nf):
-        lbl = rgn[o:o+4].decode('latin1'); o += 20
-    gffi_loc = toc_chunks(rgn)['GFFI'][0][0]
-    count, base = struct.unpack_from('<II', rgn, gffi_loc)
+    obj = open(obj_p, 'rb').read()
+    rchunks = toc_chunks(rgn)
+    ochunks = toc_chunks(obj)
+    rn = int(re.search(r'RGN([0-9A-Fa-f]+)', os.path.basename(rgn_p)).group(1), 16)
+
+    roff = list(rchunks['RMAP'].values())[0][0]
+    gmaps = list(rchunks.get('GMAP', {}).values())
+    goff = gmaps[0][0] if gmaps else None
+    etabs = list(rchunks.get('ETAB', {}).values())
+    etab_loc, etab_len = etabs[0] if etabs else (None, 0)
+    heap_loc = list(rchunks['GFFI'].values())[0][0]
+    count, _base = struct.unpack_from('<II', rgn, heap_loc)
     entries = []
     for i in range(count - 1):
-        s_, oo = struct.unpack_from('<II', rgn, gffi_loc + 8 + i*8)
+        s_, oo = struct.unpack_from('<II', rgn, heap_loc + 8 + i*8)
         entries.append((oo, s_))
-    tchunks = toc_chunks(rgn)
-    roff = list(tchunks['RMAP'].values())[0][0]
-    gmap_values = list(tchunks.get('GMAP', {}).values())
-    po, pl = toc_chunks(res)['CPAL'][pal_id]
+    po, _pl = toc_chunks(res)['CPAL'][pal_id]
     pal = res[po:po+768]
+
     W, H, T = 320, 200, 16
     frame = bytearray(W*H)
-    rn = int(re.search(r'RGN([0-9A-Fa-f]+)', os.path.basename(rgn_p)).group(1), 16)
-    # floors
+
+    # 1. floors
     for ty in range((H + T - 1)//T):
         for tx in range((W + T - 1)//T):
             mx, my = vx+tx, vy+ty
-            if mx >= 112 or my >= 112:
+            if mx >= 128 or my >= 98:
                 continue
-            rec = rgn[roff + my*112 + mx]
+            rec = rgn[roff + my*128 + mx]
             if rec >= len(entries):
                 continue
             oo, ss = entries[rec]
@@ -145,15 +149,15 @@ def main():
             for j in range(min(fh, H - ty*T)):
                 for i in range(min(fw, W - tx*T)):
                     frame[(ty*T+j)*W + tx*T+i] = px[j*fw+i]
-    # walls
-    if gmap_values:
-        goff = gmap_values[0][0]
+
+    # 2. walls
+    if goff is not None:
         for ty in range((H + T - 1)//T):
             for tx in range((W + T - 1)//T):
                 mx, my = vx+tx, vy+ty
-                if mx >= 112 or my >= 112:
+                if mx >= 128 or my >= 98:
                     continue
-                gv = rgn[goff + my*112 + mx]
+                gv = rgn[goff + my*128 + mx]
                 w_ = gv & 0x1F
                 if w_ == 0:
                     continue
@@ -177,6 +181,43 @@ def main():
                         v = px[j*fw+i]
                         if v:
                             frame[dy*W+dx] = v
+
+    # 3. ETAB entities: record -> |ojff_id| -> OJFF anchor -> BMP sprite
+    if etab_loc is not None:
+        n = etab_len // 8
+        for k in range(n):
+            ex, ey = struct.unpack_from('<hh', rgn, etab_loc + k*8)
+            zoff = struct.unpack_from('<b', rgn, etab_loc + k*8 + 4)[0]
+            mirrored = (rgn[etab_loc + k*8 + 5] & 0x80) != 0
+            oid = struct.unpack_from('<h', rgn, etab_loc + k*8 + 6)[0]
+            if oid < 0:
+                oid = -oid
+            oc = ochunks.get('OJFF', {}).get(oid)
+            if oc is None or oc[1] < 0x0E:
+                continue
+            ol = oc[0]
+            xoff, yoff = struct.unpack_from('<hh', obj, ol+2)
+            bmp_id = struct.unpack_from('<H', obj, ol+12)[0]
+            bc = ochunks.get('BMP ', {}).get(bmp_id)
+            if bc is None:
+                continue
+            bl, bln = bc
+            px, fw, fh = decode_tile(obj[bl:bl+bln])
+            if px is None:
+                continue
+            sx, sy = ex - xoff - vx*T, ey - yoff - zoff - vy*T
+            for j in range(fh):
+                dy = sy+j
+                if dy < 0 or dy >= H:
+                    continue
+                for i in range(fw):
+                    dx = sx+i
+                    if dx < 0 or dx >= W:
+                        continue
+                    v = px[j*fw + (fw-1-i if mirrored else i)]
+                    if v:
+                        frame[dy*W+dx] = v
+
     with open(out, 'wb') as f:
         f.write(f'P6\n{W} {H}\n255\n'.encode())
         for i in frame:
