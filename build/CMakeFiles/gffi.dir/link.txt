@@ -1,0 +1,1 @@
+/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/gcc -Wl,--dependency-file=CMakeFiles/gffi.dir/link.d CMakeFiles/gffi.dir/tools/gffi.c.o -o gffi  libdarksun.a

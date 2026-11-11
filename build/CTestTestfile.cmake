@@ -1,0 +1,10 @@
+# CMake generated Testfile for 
+# Source directory: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun
+# Build directory: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build
+# 
+# This file includes the relevant testing commands required for 
+# testing this directory and lists subdirectories to be tested as well.
+add_test(arena "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/test_arena")
+set_tests_properties(arena PROPERTIES  _BACKTRACE_TRIPLES "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/CMakeLists.txt;20;add_test;/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/CMakeLists.txt;0;")
+add_test(gff "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/test_gff")
+set_tests_properties(gff PROPERTIES  _BACKTRACE_TRIPLES "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/CMakeLists.txt;24;add_test;/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/CMakeLists.txt;0;")

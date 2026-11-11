@@ -7,6 +7,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 add_library(darksun
     engine/src/sys/arena.c
     engine/src/sys/palette.c
+    engine/src/gff/gff.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -17,6 +18,13 @@ add_executable(test_arena tests/test_arena.c)
 target_link_libraries(test_arena PRIVATE darksun)
 enable_testing()
 add_test(NAME arena COMMAND test_arena)
+
+add_executable(test_gff tests/test_gff.c)
+target_link_libraries(test_gff PRIVATE darksun)
+add_test(NAME gff COMMAND test_gff)
+
+add_executable(gffi tools/gffi.c)
+target_link_libraries(gffi PRIVATE darksun)
 
 add_executable(dsun apps/dsun/main.c)
 target_link_libraries(dsun PRIVATE darksun platform_null)

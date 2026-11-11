@@ -1,0 +1,1 @@
+/nix/store/0592hadxldzhhd3ppc6nskslzd39fwlz-gcc-wrapper-15.3.0/bin/gcc -Wl,--dependency-file=CMakeFiles/test_arena.dir/link.d CMakeFiles/test_arena.dir/tests/test_arena.c.o -o test_arena  libdarksun.a

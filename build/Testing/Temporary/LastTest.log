@@ -1,0 +1,35 @@
+Start testing: Nov 11 16:42 CET
+----------------------------------------------------------
+1/2 Testing: arena
+1/2 Test: arena
+Command: "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/test_arena"
+Directory: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build
+"arena" start time: Nov 11 16:42 CET
+Output:
+----------------------------------------------------------
+test_arena: OK
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"arena" end time: Nov 11 16:42 CET
+"arena" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/2 Testing: gff
+2/2 Test: gff
+Command: "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/test_gff"
+Directory: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build
+"gff" start time: Nov 11 16:42 CET
+Output:
+----------------------------------------------------------
+test_gff: OK
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"gff" end time: Nov 11 16:42 CET
+"gff" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Nov 11 16:42 CET
