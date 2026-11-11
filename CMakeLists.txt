@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.16)
+project(darksun C)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+add_library(darksun
+    engine/src/sys/arena.c
+    engine/src/sys/palette.c
+)
+target_include_directories(darksun PUBLIC engine/include)
+
+add_library(platform_null OBJECT platform/null/null_platform.c)
+target_link_libraries(platform_null PUBLIC darksun)
+
+add_executable(test_arena tests/test_arena.c)
+target_link_libraries(test_arena PRIVATE darksun)
+enable_testing()
+add_test(NAME arena COMMAND test_arena)
+
+add_executable(dsun apps/dsun/main.c)
+target_link_libraries(dsun PRIVATE darksun platform_null)
+
+option(WITH_SDL3 "Build the SDL3 platform backend" ON)
+if(WITH_SDL3)
+    find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
+    add_library(platform_sdl3 OBJECT platform/sdl3/sdl3_platform.c)
+    target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3)
+    target_compile_definitions(dsun PRIVATE WITH_SDL3)
+    target_link_libraries(dsun PRIVATE platform_sdl3)
+endif()
