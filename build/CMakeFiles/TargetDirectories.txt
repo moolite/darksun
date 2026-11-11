@@ -3,6 +3,8 @@
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles/test_arena.dir
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles/test_gff.dir
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles/gffi.dir
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles/dsrender.dir
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles/test_render.dir
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles/dsun.dir
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles/platform_sdl3.dir
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/CMakeFiles/test.dir

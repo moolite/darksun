@@ -1,8 +1,45 @@
 #!/usr/bin/env python3
 """render_region.py — python reference for dsrender (M2 golden test).
 Usage: render_region.py REGION.GFF RESOURCE.GFF [vtx vty] OUT.ppm
-Byte-identical target to the C renderer's PPM output."""
+Implements the DS1 TILE RLE codec (per OpenDS image-extract, round-trip
+proven): bottom-up rows, spans {startx, flags, unused, clen, codes},
+even code = literals (code/2+1), odd = repeat (code/2+1)."""
 import struct, sys
+
+def decode_tile(seg):
+    W = H = 16
+    px = bytearray(W*H)
+    p, rows = 14, 0
+    while p < len(seg) and rows < H:
+        rn = seg[p]; p += 1
+        if rn == 0xFF: break
+        if rn >= H: return None
+        ir = H - rn - 1
+        while True:
+            if p + 4 > len(seg): return None
+            if p + 4 + seg[p+3] > len(seg): return None
+            sx, flags, _unk, clen = seg[p], seg[p+1], seg[p+2], seg[p+3]
+            p += 4
+            if flags & 1: sx += 256
+            i = 0
+            while i < clen:
+                code = seg[p+i]; i += 1
+                run = code // 2 + 1
+                if code % 2 == 0:
+                    for _ in range(run):
+                        if i >= clen: return None
+                        if sx < W: px[ir*W+sx] = seg[p+i]
+                        i += 1; sx += 1
+                else:
+                    if i >= clen: return None
+                    rep = seg[p+i]; i += 1
+                    for _ in range(run):
+                        if sx < W: px[ir*W+sx] = rep
+                        sx += 1
+            p += clen
+            if flags & 0x80: break
+        rows += 1
+    return px
 
 def main():
     rgn_p, res_p, out = sys.argv[1], sys.argv[2], sys.argv[5] if len(sys.argv) > 5 else sys.argv[4]
@@ -35,18 +72,8 @@ def main():
             rec = rgn[roff + my*112 + mx]
             if rec >= len(entries): continue
             oo, ss = entries[rec]
-            seg = rgn[oo:oo+ss]
-            p, row = 14, 0
-            px = bytearray(T*T)
-            while p + 5 <= len(seg) and row < T:
-                if seg[p+2] != 0x80 or seg[p+3] != 0x10: break
-                ln = seg[p+4]
-                n = (ln - 1) if ln else 0
-                n = min(n, len(seg)-(p+5), T)
-                for i in range(n):
-                    px[row*T+i] = seg[p+5+i]
-                p += 5 + ln
-                row += 1
+            px = decode_tile(rgn[oo:oo+ss])
+            if px is None: continue
             for j in range(T):
                 dy = ty*T+j
                 if dy >= H: break

@@ -192,6 +192,32 @@ gffi/fast:
 .PHONY : gffi/fast
 
 #=============================================================================
+# Target rules for targets named dsrender
+
+# Build rule for target.
+dsrender: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 dsrender
+.PHONY : dsrender
+
+# fast build rule for target.
+dsrender/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsrender.dir/build.make CMakeFiles/dsrender.dir/build
+.PHONY : dsrender/fast
+
+#=============================================================================
+# Target rules for targets named test_render
+
+# Build rule for target.
+test_render: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_render
+.PHONY : test_render
+
+# fast build rule for target.
+test_render/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_render.dir/build.make CMakeFiles/test_render.dir/build
+.PHONY : test_render/fast
+
+#=============================================================================
 # Target rules for targets named dsun
 
 # Build rule for target.
@@ -264,6 +290,30 @@ engine/src/gff/gff.s: engine/src/gff/gff.c.s
 engine/src/gff/gff.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/gff/gff.c.s
 .PHONY : engine/src/gff/gff.c.s
+
+engine/src/res/res.o: engine/src/res/res.c.o
+.PHONY : engine/src/res/res.o
+
+# target to build an object file
+engine/src/res/res.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/res/res.c.o
+.PHONY : engine/src/res/res.c.o
+
+engine/src/res/res.i: engine/src/res/res.c.i
+.PHONY : engine/src/res/res.i
+
+# target to preprocess a source file
+engine/src/res/res.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/res/res.c.i
+.PHONY : engine/src/res/res.c.i
+
+engine/src/res/res.s: engine/src/res/res.c.s
+.PHONY : engine/src/res/res.s
+
+# target to generate assembly for a file
+engine/src/res/res.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/darksun.dir/build.make CMakeFiles/darksun.dir/engine/src/res/res.c.s
+.PHONY : engine/src/res/res.c.s
 
 engine/src/sys/arena.o: engine/src/sys/arena.c.o
 .PHONY : engine/src/sys/arena.o
@@ -409,6 +459,54 @@ tests/test_gff.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_gff.dir/build.make CMakeFiles/test_gff.dir/tests/test_gff.c.s
 .PHONY : tests/test_gff.c.s
 
+tests/test_render.o: tests/test_render.c.o
+.PHONY : tests/test_render.o
+
+# target to build an object file
+tests/test_render.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_render.dir/build.make CMakeFiles/test_render.dir/tests/test_render.c.o
+.PHONY : tests/test_render.c.o
+
+tests/test_render.i: tests/test_render.c.i
+.PHONY : tests/test_render.i
+
+# target to preprocess a source file
+tests/test_render.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_render.dir/build.make CMakeFiles/test_render.dir/tests/test_render.c.i
+.PHONY : tests/test_render.c.i
+
+tests/test_render.s: tests/test_render.c.s
+.PHONY : tests/test_render.s
+
+# target to generate assembly for a file
+tests/test_render.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/test_render.dir/build.make CMakeFiles/test_render.dir/tests/test_render.c.s
+.PHONY : tests/test_render.c.s
+
+tools/dsrender.o: tools/dsrender.c.o
+.PHONY : tools/dsrender.o
+
+# target to build an object file
+tools/dsrender.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsrender.dir/build.make CMakeFiles/dsrender.dir/tools/dsrender.c.o
+.PHONY : tools/dsrender.c.o
+
+tools/dsrender.i: tools/dsrender.c.i
+.PHONY : tools/dsrender.i
+
+# target to preprocess a source file
+tools/dsrender.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsrender.dir/build.make CMakeFiles/dsrender.dir/tools/dsrender.c.i
+.PHONY : tools/dsrender.c.i
+
+tools/dsrender.s: tools/dsrender.c.s
+.PHONY : tools/dsrender.s
+
+# target to generate assembly for a file
+tools/dsrender.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/dsrender.dir/build.make CMakeFiles/dsrender.dir/tools/dsrender.c.s
+.PHONY : tools/dsrender.c.s
+
 tools/gffi.o: tools/gffi.c.o
 .PHONY : tools/gffi.o
 
@@ -443,18 +541,23 @@ help:
 	@echo "... rebuild_cache"
 	@echo "... test"
 	@echo "... darksun"
+	@echo "... dsrender"
 	@echo "... dsun"
 	@echo "... gffi"
 	@echo "... platform_null"
 	@echo "... platform_sdl3"
 	@echo "... test_arena"
 	@echo "... test_gff"
+	@echo "... test_render"
 	@echo "... apps/dsun/main.o"
 	@echo "... apps/dsun/main.i"
 	@echo "... apps/dsun/main.s"
 	@echo "... engine/src/gff/gff.o"
 	@echo "... engine/src/gff/gff.i"
 	@echo "... engine/src/gff/gff.s"
+	@echo "... engine/src/res/res.o"
+	@echo "... engine/src/res/res.i"
+	@echo "... engine/src/res/res.s"
 	@echo "... engine/src/sys/arena.o"
 	@echo "... engine/src/sys/arena.i"
 	@echo "... engine/src/sys/arena.s"
@@ -473,6 +576,12 @@ help:
 	@echo "... tests/test_gff.o"
 	@echo "... tests/test_gff.i"
 	@echo "... tests/test_gff.s"
+	@echo "... tests/test_render.o"
+	@echo "... tests/test_render.i"
+	@echo "... tests/test_render.s"
+	@echo "... tools/dsrender.o"
+	@echo "... tools/dsrender.i"
+	@echo "... tools/dsrender.s"
 	@echo "... tools/gffi.o"
 	@echo "... tools/gffi.i"
 	@echo "... tools/gffi.s"

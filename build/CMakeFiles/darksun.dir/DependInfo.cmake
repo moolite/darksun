@@ -9,6 +9,7 @@ set(CMAKE_DEPENDS_LANGUAGES
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/gff/gff.c" "CMakeFiles/darksun.dir/engine/src/gff/gff.c.o" "gcc" "CMakeFiles/darksun.dir/engine/src/gff/gff.c.o.d"
+  "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/res/res.c" "CMakeFiles/darksun.dir/engine/src/res/res.c.o" "gcc" "CMakeFiles/darksun.dir/engine/src/res/res.c.o.d"
   "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/sys/arena.c" "CMakeFiles/darksun.dir/engine/src/sys/arena.c.o" "gcc" "CMakeFiles/darksun.dir/engine/src/sys/arena.c.o.d"
   "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/sys/palette.c" "CMakeFiles/darksun.dir/engine/src/sys/palette.c.o" "gcc" "CMakeFiles/darksun.dir/engine/src/sys/palette.c.o.d"
   )

@@ -77,6 +77,37 @@ CMakeFiles/darksun.dir/engine/src/gff/gff.c.o: /home/lor/lib/src/git.sr.ht/~zenl
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/select.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/types.h
 
+CMakeFiles/darksun.dir/engine/src/res/res.c.o: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/res/res.c \
+  /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/arena.h \
+  /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/gff.h \
+  /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/res.h \
+  /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stddef.h \
+  /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdint.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/libc-header-start.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/long-double.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-intn.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-least.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-uintn.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/string_fortified.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/strings_fortified.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/time64.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/timesize.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__locale_t.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/locale_t.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/typesizes.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wchar.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wordsize.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/features-time64.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/features.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/gnu/stubs-64.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/gnu/stubs.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdc-predef.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdint.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/string.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/strings.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/cdefs.h
+
 CMakeFiles/darksun.dir/engine/src/sys/arena.c.o: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/sys/arena.c \
   /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/arena.h \
   /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stddef.h \
@@ -163,6 +194,10 @@ CMakeFiles/darksun.dir/engine/src/sys/palette.c.o: /home/lor/lib/src/git.sr.ht/~
 
 
 /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/sys/palette.c:
+
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/res.h:
+
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/src/res/res.c:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/types.h:
 

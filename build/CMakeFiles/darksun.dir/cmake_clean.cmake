@@ -1,6 +1,8 @@
 file(REMOVE_RECURSE
   "CMakeFiles/darksun.dir/engine/src/gff/gff.c.o"
   "CMakeFiles/darksun.dir/engine/src/gff/gff.c.o.d"
+  "CMakeFiles/darksun.dir/engine/src/res/res.c.o"
+  "CMakeFiles/darksun.dir/engine/src/res/res.c.o.d"
   "CMakeFiles/darksun.dir/engine/src/sys/arena.c.o"
   "CMakeFiles/darksun.dir/engine/src/sys/arena.c.o.d"
   "CMakeFiles/darksun.dir/engine/src/sys/palette.c.o"
