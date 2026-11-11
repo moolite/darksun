@@ -29,33 +29,24 @@ per entry: { u32 size, u32 offset }   -- offsets chain: off[i] = off[i-1]+size[i
 
 Chain verified: last record ends exactly at RMAP start in RGN02 and RGN1C.
 
-### Heap records = tilesets (mostly confirmed)
+### Heap records = TILE resources (RLE codec, confirmed via OpenDS)
 
-Every record: 16 rows, header 14 bytes:
-
-```
-u32 next_record_size
-u16 1            u16 10 (?)
-u16 0            u16 16 (width)  u16 16 (height)
-```
-
-Rows (variable length!):
+Records are 16x16 TILE images in the DS1 RLE codec (per OpenDS
+`image-extract`, round-trip proven; our C decoder reproduces it):
 
 ```
-u16 row_index (0..15)
-u8 0x80  u8 0x10
-u8  len          -- bytes of pixel data that follow
-u8  param        -- varies per row (0x00..0x1e); meaning UNKNOWN
-u8  pixels[len-1]
+record: 14-byte header, then rows BOTTOM-UP:
+row:    u8 row_num (0xFF = end of image; img_y = 15 - row_num)
+span:   u8 startx, u8 flags, u8 unused, u8 clen, clen code-bytes
+        flags bit0: startx += 256;  bit7: last span of this row
+codes:  even code -> code/2+1 literal palette indices follow
+        odd  code -> next byte repeated code/2+1 times
 ```
 
-Pixels are palette indices; rows decode cleanly as **literal pixels** and the
-textures render as coherent dithered stone/door patterns
-(`rgn.py FILE N` renders a record as ASCII). Remaining uncertainty: some rows
-contain bytes < 0x10 mid-row — either legit dark palette entries or an RLE
-op we haven't pinned down (run-length hypotheses tested and rejected at
-<5% fit; literals are the best model so far). Bottom rows occasionally shorter
-(<16 px) — possibly perspective edges.
+Our earlier "literal rows + mystery param byte" reading was wrong: the
+byte we called `param` (mostly 0x1e) is the RLE length code for a 16-pixel
+literal run. Verified by rendering RGN02 through both the C engine and an
+independent python implementation — byte-identical PPMs, coherent textures.
 
 ### RMAP / GMAP (confirmed by rendering)
 
