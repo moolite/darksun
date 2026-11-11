@@ -24,6 +24,10 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-intn.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-least.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-uintn.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio2-decl.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio2.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio_lim.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-bsearch.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-float.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib.h \
@@ -37,14 +41,18 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/FILE.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__FILE.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__fpos64_t.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__fpos_t.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__locale_t.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__mbstate_t.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__sigset_t.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/clock_t.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/clockid_t.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/cookie_io_functions_t.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/locale_t.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/mbstate_t.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/sigset_t.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/struct_FILE.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/struct_timespec.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/struct_timeval.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/time_t.h \
@@ -66,6 +74,7 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/inttypes.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdc-predef.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdint.h \
+  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdio.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdlib.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/string.h \
   /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/strings.h \
@@ -139,21 +148,23 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_tray.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_touch.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_time.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wchar2.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_thread.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_gpu.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_storage.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_platform.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_stdinc.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wchar2-decl.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_scancode.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_begin_code.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_render.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/uintn-identity.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/wint_t.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio2-decl.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/select-decl.h:
 
@@ -171,6 +182,12 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/clockid_t.h:
 
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__fpos_t.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_error.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_platform_defines.h:
+
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/struct_timeval.h:
@@ -181,35 +198,31 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/wchar.h:
 
-/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/platform.h:
-
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/struct_mutex.h:
+
+/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/engine/include/engine/platform.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_messagebox.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_power.h:
 
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_sensor.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/strings_fortified.h:
+
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/floatn-common.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-intn.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_misc.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/timesize.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/time_t.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_log.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endian.h:
-
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/atomic_wide_counter.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_touch.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio2.h:
 
 /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdint.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_locale.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitstatus.h:
 
 /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdbool.h:
 
@@ -221,15 +234,15 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_guid.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_storage.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_clipboard.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_mutex.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_video.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endianness.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_timer.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wchar.h:
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/cookie_io_functions_t.h:
 
 /nix/store/0bchm5z0mbr7agdjg40yj778marg93rw-gcc-15.3.0/lib/gcc/x86_64-unknown-linux-gnu/15.3.0/include/stdarg.h:
 
@@ -241,17 +254,13 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/floatn.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/alloca.h:
-
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/libc-header-start.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_bits.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/pthreadtypes.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__FILE.h:
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/struct_FILE.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__mbstate_t.h:
 
@@ -260,6 +269,14 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/long-double.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_blendmode.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/string_fortified.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-float.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_asyncio.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/select.h:
 
@@ -271,17 +288,33 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_iostream.h:
 
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/pthreadtypes-arch.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_joystick.h:
+
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/inttypes.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/select2.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_stdinc.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdint-least.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_assert.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/features-time64.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_misc.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/timesize.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/time_t.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_log.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/endian.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio_lim.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/alloca.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-bsearch.h:
 
@@ -291,35 +324,61 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_pen.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib-float.h:
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitstatus.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/string_fortified.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_timer.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdlib.h:
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wchar.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_asyncio.h:
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wchar2-decl.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_joystick.h:
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_begin_code.h:
 
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/pthreadtypes-arch.h:
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/wchar2.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_gpu.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_platform.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__FILE.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/features-time64.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_system.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/features.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/gnu/stubs-64.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/gnu/stubs.h:
 
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__fpos64_t.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/strings.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_atomic.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_surface.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/endian.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdc-predef.h:
+
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdint.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdio.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/byteswap.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdlib.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_atomic.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/strings.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_thread.h:
-
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/cdefs.h:
+
+/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_gamepad.h:
+
+/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/select.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/types.h:
 
@@ -327,17 +386,9 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_camera.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_mutex.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_clipboard.h:
-
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_close_code.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_process.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/features.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_system.h:
 
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitflags.h:
 
@@ -351,19 +402,9 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_endian.h:
 
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_error.h:
-
 /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/thread-shared-types.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_filesystem.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/sys/select.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_gamepad.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/strings_fortified.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_sensor.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_init.h:
 
@@ -384,17 +425,3 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: /home/lor/lib/src/
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_mouse.h:
 
 /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_oldnames.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_platform_defines.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_render.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_scancode.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/endian.h:
-
-/nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdc-predef.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_surface.h:
-
-/nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_time.h:

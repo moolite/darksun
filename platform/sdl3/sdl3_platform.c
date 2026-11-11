@@ -76,6 +76,11 @@ static int sdl3_video_init(engine_platform *p, int w, int h,
     sdl3_state *s = (sdl3_state *)calloc(1, sizeof(*s));
     if (!s)
         return -1;
+    /* This system's Wayland has no working EGL/Vulkan renderer and the
+     * software renderer cannot attach to Wayland windows; XWayland is
+     * always available. Default to x11 unless the user pins a driver. */
+    if (!forced_driver)
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         fprintf(stderr, "sdl3: SDL_Init failed: %s\n", SDL_GetError());
         free(s);
