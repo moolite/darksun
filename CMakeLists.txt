@@ -45,6 +45,10 @@ add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
 add_test(NAME gplvm COMMAND test_gplvm)
 
+add_executable(test_mas tests/test_mas.c)
+target_link_libraries(test_mas PRIVATE darksun)
+add_test(NAME mas COMMAND test_mas)
+
 add_executable(gpldis tools/gpldis.c)
 target_link_libraries(gpldis PRIVATE darksun)
 

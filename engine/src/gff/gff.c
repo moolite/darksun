@@ -281,21 +281,39 @@ int gff_index_chunks(gff_file *f)
         }
     }
 
+    /* pass 2 structure: segmented types reference the seg_loc_id-th GFFI
+     * chunk via a secondary table; GFFI may appear anywhere in the TOC
+     * (GPLDATA has it LAST), so all indexed chunks (incl. GFFI) are
+     * collected in loop 1 and segmented types resolve in loop 2. */
+    struct { char kind[5]; uint32_t hdr; } seg[64];
+    int nseg = 0;
+
     for (i = 0; i < num_types; i++) {
         char kind[5];
         uint32_t raw_count, chunk_count, e;
-        if (cursor + 8 > toc_len)
-            return -1;
+        if ((uint64_t)cursor + 8 > (uint64_t)toc_len)
+            { fprintf(stderr, "gff: -1 B (type hdr)\n"); return -1; }
         memcpy(kind, toc + cursor, 4);
         kind[4] = '\0';
         raw_count = rd_u32(toc + cursor + 4);
         cursor += 8;
         chunk_count = raw_count & 0x7FFFFFFFu;
         if (raw_count & 0x80000000u) {
-            if (resolve_segmented(f, kind, toc, &cursor, gffi, ngffi) != 0)
-                return -1;
+            if (nseg < 64) {
+                memcpy(seg[nseg].kind, kind, 5);
+                seg[nseg].hdr = cursor;
+                nseg++;
+            }
+            /* skip seg header (12) + ne seg entries (8 each) */
+            {
+                uint64_t ne = rd_u32(toc + cursor + 8);
+                if ((uint64_t)cursor + 12 + ne * 8 > (uint64_t)toc_len)
+                    { fprintf(stderr, "gff: -1 A (seg skip) type=%.4s\n", kind); return -1; }
+                cursor = (uint32_t)(cursor + 12 + ne * 8);
+            }
         } else {
-            if (cursor + chunk_count * 12 > toc_len)
+            if ((uint64_t)cursor + (uint64_t)chunk_count * 12 >
+                (uint64_t)toc_len)
                 return -1;
             for (e = 0; e < chunk_count; e++) {
                 int32_t id = (int32_t)rd_u32(toc + cursor);
@@ -309,6 +327,60 @@ int gff_index_chunks(gff_file *f)
                     ngffi++;
                 }
             }
+        }
+    }
+
+    /* pass 2: resolve segmented types (TOC order) */
+    for (i = 0; i < nseg; i++) {
+        const char *kind = seg[i].kind;
+        uint32_t scursor = seg[i].hdr;
+        int32_t seg_loc_id;
+        uint32_t num_entries, entry_index = 0, k, runs = 0, e2;
+        uint32_t entry_count, table_start;
+        int32_t run_first, run_num;
+
+        if ((uint64_t)scursor + 12 > (uint64_t)toc_len)
+            { fprintf(stderr, "gff: -1 D (pass2 hdr) %s\n", kind); return -1; }
+        seg_loc_id = (int32_t)rd_u32(toc + scursor + 4);
+        num_entries = rd_u32(toc + scursor + 8);
+        if (seg_loc_id < 0 || seg_loc_id >= ngffi)
+            { fprintf(stderr, "gff: -1 E (seg_loc_id=%d ngffi=%d) %s\n", seg_loc_id, ngffi, kind); return -1; }
+        table_start = gffi[seg_loc_id].location;
+        if ((uint64_t)table_start + 4 > (uint64_t)f->size)
+            { fprintf(stderr, "gff: -1 F (table_start)\n"); return -1; }
+        entry_count = rd_u32(f->bytes + table_start);
+
+        scursor += 12; /* skip seg header (seg_count, seg_loc_id, num_entries) */
+        for (e2 = 0; e2 < num_entries; e2++, scursor += 8) {
+            int32_t rn;
+            if ((uint64_t)scursor + 8 > (uint64_t)toc_len)
+                return -1;
+            rn = (int32_t)rd_u32(toc + scursor + 4);
+            runs += rn > 0 ? (uint32_t)rn : 0;
+        }
+        if (runs != entry_count)
+            { fprintf(stderr, "gff: -1 G (runs=%u entry_count=%u) %s\n", runs, entry_count, kind); return -1; }
+
+        for (e2 = 0; e2 < num_entries; e2++) {
+            if ((uint64_t)scursor + 8 > (uint64_t)toc_len)
+                { fprintf(stderr, "gff: -1 H (run hdr)\n"); return -1; }
+            run_first = (int32_t)rd_u32(toc + scursor);
+            run_num = (int32_t)rd_u32(toc + scursor + 4);
+            scursor += 8;
+            if (run_num <= 0)
+                continue;
+            for (k = 0; k < (uint32_t)run_num; k++) {
+                uint64_t ep = (uint64_t)table_start + 4 +
+                              (uint64_t)(entry_index + k) * 8;
+                uint32_t loc, len;
+                if (ep + 8 > (uint64_t)f->size)
+                    { fprintf(stderr, "gff: -1 I (entry)\n"); return -1; }
+                loc = rd_u32(f->bytes + (size_t)ep);
+                len = rd_u32(f->bytes + (size_t)ep + 4);
+                if (chunk_push(f, kind, run_first + (int32_t)k, loc, len) != 0)
+                    { fprintf(stderr, "gff: -1 J (push) %s id=%d loc=%u len=%u fsize=%zu entry_index=%u k=%u\n", kind, (int)(run_first + (int32_t)k), loc, len, f->size, entry_index, k); return -1; }
+            }
+            entry_index += (uint32_t)run_num;
         }
     }
     return f->nchunks;

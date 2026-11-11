@@ -13,6 +13,7 @@
 
 #define MAX_VARS 8192
 #define MAX_STACK 256
+#define MAX_TRIGGERS 512
 
 #define EXTENDED_VAR 0x40
 #define OPERATOR_OFFSET 0xD0
@@ -35,6 +36,8 @@ struct gpl_vm {
     int32_t chunk;
     const uint8_t *code;
     size_t code_len, pc;
+    gpl_trigger triggers[MAX_TRIGGERS];
+    int ntriggers;
 };
 
 gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata)
@@ -491,4 +494,135 @@ int gpl_vm_run(gpl_vm *v, int32_t chunk_id, size_t entry)
     v->code = gff_file_bytes(v->gpldata) + c->location;
     v->code_len = c->length;
     return gpl_vm_run_code(v, v->code, v->code_len, entry);
+}
+
+/* --- triggers (region MAS master script) ---
+ *
+ * Trigger-registering opcodes per OpenDS region-formats.md:
+ * entity: 0x65 attack, 0x66 look, 0x6C pickup, 0x6D use, 0x6E talkto,
+ * 0x6F noorders (handler, chunk, NAME), 0x70 usewith (+2nd object),
+ * 0x1B/0x1C inlos/notinlos (handler, chunk, NAME, radius);
+ * area: 0x68/0x69 move/door tile (x, y, handler, chunk, flag),
+ * 0x6A/0x6B move/door box (x, y, w, h, handler, chunk, flag). */
+static struct {
+    unsigned op;
+    int nparams;
+    int area;
+} const TRIGGER_OPS[] = {
+    {0x65, 3, 0}, {0x66, 3, 0}, {0x6C, 3, 0}, {0x6D, 3, 0}, {0x6E, 3, 0},
+    {0x6F, 3, 0}, {0x70, 4, 0}, {0x1B, 4, 0}, {0x1C, 4, 0}, {0x68, 5, 1},
+    {0x69, 5, 1}, {0x6A, 7, 1}, {0x6B, 7, 1},
+};
+
+int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
+                             int region_number)
+{
+    size_t pos = 0;
+    int registered = 0;
+    (void)region_number;
+    while (pos < len) {
+        unsigned op = mas[pos];
+        size_t np = 0, i;
+        long vals[8];
+        int is_trigger = 0, area = 0;
+        for (i = 0; i < (int)(sizeof(TRIGGER_OPS) / sizeof(TRIGGER_OPS[0]));
+             i++) {
+            if (TRIGGER_OPS[i].op == op) {
+                np = (size_t)TRIGGER_OPS[i].nparams;
+                area = TRIGGER_OPS[i].area;
+                is_trigger = 1;
+                break;
+            }
+        }
+        pos++;
+        if (!is_trigger) {
+            int kind = gpl_param_kind(op);
+            if (kind == GPL_P_CUSTOM)
+                continue;
+            if (kind == GPL_P_FIXED) {
+                int n = gpl_param_count(op);
+                for (i = 0; i < n; i++) {
+                    long val;
+                    size_t used = eval_expr(v, mas, len, pos, &val);
+                    if (!used)
+                        return registered;
+                    pos += used;
+                }
+            } else if (kind == GPL_P_LOADVAR) {
+                long val;
+                size_t used = eval_expr(v, mas, len, pos, &val);
+                if (!used)
+                    break;
+                pos += used + 2;
+            }
+            continue;
+        }
+        memset(vals, 0, sizeof(vals));
+        for (i = 0; i < (int)np; i++) {
+            size_t used = eval_expr(v, mas, len, pos, &vals[i]);
+            if (!used)
+                break;
+            pos += used;
+        }
+        if ((int)i != (int)np)
+            break;
+        if (v->ntriggers < MAX_TRIGGERS) {
+            gpl_trigger *t = &v->triggers[v->ntriggers++];
+            memset(t, 0, sizeof(*t));
+            t->kind = op;
+            t->object = -1;
+            if (area) {
+                if (op == 0x6A || op == 0x6B) {
+                    t->x = (int)vals[0]; t->y = (int)vals[1];
+                    t->w = (int)vals[2]; t->h = (int)vals[3];
+                    t->entry = (size_t)vals[4];
+                    t->chunk = vals[5];
+                    t->aux = vals[6];
+                } else {
+                    t->x = (int)vals[0]; t->y = (int)vals[1];
+                    t->entry = (size_t)vals[2];
+                    t->chunk = vals[3];
+                    t->aux = vals[4];
+                }
+            } else {
+                t->entry = (size_t)vals[0];
+                t->chunk = vals[1];
+                t->object = vals[2];
+            }
+            registered++;
+        }
+    }
+    return registered;
+}
+
+int gpl_vm_trigger_count(const gpl_vm *v)
+{
+    return v->ntriggers;
+}
+
+const gpl_trigger *gpl_vm_trigger_at(const gpl_vm *v, int i)
+{
+    if (i < 0 || i >= v->ntriggers)
+        return NULL;
+    return &v->triggers[i];
+}
+
+const gpl_trigger *gpl_vm_find_tile_trigger(const gpl_vm *v, int x, int y)
+{
+    int i;
+    for (i = 0; i < v->ntriggers; i++) {
+        const gpl_trigger *t = &v->triggers[i];
+        int area = t->kind == 0x68 || t->kind == 0x69 || t->kind == 0x6A ||
+                   t->kind == 0x6B;
+        if (!area)
+            continue;
+        if (t->kind == 0x68 || t->kind == 0x69) {
+            if (t->x == x && t->y == y)
+                return t;
+        } else if (x >= t->x && x < t->x + t->w && y >= t->y &&
+                   y < t->y + t->h) {
+            return t;
+        }
+    }
+    return NULL;
 }

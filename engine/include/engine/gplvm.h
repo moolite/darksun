@@ -43,4 +43,31 @@ void gpl_vm_set(gpl_vm *v, const char *kind, unsigned id, long value);
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn);
 void gpl_vm_set_trace(gpl_vm *v, int enable);
 
+/* --- triggers (region MAS master script) --- */
+
+typedef struct gpl_trigger {
+    unsigned kind;      /* GPL opcode: 0x65 attack, 0x66 look, 0x68/69
+                         * move/door tile, 0x6A/6B move/door box,
+                         * 0x6C pickup, 0x6D use, 0x6E talkto,
+                         * 0x6F noorders, 0x70 usewith, 0x1B/0x1C inlos */
+    int32_t object;     /* object handle (negative NAME), -1 for area */
+    int x, y, w, h;     /* area coords (tile/box); 0 for entity triggers */
+    int32_t chunk;      /* GPL chunk to run */
+    size_t entry;       /* handler offset within the chunk */
+    int32_t aux;        /* extra operand (flag/radius/second object) */
+} gpl_trigger;
+
+/* Walk a MAS master script and collect trigger registrations.
+ * region_number selects the region the triggers belong to.
+ * Returns the number of triggers, -1 on malformed input. */
+int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
+                             int region_number);
+
+int gpl_vm_trigger_count(const gpl_vm *v);
+const gpl_trigger *gpl_vm_trigger_at(const gpl_vm *v, int i);
+
+/* Find an area (tile/box) trigger covering tile (x, y). Returns the
+ * trigger or NULL. */
+const gpl_trigger *gpl_vm_find_tile_trigger(const gpl_vm *v, int x, int y);
+
 #endif
