@@ -12,6 +12,8 @@ typedef struct null_state {
     int dump_nth; /* write every nth frame (default: only the last) */
     uint8_t *last;
     int last_size;
+    engine_palette pal;
+    int have_pal;
 } null_state;
 
 static int null_video_init(engine_platform *p, int w, int h,
@@ -45,8 +47,13 @@ static void null_present(engine_platform *p, const uint8_t *frame8, int pitch)
             for (x = 0; x < p->frame_w; x++) {
                 uint8_t idx = frame8[y * pitch + x];
                 uint8_t *rgb = s->last + (y * p->frame_w + x) * 3;
-                /* grayscale preview of the index (palette not kept here) */
-                rgb[0] = rgb[1] = rgb[2] = idx;
+                if (s->have_pal) {
+                    rgb[0] = s->pal.r[idx];
+                    rgb[1] = s->pal.g[idx];
+                    rgb[2] = s->pal.b[idx];
+                } else {
+                    rgb[0] = rgb[1] = rgb[2] = idx;
+                }
             }
     }
     s->frames++;
@@ -54,8 +61,11 @@ static void null_present(engine_platform *p, const uint8_t *frame8, int pitch)
 
 static void null_palette(engine_platform *p, const engine_palette *pal)
 {
-    (void)p;
-    (void)pal; /* PPM output is index-valued; colorization happens in tests */
+    null_state *s = (null_state *)p->priv;
+    if (s && pal) {
+        s->pal = *pal;
+        s->have_pal = 1;
+    }
 }
 
 static void null_poll(engine_platform *p, engine_input *out)

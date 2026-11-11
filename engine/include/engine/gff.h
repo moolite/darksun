@@ -64,6 +64,7 @@ int gff_def_fields(const gff_file *f, const gff_def *d, gff_field *out,
                    int max);
 
 /* Pointer into the loaded file (payload-relative helpers included). */
+engine_arena *gff_arena(const gff_file *f);
 const uint8_t *gff_file_bytes(const gff_file *f);
 const uint8_t *gff_payload(const gff_file *f);
 size_t gff_payload_len(const gff_file *f);

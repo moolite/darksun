@@ -6,7 +6,8 @@
 #include <string.h>
 
 struct gff_file {
-    uint8_t *bytes; /* whole file, arena-owned */
+    engine_arena *arena; /* owner of this struct + file bytes */
+    uint8_t *bytes;      /* whole file, arena-owned */
     size_t size;
     gff_header hdr;
 };
@@ -53,6 +54,7 @@ gff_file *gff_open(engine_arena *arena, const char *path)
         return NULL;
     }
     memset(f, 0, sizeof(*f));
+    f->arena = arena;
     f->bytes = (uint8_t *)engine_arena_alloc(arena, (size_t)len, 16);
     if (!f->bytes || fread(f->bytes, 1, (size_t)len, fp) != (size_t)len) {
         fclose(fp);
@@ -132,6 +134,11 @@ int gff_def_fields(const gff_file *f, const gff_def *d, gff_field *out,
         o += 20;
     }
     return n;
+}
+
+engine_arena *gff_arena(const gff_file *f)
+{
+    return f->arena;
 }
 
 const uint8_t *gff_file_bytes(const gff_file *f)

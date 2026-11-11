@@ -8,6 +8,7 @@ add_library(darksun
     engine/src/sys/arena.c
     engine/src/sys/palette.c
     engine/src/gff/gff.c
+    engine/src/res/res.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -25,6 +26,13 @@ add_test(NAME gff COMMAND test_gff)
 
 add_executable(gffi tools/gffi.c)
 target_link_libraries(gffi PRIVATE darksun)
+
+add_executable(dsrender tools/dsrender.c)
+target_link_libraries(dsrender PRIVATE darksun platform_null)
+
+add_executable(test_render tests/test_render.c)
+target_link_libraries(test_render PRIVATE darksun)
+add_test(NAME render COMMAND test_render)
 
 add_executable(dsun apps/dsun/main.c)
 target_link_libraries(dsun PRIVATE darksun platform_null)
