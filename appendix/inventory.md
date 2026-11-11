@@ -16,8 +16,8 @@ as they appear.
 | RESOURCE.GFF | 3,422,240 | GFFI v3.0 |
 | GPLDATA.GFF | 1,383,098 | graphics/data |
 | CINE.GFF | 3,088,376 | cinematics |
-| RGN02…RGNFF.GFF | 47–123 KB | 38 regions |
-| OBJEX.GFF / SEGOBJEX.GFF | ? | object templates |
+| RGN02…RGNFF.GFF | 47–123 KB | 38 regions (no RGN01, 0C, 10, 11, 13, 15–19, 20, 24, 25, 2E–FE) |
+| SEGOBJEX.GFF | 5,067,133 | object templates (SL has **no** OBJEX.GFF; WoTR has OBJEX.GFF instead, 6.8 MB) |
 | CHARSAVE/BACKSAVE/DARKSAVE/DARKRUN.GFF | 69 B–3 KB | saves |
 | GM1/GM2.BNK | ~24 KB | MIDI banks |
 | MIDITSR.EXE / GRAVIS.EXE | | Miles/Gravis audio support |
