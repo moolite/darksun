@@ -1,8 +1,16 @@
 /* sdl3_platform.c — modern desktop backend: SDL3 window + renderer,
- * keyboard input, audio stub. */
+ * keyboard input, audio stub.
+ *
+ * Video init resilience (ported from the ChampionsRemakeC fix): when the
+ * first SDL/video/renderer attempt fails — the classic Wayland setup with
+ * no working EGL/Vulkan where the software renderer cannot attach to a
+ * Wayland window — retry on X11 (XWayland) if the user didn't pin a
+ * driver and DISPLAY exists. The renderer itself also falls back to
+ * software explicitly before giving up. */
 #include "engine/platform.h"
 
 #include <SDL3/SDL.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -14,47 +22,110 @@ typedef struct sdl3_state {
     engine_palette pal;
 } sdl3_state;
 
-static int sdl3_video_init(engine_platform *p, int w, int h,
-                           const engine_palette *pal)
+static int sdl3_window_init(engine_platform *p, int w, int h)
 {
-    sdl3_state *s = (sdl3_state *)calloc(1, sizeof(*s));
-    if (!s)
-        return -1;
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
-        free(s);
-        return -1;
-    }
+    sdl3_state *s = (sdl3_state *)p->priv;
     s->win = SDL_CreateWindow("DarkSun", w * 3, h * 3,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!s->win)
-        goto fail;
+        return -1;
+    /* auto renderer, then explicit software (Wayland w/o EGL case) */
     s->ren = SDL_CreateRenderer(s->win, NULL);
+    if (!s->ren) {
+        SDL_ClearError();
+        s->ren = SDL_CreateRenderer(s->win, "software");
+    }
     if (!s->ren)
-        goto fail;
+        return -1;
     SDL_SetRenderLogicalPresentation(s->ren, w, h,
                                      SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
     s->tex = SDL_CreateTexture(s->ren, SDL_PIXELFORMAT_XRGB8888,
                                SDL_TEXTUREACCESS_STREAMING, w, h);
     if (!s->tex)
-        goto fail;
+        return -1;
     s->argb = (uint32_t *)malloc((size_t)w * (size_t)h * 4);
     if (!s->argb)
-        goto fail;
-    if (pal)
-        s->pal = *pal;
-    p->priv = s;
-    p->frame_w = w;
-    p->frame_h = h;
+        return -1;
     return 0;
-fail:
+}
+
+static void sdl3_window_teardown(engine_platform *p)
+{
+    sdl3_state *s = (sdl3_state *)p->priv;
+    if (!s)
+        return;
+    free(s->argb);
     if (s->tex)
         SDL_DestroyTexture(s->tex);
     if (s->ren)
         SDL_DestroyRenderer(s->ren);
     if (s->win)
         SDL_DestroyWindow(s->win);
-    free(s);
-    return -1;
+    s->argb = NULL;
+    s->tex = NULL;
+    s->ren = NULL;
+    s->win = NULL;
+}
+
+static int sdl3_video_init(engine_platform *p, int w, int h,
+                           const engine_palette *pal)
+{
+    const char *forced_driver = getenv("SDL_VIDEODRIVER");
+    char reason[256];
+    int can_retry_x11;
+    sdl3_state *s = (sdl3_state *)calloc(1, sizeof(*s));
+    if (!s)
+        return -1;
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+        fprintf(stderr, "sdl3: SDL_Init failed: %s\n", SDL_GetError());
+        free(s);
+        return -1;
+    }
+    p->priv = s;
+    p->frame_w = w;
+    p->frame_h = h;
+
+    if (sdl3_window_init(p, w, h) == 0) {
+        if (pal)
+            s->pal = *pal;
+        return 0;
+    }
+    snprintf(reason, sizeof(reason), "%s", SDL_GetError());
+    can_retry_x11 = (forced_driver == NULL) &&
+                    SDL_GetCurrentVideoDriver() != NULL &&
+                    strcmp(SDL_GetCurrentVideoDriver(), "x11") != 0 &&
+                    getenv("DISPLAY") != NULL;
+    sdl3_window_teardown(p);
+    SDL_Quit();
+
+    if (!can_retry_x11) {
+        fprintf(stderr, "sdl3: video init failed: %s\n", reason);
+        free(s);
+        p->priv = NULL;
+        return -1;
+    }
+    /* Wayland renderer unavailable; XWayland is usually there */
+    fprintf(stderr, "sdl3: video init failed (%s); retrying with X11\n",
+            reason);
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+        fprintf(stderr, "sdl3: SDL_Init(X11) failed: %s\n", SDL_GetError());
+        free(s);
+        p->priv = NULL;
+        return -1;
+    }
+    if (sdl3_window_init(p, w, h) != 0) {
+        fprintf(stderr, "sdl3: video init failed on X11: %s\n",
+                SDL_GetError());
+        sdl3_window_teardown(p);
+        SDL_Quit();
+        free(s);
+        p->priv = NULL;
+        return -1;
+    }
+    if (pal)
+        s->pal = *pal;
+    return 0;
 }
 
 static void sdl3_present(engine_platform *p, const uint8_t *frame8, int pitch)
@@ -82,10 +153,9 @@ static void sdl3_palette(engine_platform *p, const engine_palette *pal)
 
 static void sdl3_poll(engine_platform *p, engine_input *out)
 {
-    sdl3_state *s = (sdl3_state *)p->priv;
     SDL_Event ev;
     uint32_t b = out->buttons & ENGINE_BTN_QUIT;
-    (void)s;
+    (void)p;
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_QUIT)
             b |= ENGINE_BTN_QUIT;

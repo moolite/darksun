@@ -105,6 +105,15 @@ CMakeFiles/platform_sdl3.dir/platform/sdl3/sdl3_platform.c.o: \
  /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_tray.h \
  /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_version.h \
  /nix/store/74gng4ady7r39w3mqdgzcqgyi06jhfrw-sdl3-3.4.10-dev/include/SDL3/SDL_oldnames.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdio.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__fpos_t.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/__fpos64_t.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/struct_FILE.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/types/cookie_io_functions_t.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio_lim.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio2-decl.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio.h \
+ /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/stdio2.h \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/stdlib.h \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitflags.h \
  /nix/store/0bxwvycymkb9jxjgn5n4aq0w5gic42cn-glibc-2.42-103-dev/include/bits/waitstatus.h \
