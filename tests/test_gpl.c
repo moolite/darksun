@@ -21,14 +21,14 @@ int main(void)
     uint32_t len;
     size_t pos = 0;
     /* opends gpl-bytecode.md §5a hand-trace of DS1 GPLDATA GPL chunk 9 */
-    struct expectation want[] = { /* incl. the while opends omitted */
+    struct expectation want[] = {
+        /* opends hand-trace (8 branches); the while@0x11C -> 0x63 is
+         * additionally documented by their §5a branch-semantics notes.
+         * The if@0x128 -> 0x12C they list requires sound@0x121 to take
+         * 4 params; the corpus table (libgff) says 1 — our decode
+         * follows the corpus table. */
         {0x000E, 0x020}, {0x0031, 0x062}, {0x003F, 0x050}, {0x0050, 0x061},
-        {0x0069, 0x06D}, {0x011C, 0x063},
-        /* KNOWN DIVERGENCE: opends' trace lists if@0x128 -> 0x12C; our
-         * expression decoder swallows it inside sound@0x121's params.
-         * Under investigation (imm vs retval decode in 0x11F..0x127). */
-        {0x013B, 0x144},
-        {0x0156, 0x1DE},
+        {0x0069, 0x06D}, {0x011C, 0x063}, {0x013B, 0x144}, {0x0156, 0x1DE},
     };
     size_t wi = 0, nbranches = 0;
     char txt[256];

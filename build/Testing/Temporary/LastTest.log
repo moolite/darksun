@@ -1,10 +1,10 @@
-Start testing: Nov 11 21:26 CET
+Start testing: Nov 11 22:04 CET
 ----------------------------------------------------------
 1/4 Testing: arena
 1/4 Test: arena
 Command: "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/test_arena"
 Directory: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build
-"arena" start time: Nov 11 21:26 CET
+"arena" start time: Nov 11 22:04 CET
 Output:
 ----------------------------------------------------------
 test_arena: OK
@@ -12,7 +12,7 @@ test_arena: OK
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"arena" end time: Nov 11 21:26 CET
+"arena" end time: Nov 11 22:04 CET
 "arena" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -20,7 +20,7 @@ Test Passed.
 2/4 Test: gff
 Command: "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/test_gff"
 Directory: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build
-"gff" start time: Nov 11 21:26 CET
+"gff" start time: Nov 11 22:04 CET
 Output:
 ----------------------------------------------------------
 test_gff: OK
@@ -28,7 +28,7 @@ test_gff: OK
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"gff" end time: Nov 11 21:26 CET
+"gff" end time: Nov 11 22:04 CET
 "gff" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -36,7 +36,7 @@ Test Passed.
 3/4 Test: render
 Command: "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/test_render"
 Directory: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build
-"render" start time: Nov 11 21:26 CET
+"render" start time: Nov 11 22:04 CET
 Output:
 ----------------------------------------------------------
 test_render: SKIP
@@ -44,7 +44,7 @@ test_render: SKIP
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"render" end time: Nov 11 21:26 CET
+"render" end time: Nov 11 22:04 CET
 "render" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -52,7 +52,7 @@ Test Passed.
 4/4 Test: gpl
 Command: "/home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build/test_gpl"
 Directory: /home/lor/lib/src/git.sr.ht/~zenlor/DarkSun/build
-"gpl" start time: Nov 11 21:26 CET
+"gpl" start time: Nov 11 22:04 CET
 Output:
 ----------------------------------------------------------
 test_gpl: OK (8 branches match the reference trace)
@@ -60,8 +60,8 @@ test_gpl: OK (8 branches match the reference trace)
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"gpl" end time: Nov 11 21:26 CET
+"gpl" end time: Nov 11 22:04 CET
 "gpl" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Nov 11 21:26 CET
+End testing: Nov 11 22:04 CET
