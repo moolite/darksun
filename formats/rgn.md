@@ -29,23 +29,41 @@ per entry: { u32 size, u32 offset }   -- offsets chain: off[i] = off[i-1]+size[i
 
 Chain verified: last record ends exactly at RMAP start in RGN02 and RGN1C.
 
-### Heap records = 16×16 tilesets
+### Heap records = tilesets (mostly confirmed)
 
-Every record examined (first, middle, last, 3 regions) has the header:
+Every record: 16 rows, header 14 bytes:
 
 ```
-u32 next_record_size   (linked-list flavour)
-u16  1                 (version/type?)
-u16  frame count (10)
-u16  0
-u16  width  = 16
-u16  height = 16
-u16  0
+u32 next_record_size
+u16 1            u16 10 (?)
+u16 0            u16 16 (width)  u16 16 (height)
 ```
 
-followed by frames: `{ u16 frame_index, 80 10 11 <len> <pixel bytes…> }` —
-bytes are VGA palette indices; encoding is RLE-ish (bytes < 0x10 look like
-run counts), **exact codec TBD**.
+Rows (variable length!):
+
+```
+u16 row_index (0..15)
+u8 0x80  u8 0x10
+u8  len          -- bytes of pixel data that follow
+u8  param        -- varies per row (0x00..0x1e); meaning UNKNOWN
+u8  pixels[len-1]
+```
+
+Pixels are palette indices; rows decode cleanly as **literal pixels** and the
+textures render as coherent dithered stone/door patterns
+(`rgn.py FILE N` renders a record as ASCII). Remaining uncertainty: some rows
+contain bytes < 0x10 mid-row — either legit dark palette entries or an RLE
+op we haven't pinned down (run-length hypotheses tested and rejected at
+<5% fit; literals are the best model so far). Bottom rows occasionally shorter
+(<16 px) — possibly perspective edges.
+
+### RMAP / GMAP (confirmed by rendering)
+
+- `RMAP`: 112×112 **u8**, each cell = heap record index. Rendering the map as
+  characters produces coherent rooms/walls; consecutive indices (N, N+1, …)
+  appear in runs — wall facings/variants are stored in adjacent heap records.
+- `GMAP`: 112×112, values 0x40 (empty, ~50%), 0x00 (~43%), 0xc0, small values —
+  second layer (walls/overlays), semantics TBD.
 
 ## ETAB refs point into the heap
 
@@ -65,8 +83,8 @@ reference tilesets suggest door/wall state changes triggered by events.
 
 ## TODO
 
-- [ ] Tile pixel codec (exact RLE rules).
-- [ ] GMAP value semantics (0x40/0xc0).
+- [ ] Per-row `param` byte in heap records (0x00–0x1e).
+- [ ] Bytes < 0x10 inside pixel data: dark palette or RLE?
+- [ ] GMAP value semantics (0x40/0x00/0xc0).
 - [ ] ETAB ref high-byte meaning.
-- [ ] RMAP: confirm u8-per-cell indexing (112×112 grid).
 - [ ] WoTR: full field list + PAL role.
