@@ -18,6 +18,14 @@ pkgs: {
     sdl3.dev
     xvfb
 
+    # DOSBox with the classic built-in debugger (--enable-debug);
+    # upstream fails against modern ncurses without NCURSES_INTERNALS.
+    (dosbox.overrideAttrs (a: {
+      configureFlags = (a.configureFlags or []) ++ [ "--enable-debug" ];
+      env.NIX_CFLAGS_COMPILE = (a.NIX_CFLAGS_COMPILE or "") + " -DNCURSES_INTERNALS";
+      buildInputs = (a.buildInputs or []) ++ [ ncurses ];
+    }))
+
     # runtime
     libGL
     libglvnd
