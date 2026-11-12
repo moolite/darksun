@@ -96,10 +96,21 @@ Excerpt from SL `GPL 9`:
 Verified: all 217 SL `GPL ` + 33 SL `MAS ` and all 330 WoTR `GPL ` chunks
 decompile and recompile byte-for-byte; dump→build is exact (including chunks
 with datatype tag `0x0f`). Editing literals, variable ids, and branch targets
-works when the encoded width is unchanged. **Not yet supported:**
-inserting/deleting instructions (absolute chunk offsets need a relayout pass)
-and re-encoding packed strings from edited text (raw payload is preserved).
-`apply` therefore refuses a chunk whose length changed.
+works, and instructions can be inserted or removed: each instruction's `off`
+acts as a label, relocation assigns new offsets in list order, and branch
+operands whose value matches a label are rewritten (operands that don't match
+a label — e.g. data regions — are left untouched). `apply` also supports
+length changes: every chunk location after the edit shifts, the header's
+table offset moves, the chunk length is updated in the TOC (indexed) or GFFI
+secondary table (segmented), and all GFFI location tables are fixed up.
+Verified by inserting 3 bytes into SL `GPL 9`: the file reopens with the same
+1084-chunk census, the `if` target moves 0x20→0x23, and every other non-GFFI
+chunk is byte-identical.
+
+**Still raw:** packed strings (editing the text does not re-encode the
+payload) and GFFI chunks themselves cannot be replaced. Branch operands that
+pointed at a deleted label and don't match any remaining label are emitted
+unchanged.
 
 
 ## TODO
