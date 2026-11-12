@@ -43,6 +43,9 @@ void gpl_vm_set(gpl_vm *v, const char *kind, unsigned id, long value);
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn);
 void gpl_vm_set_trace(gpl_vm *v, int enable);
 
+/* Current accumulator (the GPL result channel). */
+int32_t gpl_vm_accum(const gpl_vm *v);
+
 /* --- triggers (region MAS master script) --- */
 
 typedef struct gpl_trigger {

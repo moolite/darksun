@@ -14,6 +14,8 @@
 #define MAX_VARS 8192
 #define MAX_STACK 256
 #define MAX_TRIGGERS 512
+#define MAX_IF_DEPTH 32
+#define MAX_CMP_DEPTH 7
 
 #define EXTENDED_VAR 0x40
 #define OPERATOR_OFFSET 0xD0
@@ -28,6 +30,15 @@ struct gpl_vm {
     uint8_t flags[2][MAX_VARS];
     int32_t nums[2][MAX_VARS];
     int32_t accum;
+    /* 0x3E/0x3F/0x67: per-nesting truth byte (OpenDS gpl-vm.md §4) */
+    uint8_t if_truth[MAX_IF_DEPTH];
+    int if_depth;
+    /* 0x17/0x27/0x29/0x61: compare chain */
+    int32_t cmp_stack[MAX_CMP_DEPTH];
+    uint8_t cmp_mark[MAX_CMP_DEPTH];
+    int cmp_depth;
+    /* 0x52 rand: Borland LCG (seed*0x15A4E35+1, output bits 16..30) */
+    uint32_t rng_seed;
     gpl_vm_effect_fn effect;
     void *effect_ud;
     int trace;
@@ -48,7 +59,13 @@ gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata)
     memset(v, 0, sizeof(*v));
     v->arena = arena;
     v->gpldata = gpldata;
+    v->rng_seed = 1;
     return v;
+}
+
+int32_t gpl_vm_accum(const gpl_vm *v)
+{
+    return v->accum;
 }
 
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn)
@@ -319,8 +336,9 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
 
     /* fixed-param opcodes: dispatch */
     switch (op) {
-    case 0x00: /* exit gpl */
+    case 0x00: /* gpl zero: stops the run (OpenDS gpl-vm.md §4) */
     case 0x19: /* global ret */
+    case 0x31: /* exit gpl */
         *halt = 1;
         break;
     case 0x15: /* local ret */
@@ -328,6 +346,10 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             *halt = 1;
         } else {
             v->sp--;
+            if (!v->gpldata) {
+                *halt = 1;
+                break;
+            }
             v->chunk = v->stack[v->sp].chunk;
             v->code = gff_file_bytes(v->gpldata) +
                       gff_find(v->gpldata, "GPL ", v->chunk)->location;
@@ -353,7 +375,9 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         if (v->effect)
             v->effect(v->effect_ud, op, "global sub", vals[1]);
         {
-            const gff_chunk *c = gff_find(v->gpldata, "GPL ", vals[1]);
+            const gff_chunk *c = v->gpldata
+                                     ? gff_find(v->gpldata, "GPL ", vals[1])
+                                     : NULL;
             if (c) {
                 v->chunk = vals[1];
                 v->code = gff_file_bytes(v->gpldata) + c->location;
@@ -364,23 +388,49 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             }
         }
         break;
-    case 0x3E: /* if: jump when accum false */
+    case 0x3E: /* if: save truth, jump to else/endif when accum is false */
+        if (v->if_depth < MAX_IF_DEPTH)
+            v->if_truth[v->if_depth++] = v->accum ? 1 : 0;
         if (!v->accum)
             *jump = (size_t)vals[0];
         break;
-    case 0x3F: /* else: jump when reached (true branch done) */
-        *jump = (size_t)vals[0];
-        break;
-    case 0x63: /* while: continue loop while accum true; exit via target */
-        if (v->accum)
+    case 0x3F: /* else: jump to endif if the matching if was true */
+        if (v->if_depth > 0 && v->if_truth[v->if_depth - 1])
             *jump = (size_t)vals[0];
         break;
-    case 0x64: /* wend: jump back to matching while */
+    case 0x67: /* endif: pop the truth byte */
+        if (v->if_depth > 0)
+            v->if_depth--;
+        break;
+    case 0x63: /* while: fallthrough target when accum is false */
+        if (!v->accum)
+            *jump = (size_t)vals[0];
+        break;
+    case 0x64: /* wend: same handler as jump (back to the while) */
         *jump = (size_t)vals[0];
         break;
-    case 0x27: /* ifcompare: if accum != vals[0], jump vals[1] */
-        if ((long)v->accum != vals[0])
+    case 0x17: /* compare: push the compared value, start a case chain */
+        if (v->cmp_depth < MAX_CMP_DEPTH) {
+            v->cmp_stack[v->cmp_depth] = (int32_t)vals[0];
+            v->cmp_mark[v->cmp_depth] = 0;
+            v->cmp_depth++;
+        }
+        v->accum = (int32_t)vals[0];
+        break;
+    case 0x27: /* ifcompare: jump on mismatch, else mark the case matched */
+        if (v->cmp_depth > 0 && v->cmp_stack[v->cmp_depth - 1] == vals[0]) {
+            v->cmp_mark[v->cmp_depth - 1] = 1;
+        } else {
             *jump = (size_t)vals[1];
+        }
+        break;
+    case 0x29: /* orelse: jump once a case matched */
+        if (v->cmp_depth > 0 && v->cmp_mark[v->cmp_depth - 1])
+            *jump = (size_t)vals[0];
+        break;
+    case 0x61: /* cmpend: pop the compare chain */
+        if (v->cmp_depth > 0)
+            v->cmp_depth--;
         break;
     case 0x18: /* load accum */
         v->accum = vals[0];
@@ -388,23 +438,27 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     case 0x0E: /* toggle accum */
         v->accum = !v->accum;
         break;
-    case 0x17: /* compare accum with value */
-        v->accum = (v->accum == vals[0]);
-        break;
     case 0x0F: /* getstatus (stub) */
     case 0x10: /* getlos (stub) */
     case 0x08: /* hunt (stub) */
     case 0x09: /* getxy (stub) */
-    case 0x1E: /* nametonum: identity for now */
-        v->accum = vals[0];
         break;
-    case 0x1F: /* numtoname (stub) */
+    case 0x1E: /* nametonum: A = -eval() (gpl-vm.md §4) */
+    case 0x1F: /* numtoname: same handler as nametonum */
+        v->accum = (int32_t)-vals[0];
         break;
-    case 0x52: /* rand: deterministic LCG, no libc rand in core */
-        v->accum = vals[0] ? (1103515245u * (unsigned)(v->accum + pc + 1u)) %
-                                 vals[0]
-                           : 0;
+    case 0x20: /* bitsnoop a, b: A = ((a & b) == b) */
+        v->accum = ((vals[0] & vals[1]) == vals[1]) ? 1 : 0;
         break;
+    case 0x52: { /* rand N: 0..N inclusive (Borland LCG) */
+        uint32_t r;
+        v->rng_seed = v->rng_seed * 0x015A4E35u + 1u;
+        r = (v->rng_seed >> 16) & 0x7FFFu;
+        v->accum = vals[0] >= 0
+                       ? (int32_t)(((long)r * (vals[0] + 1)) / 32768)
+                       : 0;
+        break;
+    }
     default:
         if (v->effect)
             v->effect(v->effect_ud, op, gpl_opcode_name(op), pc);

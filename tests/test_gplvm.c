@@ -1,5 +1,6 @@
-/* test_gplvm.c — synthetic GPL program through the interpreter.
- * Exercises: load accum, load variable, if, var arithmetic, exit. */
+/* test_gplvm.c — synthetic GPL programs through the interpreter.
+ * Exercises: load accum, load variable, if/else nesting, variable
+ * arithmetic, compare chains, while/wend, value ops, exit. */
 #include "engine/gplvm.h"
 
 #include <assert.h>
@@ -8,29 +9,138 @@
 
 int main(void)
 {
-    engine_arena *a = engine_arena_create(1024 * 1024);
+    engine_arena *a = engine_arena_create(4 * 1024 * 1024);
     gpl_vm *v = gpl_vm_create(a, NULL);
-    /* chunk: [0] global ret placeholder, then the program at entry 1 */
-    uint8_t code[] = {
-        0x19,                         /* [0] global ret (unused here) */
-        0x18, 0x00, 0x05,             /* 1: load accum 5 */
-        0x16, 0x00, 0x0d, 0x8d, 0x0d, /* 4: accum = GFLG[13] (pre-set 1) */
-        0x3e, 0x00, 0x16,             /* 9: if accum false -> 0x16 */
-        0x7a, 0x82, 0x03, 0x00, 0x07, /* 12: LNUM[3] += 7 */
-        0x7a, 0x82, 0x04, 0x00, 0x03, /* 17: LNUM[4] += 3 */
-        0x00,                         /* 22: exit gpl */
-    };
     assert(v);
-    /* pre-set the flag so the if passes */
-    gpl_vm_set(v, "GFLG", 13, 1);
-    assert(gpl_vm_get(v, "GFLG", 13) == 1);
-    assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
-    assert(gpl_vm_get(v, "LNUM", 3) == 7);
-    assert(gpl_vm_get(v, "LNUM", 4) == 3);
-    /* flag untouched by the program */
-    assert(gpl_vm_get(v, "GFLG", 13) == 1);
-    /* the if must NOT have been taken: LNUM[5] stays 0 */
-    assert(gpl_vm_get(v, "LNUM", 5) == 0);
+
+    /* --- basic arithmetic + if --- */
+    {
+        /* chunk: [0] global ret placeholder, then the program at entry 1 */
+        uint8_t code[] = {
+            0x19,                         /* [0] global ret (unused) */
+            0x18, 0x00, 0x05,             /* 1: load accum 5 */
+            0x16, 0x00, 0x0d, 0x8d, 0x0d, /* 4: accum = GFLG[13] (pre-set 1) */
+            0x3e, 0x00, 0x16,             /* 9: if accum false -> 0x16 */
+            0x7a, 0x82, 0x03, 0x00, 0x07, /* 12: LNUM[3] += 7 */
+            0x7a, 0x82, 0x04, 0x00, 0x03, /* 17: LNUM[4] += 3 */
+            0x00,                         /* 22: exit gpl */
+        };
+        gpl_vm_set(v, "GFLG", 13, 1);
+        assert(gpl_vm_get(v, "GFLG", 13) == 1);
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(gpl_vm_get(v, "LNUM", 3) == 7);
+        assert(gpl_vm_get(v, "LNUM", 4) == 3);
+        assert(gpl_vm_get(v, "GFLG", 13) == 1);
+    }
+
+    /* --- if/else nesting (gpl-vm.md §4) --- */
+    {
+        uint8_t code[] = {
+            0x19,                          /* [0] global ret */
+            0x18, 0x8f, 0x01,              /* 1: accum = 1 (true) */
+            0x3e, 0x00, 0x0c,              /* 4: if false -> 12 (else) */
+            0x7a, 0x82, 0x03, 0x00, 0x07,  /* 7: LNUM[3] += 7 */
+            0x3f, 0x00, 0x14,              /* 12: else -> 20 (endif) */
+            0x7a, 0x82, 0x04, 0x00, 0x03,  /* 15: LNUM[4] += 3 */
+            0x67,                          /* 20: endif */
+            0x00,                          /* 21: exit gpl */
+        };
+        gpl_vm_set(v, "LNUM", 3, 0);
+        gpl_vm_set(v, "LNUM", 4, 0);
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(gpl_vm_get(v, "LNUM", 3) == 7); /* true branch */
+        assert(gpl_vm_get(v, "LNUM", 4) == 0); /* else skipped */
+
+        code[3] = 0x00; /* accum = 0 (false) */
+        gpl_vm_set(v, "LNUM", 3, 0);
+        gpl_vm_set(v, "LNUM", 4, 0);
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(gpl_vm_get(v, "LNUM", 3) == 0);
+        assert(gpl_vm_get(v, "LNUM", 4) == 3); /* else taken */
+    }
+
+    /* --- compare chain: compare / ifcompare / orelse / cmpend --- */
+    {
+        uint8_t code[] = {
+            0x19,                          /* [0] global ret */
+            0x17, 0x8f, 0x02,              /* 1: compare 2 */
+            0x27, 0x8f, 0x02, 0x00, 0x0e,  /* 4: ifcompare 2 -> 14 */
+            0x7a, 0x82, 0x03, 0x00, 0x07,  /* 9: match body: LNUM[3] += 7 */
+            0x29, 0x00, 0x16,              /* 14: orelse -> 22 (cmpend) */
+            0x7a, 0x82, 0x04, 0x00, 0x03,  /* 17: other case: LNUM[4] += 3 */
+            0x61,                          /* 22: cmpend */
+            0x00,                          /* 23: exit gpl */
+        };
+        gpl_vm_set(v, "LNUM", 3, 0);
+        gpl_vm_set(v, "LNUM", 4, 0);
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(gpl_vm_get(v, "LNUM", 3) == 7);
+        assert(gpl_vm_get(v, "LNUM", 4) == 0);
+    }
+
+    /* --- while: jump past the body when accum is false --- */
+    {
+        uint8_t code[] = {
+            0x19,                         /* [0] global ret */
+            0x18, 0x8f, 0x00,             /* 1: accum = 0 */
+            0x63, 0x00, 0x0c,             /* 4: while false -> 12 */
+            0x7a, 0x82, 0x03, 0x00, 0x07, /* 7: body (must be skipped) */
+            0x00,                         /* 12: exit gpl */
+        };
+        gpl_vm_set(v, "LNUM", 3, 0);
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(gpl_vm_get(v, "LNUM", 3) == 0);
+    }
+
+    /* --- wend is an unconditional jump to its operand --- */
+    {
+        uint8_t code[] = {
+            0x19,          /* [0] global ret */
+            0x64, 0x00, 0x05, /* 1: wend -> 5 */
+            0x00,          /* 4: skipped exit */
+            0x18, 0x8f, 0x09, /* 5: accum = 9 */
+            0x00,          /* 8: exit */
+        };
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(gpl_vm_accum(v) == 9);
+    }
+
+    /* --- value ops --- */
+    {
+        uint8_t bits[] = {0x19, 0x20, 0x8f, 0x06, 0x8f, 0x02, 0x00};
+        uint8_t noBits[] = {0x19, 0x20, 0x8f, 0x04, 0x8f, 0x02, 0x00};
+        uint8_t name[] = {0x19, 0x1e, 0x8f, 0x05, 0x00};
+        uint8_t rnd[] = {0x19, 0x52, 0x8f, 0x09, 0x00};
+        int i, saw_nonzero = 0;
+
+        assert(gpl_vm_run_code(v, bits, sizeof(bits), 1) == 0);
+        assert(gpl_vm_accum(v) == 1);
+        assert(gpl_vm_run_code(v, noBits, sizeof(noBits), 1) == 0);
+        assert(gpl_vm_accum(v) == 0);
+        assert(gpl_vm_run_code(v, name, sizeof(name), 1) == 0);
+        assert(gpl_vm_accum(v) == -5);
+        for (i = 0; i < 32; i++) {
+            assert(gpl_vm_run_code(v, rnd, sizeof(rnd), 1) == 0);
+            assert(gpl_vm_accum(v) >= 0 && gpl_vm_accum(v) <= 9);
+            if (gpl_vm_accum(v) != 0)
+                saw_nonzero = 1;
+        }
+        assert(saw_nonzero);
+    }
+
+    /* --- exit gpl (0x31) stops execution --- */
+    {
+        uint8_t code[] = {
+            0x19,                         /* [0] global ret */
+            0x31,                         /* 1: exit gpl */
+            0x7a, 0x82, 0x03, 0x00, 0x07, /* 2: must not run */
+            0x00,
+        };
+        gpl_vm_set(v, "LNUM", 3, 0);
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(gpl_vm_get(v, "LNUM", 3) == 0);
+    }
+
     engine_arena_destroy(a);
     printf("test_gplvm: OK\n");
     return 0;
