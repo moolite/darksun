@@ -25,9 +25,16 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   its VM flag.
 - **Expression operands**: accumulator (`0x80`), immediate word (`0x90`),
   packed strings (`0x92`) and complex accesses (`0xB1..0xBF`) are all
-  consumed, so scripts containing them stay aligned. `LOG` (`0x2C`)
-  consumes its packed string and reports the decoded text through
-  `gpl_vm_set_text`; string operands are reported too.
+  consumed. Complex accesses call `gpl_vm_set_fields` (object, field ids)
+  and default to 0 when no resolver is installed. `LOG` (`0x2C`) consumes
+  its packed string and reports the decoded text through `gpl_vm_set_text`.
+- **UI / print**: `print string` (`0x4F`), `print number` (`0x50`) and
+  `printnl` (`0x51`) report text through the same callback; `MatchString`
+  (`0x5B`) does glob matching (`*`, `?`); `Menu` (`0x48`) parses the title
+  and up to 24 entries, asks `gpl_vm_set_menu` (default: first enabled
+  entry) and resumes through a LocalSub-style return; `Search` (`0x33`) and
+  `SetRecord` (`0x40`) consume their documented shapes and dispatch to the
+  effects callback.
 - **String variables**: LSTR/GSTR storage (`gpl_vm_get_str`/`gpl_vm_set_str`),
   `StringCopy` (`0x0A`) and `StringCompare` (`0x5A`; result 0 when either
   operand is the accumulator).
@@ -45,11 +52,13 @@ DS1 GPL chunk 9 decode exactly as OpenDS §5a: eight branches including
 (WoTR) `GPL ` chunks now decode to their last byte with no gaps; remaining
 unknown opcode bytes are the reserved/custom bytes and embedded data.
 
-Still open: complex access *field resolution* (`0xB1` operands are consumed
-but evaluate to 0), string sinks for print/input (`0x4F`/`0x42`) and
-`MatchString` (`0x5B`, custom param shape so the VM still halts), menu/search/
-setrecord shapes, and the compare/if machines need a real script trace to
-confirm (synthetic tests cover the documented semantics).
+Still open: the concrete complex-field numbering (built at runtime by the
+original engine; resolved through `gpl_vm_set_fields`), input sinks
+(`0x42`/`0x43`/`0x44` need an input service), menu selection beyond the
+callback/default, Search/SetRecord *semantics* (shapes are consumed and the
+effects hook is called, but no query/write engine exists), `Menu` inside
+`RETVAL`, and the compare/if machines need a real script trace to confirm
+(synthetic tests cover the documented semantics).
 
 ## Running scripts (`gplrun`)
 
