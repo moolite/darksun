@@ -437,3 +437,128 @@ const gff_chunk *gff_find(gff_file *f, const char *kind, int32_t id)
     }
     return NULL;
 }
+
+static void wr_u32(uint8_t *b, uint32_t v)
+{
+    b[0] = (uint8_t)(v & 0xFF);
+    b[1] = (uint8_t)((v >> 8) & 0xFF);
+    b[2] = (uint8_t)((v >> 16) & 0xFF);
+    b[3] = (uint8_t)((v >> 24) & 0xFF);
+}
+
+const uint8_t *gff_replace_chunk(engine_arena *arena, gff_file *f,
+                                 const char *kind, int32_t id,
+                                 const uint8_t *data, size_t len,
+                                 size_t *out_len)
+{
+    const gff_chunk *target;
+    size_t s, e, newsize, i;
+    long delta;
+    uint8_t *nb, *toc;
+    uint32_t toc_off, toc_len, types_offset, cur, *gffi_locs, ngffi = 0;
+    uint16_t nt;
+
+    *out_len = 0;
+    if (!f->chunks && gff_index_chunks(f) < 0)
+        return NULL;
+    target = gff_find(f, kind, id);
+    if (!target || kind_eq(kind, "GFFI"))
+        return NULL;
+    s = target->location;
+    e = s + target->length;
+    if (e > f->hdr.table_off)
+        return NULL;
+    delta = (long)len - (long)target->length;
+    if ((long)f->size + delta < 0)
+        return NULL;
+    newsize = (size_t)((long)f->size + delta);
+    nb = (uint8_t *)engine_arena_alloc(arena, newsize ? newsize : 1, 16);
+    if (!nb)
+        return NULL;
+    memcpy(nb, f->bytes, s);
+    if (len)
+        memcpy(nb + s, data, len);
+    memcpy(nb + s + len, f->bytes + e, f->size - e);
+
+    toc_off = rd_u32(nb + 12);
+    if (toc_off >= e)
+        toc_off = (uint32_t)((long)toc_off + delta);
+    wr_u32(nb + 12, toc_off);
+    toc_len = rd_u32(nb + 16);
+    if ((uint64_t)toc_off + toc_len > newsize)
+        return NULL;
+    toc = nb + toc_off;
+    types_offset = rd_u32(toc);
+    if ((uint64_t)types_offset + 2 > toc_len)
+        return NULL;
+    nt = rd_u16(toc + types_offset);
+    cur = types_offset + 2;
+    gffi_locs = (uint32_t *)engine_arena_alloc(
+        arena, sizeof(*gffi_locs) * (size_t)(f->nchunks ? f->nchunks : 1), 8);
+    if (!gffi_locs)
+        return NULL;
+
+    /* TOC: shift locations after the edit, update the target's length. */
+    while (nt--) {
+        char k[5];
+        uint32_t raw, count, ent;
+        if ((uint64_t)cur + 8 > toc_len)
+            return NULL;
+        memcpy(k, toc + cur, 4);
+        k[4] = '\0';
+        raw = rd_u32(toc + cur + 4);
+        count = raw & 0x7FFFFFFFu;
+        cur += 8;
+        if (raw & 0x80000000u) {
+            uint32_t ne;
+            if ((uint64_t)cur + 12 > toc_len)
+                return NULL;
+            ne = rd_u32(toc + cur + 8);
+            if ((uint64_t)cur + 12 + (uint64_t)ne * 8 > toc_len)
+                return NULL;
+            cur += 12 + ne * 8;
+            continue;
+        }
+        if ((uint64_t)cur + (uint64_t)count * 12 > toc_len)
+            return NULL;
+        for (ent = 0; ent < count; ent++) {
+            int32_t eid = (int32_t)rd_u32(toc + cur);
+            uint32_t loc = rd_u32(toc + cur + 4);
+            uint32_t clen = rd_u32(toc + cur + 8);
+            uint32_t newloc = loc >= e ? (uint32_t)((long)loc + delta) : loc;
+            if (eid == id && kind_eq(k, kind))
+                clen = (uint32_t)len;
+            if ((uint64_t)newloc + clen > newsize)
+                return NULL;
+            wr_u32(toc + cur + 4, newloc);
+            wr_u32(toc + cur + 8, clen);
+            if (kind_eq(k, "GFFI") && ngffi < (uint32_t)f->nchunks)
+                gffi_locs[ngffi++] = newloc;
+            cur += 12;
+        }
+    }
+
+    /* GFFI secondary tables (segmented chunks) hold absolute locations. */
+    for (i = 0; i < ngffi; i++) {
+        uint32_t g = gffi_locs[i], entries, k;
+        if ((uint64_t)g + 4 > newsize)
+            return NULL;
+        entries = rd_u32(nb + g);
+        if ((uint64_t)g + 4 + (uint64_t)entries * 8 > newsize)
+            return NULL;
+        for (k = 0; k < entries; k++) {
+            uint32_t ep = g + 4 + k * 8;
+            uint32_t loc = rd_u32(nb + ep);
+            uint32_t clen = rd_u32(nb + ep + 4);
+            uint32_t newloc = loc >= e ? (uint32_t)((long)loc + delta) : loc;
+            if (loc == s)
+                clen = (uint32_t)len;
+            if ((uint64_t)newloc + clen > newsize)
+                return NULL;
+            wr_u32(nb + ep, newloc);
+            wr_u32(nb + ep + 4, clen);
+        }
+    }
+    *out_len = newsize;
+    return nb;
+}

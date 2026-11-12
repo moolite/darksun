@@ -387,35 +387,99 @@ static size_t insn_size(const gpl_insn *in)
     return n;
 }
 
-static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o);
-static int emit_insn(const gpl_insn *in, uint8_t *out, size_t *o);
+typedef struct reloc {
+    const gpl_insn *insns;
+    const size_t *new_off;
+    int n;
+} reloc;
 
-static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o)
+/* Branch-target operand slots (absolute chunk offsets). Triggers carry a
+ * handler entry as well; those are local-sub targets. */
+static int target_slot(unsigned op, int i)
+{
+    switch (op) {
+    case 0x12: /* jump */
+    case 0x13: /* local sub */
+    case 0x14: /* global sub (param 0 = entry, param 1 = chunk) */
+    case 0x3E: /* if */
+    case 0x3F: /* else */
+    case 0x63: /* while */
+    case 0x64: /* wend */
+    case 0x1B: /* inlostrigger */
+    case 0x1C: /* notinlostrigger */
+    case 0x65: /* attacktrigger */
+    case 0x66: /* looktrigger */
+    case 0x6C: /* pickup itemtrigger */
+    case 0x6D: /* usetrigger */
+    case 0x6E: /* talktotrigger */
+    case 0x6F: /* noorderstrigger */
+        return i == 0;
+    case 0x27: /* ifcompare (param 1 = jump target) */
+        return i == 1;
+    case 0x70: /* usewithtrigger (obj1, obj2, handler, chunk) */
+        return i == 2;
+    case 0x68: /* move tiletrigger (x, y, handler, chunk, flag) */
+    case 0x69: /* door tiletrigger */
+        return i == 2;
+    case 0x6A: /* move boxtrigger (x, y, w, h, handler, chunk, flag) */
+    case 0x6B: /* door boxtrigger */
+        return i == 4;
+    }
+    return 0;
+}
+
+static int reloc_lookup(const reloc *r, long label, size_t *out)
+{
+    int i;
+    for (i = 0; i < r->n; i++)
+        if ((long)r->insns[i].off == label) {
+            *out = r->new_off[i];
+            return 1;
+        }
+    return 0;
+}
+
+static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o,
+                     const reloc *r, int target);
+static int emit_insn(const gpl_insn *in, uint8_t *out, size_t *o,
+                     const reloc *r);
+
+static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o,
+                     const reloc *r, int target)
 {
     switch (e->kind) {
-    case GPL_X_LIT:
+    case GPL_X_LIT: {
+        long v = e->value;
+        if (target && r) {
+            const gpl_expr *t = e;
+            size_t no;
+            while (t && t->kind == GPL_X_PAREN)
+                t = t->e;
+            if (t && t->kind == GPL_X_LIT &&
+                reloc_lookup(r, t->value, &no))
+                v = (long)no;
+        }
         switch (e->enc) {
         case GPL_ENC_U14:
-            if (e->value < 0 || e->value > 0x7FFF)
+            if (v < 0 || v > 0x7FFF)
                 return 0;
-            out[(*o)++] = (uint8_t)((e->value >> 8) & 0x7F);
-            out[(*o)++] = (uint8_t)(e->value & 0xFF);
+            out[(*o)++] = (uint8_t)((v >> 8) & 0x7F);
+            out[(*o)++] = (uint8_t)(v & 0xFF);
             return 1;
         case GPL_ENC_IMM8:
-            if (e->value < -128 || e->value > 127)
+            if (v < -128 || v > 127)
                 return 0;
             out[(*o)++] = 0x8F;
-            out[(*o)++] = (uint8_t)(signed char)e->value;
+            out[(*o)++] = (uint8_t)(signed char)v;
             return 1;
         case GPL_ENC_IMM16:
-            if (e->value < -32768 || e->value > 32767)
+            if (v < -32768 || v > 32767)
                 return 0;
             out[(*o)++] = 0x90;
-            out[(*o)++] = (uint8_t)((e->value >> 8) & 0xFF);
-            out[(*o)++] = (uint8_t)(e->value & 0xFF);
+            out[(*o)++] = (uint8_t)((v >> 8) & 0xFF);
+            out[(*o)++] = (uint8_t)(v & 0xFF);
             return 1;
-        case GPL_ENC_IMM32: {
-            long v = e->value;
+        case GPL_ENC_IMM32:
             if (v < -2147483648L || v > 2147483647L)
                 return 0;
             out[(*o)++] = 0x8B;
@@ -424,16 +488,16 @@ static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o)
             out[(*o)++] = (uint8_t)((v >> 8) & 0xFF);
             out[(*o)++] = (uint8_t)(v & 0xFF);
             return 1;
-        }
         case GPL_ENC_NAME:
-            if (e->value > 0 || e->value < -65535)
+            if (v > 0 || v < -65535)
                 return 0;
             out[(*o)++] = 0x91;
-            out[(*o)++] = (uint8_t)(((-e->value) >> 8) & 0xFF);
-            out[(*o)++] = (uint8_t)((-e->value) & 0xFF);
+            out[(*o)++] = (uint8_t)(((-v) >> 8) & 0xFF);
+            out[(*o)++] = (uint8_t)((-v) & 0xFF);
             return 1;
         }
         return 0;
+    }
     case GPL_X_VAR:
         if (e->tag < 1 || e->tag > 14)
             return 0;
@@ -448,19 +512,19 @@ static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o)
         out[(*o)++] = 0x80;
         return 1;
     case GPL_X_BIN:
-        if (!emit_expr(e->l, out, o))
+        if (!emit_expr(e->l, out, o, r, 0))
             return 0;
         out[(*o)++] = e->op;
-        return emit_expr(e->r, out, o);
+        return emit_expr(e->r, out, o, r, 0);
     case GPL_X_PAREN:
         out[(*o)++] = 0xE2;
-        if (!emit_expr(e->e, out, o))
+        if (!emit_expr(e->e, out, o, r, target))
             return 0;
         out[(*o)++] = 0xE1;
         return 1;
     case GPL_X_RETVAL:
         out[(*o)++] = 0x8C;
-        return emit_insn(e->insn, out, o);
+        return emit_insn(e->insn, out, o, r);
     default: /* STRING / COMPLEX / RAW: exact token bytes */
         if (!e->raw && e->raw_len)
             return 0;
@@ -470,7 +534,8 @@ static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o)
     }
 }
 
-static int emit_insn(const gpl_insn *in, uint8_t *out, size_t *o)
+static int emit_insn(const gpl_insn *in, uint8_t *out, size_t *o,
+                     const reloc *r)
 {
     int i;
     if (in->raw) {
@@ -480,7 +545,8 @@ static int emit_insn(const gpl_insn *in, uint8_t *out, size_t *o)
     }
     out[(*o)++] = in->op;
     for (i = 0; i < in->nparams; i++)
-        if (!emit_expr(in->params[i], out, o))
+        if (!emit_expr(in->params[i], out, o, r,
+                       target_slot(in->op, i)))
             return 0;
     if (in->has_write) {
         /* datatype byte: 0x0d/0x0e are GFLAG/LFLAG; tags 0..15 are emitted
@@ -509,7 +575,39 @@ uint8_t *gpl_ast_compile(gpl_program *p, size_t *out_len)
     *out_len = 0;
     out = (uint8_t *)xalloc(p->arena, total);
     for (i = 0; i < p->count; i++) {
-        if (!emit_insn(&p->insns[i], out, &o))
+        if (!emit_insn(&p->insns[i], out, &o, NULL))
+            return NULL;
+    }
+    *out_len = o;
+    return out;
+}
+
+uint8_t *gpl_ast_compile_reloc(gpl_program *p, size_t *out_len)
+{
+    size_t total = 0, o = 0;
+    size_t *new_off;
+    uint8_t *out;
+    reloc r;
+    int i, j;
+
+    *out_len = 0;
+    if (p->count <= 0)
+        return xalloc(p->arena, 0);
+    new_off = (size_t *)xalloc(p->arena,
+                               sizeof(*new_off) * (size_t)p->count);
+    for (i = 0; i < p->count; i++) {
+        new_off[i] = total;
+        total += insn_size(&p->insns[i]);
+        for (j = 0; j < i; j++)
+            if (p->insns[j].off == p->insns[i].off)
+                return NULL; /* duplicate label: ambiguous target */
+    }
+    r.insns = p->insns;
+    r.new_off = new_off;
+    r.n = p->count;
+    out = (uint8_t *)xalloc(p->arena, total);
+    for (i = 0; i < p->count; i++) {
+        if (!emit_insn(&p->insns[i], out, &o, &r))
             return NULL;
     }
     *out_len = o;

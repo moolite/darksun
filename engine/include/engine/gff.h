@@ -90,6 +90,17 @@ const gff_chunk *gff_find(gff_file *f, const char *kind, int32_t id);
 int gff_chunk_count(const gff_file *f);
 const gff_chunk *gff_chunk_at(const gff_file *f, int i);
 
+/* Replace one chunk's bytes in a copy of the file. A length change is
+ * allowed: the returned buffer (arena-owned) has the chunk resized, every
+ * chunk location after it shifted, the header's table offset moved, and
+ * the chunk's length updated in the TOC (indexed) or its GFFI secondary
+ * table (segmented). Returns NULL if the chunk is not found/has no room.
+ * Replacing a GFFI chunk itself is not supported. */
+const uint8_t *gff_replace_chunk(engine_arena *arena, gff_file *f,
+                                 const char *kind, int32_t id,
+                                 const uint8_t *data, size_t len,
+                                 size_t *out_len);
+
 /* Pointer into the loaded file (payload-relative helpers included). */
 engine_arena *gff_arena(const gff_file *f);
 const uint8_t *gff_file_bytes(const gff_file *f);

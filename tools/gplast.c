@@ -8,15 +8,16 @@
  *   gplast build AST.sexp OUT.bin
  *       Compile an s-expression AST to raw chunk bytes.
  *   gplast apply GPLDATA.GFF CHUNK AST.sexp OUT.GFF
- *       Compile an edited AST and patch it into a copy of the GFF.
- *       The encoded chunk must keep its original length (offsets are
- *       absolute); otherwise the command fails without writing.
+ *       Compile an edited AST and patch it into a copy of the GFF. Length
+ *       changes are supported: instruction labels are relocated and the
+ *       file's TOC/GFFI location tables are fixed up.
  *   gplast roundtrip GPLDATA.GFF [KIND]
  *       Decompile + recompile every chunk (default kind "GPL ") and
  *       verify byte-identical output.
  *
- * Workflow for a script fix: dump -> edit s-expression -> apply (same-size
- * edits, e.g. literals, flags, request codes, branch targets) -> test.
+ * Workflow for a script fix: dump -> edit s-expression -> apply (operands
+ * and instructions can be inserted/removed; targets referencing a label
+ * are relocated) -> test.
  */
 #include "engine/engine.h"
 #include "engine/gff.h"
@@ -164,9 +165,9 @@ static int cmd_apply(const char *gffpath, const char *chunk_s,
     engine_arena *a = engine_arena_create(64 * 1024 * 1024);
     gff_file *f = open_gff(a, gffpath);
     const gff_chunk *c;
-    const gff_header *h;
-    size_t alen = 0, clen = 0;
-    uint8_t *ast, *code, *copy;
+    size_t alen = 0, clen = 0, nflen = 0;
+    uint8_t *ast, *code;
+    const uint8_t *newfile;
     gpl_program *p;
     long id = strtol(chunk_s, NULL, 0);
 
@@ -188,33 +189,23 @@ static int cmd_apply(const char *gffpath, const char *chunk_s,
         fprintf(stderr, "gplast: invalid AST s-expression in %s\n", astpath);
         return 1;
     }
-    code = gpl_ast_compile(p, &clen);
+    code = gpl_ast_compile_reloc(p, &clen);
     if (!code) {
-        fprintf(stderr, "gplast: AST does not encode (operand out of range)\n");
+        fprintf(stderr, "gplast: AST does not encode (operand out of range, "
+                        "duplicate label, or stale target)\n");
         return 1;
     }
-    if (clen != c->length) {
-        fprintf(stderr,
-                "gplast: chunk length changed (%u -> %zu); absolute jump "
-                "targets would need relayout (not supported yet)\n",
-                c->length, clen);
+    newfile = gff_replace_chunk(a, f, "GPL ", (int32_t)id, code, clen, &nflen);
+    if (!newfile) {
+        fprintf(stderr, "gplast: cannot rewrite the chunk in %s\n", gffpath);
         return 1;
     }
-    h = gff_get_header(f);
-    copy = (uint8_t *)malloc(h->file_size);
-    if (!copy) {
-        fprintf(stderr, "gplast: out of memory\n");
-        return 1;
-    }
-    memcpy(copy, gff_file_bytes(f), h->file_size);
-    memcpy(copy + c->location, code, clen);
-    if (write_file(outpath, copy, h->file_size) != 0) {
+    if (write_file(outpath, newfile, nflen) != 0) {
         fprintf(stderr, "gplast: cannot write %s\n", outpath);
-        free(copy);
         return 1;
     }
-    free(copy);
-    printf("patched GPL %ld (%zu bytes) -> %s\n", id, clen, outpath);
+    printf("patched GPL %ld (%u -> %zu bytes) -> %s\n", id, c->length, clen,
+           outpath);
     engine_arena_destroy(a);
     return 0;
 }

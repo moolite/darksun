@@ -2,16 +2,21 @@
  *
  * Synthetic chunk covers every literal encoding, variables, parens,
  * operators, retval, strings, complex access, LOG and a raw reserved byte.
- * Then: byte-identical compile, s-expression round-trip, operand edits, and
- * (with DARKSUN_SL) a full-corpus round-trip over GPL + MAS chunks.
+ * Then: byte-identical compile, s-expression round-trip, operand edits,
+ * branch relocation (insert/delete), GFF chunk rewriting, and (with
+ * DARKSUN_SL) a full-corpus round-trip over GPL + MAS chunks.
  */
+#define _POSIX_C_SOURCE 200809L
+
 #include "engine/gff.h"
+#include "engine/gpl.h"
 #include "engine/gplast.h"
 
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static const uint8_t SYNTH[] = {
     0x19,                                     /* 0: global ret */
@@ -133,6 +138,183 @@ static int edit_roundtrip(engine_arena *a)
     return 0;
 }
 
+static int reloc_tests(engine_arena *a)
+{
+    static const uint8_t code[] = {
+        0x19,                         /* 0 */
+        0x18, 0x8f, 0x00,             /* 1: accum = 0 */
+        0x3e, 0x00, 0x0c,             /* 4: if false -> 12 */
+        0x7a, 0x82, 0x03, 0x00, 0x07, /* 7: LNUM[3] += 7 */
+        0x00,                         /* 12: zero */
+    };
+    gpl_program *p = gpl_ast_decompile(a, code, sizeof(code));
+    gpl_program *ins;
+    gpl_insn *insns;
+    uint8_t *out;
+    size_t olen = 0;
+
+    /* identity relocation reproduces the input */
+    out = gpl_ast_compile_reloc(p, &olen);
+    assert(out && olen == sizeof(code));
+    assert(memcmp(out, code, sizeof(code)) == 0);
+
+    /* insert a 3-byte instruction before off 4; the if target 12 -> 15 */
+    insns = (gpl_insn *)engine_arena_alloc(
+        a, sizeof(gpl_insn) * 6, 8);
+    memcpy(&insns[0], &p->insns[0], sizeof(gpl_insn));
+    memcpy(&insns[1], &p->insns[1], sizeof(gpl_insn));
+    memset(&insns[2], 0, sizeof(gpl_insn));
+    insns[2].off = 100;
+    insns[2].op = 0x18;
+    insns[2].name = gpl_opcode_name(0x18);
+    insns[2].kind = gpl_param_kind(0x18);
+    insns[2].nparams = 1;
+    {
+        gpl_expr *lit = (gpl_expr *)engine_arena_alloc(a, sizeof(*lit), 8);
+        memset(lit, 0, sizeof(*lit));
+        lit->kind = GPL_X_LIT;
+        lit->value = 1;
+        lit->enc = GPL_ENC_IMM8;
+        insns[2].params[0] = lit;
+    }
+    memcpy(&insns[3], &p->insns[2], sizeof(gpl_insn));
+    memcpy(&insns[4], &p->insns[3], sizeof(gpl_insn));
+    memcpy(&insns[5], &p->insns[4], sizeof(gpl_insn));
+    ins = (gpl_program *)engine_arena_alloc(a, sizeof(*ins), 8);
+    *ins = *p;
+    ins->insns = insns;
+    ins->count = 6;
+    out = gpl_ast_compile_reloc(ins, &olen);
+    assert(out && olen == sizeof(code) + 3);
+    assert(out[4] == 0x18 && out[5] == 0x8F && out[6] == 1);
+    assert(out[7] == 0x3e && out[8] == 0x00 && out[9] == 0x0f);
+
+    /* delete the body instruction (5 bytes); the if target 12 -> 7 */
+    insns = (gpl_insn *)engine_arena_alloc(
+        a, sizeof(gpl_insn) * 4, 8);
+    memcpy(&insns[0], &p->insns[0], sizeof(gpl_insn));
+    memcpy(&insns[1], &p->insns[1], sizeof(gpl_insn));
+    memcpy(&insns[2], &p->insns[2], sizeof(gpl_insn));
+    memcpy(&insns[3], &p->insns[4], sizeof(gpl_insn));
+    ins->insns = insns;
+    ins->count = 4;
+    out = gpl_ast_compile_reloc(ins, &olen);
+    assert(out && olen == sizeof(code) - 5);
+    assert(out[4] == 0x3e && out[5] == 0x00 && out[6] == 0x07);
+    return 0;
+}
+
+static int gff_rewrite_test(void)
+{
+    const char *dir = getenv("DARKSUN_SL");
+    char path[512], tmp[64];
+    engine_arena *fa, *sa, *oa, *ra;
+    gff_file *f, *g;
+    const gff_chunk *c9, *d9;
+    gpl_program *p, *ins;
+    gpl_insn *arr;
+    gpl_expr *lit;
+    uint8_t *code;
+    size_t clen = 0, nflen = 0, flen;
+    const uint8_t *nb;
+    int fd, i, at = -1, rc = 1;
+
+    if (!dir || !*dir)
+        return 0;
+    snprintf(path, sizeof(path), "%s/GPLDATA.GFF", dir);
+    fa = engine_arena_create(64 * 1024 * 1024);
+    sa = engine_arena_create(32 * 1024 * 1024);
+    oa = engine_arena_create(192 * 1024 * 1024);
+    ra = engine_arena_create(64 * 1024 * 1024);
+    f = gff_open(fa, path);
+    if (!f || gff_index_chunks(f) < 0) {
+        fprintf(stderr, "test_gplast: FAIL: cannot open %s\n", path);
+        return 1;
+    }
+    flen = gff_get_header(f)->file_size;
+    c9 = gff_find(f, "GPL ", 9);
+    assert(c9);
+
+    /* same-length replacement is a byte-identical file */
+    nb = gff_replace_chunk(oa, f, "GPL ", 9,
+                           gff_file_bytes(f) + c9->location, c9->length,
+                           &nflen);
+    assert(nb && nflen == flen);
+    assert(memcmp(nb, gff_file_bytes(f), flen) == 0);
+
+    /* insert a 3-byte instruction before off 17; the if at 14 targets 32,
+     * which must be relocated to 35 */
+    p = gpl_ast_decompile(sa, gff_file_bytes(f) + c9->location, c9->length);
+    for (i = 0; i < p->count; i++)
+        if (p->insns[i].off == 17) {
+            at = i;
+            break;
+        }
+    assert(at > 0);
+    arr = (gpl_insn *)engine_arena_alloc(
+        sa, sizeof(gpl_insn) * (size_t)(p->count + 1), 8);
+    memcpy(arr, p->insns, sizeof(gpl_insn) * (size_t)at);
+    memset(&arr[at], 0, sizeof(gpl_insn));
+    arr[at].off = 9999;
+    arr[at].op = 0x18;
+    arr[at].name = gpl_opcode_name(0x18);
+    arr[at].kind = gpl_param_kind(0x18);
+    arr[at].nparams = 1;
+    lit = (gpl_expr *)engine_arena_alloc(sa, sizeof(*lit), 8);
+    memset(lit, 0, sizeof(*lit));
+    lit->kind = GPL_X_LIT;
+    lit->value = 0;
+    lit->enc = GPL_ENC_IMM8;
+    arr[at].params[0] = lit;
+    memcpy(&arr[at + 1], &p->insns[at],
+           sizeof(gpl_insn) * (size_t)(p->count - at));
+    ins = (gpl_program *)engine_arena_alloc(sa, sizeof(*ins), 8);
+    *ins = *p;
+    ins->insns = arr;
+    ins->count = p->count + 1;
+
+    code = gpl_ast_compile_reloc(ins, &clen);
+    assert(code && clen == c9->length + 3);
+    /* off 14 is unchanged by the insert and now points at 35 (0x23) */
+    assert(code[14] == 0x3e && code[15] == 0x00 && code[16] == 0x23);
+
+    nb = gff_replace_chunk(oa, f, "GPL ", 9, code, clen, &nflen);
+    assert(nb && nflen == flen + 3);
+
+    snprintf(tmp, sizeof(tmp), "/tmp/darksun_patch_XXXXXX");
+    fd = mkstemp(tmp);
+    assert(fd >= 0);
+    assert(write(fd, nb, nflen) == (ssize_t)nflen);
+    close(fd);
+
+    g = gff_open(ra, tmp);
+    assert(g && gff_index_chunks(g) == gff_chunk_count(f));
+    d9 = gff_find(g, "GPL ", 9);
+    assert(d9 && d9->length == clen);
+    assert(memcmp(gff_file_bytes(g) + d9->location, code, clen) == 0);
+    /* every other chunk survives untouched; GFFI secondary tables are
+     * updated by design (absolute locations shifted by +3) */
+    for (i = 0; i < gff_chunk_count(f); i++) {
+        const gff_chunk *ca = gff_chunk_at(f, i);
+        const gff_chunk *cb;
+        if (memcmp(ca->kind, "GPL ", 4) == 0 && ca->id == 9)
+            continue;
+        if (memcmp(ca->kind, "GFFI", 4) == 0)
+            continue;
+        cb = gff_find(g, ca->kind, ca->id);
+        assert(cb && cb->length == ca->length);
+        assert(memcmp(gff_file_bytes(f) + ca->location,
+                      gff_file_bytes(g) + cb->location, ca->length) == 0);
+    }
+    unlink(tmp);
+    rc = 0;
+    engine_arena_destroy(ra);
+    engine_arena_destroy(oa);
+    engine_arena_destroy(sa);
+    engine_arena_destroy(fa);
+    return rc;
+}
+
 static int corpus_roundtrip(void)
 {
     const char *dir = getenv("DARKSUN_SL");
@@ -176,6 +358,13 @@ static int corpus_roundtrip(void)
                         kinds[k], c->id);
                 return 1;
             }
+            out = gpl_ast_compile_reloc(p, &olen);
+            if (!out || olen != c->length || memcmp(out, src, olen) != 0) {
+                fprintf(stderr,
+                        "test_gplast: FAIL: %.4s/%d reloc identity differs\n",
+                        kinds[k], c->id);
+                return 1;
+            }
         }
         if (n == 0) {
             fprintf(stderr, "test_gplast: FAIL: no %.4s chunks\n", kinds[k]);
@@ -197,8 +386,10 @@ int main(void)
 
     roundtrip_synthetic(a);
     sexp_roundtrip(a);
+    reloc_tests(a);
     edit_roundtrip(a);
     engine_arena_destroy(a);
+    rc |= gff_rewrite_test();
     rc |= corpus_roundtrip();
     if (rc)
         return 1;

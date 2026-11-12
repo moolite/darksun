@@ -8,9 +8,11 @@
  * bytes, menu/search/setrecord, malformed operands) keep their raw bytes.
  *
  * Branch targets are stored as absolute byte offsets, as encoded by the
- * game. Editing an operand without changing the encoded width keeps all
- * offsets valid; inserting/removing instructions requires relayout
- * (not implemented yet).
+ * game, and the instruction `off` doubles as a label. Compiling with
+ * gpl_ast_compile_reloc assigns new offsets in list order and rewrites
+ * every branch operand whose value matches a label, so instructions can be
+ * inserted or removed. Operands that do not match a label (data regions,
+ * computed targets) are emitted unchanged.
  */
 #ifndef ENGINE_GPLAST_H
 #define ENGINE_GPLAST_H
@@ -102,6 +104,13 @@ gpl_program *gpl_ast_decompile(engine_arena *arena, const uint8_t *code,
  * literal does not fit its stored encoding. For an unmodified AST the
  * result is byte-identical to the input chunk. */
 uint8_t *gpl_ast_compile(gpl_program *p, size_t *out_len);
+
+/* Same, but relocate absolute branch targets: every instruction keeps its
+ * `off` as a label, new offsets are assigned in list order, and each branch
+ * operands whose value matches a label is rewritten to the new offset.
+ * Enables inserting/removing instructions. Operands that don't match a
+ * label (data regions, computed targets) are left untouched. */
+uint8_t *gpl_ast_compile_reloc(gpl_program *p, size_t *out_len);
 
 /* The AST serializes as Scheme-style s-expressions: compact, tree-shaped
  * and hand-editable (see tools/gplast.c and wiki/exe/subsystems.md). */
