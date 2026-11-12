@@ -28,6 +28,11 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   consumed, so scripts containing them stay aligned. `LOG` (`0x2C`)
   consumes its packed string and reports the decoded text through
   `gpl_vm_set_text`; string operands are reported too.
+- **String variables**: LSTR/GSTR storage (`gpl_vm_get_str`/`gpl_vm_set_str`),
+  `StringCopy` (`0x0A`) and `StringCompare` (`0x5A`; result 0 when either
+  operand is the accumulator).
+- **Safety**: `gpl_vm_set_step_limit` caps executed instructions and
+  `gpl_vm_steps` reports the count, so runaway scripts cannot hang a tool.
 - **Termination**: `gpl zero` (0x00), `global ret` (0x19) and `exit gpl`
   (0x31) stop the run. `local ret`/`global ret` unwind the 256-deep call
   stack; `run_code` without GFF data stops instead of dereferencing.
@@ -41,11 +46,21 @@ DS1 GPL chunk 9 decode exactly as OpenDS §5a: eight branches including
 unknown opcode bytes are the reserved/custom bytes and embedded data.
 
 Still open: complex access *field resolution* (`0xB1` operands are consumed
-but evaluate to 0), string variable storage/sinks (so `0x0A`/`0x5A`/`0x5B`
-and print-string semantics are pending), menu/search/setrecord shapes (the VM
-still halts on those parameter kinds), and the compare/if machines need a
-real script trace to confirm (synthetic tests cover the documented
-semantics).
+but evaluate to 0), string sinks for print/input (`0x4F`/`0x42`) and
+`MatchString` (`0x5B`, custom param shape so the VM still halts), menu/search/
+setrecord shapes, and the compare/if machines need a real script trace to
+confirm (synthetic tests cover the documented semantics).
+
+## Running scripts (`gplrun`)
+
+```
+gplrun GPLDATA.GFF CHUNK [ENTRY] [MAXSTEPS]
+```
+
+Runs a `GPL ` chunk in the engine VM with a step limit (default 1,000,000);
+effects and decoded LOG/string text go to stderr. This is the quickest way
+to smoke-test VM coverage and to see dialogue text — for example
+`gplrun GPLDATA.GFF 9` executes RGN02's script and prints its lines.
 
 `retval` (`0x8C`) is implemented as a nested inline opcode: the evaluator
 parses its operands, runs the value-producing handlers, propagates the
