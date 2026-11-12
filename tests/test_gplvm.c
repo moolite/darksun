@@ -10,14 +10,46 @@
 #include <string.h>
 
 static char last_text[128];
+static unsigned last_op;
+static int effect_count;
 
 static int on_text(void *ud, unsigned opcode, const char *text, long pc)
 {
     (void)ud;
-    (void)opcode;
     (void)pc;
+    last_op = opcode;
     snprintf(last_text, sizeof(last_text), "%s", text);
     return 0;
+}
+
+static int on_effect(void *ud, unsigned opcode, const char *name, long pc)
+{
+    (void)ud;
+    (void)opcode;
+    (void)name;
+    (void)pc;
+    effect_count++;
+    return 0;
+}
+
+static long on_field(void *ud, unsigned obj_name, const uint8_t *fields,
+                     int depth, long pc)
+{
+    (void)ud;
+    (void)pc;
+    if (obj_name == 0x8025 && depth == 2 && fields[0] == 4 && fields[1] == 7)
+        return 123;
+    return 0;
+}
+
+static int pick_second(void *ud, const char *title, const char *const *labels,
+                       int n, long pc)
+{
+    (void)ud;
+    (void)title;
+    (void)labels;
+    (void)pc;
+    return n > 1 ? 1 : -1;
 }
 
 int main(void)
@@ -269,6 +301,153 @@ int main(void)
         gpl_vm_set(v, "LNUM", 3, 0);
         assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
         assert(gpl_vm_get(v, "LNUM", 3) == 0);
+    }
+
+    /* --- print sinks and MatchString --- */
+    {
+        uint8_t tok[64], code[128];
+        size_t n = gpl_encode_text(0x05, "Hi", tok, sizeof(tok));
+        size_t o = 0, n2;
+        uint8_t tok2[64];
+
+        assert(n > 1);
+        code[o++] = 0x19;
+        code[o++] = 0x4f;
+        code[o++] = 0x8f;
+        code[o++] = 0x01;
+        code[o++] = 0x92;
+        memcpy(code + o, tok, n);
+        o += n;
+        code[o++] = 0x00;
+        gpl_vm_set_text(v, NULL, on_text);
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(last_op == 0x4f && !strcmp(last_text, "Hi"));
+
+        o = 0;
+        code[o++] = 0x19;
+        code[o++] = 0x50;
+        code[o++] = 0x8f;
+        code[o++] = 0x01;
+        code[o++] = 0x8f;
+        code[o++] = 0x2a;
+        code[o++] = 0x00;
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(last_op == 0x50 && !strcmp(last_text, "42"));
+
+        o = 0;
+        code[o++] = 0x19;
+        code[o++] = 0x51;
+        code[o++] = 0x00;
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(last_op == 0x51 && !strcmp(last_text, "\n"));
+        gpl_vm_set_text(v, NULL, NULL);
+
+        /* MatchString: glob pattern */
+        n2 = gpl_encode_text(0x05, "a*c", tok2, sizeof(tok2));
+        o = 0;
+        code[o++] = 0x19;
+        code[o++] = 0x5b;
+        code[o++] = 0x92;
+        memcpy(code + o, tok, n); /* "Hi" */
+        o += n;
+        code[o++] = 0x92;
+        memcpy(code + o, tok2, n2); /* "a*c" */
+        o += n2;
+        code[o++] = 0x00;
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(gpl_vm_accum(v) == 0); /* "Hi" does not match "a*c" */
+
+        {
+            uint8_t tok3[64];
+            size_t n3 = gpl_encode_text(0x05, "abc", tok3, sizeof(tok3));
+            o = 0;
+            code[o++] = 0x19;
+            code[o++] = 0x5b;
+            code[o++] = 0x92;
+            memcpy(code + o, tok3, n3);
+            o += n3;
+            code[o++] = 0x92;
+            memcpy(code + o, tok2, n2);
+            o += n2;
+            code[o++] = 0x00;
+            assert(gpl_vm_run_code(v, code, o, 1) == 0);
+            assert(gpl_vm_accum(v) == 1); /* wildcard match */
+        }
+    }
+
+    /* --- complex field resolver callback --- */
+    {
+        uint8_t code[] = {0x19, 0x18, 0xb1, 0x80, 0x25, 0x02, 0x04, 0x07,
+                          0x00};
+
+        gpl_vm_set_fields(v, NULL, on_field);
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(gpl_vm_accum(v) == 123);
+        gpl_vm_set_fields(v, NULL, NULL);
+    }
+
+    /* --- menu: choose first enabled by default, callback can override --- */
+    {
+        uint8_t tok_t[64], tok_a[64], tok_b[64], code[128];
+        size_t nt = gpl_encode_text(0x05, "Pick", tok_t, sizeof(tok_t));
+        size_t na = gpl_encode_text(0x05, "A", tok_a, sizeof(tok_a));
+        size_t nb = gpl_encode_text(0x05, "B", tok_b, sizeof(tok_b));
+        size_t o = 0;
+
+        code[o++] = 0x19;
+        code[o++] = 0x48;
+        code[o++] = 0x92;
+        memcpy(code + o, tok_t, nt);
+        o += nt;
+        /* entry A: label, target 0x20, enabled */
+        code[o++] = 0x92;
+        memcpy(code + o, tok_a, na);
+        o += na;
+        code[o++] = 0x00;
+        code[o++] = 0x20;
+        code[o++] = 0x8f;
+        code[o++] = 0x01;
+        /* entry B: label, target 0x24, enabled */
+        code[o++] = 0x92;
+        memcpy(code + o, tok_b, nb);
+        o += nb;
+        code[o++] = 0x00;
+        code[o++] = 0x24;
+        code[o++] = 0x8f;
+        code[o++] = 0x01;
+        code[o++] = 0x4a;
+        while (o < 0x20)
+            code[o++] = 0x00;
+        code[0x20] = 0x18;
+        code[0x21] = 0x8f;
+        code[0x22] = 0x07;
+        code[0x23] = 0x00;
+        code[0x24] = 0x18;
+        code[0x25] = 0x8f;
+        code[0x26] = 0x09;
+        code[0x27] = 0x00;
+        o = 0x28;
+
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(gpl_vm_accum(v) == 7); /* first enabled entry */
+        gpl_vm_set_menu(v, NULL, pick_second);
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(gpl_vm_accum(v) == 9);
+        gpl_vm_set_menu(v, NULL, NULL);
+    }
+
+    /* --- Search / SetRecord shapes are consumed (engine hooks) --- */
+    {
+        uint8_t sr[] = {0x19, 0x40, 0x80, 0x25, 0x00, 0x8f, 0x01, 0x00};
+        uint8_t se[] = {0x19, 0x33, 0x8f, 0x01, 0x00, 0x00,
+                        0x00, 0x00, 0x00};
+
+        effect_count = 0;
+        gpl_vm_set_effects(v, NULL, on_effect);
+        assert(gpl_vm_run_code(v, sr, sizeof(sr), 1) == 0);
+        assert(gpl_vm_run_code(v, se, sizeof(se), 1) == 0);
+        assert(effect_count >= 2);
+        gpl_vm_set_effects(v, NULL, NULL);
     }
 
     /* --- step limit stops runaway scripts --- */

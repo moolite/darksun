@@ -30,6 +30,17 @@ typedef int (*gpl_vm_effect_fn)(void *ud, unsigned opcode, const char *name,
 typedef int (*gpl_vm_text_fn)(void *ud, unsigned opcode, const char *text,
                               long pc);
 
+/* Complex-variable field resolver (0xB1/0xBF operands). `fields` points at
+ * `depth` field ids; return the field value (0 when unresolved). The
+ * concrete field numbering is built at runtime by the original engine. */
+typedef long (*gpl_vm_field_fn)(void *ud, unsigned obj_name,
+                                const uint8_t *fields, int depth, long pc);
+
+/* Menu (0x48) chooser: labels[0..n) are decoded; return the chosen entry
+ * index (0..n-1) or -1 to fall through. */
+typedef int (*gpl_vm_menu_fn)(void *ud, const char *title,
+                              const char *const *labels, int n, long pc);
+
 gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata);
 
 /* Run chunk `chunk_id` from instruction offset `entry`. Returns 0 when
@@ -52,6 +63,8 @@ void gpl_vm_set_str(gpl_vm *v, const char *kind, unsigned id,
 
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn);
 void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn);
+void gpl_vm_set_fields(gpl_vm *v, void *ud, gpl_vm_field_fn fn);
+void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn);
 void gpl_vm_set_trace(gpl_vm *v, int enable);
 
 /* Current accumulator (the GPL result channel). */

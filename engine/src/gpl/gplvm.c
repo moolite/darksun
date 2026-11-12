@@ -49,6 +49,10 @@ struct gpl_vm {
     void *effect_ud;
     gpl_vm_text_fn text_fn;
     void *text_ud;
+    gpl_vm_field_fn field_fn;
+    void *field_ud;
+    gpl_vm_menu_fn menu_fn;
+    void *menu_ud;
     int trace;
     struct { int32_t chunk; size_t pc; } stack[MAX_STACK];
     int sp;
@@ -101,6 +105,18 @@ void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn)
 {
     v->text_fn = fn;
     v->text_ud = ud;
+}
+
+void gpl_vm_set_fields(gpl_vm *v, void *ud, gpl_vm_field_fn fn)
+{
+    v->field_fn = fn;
+    v->field_ud = ud;
+}
+
+void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn)
+{
+    v->menu_fn = fn;
+    v->menu_ud = ud;
 }
 
 void gpl_vm_set_trace(gpl_vm *v, int enable)
@@ -189,6 +205,11 @@ static const char *const KIND_NAMES[] = {
 
 /* full evaluator: value { op value }, parens recurse */
 static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos);
+
+static size_t exec_setrecord(gpl_vm *v, const uint8_t *b, size_t len,
+                             size_t pc);
+static size_t exec_search(gpl_vm *v, const uint8_t *b, size_t len,
+                          size_t pc);
 
 static size_t eval_expr(gpl_vm *v, const uint8_t *b, size_t len,
                         size_t pos, long *out)
@@ -286,20 +307,22 @@ static size_t eval_expr(gpl_vm *v, const uint8_t *b, size_t len,
                 if (!used)
                     break;
                 pos += used;
-                if (v->text_fn)
-                    v->text_fn(v->text_ud, 0x92, tmp, (long)pos);
                 val = 0;
                 have_val = 1;
             } else if (dispatch >= 0xB1 && dispatch <= 0xBF) {
                 /* complex access: u16 object, u8 depth, depth field ids */
-                unsigned depth;
+                unsigned depth, obj;
                 if (pos + 3 > len)
                     break;
+                obj = ((unsigned)b[pos] << 8) | b[pos + 1];
                 depth = b[pos + 2];
                 if ((uint64_t)pos + 3 + depth > len)
                     break;
                 pos += 3 + depth;
-                val = 0;
+                val = v->field_fn
+                          ? v->field_fn(v->field_ud, obj, b + pos - depth,
+                                        (int)depth, (long)v->pc)
+                          : 0;
                 have_val = 1;
             } else {
                 pos--; /* unknown byte: not part of this expression */
@@ -458,6 +481,16 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
         size_t used = gpl_read_text(b, len, *pos, tmp, sizeof(tmp));
         if (used)
             *pos += used;
+    } else if (pk == GPL_P_SEARCH) {
+        size_t used = exec_search(v, b, len, *pos - 1);
+        if (used > 0)
+            *pos += used - 1;
+        result = 0;
+    } else if (pk == GPL_P_SETRECORD) {
+        size_t used = exec_setrecord(v, b, len, *pos - 1);
+        if (used > 0)
+            *pos += used - 1;
+        result = 0;
     } else {
         switch (inner) {
         case 0x18: /* load accum */
@@ -497,6 +530,167 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
     return result;
 }
 
+/* --- MENU / SEARCH / SETRECORD parameter shapes --- */
+
+static size_t complex_block_len(const uint8_t *b, size_t len, size_t pos)
+{
+    size_t depth;
+    if (pos + 3 > len)
+        return 0;
+    depth = b[pos + 2];
+    if ((uint64_t)pos + 3 + depth > len)
+        return 0;
+    return 3 + depth;
+}
+
+/* Glob-style match: `*` any run, `?` one character (case-sensitive). The
+ * exact MatchString syntax is not documented; equality still works. */
+static int glob_match(const char *pat, const char *s)
+{
+    while (*pat) {
+        if (*pat == '*') {
+            while (*pat == '*')
+                pat++;
+            if (!*pat)
+                return 1;
+            while (*s) {
+                if (glob_match(pat, s))
+                    return 1;
+                s++;
+            }
+            return glob_match(pat, s);
+        }
+        if (*pat == '?') {
+            if (!*s)
+                return 0;
+        } else if (*pat != *s) {
+            return 0;
+        }
+        pat++;
+        s++;
+    }
+    return *s == '\0';
+}
+
+static size_t exec_setrecord(gpl_vm *v, const uint8_t *b, size_t len,
+                             size_t pc)
+{
+    size_t q = pc + 1, cb;
+    long val;
+
+    cb = complex_block_len(b, len, q);
+    if (!cb)
+        return 1;
+    q += cb;
+    {
+        size_t used = eval_expr(v, b, len, q, &val);
+        if (!used)
+            return q - pc;
+        q += used;
+    }
+    if (v->effect)
+        v->effect(v->effect_ud, 0x40, "gpl setrecord", (long)pc);
+    return q - pc;
+}
+
+static size_t exec_search(gpl_vm *v, const uint8_t *b, size_t len, size_t pc)
+{
+    size_t q = pc + 1;
+    long val;
+
+    {
+        size_t used = eval_expr(v, b, len, q, &val);
+        if (!used)
+            return 1;
+        q += used;
+    }
+    if (q + 2 > len)
+        return q - pc;
+    q += 2; /* range argument */
+    for (;;) {
+        unsigned type;
+        if (q < len && b[q] == 0x53) /* SEARCH_QUAL */
+            q++;
+        if (q + 2 > len)
+            break;
+        q++; /* field id */
+        type = b[q++];
+        if (type >= 4 && type <= 6) {
+            size_t used = eval_expr(v, b, len, q, &val);
+            if (!used)
+                break;
+            q += used;
+        }
+        if (!(q < len && b[q] == 0x53))
+            break;
+    }
+    if (v->effect)
+        v->effect(v->effect_ud, 0x33, "gpl search", (long)pc);
+    return q - pc;
+}
+
+static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
+                        int *halt, size_t *jump)
+{
+    size_t q = pc + 1;
+    gpl_strop title;
+    const char *labels[24];
+    long targets[24];
+    unsigned char enabled[24];
+    int n = 0, i, pick = -1;
+    size_t used;
+
+    used = eval_string_operand(v, b, len, q, &title);
+    if (!used)
+        return 1;
+    q += used;
+    while (n < 24 && q < len && b[q] != 0x4A) {
+        gpl_strop lab;
+        long tgt = 0, en = 0;
+        used = eval_string_operand(v, b, len, q, &lab);
+        if (!used)
+            break;
+        q += used;
+        used = eval_expr(v, b, len, q, &tgt);
+        if (!used)
+            break;
+        q += used;
+        used = eval_expr(v, b, len, q, &en);
+        if (!used)
+            break;
+        q += used;
+        labels[n] = lab.text;
+        targets[n] = tgt;
+        enabled[n] = en != 0;
+        n++;
+    }
+    if (q < len && b[q] == 0x4A)
+        q++;
+    if (v->text_fn)
+        v->text_fn(v->text_ud, 0x48, title.text, (long)pc);
+    if (v->menu_fn) {
+        pick = v->menu_fn(v->menu_ud, title.text, labels, n, (long)pc);
+    } else {
+        for (i = 0; i < n; i++) {
+            if (enabled[i]) {
+                pick = i;
+                break;
+            }
+        }
+    }
+    if (pick >= 0 && pick < n) {
+        if (v->sp >= MAX_STACK) {
+            *halt = 1;
+            return q - pc;
+        }
+        v->stack[v->sp].chunk = v->chunk;
+        v->stack[v->sp].pc = q; /* menu returns here, LocalSub-style */
+        v->sp++;
+        *jump = (size_t)targets[pick];
+    }
+    return q - pc;
+}
+
 /* --- instruction execution --- */
 
 /* Execute one instruction at pc. Returns bytes consumed; sets *halt when
@@ -513,7 +707,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     int i;
     *jump = (size_t)-1;
 
-    if (gpl_opcode_name(op) == NULL || kind == GPL_P_CUSTOM) {
+    if (kind == GPL_P_CUSTOM) {
         fprintf(stderr, "gplvm: %04zx unknown opcode %02x\n", pc, op);
         *halt = 1;
         return 1;
@@ -574,10 +768,15 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         else if (v->effect)
             v->effect(v->effect_ud, op, "gpl log", pc);
         return p - pc;
+    } else if (kind == GPL_P_SETRECORD) {
+        return exec_setrecord(v, b, len, pc);
+    } else if (kind == GPL_P_SEARCH) {
+        return exec_search(v, b, len, pc);
+    } else if (kind == GPL_P_MENU) {
+        return exec_menu(v, b, len, pc, halt, jump);
     } else {
-        /* MENU / SEARCH / SETRECORD: skeleton stops */
-        fprintf(stderr, "gplvm: %04zx %s: unsupported param kind\n", pc,
-                gpl_opcode_name(op));
+        fprintf(stderr, "gplvm: %04zx op=%02x %s: unsupported param kind\n",
+                pc, op, gpl_opcode_name(op) ? gpl_opcode_name(op) : "??");
         *halt = 1;
         return 1;
     }
@@ -734,6 +933,56 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         v->accum = (a1.is_acc || b1.is_acc) ? 0 : (strcmp(a1.text, b1.text) == 0);
         break;
     }
+    case 0x4F: { /* print string: style, text */
+        size_t q = pc + 1;
+        long style;
+        gpl_strop s;
+        size_t used = eval_expr(v, b, len, q, &style);
+        if (!used) {
+            *halt = 1;
+            break;
+        }
+        q += used;
+        if (!eval_string_operand(v, b, len, q, &s)) {
+            *halt = 1;
+            break;
+        }
+        if (v->text_fn)
+            v->text_fn(v->text_ud, op, s.text, (long)pc);
+        break;
+    }
+    case 0x50: { /* print number: style, value */
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%ld", vals[1]);
+        if (v->text_fn)
+            v->text_fn(v->text_ud, op, buf, (long)pc);
+        break;
+    }
+    case 0x51: /* printnl */
+        if (v->text_fn)
+            v->text_fn(v->text_ud, op, "\n", (long)pc);
+        break;
+    case 0x5B: { /* match string a, b (pattern match, glob-style) */
+        gpl_strop a1, b1;
+        size_t q = pc + 1, u;
+        u = eval_string_operand(v, b, len, q, &a1);
+        if (!u) {
+            *halt = 1;
+            break;
+        }
+        q += u;
+        u = eval_string_operand(v, b, len, q, &b1);
+        if (!u) {
+            *halt = 1;
+            break;
+        }
+        if (a1.is_acc || b1.is_acc)
+            v->accum = 0;
+        else
+            v->accum = glob_match(a1.text, b1.text) ||
+                       glob_match(b1.text, a1.text);
+        break;
+    }
     case 0x30: /* passtime N: add N*60 seconds to the game clock */
         v->game_clock += (uint32_t)(vals[0] * 60);
         break;
@@ -755,7 +1004,8 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     }
     default:
         if (v->effect)
-            v->effect(v->effect_ud, op, gpl_opcode_name(op), pc);
+            v->effect(v->effect_ud, op,
+                      gpl_opcode_name(op) ? gpl_opcode_name(op) : "??", pc);
         break;
     }
 
