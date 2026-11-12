@@ -32,6 +32,11 @@ const char *gpl_opcode_name(unsigned op);
 size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
                        long *value, char *out, size_t outsz);
 
+/* Decode one 0x92 packed-string payload located at `pos` (the marker
+ * byte follows the 0x92 token). Returns bytes consumed, 0 on failure. */
+size_t gpl_read_text(const uint8_t *b, size_t len, size_t pos,
+                     char *out, size_t outsz);
+
 /* Disassemble one instruction at `pos`. Fills mnemonic text into out
  * (offset/opcode prefix printed by caller), returns bytes consumed,
  * 0 if the opcode is CUSTOM/unknown (disassembly should stop), -1 on

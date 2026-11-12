@@ -1,0 +1,517 @@
+/* gplast.c — GPL bytecode <-> AST codec.
+ *
+ * Decompilation is total: every byte of the chunk ends up in exactly one
+ * instruction, so compile(decompile(x)) == x for any input. Instructions
+ * with an unmodelled parameter shape (custom/reserved opcodes, menu /
+ * search / setrecord, malformed operands) keep their raw bytes.
+ */
+#include "engine/gplast.h"
+#include "engine/gpl.h"
+
+#include <string.h>
+
+static void *xalloc(engine_arena *a, size_t n)
+{
+    return engine_arena_alloc(a, n ? n : 1, 8);
+}
+
+static uint8_t *dup_bytes(engine_arena *a, const uint8_t *b, size_t n)
+{
+    uint8_t *d = (uint8_t *)xalloc(a, n);
+    memcpy(d, b, n);
+    return d;
+}
+
+static char *dup_str(engine_arena *a, const char *s)
+{
+    size_t n = strlen(s) + 1;
+    char *d = (char *)xalloc(a, n);
+    memcpy(d, s, n);
+    return d;
+}
+
+static unsigned rd_u16be(const uint8_t *b)
+{
+    return ((unsigned)b[0] << 8) | b[1];
+}
+
+/* --- expression parsing --- */
+
+static gpl_expr *new_expr(engine_arena *a, gpl_expr_kind k)
+{
+    gpl_expr *e = (gpl_expr *)xalloc(a, sizeof(*e));
+    memset(e, 0, sizeof(*e));
+    e->kind = k;
+    return e;
+}
+
+static gpl_expr *mk_lit(engine_arena *a, long v, gpl_enc enc)
+{
+    gpl_expr *e = new_expr(a, GPL_X_LIT);
+    e->value = v;
+    e->enc = enc;
+    return e;
+}
+
+static gpl_expr *mk_var(engine_arena *a, unsigned tag, unsigned id, int ext)
+{
+    gpl_expr *e = new_expr(a, GPL_X_VAR);
+    e->tag = tag;
+    e->id = id;
+    e->ext = ext;
+    return e;
+}
+
+static gpl_expr *mk_raw_expr(engine_arena *a, const uint8_t *b, size_t n)
+{
+    gpl_expr *e = new_expr(a, GPL_X_RAW);
+    e->raw = dup_bytes(a, b, n);
+    e->raw_len = n;
+    return e;
+}
+
+static int parse_insn(engine_arena *a, const uint8_t *b, size_t len,
+                      size_t start, size_t *end, gpl_insn *out);
+
+static gpl_expr *parse_term(engine_arena *a, const uint8_t *b, size_t len,
+                            size_t *pos)
+{
+    size_t p = *pos;
+    unsigned c;
+
+    if (p >= len)
+        return NULL;
+    c = b[p];
+    if (c < 0x80) { /* 14-bit immediate: high byte carries bit 7 = 0 */
+        if (p + 1 >= len)
+            return NULL;
+        *pos = p + 2;
+        return mk_lit(a, (long)((c << 8) | b[p + 1]), GPL_ENC_U14);
+    }
+    if (c == 0x80) { /* accumulator */
+        *pos = p + 1;
+        return new_expr(a, GPL_X_ACC);
+    }
+    if (c == 0xE2) { /* ( expr ) */
+        gpl_expr *inner, *e;
+        *pos = p + 1;
+        inner = parse_term(a, b, len, pos);
+        /* the inner expression may continue with operators */
+        while (inner && *pos < len && b[*pos] >= 0xD1 && b[*pos] <= 0xDF) {
+            unsigned op = b[(*pos)++];
+            gpl_expr *rhs = parse_term(a, b, len, pos);
+            gpl_expr *bin;
+            if (!rhs)
+                return NULL;
+            bin = new_expr(a, GPL_X_BIN);
+            bin->op = op;
+            bin->l = inner;
+            bin->r = rhs;
+            inner = bin;
+        }
+        if (!inner || *pos >= len || b[*pos] != 0xE1)
+            return NULL;
+        (*pos)++;
+        e = new_expr(a, GPL_X_PAREN);
+        e->e = inner;
+        return e;
+    }
+    if (c == 0xE1 || (c >= 0xD1 && c <= 0xDF))
+        return NULL; /* operator/close in operand position */
+    if (c == 0x8B) { /* bignum: sign-16 << 16 | u16 */
+        long hi, lo;
+        if (p + 5 > len)
+            return NULL;
+        hi = (long)(int16_t)rd_u16be(b + p + 1);
+        lo = (long)rd_u16be(b + p + 3);
+        *pos = p + 5;
+        return mk_lit(a, hi * 65536 + lo, GPL_ENC_IMM32);
+    }
+    if (c == 0x8C) { /* retval: one nested instruction */
+        gpl_expr *e = new_expr(a, GPL_X_RETVAL);
+        size_t end;
+        e->insn = (gpl_insn *)xalloc(a, sizeof(*e->insn));
+        *pos = p + 1;
+        if (*pos >= len || !parse_insn(a, b, len, *pos, &end, e->insn))
+            return mk_raw_expr(a, b + p, len - p);
+        *pos = end;
+        return e;
+    }
+    if (c == 0x8F) { /* immediate byte, signed */
+        if (p + 2 > len)
+            return NULL;
+        *pos = p + 2;
+        return mk_lit(a, (long)(signed char)b[p + 1], GPL_ENC_IMM8);
+    }
+    if (c == 0x90) { /* immediate word, signed, big-endian */
+        if (p + 3 > len)
+            return NULL;
+        *pos = p + 3;
+        return mk_lit(a, (long)(int16_t)rd_u16be(b + p + 1), GPL_ENC_IMM16);
+    }
+    if (c == 0x91) { /* immediate name: -u16 */
+        if (p + 3 > len)
+            return NULL;
+        *pos = p + 3;
+        return mk_lit(a, -(long)rd_u16be(b + p + 1), GPL_ENC_NAME);
+    }
+    if (c == 0x92) { /* packed string */
+        char tmp[512];
+        size_t used;
+        gpl_expr *e;
+        used = gpl_read_text(b, len, p + 1, tmp, sizeof(tmp));
+        if (!used)
+            return NULL;
+        e = new_expr(a, GPL_X_STRING);
+        e->raw = dup_bytes(a, b + p, 1 + used);
+        e->raw_len = 1 + used;
+        e->text = dup_str(a, tmp);
+        *pos = p + 1 + used;
+        return e;
+    }
+    if (c >= 0xB1 && c <= 0xBF) { /* complex access: u16 obj, u8 depth, fields */
+        unsigned depth;
+        if (p + 4 > len)
+            return NULL;
+        depth = b[p + 3];
+        if (p + 4 + depth > len)
+            return NULL;
+        {
+            gpl_expr *e = new_expr(a, GPL_X_COMPLEX);
+            e->raw = dup_bytes(a, b + p, 4 + depth);
+            e->raw_len = 4 + depth;
+            *pos = p + 4 + depth;
+            return e;
+        }
+    }
+    { /* variable read: tag 1..10, 13, 14; optional extended id */
+        int ext = (c & 0x40) != 0;
+        unsigned dispatch = ext ? (c & ~0x40u) : c;
+        unsigned tag = dispatch & 0x7F;
+        unsigned id;
+        if (!((tag >= 1 && tag <= 10) || tag == 13 || tag == 14))
+            return NULL;
+        if (p + 1 >= len)
+            return NULL;
+        id = b[p + 1];
+        p += 2;
+        if (ext) {
+            if (p >= len)
+                return NULL;
+            id = id * 0x100 + b[p];
+            p++;
+        }
+        *pos = p;
+        return mk_var(a, tag, id, ext);
+    }
+}
+
+static gpl_expr *parse_expr(engine_arena *a, const uint8_t *b, size_t len,
+                            size_t *pos)
+{
+    gpl_expr *l = parse_term(a, b, len, pos);
+    if (!l)
+        return NULL;
+    while (*pos < len && b[*pos] >= 0xD1 && b[*pos] <= 0xDF) {
+        unsigned op = b[(*pos)++];
+        gpl_expr *rhs = parse_term(a, b, len, pos);
+        gpl_expr *bin;
+        if (!rhs)
+            return NULL;
+        bin = new_expr(a, GPL_X_BIN);
+        bin->op = op;
+        bin->l = l;
+        bin->r = rhs;
+        l = bin;
+    }
+    return l;
+}
+
+static void insn_raw(engine_arena *a, gpl_insn *in, const uint8_t *b,
+                     size_t start)
+{
+    in->nparams = 0;
+    in->has_write = 0;
+    in->raw = dup_bytes(a, b + start, 1);
+    in->raw_len = 1;
+}
+
+static int parse_insn(engine_arena *a, const uint8_t *b, size_t len,
+                      size_t start, size_t *end, gpl_insn *out)
+{
+    size_t p = start + 1;
+    int i, n;
+
+    memset(out, 0, sizeof(*out));
+    out->off = (uint32_t)start;
+    if (start >= len) {
+        *end = start;
+        return 0;
+    }
+    out->op = b[start];
+    out->name = gpl_opcode_name(out->op);
+    out->kind = gpl_param_kind(out->op);
+
+    if (out->kind == GPL_P_NONE) {
+        *end = p;
+        return 1;
+    }
+    if (out->kind == GPL_P_FIXED) {
+        n = gpl_param_count(out->op);
+        if (n < 0 || n > 8)
+            goto raw;
+        for (i = 0; i < n; i++) {
+            gpl_expr *e = parse_expr(a, b, len, &p);
+            if (!e)
+                goto raw;
+            out->params[i] = e;
+        }
+        out->nparams = n;
+        *end = p;
+        return 1;
+    }
+    if (out->kind == GPL_P_LOADVAR) {
+        gpl_expr *e = parse_expr(a, b, len, &p);
+        unsigned rawb, stripped, dt, id;
+        int ext;
+        if (!e)
+            goto raw;
+        out->params[0] = e;
+        if (p >= len)
+            goto raw;
+        rawb = b[p++];
+        stripped = rawb & 0x7Fu;
+        ext = (stripped & 0x40) != 0;
+        dt = stripped & ~0x40u;
+        if (dt < 0x10) {
+            if (p >= len)
+                goto raw;
+            id = b[p++];
+            if (ext) {
+                if (p >= len)
+                    goto raw;
+                id = id * 0x100 + b[p++];
+            }
+            out->has_write = 1;
+            out->write_tag = dt;
+            out->write_id = id;
+            out->write_ext = ext;
+            out->write_hi = (rawb & 0x80) != 0;
+        } else {
+            goto raw; /* complex write path: shape not modelled */
+        }
+        out->nparams = 1;
+        *end = p;
+        return 1;
+    }
+    if (out->kind == GPL_P_LOG) {
+        char tmp[512];
+        size_t used = gpl_read_text(b, len, p, tmp, sizeof(tmp));
+        if (!used)
+            goto raw;
+        p += used;
+        out->raw = dup_bytes(a, b + start, p - start);
+        out->raw_len = p - start;
+        out->text = dup_str(a, tmp);
+        *end = p;
+        return 1;
+    }
+
+raw:
+    insn_raw(a, out, b, start);
+    *end = start + 1;
+    return 1;
+}
+
+gpl_program *gpl_ast_decompile(engine_arena *arena, const uint8_t *code,
+                               size_t len)
+{
+    gpl_program *p = (gpl_program *)xalloc(arena, sizeof(*p));
+    size_t pos = 0;
+
+    p->arena = arena;
+    p->length = len;
+    p->insns = (gpl_insn *)xalloc(arena, sizeof(gpl_insn) * (len ? len : 1));
+    p->count = 0;
+    while (pos < len) {
+        size_t end = pos;
+        parse_insn(arena, code, len, pos, &end, &p->insns[p->count]);
+        if (end <= pos) /* defensive: always make progress */
+            end = pos + 1;
+        p->count++;
+        pos = end;
+    }
+    return p;
+}
+
+/* --- compiling --- */
+
+static int enc_width(gpl_enc enc)
+{
+    switch (enc) {
+    case GPL_ENC_U14: return 2;
+    case GPL_ENC_IMM8: return 2;
+    case GPL_ENC_IMM16: return 3;
+    case GPL_ENC_IMM32: return 5;
+    case GPL_ENC_NAME: return 3;
+    }
+    return 0;
+}
+
+static size_t expr_size(const gpl_expr *e);
+static size_t insn_size(const gpl_insn *in);
+
+static size_t expr_size(const gpl_expr *e)
+{
+    switch (e->kind) {
+    case GPL_X_LIT: return (size_t)enc_width(e->enc);
+    case GPL_X_VAR: return e->ext ? 3 : 2;
+    case GPL_X_ACC: return 1;
+    case GPL_X_BIN: return expr_size(e->l) + 1 + expr_size(e->r);
+    case GPL_X_PAREN: return 1 + expr_size(e->e) + 1;
+    case GPL_X_RETVAL: return 1 + insn_size(e->insn);
+    default: return e->raw_len;
+    }
+}
+
+static size_t insn_size(const gpl_insn *in)
+{
+    size_t n = 1;
+    int i;
+    if (in->raw)
+        return in->raw_len;
+    for (i = 0; i < in->nparams; i++)
+        n += expr_size(in->params[i]);
+    if (in->has_write)
+        n += (size_t)(1 + (in->write_ext ? 2 : 1));
+    return n;
+}
+
+static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o);
+static int emit_insn(const gpl_insn *in, uint8_t *out, size_t *o);
+
+static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o)
+{
+    switch (e->kind) {
+    case GPL_X_LIT:
+        switch (e->enc) {
+        case GPL_ENC_U14:
+            if (e->value < 0 || e->value > 0x7FFF)
+                return 0;
+            out[(*o)++] = (uint8_t)((e->value >> 8) & 0x7F);
+            out[(*o)++] = (uint8_t)(e->value & 0xFF);
+            return 1;
+        case GPL_ENC_IMM8:
+            if (e->value < -128 || e->value > 127)
+                return 0;
+            out[(*o)++] = 0x8F;
+            out[(*o)++] = (uint8_t)(signed char)e->value;
+            return 1;
+        case GPL_ENC_IMM16:
+            if (e->value < -32768 || e->value > 32767)
+                return 0;
+            out[(*o)++] = 0x90;
+            out[(*o)++] = (uint8_t)((e->value >> 8) & 0xFF);
+            out[(*o)++] = (uint8_t)(e->value & 0xFF);
+            return 1;
+        case GPL_ENC_IMM32: {
+            long v = e->value;
+            if (v < -2147483648L || v > 2147483647L)
+                return 0;
+            out[(*o)++] = 0x8B;
+            out[(*o)++] = (uint8_t)((v >> 24) & 0xFF);
+            out[(*o)++] = (uint8_t)((v >> 16) & 0xFF);
+            out[(*o)++] = (uint8_t)((v >> 8) & 0xFF);
+            out[(*o)++] = (uint8_t)(v & 0xFF);
+            return 1;
+        }
+        case GPL_ENC_NAME:
+            if (e->value > 0 || e->value < -65535)
+                return 0;
+            out[(*o)++] = 0x91;
+            out[(*o)++] = (uint8_t)(((-e->value) >> 8) & 0xFF);
+            out[(*o)++] = (uint8_t)((-e->value) & 0xFF);
+            return 1;
+        }
+        return 0;
+    case GPL_X_VAR:
+        if (e->tag < 1 || e->tag > 14)
+            return 0;
+        if (e->id > (e->ext ? 0xFFFFu : 0xFFu))
+            return 0;
+        out[(*o)++] = (uint8_t)(0x80 | e->tag | (e->ext ? 0x40 : 0));
+        if (e->ext)
+            out[(*o)++] = (uint8_t)((e->id >> 8) & 0xFF);
+        out[(*o)++] = (uint8_t)(e->id & 0xFF);
+        return 1;
+    case GPL_X_ACC:
+        out[(*o)++] = 0x80;
+        return 1;
+    case GPL_X_BIN:
+        if (!emit_expr(e->l, out, o))
+            return 0;
+        out[(*o)++] = e->op;
+        return emit_expr(e->r, out, o);
+    case GPL_X_PAREN:
+        out[(*o)++] = 0xE2;
+        if (!emit_expr(e->e, out, o))
+            return 0;
+        out[(*o)++] = 0xE1;
+        return 1;
+    case GPL_X_RETVAL:
+        out[(*o)++] = 0x8C;
+        return emit_insn(e->insn, out, o);
+    default: /* STRING / COMPLEX / RAW: exact token bytes */
+        if (!e->raw && e->raw_len)
+            return 0;
+        memcpy(out + *o, e->raw, e->raw_len);
+        *o += e->raw_len;
+        return 1;
+    }
+}
+
+static int emit_insn(const gpl_insn *in, uint8_t *out, size_t *o)
+{
+    int i;
+    if (in->raw) {
+        memcpy(out + *o, in->raw, in->raw_len);
+        *o += in->raw_len;
+        return 1;
+    }
+    out[(*o)++] = in->op;
+    for (i = 0; i < in->nparams; i++)
+        if (!emit_expr(in->params[i], out, o))
+            return 0;
+    if (in->has_write) {
+        /* datatype byte: 0x0d/0x0e are GFLAG/LFLAG; tags 0..15 are emitted
+         * as-is (the VM only masks 0x7f; 0x0f occurs in the corpus). */
+        if (in->write_tag > 15)
+            return 0;
+        if (in->write_id > (in->write_ext ? 0xFFFFu : 0xFFu))
+            return 0;
+        out[(*o)++] = (uint8_t)((in->write_hi ? 0x80 : 0) | in->write_tag |
+                                (in->write_ext ? 0x40 : 0));
+        if (in->write_ext)
+            out[(*o)++] = (uint8_t)((in->write_id >> 8) & 0xFF);
+        out[(*o)++] = (uint8_t)(in->write_id & 0xFF);
+    }
+    return 1;
+}
+
+uint8_t *gpl_ast_compile(gpl_program *p, size_t *out_len)
+{
+    size_t total = 0, o = 0;
+    uint8_t *out;
+    int i;
+
+    for (i = 0; i < p->count; i++)
+        total += insn_size(&p->insns[i]);
+    *out_len = 0;
+    out = (uint8_t *)xalloc(p->arena, total);
+    for (i = 0; i < p->count; i++) {
+        if (!emit_insn(&p->insns[i], out, &o))
+            return NULL;
+    }
+    *out_len = o;
+    return out;
+}

@@ -39,6 +39,7 @@ struct gpl_vm {
     int cmp_depth;
     /* 0x52 rand: Borland LCG (seed*0x15A4E35+1, output bits 16..30) */
     uint32_t rng_seed;
+    int retval_depth; /* RETVAL nesting limit is 2 (gpl-vm.md §5) */
     gpl_vm_effect_fn effect;
     void *effect_ud;
     int trace;
@@ -135,6 +136,8 @@ static const char *const KIND_NAMES[] = {
 };
 
 /* full evaluator: value { op value }, parens recurse */
+static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos);
+
 static size_t eval_expr(gpl_vm *v, const uint8_t *b, size_t len,
                         size_t pos, long *out)
 {
@@ -213,18 +216,8 @@ static size_t eval_expr(gpl_vm *v, const uint8_t *b, size_t len,
                 pos += 2;
                 val = -(long)h;
                 have_val = 1;
-            } else if (dispatch == 0x8C) { /* retval: nested call */
-                unsigned inner;
-                if (pos >= len)
-                    break;
-                inner = b[pos];
-                pos++;
-                /* game-side opcode in value context: dispatch as effect,
-                 * value unknown (0) for now */
-                if (v->effect)
-                    v->effect(v->effect_ud, inner, gpl_opcode_name(inner)
-                                  ? gpl_opcode_name(inner) : "??", pos);
-                val = 0;
+            } else if (dispatch == 0x8C) { /* retval: one nested opcode */
+                val = eval_retval(v, b, len, &pos);
                 have_val = 1;
             } else {
                 pos--; /* unknown byte: not part of this expression */
@@ -254,6 +247,94 @@ static size_t eval_expr(gpl_vm *v, const uint8_t *b, size_t len,
     }
     *out = have ? acc : 0;
     return pos == start ? 0 : pos - start;
+}
+
+/* RETVAL (0x8C): execute one inline opcode and use the accumulator as the
+ * operand (gpl-vm.md §5). Value-producing handlers are implemented; other
+ * game-side opcodes go through the effects callback and yield 0. Nested
+ * RETVAL is limited to 2 levels, as in the original VM. */
+static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
+{
+    unsigned inner;
+    int pk, np, i;
+    long pv[8], result = 0;
+
+    memset(pv, 0, sizeof(pv));
+    if (*pos >= len)
+        return 0;
+    inner = b[(*pos)++];
+    pk = gpl_param_kind(inner);
+    np = pk == GPL_P_FIXED ? gpl_param_count(inner) : 0;
+    if (v->retval_depth >= 2)
+        return 0;
+
+    v->retval_depth++;
+    for (i = 0; i < np && i < 8; i++) {
+        size_t used = eval_expr(v, b, len, *pos, &pv[i]);
+        if (!used)
+            break;
+        *pos += used;
+    }
+    if (pk == GPL_P_LOADVAR) {
+        long src = 0;
+        size_t used = eval_expr(v, b, len, *pos, &src);
+        if (used) {
+            *pos += used;
+            result = src;
+        }
+        if (*pos < len) {
+            unsigned rawb = b[(*pos)++];
+            unsigned dt = rawb & 0x7Fu;
+            int ext = (dt & EXTENDED_VAR) != 0;
+            dt &= ~EXTENDED_VAR;
+            if (dt < 0x10 && *pos < len) {
+                (*pos)++;
+                if (ext && *pos < len)
+                    (*pos)++;
+            }
+        }
+    } else if (pk == GPL_P_LOG) {
+        char tmp[512];
+        size_t used = gpl_read_text(b, len, *pos, tmp, sizeof(tmp));
+        if (used)
+            *pos += used;
+    } else {
+        switch (inner) {
+        case 0x18: /* load accum */
+            result = pv[0];
+            break;
+        case 0x0E: /* toggle accum */
+            result = v->accum ? 0 : 1;
+            break;
+        case 0x1E: /* nametonum */
+        case 0x1F: /* numtoname */
+            result = -pv[0];
+            break;
+        case 0x20: /* bitsnoop */
+            result = ((pv[0] & pv[1]) == pv[1]) ? 1 : 0;
+            break;
+        case 0x52: { /* rand N: 0..N inclusive */
+            uint32_t r;
+            v->rng_seed = v->rng_seed * 0x015A4E35u + 1u;
+            r = (v->rng_seed >> 16) & 0x7FFFu;
+            result = pv[0] >= 0
+                         ? (long)(((long)r * (pv[0] + 1)) / 32768)
+                         : 0;
+            break;
+        }
+        default:
+            if (v->effect)
+                v->effect(v->effect_ud, inner,
+                          gpl_opcode_name(inner) ? gpl_opcode_name(inner)
+                                                 : "??",
+                          *pos);
+            result = 0;
+            break;
+        }
+    }
+    v->retval_depth--;
+    v->accum = (int32_t)result;
+    return result;
 }
 
 /* --- instruction execution --- */

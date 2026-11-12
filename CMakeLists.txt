@@ -12,6 +12,8 @@ add_library(darksun
     engine/src/map/region.c
     engine/src/gpl/gpl.c
     engine/src/gpl/gplvm.c
+    engine/src/gpl/gplast.c
+    engine/src/gpl/gplast_sexp.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -45,6 +47,10 @@ add_executable(test_toc tests/test_toc.c)
 target_link_libraries(test_toc PRIVATE darksun)
 add_test(NAME toc COMMAND test_toc)
 
+add_executable(test_gplast tests/test_gplast.c)
+target_link_libraries(test_gplast PRIVATE darksun)
+add_test(NAME gplast COMMAND test_gplast)
+
 add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
 add_test(NAME gplvm COMMAND test_gplvm)
@@ -62,6 +68,9 @@ endif()
 
 add_executable(gpldis tools/gpldis.c)
 target_link_libraries(gpldis PRIVATE darksun)
+
+add_executable(gplast tools/gplast.c)
+target_link_libraries(gplast PRIVATE darksun)
 
 add_executable(dsun apps/dsun/main.c)
 target_link_libraries(dsun PRIVATE darksun platform_null)

@@ -105,6 +105,21 @@ int main(void)
         assert(gpl_vm_accum(v) == 9);
     }
 
+    /* --- retval (0x8C): inline opcode in value position --- */
+    {
+        uint8_t load[] = {0x19, 0x18, 0x8c, 0x18, 0x8f, 0x07, 0x00};
+        uint8_t neg[] = {0x19, 0x18, 0x8c, 0x1e, 0x8f, 0x05, 0x00};
+        uint8_t sum[] = {0x19, 0x18, 0x8f, 0x01, 0xd1,
+                         0x8c, 0x18, 0x8f, 0x05, 0x00};
+
+        assert(gpl_vm_run_code(v, load, sizeof(load), 1) == 0);
+        assert(gpl_vm_accum(v) == 7);
+        assert(gpl_vm_run_code(v, neg, sizeof(neg), 1) == 0);
+        assert(gpl_vm_accum(v) == -5);
+        assert(gpl_vm_run_code(v, sum, sizeof(sum), 1) == 0);
+        assert(gpl_vm_accum(v) == 6);
+    }
+
     /* --- value ops --- */
     {
         uint8_t bits[] = {0x19, 0x20, 0x8f, 0x06, 0x8f, 0x02, 0x00};

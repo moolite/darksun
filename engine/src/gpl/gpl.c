@@ -305,9 +305,9 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
     return pos - start;
 }
 
-size_t gpl_read_text_pub(const uint8_t *b, size_t len, size_t pos,
+size_t gpl_read_text(const uint8_t *b, size_t len, size_t pos,
                          char *out, size_t outsz);
-size_t gpl_read_text_pub(const uint8_t *b, size_t len, size_t pos,
+size_t gpl_read_text(const uint8_t *b, size_t len, size_t pos,
                          char *out, size_t outsz)
 {
     return read_text(b, len, pos, out, outsz);
@@ -368,7 +368,7 @@ size_t gpl_disasm_insn(const uint8_t *b, size_t len, size_t pos,
     }
     if (gpl_param_kind(op) == GPL_P_LOG) {
         char sbuf[256];
-        size_t used = gpl_read_text_pub(b, len, pos, sbuf, sizeof(sbuf));
+        size_t used = gpl_read_text(b, len, pos, sbuf, sizeof(sbuf));
         if (used == 0)
             return 1;
         o += (size_t)snprintf(out + o, outsz - o, "  \"%s\"", sbuf);
