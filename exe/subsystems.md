@@ -107,9 +107,15 @@ Verified by inserting 3 bytes into SL `GPL 9`: the file reopens with the same
 1084-chunk census, the `if` target moves 0x20→0x23, and every other non-GFFI
 chunk is byte-identical.
 
-**Still raw:** packed strings (editing the text does not re-encode the
-payload) and GFFI chunks themselves cannot be replaced. Branch operands that
-pointed at a deleted label and don't match any remaining label are emitted
+Packed-string payloads are editable: markers 2 (uncompressed, rotated bytes,
+0xC0 terminator) and 5 (7-bit window codec, 0x03 terminator) are decoded and
+re-encoded when the text changes; marker 1 (INTRODUCE) has no payload and
+keeps its raw token. Verified end-to-end by lengthening a `GPL 9` dialogue
+line by two bytes: `apply` rewrites the GFF, and the patched file reindexes
+and round-trips all 217 chunks.
+
+**Limits:** GFFI chunks themselves cannot be replaced, and branch operands
+that pointed at a deleted label and match no remaining label are emitted
 unchanged.
 
 
