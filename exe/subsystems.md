@@ -20,7 +20,14 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   `orelse` jumps when marked; `cmpend` pops (7-deep).
 - **Value ops**: `bitsnoop`, `nametonum`/`numtoname` (both negate),
   `rand N` = Borland LCG `seed*0x15A4E35+1`, output `(seed>>16)&0x7FFF`,
-  result `0..N` inclusive.
+  result `0..N` inclusive; `passtime N` advances a game clock by `N*60`,
+  `setother v` stores the OTHER-object register (accum 1), `lockdoor` sets
+  its VM flag.
+- **Expression operands**: accumulator (`0x80`), immediate word (`0x90`),
+  packed strings (`0x92`) and complex accesses (`0xB1..0xBF`) are all
+  consumed, so scripts containing them stay aligned. `LOG` (`0x2C`)
+  consumes its packed string and reports the decoded text through
+  `gpl_vm_set_text`; string operands are reported too.
 - **Termination**: `gpl zero` (0x00), `global ret` (0x19) and `exit gpl`
   (0x31) stop the run. `local ret`/`global ret` unwind the 256-deep call
   stack; `run_code` without GFF data stops instead of dereferencing.
@@ -33,9 +40,12 @@ DS1 GPL chunk 9 decode exactly as OpenDS §5a: eight branches including
 (WoTR) `GPL ` chunks now decode to their last byte with no gaps; remaining
 unknown opcode bytes are the reserved/custom bytes and embedded data.
 
-Still open: complex variables (`0xB1`), menu/search/setrecord shapes, string
-sinks (`IMMED_STRING`) in the VM, and the compare/if machines need a real
-script trace to confirm (synthetic tests cover the documented semantics).
+Still open: complex access *field resolution* (`0xB1` operands are consumed
+but evaluate to 0), string variable storage/sinks (so `0x0A`/`0x5A`/`0x5B`
+and print-string semantics are pending), menu/search/setrecord shapes (the VM
+still halts on those parameter kinds), and the compare/if machines need a
+real script trace to confirm (synthetic tests cover the documented
+semantics).
 
 `retval` (`0x8C`) is implemented as a nested inline opcode: the evaluator
 parses its operands, runs the value-producing handlers, propagates the
