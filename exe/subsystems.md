@@ -33,10 +33,74 @@ DS1 GPL chunk 9 decode exactly as OpenDS §5a: eight branches including
 (WoTR) `GPL ` chunks now decode to their last byte with no gaps; remaining
 unknown opcode bytes are the reserved/custom bytes and embedded data.
 
-Still open: `retval` (`0x8C`) returns 0 rather than executing the nested
-opcode, `IMMED_STRING` (`0x92`) string sinks, complex variables (`0xB1`),
-menu/search/setrecord shapes, and the compare/if machines need a real
+Still open: complex variables (`0xB1`), menu/search/setrecord shapes, string
+sinks (`IMMED_STRING`) in the VM, and the compare/if machines need a real
 script trace to confirm (synthetic tests cover the documented semantics).
+
+`retval` (`0x8C`) is implemented as a nested inline opcode: the evaluator
+parses its operands, runs the value-producing handlers, propagates the
+accumulator, and yields 0 for engine-side ops (which still reach the effects
+callback). Nesting is limited to 2 levels as in the original VM.
+
+## GPL AST tooling (`gplast`)
+
+Compiled scripts can be lifted to an editable AST and lowered back without a
+source language. `engine/gplast.{c,h}` + `gplast_sexp.c` provide a total
+decompiler (every input byte belongs to exactly one instruction), an
+encoder, and Scheme-style s-expression I/O; `tools/gplast.c` is the CLI.
+
+```
+gplast dump GPLDATA.GFF 9 > chunk9.sexp         # decompile to s-expressions
+gplast build chunk9.sexp chunk9.bin             # AST -> raw chunk bytes
+gplast extract GPLDATA.GFF 9 chunk9.bin         # raw chunk bytes
+gplast apply GPLDATA.GFF 9 chunk9.sexp out.GFF  # patch a GFF copy
+gplast roundtrip GPLDATA.GFF [KIND]             # verify byte-identical codec
+```
+
+The AST is a flat instruction list (bytecode order) whose operands are
+expression trees: literals (with their exact encoding `u14/i8/i16/i32/name`),
+variable reads, accumulator, left-associative operator nodes, explicit
+parens, packed strings, complex accesses, and nested `retval` instructions.
+Instructions with shapes we do not model (reserved bytes, menu/search/
+setrecord, malformed operands) keep their raw bytes, which is what makes the
+codec total.
+
+Grammar (mnemonic symbols are informational and ignored on read; `;` starts
+a comment):
+
+```
+program := (gplast (length N) (insns INSN*))
+INSN    := (OFF OP [NAME] CLAUSE*)
+CLAUSE  := (params EXPR*) | (write TAG ID EXT HI)
+         | (raw "HEX") | (text "TEXT")
+EXPR    := (lit V u14|i8|i16|i32|name) | (var TAG ID EXT)
+         | (acc) | (bin OP L R) | (paren E)
+         | (str "TEXT" "HEX") | (cx "HEX") | (raw "HEX")
+         | (ret (OP [NAME] CLAUSE*))
+```
+
+Excerpt from SL `GPL 9`:
+
+```scheme
+(gplast
+  (length 554)
+  (insns
+    (0 25 global-ret)
+    (1 24 load-accum (params (bin 213 (paren (var 13 34 0)) (paren (bin 215 (var 13 36 0) (lit 0 i8))))))
+    (14 62 if (params (lit 32 u14)))
+    (17 34 request (params (lit 5 i8) (lit -2002 name) (lit 0 i8) (lit 0 i8)))
+    (27 22 load-variable (params (lit 1 i8)) (write 13 36 0 1))
+    ...))
+```
+
+Verified: all 217 SL `GPL ` + 33 SL `MAS ` and all 330 WoTR `GPL ` chunks
+decompile and recompile byte-for-byte; dump→build is exact (including chunks
+with datatype tag `0x0f`). Editing literals, variable ids, and branch targets
+works when the encoded width is unchanged. **Not yet supported:**
+inserting/deleting instructions (absolute chunk offsets need a relayout pass)
+and re-encoding packed strings from edited text (raw payload is preserved).
+`apply` therefore refuses a chunk whose length changed.
+
 
 ## TODO
 
