@@ -41,6 +41,10 @@ add_executable(test_gpl tests/test_gpl.c)
 target_link_libraries(test_gpl PRIVATE darksun)
 add_test(NAME gpl COMMAND test_gpl)
 
+add_executable(test_toc tests/test_toc.c)
+target_link_libraries(test_toc PRIVATE darksun)
+add_test(NAME toc COMMAND test_toc)
+
 add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
 add_test(NAME gplvm COMMAND test_gplvm)
