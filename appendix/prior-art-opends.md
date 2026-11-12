@@ -65,6 +65,24 @@ num_entries}` then runs `{ i32 first_id, i32 num_chunks }` (the runs
 begin at header+12 — counting them from header+4 reads seg_loc_id as a
 count, which silently produced "0 runs" for PORT/MAS).
 
+**Verified 2026-11-12:** the engine index matches an independent Python
+parser chunk-for-chunk for SL `GPLDATA`/`RESOURCE`/`SEGOBJEX` and WoTR
+`GPLDATA`/`OBJEX`/`RESOURCE` (1084/1205/6500 and 535/10532/1858 chunks), and
+no two chunks overlap. `seg_loc_id` indexes the GFFI chunk **by id**;
+`seg_count == sum(runs) == entry_count`. Regression: `tests/test_toc.c`.
+
+## GPL param table correction (2026-11-12)
+
+Our `PARAMS[]` row for 0x50–0x5F had drifted from the corpus table:
+`0x51 printnl`, `0x52 rand`, `0x54 showpic`, `0x59 statroll`, `0x5A string
+compare`, `0x5C take`, `0x5D sound`, `0x5E tport`, `0x5F music`. Adopting
+the values in `tools/gpl-disasm/src/lib.rs` (`PARAM_COUNTS`) fixes DS1 GPL
+chunk 9: it now matches §5a exactly (eight branches including
+`if@0x128 -> 0x12C`), and the old `while@0x11C -> 0x063` disappears — it was
+an artifact of `tport=1` shifting the stream. A corpus scan of the engine
+decoder now reaches the last byte of **all** GPL chunks (217 SL, 330 WoTR)
+without a decode gap.
+
 ## GPL decoding status (our engine, 2026-11-11)
 
 `engine/src/gpl/gpl.c` ports their expression decoder + param table;

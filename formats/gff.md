@@ -61,6 +61,47 @@ triples `{0x9d4, 7, 0x10}, {0x7e5, 7, 0x11}, ...` (descending offsets, step
 characters × 495 bytes referenced from two field groups — field format differs
 from the RGN simple case. **This is the file to decode next.**
 
+## TOC chunk index (verified)
+
+The struct table doubles as a chunk directory. Header: `u32 types_offset`
+(relative to TOC start), `u32 free_list`, `u16 num_types`. Each type is
+`kind[4]` + `u32 raw_count`; bit 31 of `raw_count` marks a **segmented**
+type.
+
+- **indexed** (`raw_count = count`): `count x { i32 id, u32 location,
+  u32 length }`.
+- **segmented**: header `{ u32 seg_count, i32 seg_loc_id, u32 num_entries }`,
+  then `num_entries x { i32 first_id, i32 num_chunks }` runs. The chunks
+  themselves live in a secondary table inside the **GFFI chunk whose id is
+  `seg_loc_id`** (not its position in the TOC): `u32 entry_count` followed by
+  `entry_count x { u32 location, u32 length }`. Runs consume that table in
+  order.
+- `seg_count == sum(run.num_chunks) == entry_count` in every reference file;
+  a mismatch means a bad stride.
+
+**GFFI may appear anywhere in the type list** — `GPLDATA.GFF` lists it last
+— so an inline single-pass resolver fails for every type before it. Index
+all indexed chunks first, then resolve segmented types.
+
+Verified census (engine index == independent Python parser, chunk-for-chunk,
+and no overlapping `[location, location+length)` intervals):
+
+| file | chunks |
+|---|---:|
+| SL `GPLDATA.GFF` | 1084 |
+| SL `RESOURCE.GFF` | 1205 |
+| SL `SEGOBJEX.GFF` | 6500 |
+| WoTR `GPLDATA.GFF` | 535 |
+| WoTR `OBJEX.GFF` | 10532 |
+| WoTR `RESOURCE.GFF` | 1858 |
+
+SL `GPLDATA.GFF` per kind: GPLI 1, GPLX 1, NAME 1, IT1R 1, PORT 112, PAL 45,
+WALL 664, MAS 33, GPL 217, GFFI 9 (the secondary tables are indexed chunks
+too). Regression: `tests/test_toc.c` (synthetic fixture + this census).
+
+Kind lookup treats a short caller string as space-padded, so `gff_find(...,
+"PAL", 1000)` matches the stored kind `"PAL "`.
+
 ## Open questions
 
 1. Exact per-field encoding (label + type/count/off/size — but GFFI/CHARSAVE
