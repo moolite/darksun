@@ -37,6 +37,13 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
 size_t gpl_read_text(const uint8_t *b, size_t len, size_t pos,
                      char *out, size_t outsz);
 
+/* Encode a packed-string payload (marker included) for sub-types 1
+ * (INTRODUCE, no payload), 2 (uncompressed/rotated, 0xC0 terminator) and
+ * 5 (7-bit packed, 0x03 terminator). Returns bytes written, 0 on error
+ * (unsupported marker, too long, or out of space). */
+size_t gpl_encode_text(unsigned marker, const char *text, uint8_t *out,
+                       size_t cap);
+
 /* Disassemble one instruction at `pos`. Fills mnemonic text into out
  * (offset/opcode prefix printed by caller), returns bytes consumed,
  * 0 if the opcode is CUSTOM/unknown (disassembly should stop), -1 on

@@ -129,8 +129,19 @@ static size_t read_text(const uint8_t *b, size_t len, size_t pos,
         return 1;
     }
     if (marker == 0x02) {
-        snprintf(out, outsz, "<uncompressed>");
-        return 1;
+        /* uncompressed: stored byte rotated left 2 bits, 0xC0 terminator */
+        size_t i = pos + 1, o = 0;
+        while (i < len && o + 1 < outsz) {
+            unsigned char stored = b[i++];
+            unsigned char ch =
+                (unsigned char)((stored << 2) | (stored >> 6));
+            if (ch == 0x03) {
+                out[o] = '\0';
+                return i - pos;
+            }
+            out[o++] = (char)ch;
+        }
+        return 0; /* unterminated */
     }
     if (marker == 0x05) {
         /* 7-bit packed: sliding window, terminator 0x03 */
@@ -147,6 +158,7 @@ static size_t read_text(const uint8_t *b, size_t len, size_t pos,
             }
             ch = (char)((buffer >> idx) & 0x7F);
             if (ch == 0x03) {
+                out[o] = '\0';
                 used = i - pos;
                 return used;
             }
@@ -311,6 +323,47 @@ size_t gpl_read_text(const uint8_t *b, size_t len, size_t pos,
                          char *out, size_t outsz)
 {
     return read_text(b, len, pos, out, outsz);
+}
+
+size_t gpl_encode_text(unsigned marker, const char *text, uint8_t *out,
+                       size_t cap)
+{
+    size_t n = text ? strlen(text) : 0;
+    size_t i, o = 0;
+
+    if (!out || cap < 1)
+        return 0;
+    out[o++] = (uint8_t)marker;
+    if (marker == 0x01) /* INTRODUCE: no payload */
+        return 1;
+    if (marker == 0x02) {
+        if (o + n + 1 > cap)
+            return 0;
+        for (i = 0; i < n; i++) {
+            unsigned char c = (unsigned char)text[i];
+            out[o++] = (uint8_t)((c >> 2) | (c << 6));
+        }
+        out[o++] = 0xC0;
+        return o;
+    }
+    if (marker == 0x05) {
+        size_t bits = (n + 1) * 7; /* characters + 0x03 terminator */
+        size_t bytes = (bits + 7) / 8;
+        size_t bit = 0;
+        if (n > 299 || o + bytes > cap)
+            return 0;
+        memset(out + o, 0, bytes);
+        for (i = 0; i <= n; i++) {
+            unsigned v = i < n ? (unsigned char)text[i] : 0x03;
+            int k;
+            for (k = 6; k >= 0; k--, bit++) {
+                unsigned b = (v >> k) & 1u;
+                out[o + bit / 8] |= (uint8_t)(b << (7 - (bit % 8)));
+            }
+        }
+        return o + bytes;
+    }
+    return 0;
 }
 
 size_t gpl_disasm_insn(const uint8_t *b, size_t len, size_t pos,

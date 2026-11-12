@@ -553,9 +553,12 @@ static gpl_expr *expr_from_sexp(engine_arena *a, const sx *v)
         const sx *tv = sx_at(v, 1);
         const sx *rv = sx_at(v, 2);
         size_t nb = 0;
-        uint8_t *raw;
-        if (!tv || tv->k != SX_STRING || !rv || rv->k != SX_STRING ||
-            !(raw = sx_hex_bytes(a, rv->text, &nb)))
+        uint8_t *raw = NULL;
+        if (!tv || tv->k != SX_STRING)
+            return NULL;
+        if (rv && rv->k == SX_STRING && rv->text[0])
+            raw = sx_hex_bytes(a, rv->text, &nb);
+        if (rv && rv->k == SX_STRING && rv->text[0] && !raw)
             return NULL;
         e = (gpl_expr *)engine_arena_alloc(a, sizeof(*e), 8);
         memset(e, 0, sizeof(*e));
@@ -563,6 +566,17 @@ static gpl_expr *expr_from_sexp(engine_arena *a, const sx *v)
         e->raw = raw;
         e->raw_len = nb;
         e->text = sx_dup(a, tv->text);
+        if (nb >= 2) {
+            char tmp[512];
+            size_t used;
+            e->marker = raw[1];
+            used = gpl_read_text(raw, nb, 1, tmp, sizeof(tmp));
+            e->orig_text = sx_dup(a, used ? tmp : "");
+        } else {
+            /* synthesized string: default to the 7-bit codec */
+            e->marker = 0x05;
+            e->orig_text = sx_dup(a, "");
+        }
         return e;
     }
     return NULL;

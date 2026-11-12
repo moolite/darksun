@@ -30,9 +30,9 @@ static const uint8_t SYNTH[] = {
     0x18, 0x8c, 0x18, 0x8f, 0x07,             /* 34: accum = retval(7) */
     0x18, 0x92, 0x01,                         /* 39: accum = <name> */
     0x18, 0xb1, 0x00, 0x05, 0x02, 0x07, 0x09, /* 42: complex access */
-    0x2c, 0x02,                               /* 49: log (raw payload) */
-    0x26,                                     /* 51: reserved/raw */
-    0x00,                                     /* 52: zero */
+    0x2c, 0x02, 0xc0,                       /* 49: log (empty uncompressed) */
+    0x26,                                   /* 52: reserved/raw */
+    0x00,                                   /* 53: zero */
 };
 
 #define SYNTH_LEN (sizeof(SYNTH))
@@ -73,7 +73,7 @@ static int roundtrip_synthetic(engine_arena *a)
     assert(p->insns[10].params[0]->kind == GPL_X_COMPLEX);
     assert(p->insns[10].params[0]->raw_len == 6);
     assert(p->insns[11].op == 0x2c);
-    assert(p->insns[11].raw && p->insns[11].raw_len == 2);
+    assert(p->insns[11].raw && p->insns[11].raw_len == 3);
     assert(p->insns[12].raw && p->insns[12].raw_len == 1);
     assert(p->insns[12].op == 0x26);
 
@@ -315,6 +315,58 @@ static int gff_rewrite_test(void)
     return rc;
 }
 
+static int string_edit_test(engine_arena *a)
+{
+    uint8_t tok[128], code[256], *out;
+    char txt[128];
+    size_t n, o, olen = 0;
+    gpl_program *p;
+    gpl_expr *s;
+
+    /* marker 5 (7-bit packed): decode, edit, re-encode */
+    n = gpl_encode_text(0x05, "Hi!", tok, sizeof(tok));
+    assert(n > 1);
+    o = 0;
+    code[o++] = 0x19;
+    code[o++] = 0x18;
+    code[o++] = 0x92;
+    memcpy(code + o, tok, n);
+    o += n;
+    code[o++] = 0x00;
+    p = gpl_ast_decompile(a, code, o);
+    s = p->insns[1].params[0];
+    assert(s->kind == GPL_X_STRING && s->marker == 0x05);
+    assert(s->text && !strcmp(s->text, "Hi!"));
+    out = gpl_ast_compile(p, &olen);
+    assert(out && olen == o && !memcmp(out, code, o)); /* untouched: exact */
+    s->text = strdup("Hello!");
+    out = gpl_ast_compile(p, &olen);
+    assert(out && out[1] == 0x18 && out[2] == 0x92);
+    assert(gpl_read_text(out, olen, 3, txt, sizeof(txt)) > 0);
+    assert(!strcmp(txt, "Hello!"));
+
+    /* marker 2 (uncompressed/rotated): decode, edit, re-encode */
+    n = gpl_encode_text(0x02, "Hey", tok, sizeof(tok));
+    assert(n == 5);
+    o = 0;
+    code[o++] = 0x19;
+    code[o++] = 0x18;
+    code[o++] = 0x92;
+    memcpy(code + o, tok, n);
+    o += n;
+    code[o++] = 0x00;
+    p = gpl_ast_decompile(a, code, o);
+    s = p->insns[1].params[0];
+    assert(s->kind == GPL_X_STRING && s->marker == 0x02);
+    assert(s->text && !strcmp(s->text, "Hey"));
+    s->text = strdup("Ho");
+    out = gpl_ast_compile(p, &olen);
+    assert(out && out[1] == 0x18 && out[2] == 0x92);
+    assert(gpl_read_text(out, olen, 3, txt, sizeof(txt)) > 0);
+    assert(!strcmp(txt, "Ho"));
+    return 0;
+}
+
 static int corpus_roundtrip(void)
 {
     const char *dir = getenv("DARKSUN_SL");
@@ -387,6 +439,7 @@ int main(void)
     roundtrip_synthetic(a);
     sexp_roundtrip(a);
     reloc_tests(a);
+    string_edit_test(a);
     edit_roundtrip(a);
     engine_arena_destroy(a);
     rc |= gff_rewrite_test();

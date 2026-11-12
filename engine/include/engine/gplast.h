@@ -64,8 +64,12 @@ typedef struct gpl_expr {
     /* GPL_X_STRING / RETVAL / COMPLEX / RAW: exact token bytes */
     const uint8_t *raw;
     size_t raw_len;
-    /* GPL_X_STRING: decoded display text */
+    /* GPL_X_STRING: marker (1/2/5), decoded text (current) and the text
+     * decoded from `raw`. When current != original, the compiler re-encodes
+     * the payload; otherwise the raw bytes are emitted verbatim. */
+    int marker;
     char *text;
+    char *orig_text;
 } gpl_expr;
 
 struct gpl_insn {

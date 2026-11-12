@@ -163,9 +163,11 @@ static gpl_expr *parse_term(engine_arena *a, const uint8_t *b, size_t len,
         if (!used)
             return NULL;
         e = new_expr(a, GPL_X_STRING);
+        e->marker = b[p + 1];
         e->raw = dup_bytes(a, b + p, 1 + used);
         e->raw_len = 1 + used;
         e->text = dup_str(a, tmp);
+        e->orig_text = dup_str(a, tmp);
         *pos = p + 1 + used;
         return e;
     }
@@ -361,6 +363,30 @@ static int enc_width(gpl_enc enc)
 static size_t expr_size(const gpl_expr *e);
 static size_t insn_size(const gpl_insn *in);
 
+static int str_changed(const gpl_expr *e)
+{
+    /* marker 1 (INTRODUCE) has no payload to edit */
+    return e->marker != 0x01 && e->text && e->orig_text &&
+           strcmp(e->text, e->orig_text) != 0;
+}
+
+static size_t str_token_len(const gpl_expr *e)
+{
+    size_t n;
+    if (e->kind != GPL_X_STRING || !str_changed(e))
+        return e->raw_len;
+    n = strlen(e->text);
+    switch (e->marker) {
+    case 0x02: /* 0x92, marker, rotated chars, 0xC0 */
+        return 2 + n + 1;
+    case 0x05: { /* 0x92, marker, 7-bit packed (chars + 0x03), padded */
+        size_t bits = (n + 1) * 7;
+        return 2 + (bits + 7) / 8;
+    }
+    }
+    return e->raw_len;
+}
+
 static size_t expr_size(const gpl_expr *e)
 {
     switch (e->kind) {
@@ -370,6 +396,7 @@ static size_t expr_size(const gpl_expr *e)
     case GPL_X_BIN: return expr_size(e->l) + 1 + expr_size(e->r);
     case GPL_X_PAREN: return 1 + expr_size(e->e) + 1;
     case GPL_X_RETVAL: return 1 + insn_size(e->insn);
+    case GPL_X_STRING: return str_token_len(e);
     default: return e->raw_len;
     }
 }
@@ -525,7 +552,21 @@ static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o,
     case GPL_X_RETVAL:
         out[(*o)++] = 0x8C;
         return emit_insn(e->insn, out, o, r);
-    default: /* STRING / COMPLEX / RAW: exact token bytes */
+    case GPL_X_STRING:
+        if (str_changed(e)) {
+            size_t enc = str_token_len(e) - 1; /* exclude the 0x92 token */
+            out[(*o)++] = 0x92;
+            if (!gpl_encode_text((unsigned)e->marker, e->text, out + *o, enc))
+                return 0;
+            *o += enc;
+            return 1;
+        }
+        if (!e->raw && e->raw_len)
+            return 0;
+        memcpy(out + *o, e->raw, e->raw_len);
+        *o += e->raw_len;
+        return 1;
+    default: /* COMPLEX / RAW: exact token bytes */
         if (!e->raw && e->raw_len)
             return 0;
         memcpy(out + *o, e->raw, e->raw_len);
