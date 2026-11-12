@@ -40,8 +40,13 @@ struct gpl_vm {
     /* 0x52 rand: Borland LCG (seed*0x15A4E35+1, output bits 16..30) */
     uint32_t rng_seed;
     int retval_depth; /* RETVAL nesting limit is 2 (gpl-vm.md §5) */
+    uint32_t game_clock; /* 0x30 passtime: seconds */
+    int32_t other_obj;   /* 0x41 setother register (VM:0x361) */
+    int lockdoor;        /* 0x47 lockdoor flag (VM:0x325) */
     gpl_vm_effect_fn effect;
     void *effect_ud;
+    gpl_vm_text_fn text_fn;
+    void *text_ud;
     int trace;
     struct { int32_t chunk; size_t pc; } stack[MAX_STACK];
     int sp;
@@ -69,10 +74,21 @@ int32_t gpl_vm_accum(const gpl_vm *v)
     return v->accum;
 }
 
+uint32_t gpl_vm_clock(const gpl_vm *v)
+{
+    return v->game_clock;
+}
+
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn)
 {
     v->effect = fn;
     v->effect_ud = ud;
+}
+
+void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn)
+{
+    v->text_fn = fn;
+    v->text_ud = ud;
 }
 
 void gpl_vm_set_trace(gpl_vm *v, int enable)
@@ -218,6 +234,36 @@ static size_t eval_expr(gpl_vm *v, const uint8_t *b, size_t len,
                 have_val = 1;
             } else if (dispatch == 0x8C) { /* retval: one nested opcode */
                 val = eval_retval(v, b, len, &pos);
+                have_val = 1;
+            } else if (dispatch == 0x80) { /* accumulator operand */
+                val = v->accum;
+                have_val = 1;
+            } else if (dispatch == 0x90) { /* immediate word (signed) */
+                if (pos + 2 > len)
+                    break;
+                val = (long)(int16_t)((b[pos] << 8) | b[pos + 1]);
+                pos += 2;
+                have_val = 1;
+            } else if (dispatch == 0x92) { /* packed string operand */
+                char tmp[512];
+                size_t used = gpl_read_text(b, len, pos, tmp, sizeof(tmp));
+                if (!used)
+                    break;
+                pos += used;
+                if (v->text_fn)
+                    v->text_fn(v->text_ud, 0x92, tmp, (long)pos);
+                val = 0;
+                have_val = 1;
+            } else if (dispatch >= 0xB1 && dispatch <= 0xBF) {
+                /* complex access: u16 object, u8 depth, depth field ids */
+                unsigned depth;
+                if (pos + 3 > len)
+                    break;
+                depth = b[pos + 2];
+                if ((uint64_t)pos + 3 + depth > len)
+                    break;
+                pos += 3 + depth;
+                val = 0;
                 have_val = 1;
             } else {
                 pos--; /* unknown byte: not part of this expression */
@@ -404,7 +450,14 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
                     pc, (long)v->accum);
         return p - pc;
     } else if (kind == GPL_P_LOG) {
-        if (v->effect)
+        char tmp[512];
+        size_t used = gpl_read_text(b, len, p, tmp, sizeof(tmp));
+        if (!used)
+            return 1;
+        p += used;
+        if (v->text_fn)
+            v->text_fn(v->text_ud, op, tmp, (long)pc);
+        else if (v->effect)
             v->effect(v->effect_ud, op, "gpl log", pc);
         return p - pc;
     } else {
@@ -530,6 +583,16 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         break;
     case 0x20: /* bitsnoop a, b: A = ((a & b) == b) */
         v->accum = ((vals[0] & vals[1]) == vals[1]) ? 1 : 0;
+        break;
+    case 0x30: /* passtime N: add N*60 seconds to the game clock */
+        v->game_clock += (uint32_t)(vals[0] * 60);
+        break;
+    case 0x41: /* setother v: OTHER-object register, accum = success */
+        v->other_obj = (int32_t)vals[0];
+        v->accum = 1;
+        break;
+    case 0x47: /* lockdoor: set the VM lockdoor flag */
+        v->lockdoor = 1;
         break;
     case 0x52: { /* rand N: 0..N inclusive (Borland LCG) */
         uint32_t r;
@@ -676,7 +739,7 @@ int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
                 continue;
             if (kind == GPL_P_FIXED) {
                 int n = gpl_param_count(op);
-                for (i = 0; i < n; i++) {
+                for (i = 0; i < (size_t)n; i++) {
                     long val;
                     size_t used = eval_expr(v, mas, len, pos, &val);
                     if (!used)
@@ -689,11 +752,17 @@ int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
                 if (!used)
                     break;
                 pos += used + 2;
+            } else if (kind == GPL_P_LOG) {
+                char tmp[512];
+                size_t used = gpl_read_text(mas, len, pos, tmp, sizeof(tmp));
+                if (!used)
+                    break;
+                pos += used;
             }
             continue;
         }
         memset(vals, 0, sizeof(vals));
-        for (i = 0; i < (int)np; i++) {
+        for (i = 0; i < np; i++) {
             size_t used = eval_expr(v, mas, len, pos, &vals[i]);
             if (!used)
                 break;

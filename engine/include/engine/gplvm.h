@@ -25,6 +25,11 @@ typedef struct gpl_vm gpl_vm;
 typedef int (*gpl_vm_effect_fn)(void *ud, unsigned opcode, const char *name,
                                 long pc);
 
+/* Text callback: invoked for LOG (0x2C) with the decoded packed string.
+ * Return 0 to continue. */
+typedef int (*gpl_vm_text_fn)(void *ud, unsigned opcode, const char *text,
+                              long pc);
+
 gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata);
 
 /* Run chunk `chunk_id` from instruction offset `entry`. Returns 0 when
@@ -41,10 +46,14 @@ long gpl_vm_get(gpl_vm *v, const char *kind, unsigned id);
 void gpl_vm_set(gpl_vm *v, const char *kind, unsigned id, long value);
 
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn);
+void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn);
 void gpl_vm_set_trace(gpl_vm *v, int enable);
 
 /* Current accumulator (the GPL result channel). */
 int32_t gpl_vm_accum(const gpl_vm *v);
+
+/* Game clock in seconds (0x30 passtime adds N*60). */
+uint32_t gpl_vm_clock(const gpl_vm *v);
 
 /* --- triggers (region MAS master script) --- */
 

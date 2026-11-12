@@ -1,11 +1,24 @@
 /* test_gplvm.c — synthetic GPL programs through the interpreter.
  * Exercises: load accum, load variable, if/else nesting, variable
- * arithmetic, compare chains, while/wend, value ops, exit. */
+ * arithmetic, compare chains, while/wend, value ops, retval, expression
+ * operand coverage (acc/imm16/string/complex) and LOG text decoding. */
+#include "engine/gpl.h"
 #include "engine/gplvm.h"
 
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+
+static char last_text[128];
+
+static int on_text(void *ud, unsigned opcode, const char *text, long pc)
+{
+    (void)ud;
+    (void)opcode;
+    (void)pc;
+    snprintf(last_text, sizeof(last_text), "%s", text);
+    return 0;
+}
 
 int main(void)
 {
@@ -105,6 +118,42 @@ int main(void)
         assert(gpl_vm_accum(v) == 9);
     }
 
+    /* --- expression operands: ACC, imm16, string, complex --- */
+    {
+        uint8_t acc[] = {0x19, 0x18, 0x8f, 0x07, 0x18, 0x80, 0x00};
+        uint8_t word[] = {0x19, 0x18, 0x90, 0x01, 0x02, 0x00};
+        uint8_t str[] = {0x19, 0x18, 0x92, 0x01, 0x00};
+        uint8_t cx[] = {0x19, 0x18, 0xb1, 0x00, 0x05, 0x02, 0x07, 0x09,
+                        0x00};
+
+        assert(gpl_vm_run_code(v, acc, sizeof(acc), 1) == 0);
+        assert(gpl_vm_accum(v) == 7);
+        assert(gpl_vm_run_code(v, word, sizeof(word), 1) == 0);
+        assert(gpl_vm_accum(v) == 258);
+        assert(gpl_vm_run_code(v, str, sizeof(str), 1) == 0);
+        assert(gpl_vm_accum(v) == 0);
+        assert(gpl_vm_run_code(v, cx, sizeof(cx), 1) == 0);
+        assert(gpl_vm_accum(v) == 0);
+    }
+
+    /* --- LOG consumes its packed string and reports the text --- */
+    {
+        uint8_t tok[64], code[128];
+        size_t n = gpl_encode_text(0x05, "Hi!", tok, sizeof(tok));
+        size_t o = 0;
+
+        assert(n > 1);
+        code[o++] = 0x19;
+        code[o++] = 0x2c;
+        memcpy(code + o, tok, n);
+        o += n;
+        code[o++] = 0x00;
+        gpl_vm_set_text(v, NULL, on_text);
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        gpl_vm_set_text(v, NULL, NULL);
+        assert(!strcmp(last_text, "Hi!"));
+    }
+
     /* --- retval (0x8C): inline opcode in value position --- */
     {
         uint8_t load[] = {0x19, 0x18, 0x8c, 0x18, 0x8f, 0x07, 0x00};
@@ -141,6 +190,17 @@ int main(void)
                 saw_nonzero = 1;
         }
         assert(saw_nonzero);
+    }
+
+    /* --- engine-state ops: passtime clock, setother --- */
+    {
+        uint8_t clock[] = {0x19, 0x30, 0x8f, 0x02, 0x00};
+        uint8_t other[] = {0x19, 0x41, 0x8f, 0x05, 0x00};
+
+        assert(gpl_vm_run_code(v, clock, sizeof(clock), 1) == 0);
+        assert(gpl_vm_clock(v) == 120);
+        assert(gpl_vm_run_code(v, other, sizeof(other), 1) == 0);
+        assert(gpl_vm_accum(v) == 1);
     }
 
     /* --- exit gpl (0x31) stops execution --- */
