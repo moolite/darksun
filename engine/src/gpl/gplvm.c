@@ -29,6 +29,7 @@ struct gpl_vm {
     /* store: [slot 0=G 1=L][id]; flags and numbers kept separately */
     uint8_t flags[2][MAX_VARS];
     int32_t nums[2][MAX_VARS];
+    char *strings[2][MAX_VARS]; /* LSTR/GSTR values, arena-owned */
     int32_t accum;
     /* 0x3E/0x3F/0x67: per-nesting truth byte (OpenDS gpl-vm.md §4) */
     uint8_t if_truth[MAX_IF_DEPTH];
@@ -43,6 +44,7 @@ struct gpl_vm {
     uint32_t game_clock; /* 0x30 passtime: seconds */
     int32_t other_obj;   /* 0x41 setother register (VM:0x361) */
     int lockdoor;        /* 0x47 lockdoor flag (VM:0x325) */
+    long steps, step_limit; /* execution guard (0 = unlimited) */
     gpl_vm_effect_fn effect;
     void *effect_ud;
     gpl_vm_text_fn text_fn;
@@ -77,6 +79,16 @@ int32_t gpl_vm_accum(const gpl_vm *v)
 uint32_t gpl_vm_clock(const gpl_vm *v)
 {
     return v->game_clock;
+}
+
+void gpl_vm_set_step_limit(gpl_vm *v, long max)
+{
+    v->step_limit = max > 0 ? max : 0;
+}
+
+long gpl_vm_steps(const gpl_vm *v)
+{
+    return v->steps;
 }
 
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn)
@@ -115,6 +127,30 @@ void gpl_vm_set(gpl_vm *v, const char *kind, unsigned id, long value)
         v->flags[slot][id] = value ? 1 : 0;
     else
         v->nums[slot][id] = (int32_t)value;
+}
+
+const char *gpl_vm_get_str(gpl_vm *v, const char *kind, unsigned id)
+{
+    int slot = kind[0] == 'L' ? 1 : 0;
+    if (id >= MAX_VARS || !v->strings[slot][id])
+        return "";
+    return v->strings[slot][id];
+}
+
+void gpl_vm_set_str(gpl_vm *v, const char *kind, unsigned id,
+                    const char *value)
+{
+    int slot = kind[0] == 'L' ? 1 : 0;
+    size_t n;
+    char *d;
+    if (id >= MAX_VARS)
+        return;
+    n = strlen(value ? value : "") + 1;
+    d = (char *)engine_arena_alloc(v->arena, n, 8);
+    if (!d)
+        return;
+    memcpy(d, value ? value : "", n);
+    v->strings[slot][id] = d;
 }
 
 /* --- expression evaluation --- */
@@ -293,6 +329,84 @@ static size_t eval_expr(gpl_vm *v, const uint8_t *b, size_t len,
     }
     *out = have ? acc : 0;
     return pos == start ? 0 : pos - start;
+}
+
+/* --- string operands (0x0A StringCopy / 0x5A compare / 0x5B match) --- */
+
+static char *vm_dup(gpl_vm *v, const char *s)
+{
+    size_t n = strlen(s ? s : "") + 1;
+    char *d = (char *)engine_arena_alloc(v->arena, n, 8);
+    if (!d)
+        return "";
+    memcpy(d, s ? s : "", n);
+    return d;
+}
+
+typedef struct gpl_strop {
+    char *text;    /* decoded value, "" if none */
+    int has_sink;  /* operand is a string variable (assignable) */
+    int sink_slot; /* 0 = G, 1 = L */
+    unsigned sink_id;
+    int is_acc;    /* operand was the accumulator */
+} gpl_strop;
+
+/* Parse one string-ish operand. Immediate strings and LSTR/GSTR variables
+ * yield text (and a sink for variables); anything else is consumed through
+ * the numeric evaluator. */
+static size_t eval_string_operand(gpl_vm *v, const uint8_t *b, size_t len,
+                                  size_t pos, gpl_strop *out)
+{
+    unsigned c;
+    memset(out, 0, sizeof(*out));
+    out->text = "";
+    if (pos >= len)
+        return 0;
+    c = b[pos];
+    if (c == 0x92) {
+        char tmp[512];
+        size_t used = gpl_read_text(b, len, pos + 1, tmp, sizeof(tmp));
+        if (!used)
+            return 0;
+        out->text = vm_dup(v, tmp);
+        return 1 + used;
+    }
+    if (c == 0x80) {
+        out->is_acc = 1;
+        return 1;
+    }
+    {
+        int ext = (c & EXTENDED_VAR) != 0 && c < OPERATOR_OFFSET;
+        unsigned dispatch = ext ? (c & ~EXTENDED_VAR) : c;
+        unsigned tag = dispatch & 0x7F;
+        if (tag == 1 || tag == 6) { /* LSTR / GSTR */
+            unsigned id;
+            size_t used;
+            if (pos + 1 >= len)
+                return 0;
+            id = b[pos + 1];
+            used = 2;
+            if (ext) {
+                if (pos + 2 >= len)
+                    return 0;
+                id = id * 0x100 + b[pos + 2];
+                used = 3;
+            }
+            out->has_sink = 1;
+            out->sink_slot = tag == 1 ? 1 : 0;
+            out->sink_id = id;
+            out->text = vm_dup(v, gpl_vm_get_str(
+                                      v, tag == 1 ? "LSTR" : "GSTR", id));
+            return used;
+        }
+    }
+    {
+        long val;
+        size_t used = eval_expr(v, b, len, pos, &val);
+        if (!used)
+            return 0;
+        return used;
+    }
 }
 
 /* RETVAL (0x8C): execute one inline opcode and use the accumulator as the
@@ -584,6 +698,42 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     case 0x20: /* bitsnoop a, b: A = ((a & b) == b) */
         v->accum = ((vals[0] & vals[1]) == vals[1]) ? 1 : 0;
         break;
+    case 0x0A: { /* StringCopy dst, src */
+        gpl_strop dst, src;
+        size_t q = pc + 1, u;
+        u = eval_string_operand(v, b, len, q, &dst);
+        if (!u) {
+            *halt = 1;
+            break;
+        }
+        q += u;
+        u = eval_string_operand(v, b, len, q, &src);
+        if (!u) {
+            *halt = 1;
+            break;
+        }
+        if (dst.has_sink)
+            gpl_vm_set_str(v, dst.sink_slot ? "LSTR" : "GSTR", dst.sink_id,
+                           src.text);
+        break;
+    }
+    case 0x5A: { /* StringCompare a, b: 0/1, 0 when either is accum */
+        gpl_strop a1, b1;
+        size_t q = pc + 1, u;
+        u = eval_string_operand(v, b, len, q, &a1);
+        if (!u) {
+            *halt = 1;
+            break;
+        }
+        q += u;
+        u = eval_string_operand(v, b, len, q, &b1);
+        if (!u) {
+            *halt = 1;
+            break;
+        }
+        v->accum = (a1.is_acc || b1.is_acc) ? 0 : (strcmp(a1.text, b1.text) == 0);
+        break;
+    }
     case 0x30: /* passtime N: add N*60 seconds to the game clock */
         v->game_clock += (uint32_t)(vals[0] * 60);
         break;
@@ -667,10 +817,14 @@ int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
     v->code_len = len;
     v->pc = entry;
     v->sp = 0;
+    v->steps = 0;
 
     for (;;) {
         int halt = 0;
         size_t jump = (size_t)-1, used;
+        if (v->step_limit && v->steps >= v->step_limit)
+            return -1;
+        v->steps++;
         if (v->pc >= v->code_len)
             break; /* ran off the end: treat as exit */
         used = step_insn(v, v->pc, &halt, &jump);

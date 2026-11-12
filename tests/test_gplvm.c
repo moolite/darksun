@@ -192,6 +192,61 @@ int main(void)
         assert(saw_nonzero);
     }
 
+    /* --- string variables: StringCopy / StringCompare --- */
+    {
+        uint8_t tok[64], code[256];
+        size_t n = gpl_encode_text(0x05, "Hi!", tok, sizeof(tok));
+        size_t o = 0, n2;
+        uint8_t tok2[64];
+
+        assert(n > 1);
+        code[o++] = 0x19;
+        code[o++] = 0x0a; /* GSTR[2] = "Hi!" */
+        code[o++] = 0x86;
+        code[o++] = 0x02;
+        code[o++] = 0x92;
+        memcpy(code + o, tok, n);
+        o += n;
+        code[o++] = 0x0a; /* GSTR[3] = GSTR[2] */
+        code[o++] = 0x86;
+        code[o++] = 0x03;
+        code[o++] = 0x86;
+        code[o++] = 0x02;
+        code[o++] = 0x5a; /* compare GSTR[2], GSTR[3] */
+        code[o++] = 0x86;
+        code[o++] = 0x02;
+        code[o++] = 0x86;
+        code[o++] = 0x03;
+        code[o++] = 0x00;
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(!strcmp(gpl_vm_get_str(v, "GSTR", 2), "Hi!"));
+        assert(!strcmp(gpl_vm_get_str(v, "GSTR", 3), "Hi!"));
+        assert(gpl_vm_accum(v) == 1);
+
+        n2 = gpl_encode_text(0x05, "Ho", tok2, sizeof(tok2));
+        o = 0;
+        code[o++] = 0x19;
+        code[o++] = 0x5a; /* compare GSTR[2], "Ho" */
+        code[o++] = 0x86;
+        code[o++] = 0x02;
+        code[o++] = 0x92;
+        memcpy(code + o, tok2, n2);
+        o += n2;
+        code[o++] = 0x00;
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(gpl_vm_accum(v) == 0);
+
+        o = 0;
+        code[o++] = 0x19;
+        code[o++] = 0x5a; /* accum operand => 0 */
+        code[o++] = 0x86;
+        code[o++] = 0x02;
+        code[o++] = 0x80;
+        code[o++] = 0x00;
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(gpl_vm_accum(v) == 0);
+    }
+
     /* --- engine-state ops: passtime clock, setother --- */
     {
         uint8_t clock[] = {0x19, 0x30, 0x8f, 0x02, 0x00};
@@ -214,6 +269,16 @@ int main(void)
         gpl_vm_set(v, "LNUM", 3, 0);
         assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
         assert(gpl_vm_get(v, "LNUM", 3) == 0);
+    }
+
+    /* --- step limit stops runaway scripts --- */
+    {
+        uint8_t loop[] = {0x19, 0x12, 0x00, 0x01}; /* jump to 1 forever */
+
+        gpl_vm_set_step_limit(v, 10);
+        assert(gpl_vm_run_code(v, loop, sizeof(loop), 1) == -1);
+        assert(gpl_vm_steps(v) == 10);
+        gpl_vm_set_step_limit(v, 0);
     }
 
     engine_arena_destroy(a);

@@ -72,6 +72,9 @@ target_link_libraries(gpldis PRIVATE darksun)
 add_executable(gplast tools/gplast.c)
 target_link_libraries(gplast PRIVATE darksun)
 
+add_executable(gplrun tools/gplrun.c)
+target_link_libraries(gplrun PRIVATE darksun)
+
 add_executable(dsun apps/dsun/main.c)
 target_link_libraries(dsun PRIVATE darksun platform_null)
 

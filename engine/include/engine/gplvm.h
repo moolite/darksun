@@ -45,6 +45,11 @@ int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
 long gpl_vm_get(gpl_vm *v, const char *kind, unsigned id);
 void gpl_vm_set(gpl_vm *v, const char *kind, unsigned id, long value);
 
+/* String variables (LSTR/GSTR kinds). get returns "" when unset. */
+const char *gpl_vm_get_str(gpl_vm *v, const char *kind, unsigned id);
+void gpl_vm_set_str(gpl_vm *v, const char *kind, unsigned id,
+                    const char *value);
+
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn);
 void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn);
 void gpl_vm_set_trace(gpl_vm *v, int enable);
@@ -54,6 +59,11 @@ int32_t gpl_vm_accum(const gpl_vm *v);
 
 /* Game clock in seconds (0x30 passtime adds N*60). */
 uint32_t gpl_vm_clock(const gpl_vm *v);
+
+/* Execution guard: run_code/run return -1 once `max` instructions have
+ * executed (0 disables the limit). gpl_vm_steps reports the count. */
+void gpl_vm_set_step_limit(gpl_vm *v, long max);
+long gpl_vm_steps(const gpl_vm *v);
 
 /* --- triggers (region MAS master script) --- */
 
