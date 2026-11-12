@@ -24,6 +24,11 @@ typedef struct res_bitmap {
  * frame { u16 w, u16 h, DS1-RLE rows }. Returns 0 on success. */
 int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out);
 
+/* Same, with explicit row order: bottom_up != 0 flips rows (TILE/WALL/BMP
+ * store rows bottom-up; DS1 PORT portraits store them top-down). */
+int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
+                         int bottom_up);
+
 /* Region heap directory from the GFFI chunk:
  * { u32 count, u32 base, (count-1) x { u32 off, u32 size } }. */
 typedef struct res_heap_entry {

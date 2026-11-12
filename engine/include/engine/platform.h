@@ -18,6 +18,8 @@ enum {
     ENGINE_BTN_CONFIRM = 1 << 4,
     ENGINE_BTN_CANCEL = 1 << 5,
     ENGINE_BTN_QUIT = 1 << 6, /* window close / Esc */
+    ENGINE_BTN_FLIP = 1 << 7, /* F: toggle vertical flip */
+    ENGINE_BTN_PAL = 1 << 8,  /* P: cycle palette */
 };
 
 typedef struct engine_input {

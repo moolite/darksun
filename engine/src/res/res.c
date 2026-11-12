@@ -37,6 +37,12 @@ static const gff_chunk *lowest_chunk(gff_file *f, const char *kind)
 
 int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out)
 {
+    return res_bitmap_decode_ex(f, c, out, 1);
+}
+
+int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
+                         int bottom_up)
+{
     const uint8_t *seg = gff_file_bytes(f) + c->location;
     uint32_t s = c->length;
     uint16_t frame_count;
@@ -75,7 +81,7 @@ int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out)
             break;
         if (row_num >= h)
             return -1;
-        img_row = h - row_num - 1;
+        img_row = bottom_up ? h - row_num - 1 : row_num;
         for (;;) { /* spans until last-span flag */
             unsigned startx, flags, clen, i;
             if (p + 4 > s)

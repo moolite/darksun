@@ -30,6 +30,7 @@ typedef struct {
     int nids;
     int cur;           /* index into ids */
     int fail;          /* last decode failure */
+    int bottom_up;     /* row order: 1 = bottom-up (TILE/WALL/BMP), 0 = top-down (PORT) */
 } sprite_family;
 
 static gff_file *files[4];
@@ -78,14 +79,14 @@ static int collect_ids(gff_file *f, const char *kind, int32_t **out)
 }
 
 static void blit_scaled(uint8_t *frame, int fw, int fh, const res_bitmap *bm,
-                        int scale)
+                        int scale, int vflip)
 {
     int x, y;
     int ox = (fw - bm->w * scale) / 2;
     int oy = (fh - bm->h * scale) / 2;
     for (y = 0; y < bm->h * scale; y++) {
         int dy = oy + y;
-        int sy = y / scale;
+        int sy = vflip ? bm->h - 1 - y / scale : y / scale;
         if (dy < 0 || dy >= fh)
             continue;
         for (x = 0; x < bm->w * scale; x++) {
@@ -114,6 +115,10 @@ int main(int argc, char **argv)
     int nfam = 0, fam_i = 0;
     int scale = 4;
     int want_id = -1;
+    int vflip = 0;
+    int npal = 0;
+    int32_t pal_ids[4];
+    int pal_i = 0;
     int i;
 
     for (i = 1; i < argc; i++) {
@@ -195,6 +200,7 @@ int main(int argc, char **argv)
             fams[nfam].nids = collect_ids(f, KINDS[i], &fams[nfam].ids);
             fams[nfam].cur = 0;
             fams[nfam].fail = 0;
+            fams[nfam].bottom_up = (i != 3); /* PORT is top-down */
             nfam++;
         }
     }
@@ -213,6 +219,20 @@ int main(int argc, char **argv)
             }
     }
 
+    /* palettes to cycle with P: CPAL 300 (regions), CPAL 200 (rust),
+     * PAL 1000/1001 (UI/world) — all from RESOURCE */
+    {
+        int32_t pal_ids[] = { 300, 200, 1000, 1001 };
+        int pi, found0 = 0;
+        for (pi = 0; pi < 4; pi++) {
+            const gff_chunk *c = gff_find(files[0], "CPAL", pal_ids[pi]);
+            if (!c)
+                c = gff_find(files[0], "PAL", pal_ids[pi]);
+            if (c && c->length >= 768)
+                pal_ids[found0++] = pal_ids[pi];
+        }
+        npal = found0;
+    }
     if (plat->video_init(plat, VIEW_W, VIEW_H, &pal) != 0) {
         fprintf(stderr, "video init failed\n");
         return 2;
@@ -245,6 +265,34 @@ int main(int argc, char **argv)
             fam_i = (fam_i + nfam - 1) % nfam;
             moved = 1;
         }
+        if ((input.buttons & ENGINE_BTN_FLIP) &&
+            !(input.buttons_prev & ENGINE_BTN_FLIP)) {
+            vflip = !vflip;
+            moved = 1;
+        }
+        if ((input.buttons & ENGINE_BTN_PAL) &&
+            !(input.buttons_prev & ENGINE_BTN_PAL)) {
+            if (npal) {
+                pal_i = (pal_i + 1) % npal;
+                {
+                    const gff_chunk *c = NULL;
+                    c = gff_find(files[0], "CPAL", pal_ids[pal_i]);
+                    if (!c)
+                        c = gff_find(files[0], "PAL", pal_ids[pal_i]);
+                    if (c && c->length >= 768) {
+                        const uint8_t *d = gff_file_bytes(files[0]) + c->location;
+                        int ci;
+                        for (ci = 0; ci < 256; ci++) {
+                            pal.r[ci] = (uint8_t)(d[ci*3] << 2);
+                            pal.g[ci] = (uint8_t)(d[ci*3+1] << 2);
+                            pal.b[ci] = (uint8_t)(d[ci*3+2] << 2);
+                        }
+                        plat->palette_upload(plat, &pal);
+                    }
+                }
+            }
+            moved = 1;
+        }
 
         memset(frame, 0, VIEW_W * VIEW_H);
         {
@@ -264,11 +312,10 @@ int main(int argc, char **argv)
                     }
                 }
             }
-            if (c && res_bitmap_decode(fam->file, c, &bm) == 0) {
-                blit_scaled(frame, VIEW_W, VIEW_H, &bm, scale);
+            if (c && res_bitmap_decode_ex(fam->file, c, &bm,
+                                          fam->bottom_up) == 0) {
+                blit_scaled(frame, VIEW_W, VIEW_H, &bm, scale, vflip);
                 fam->fail = 0;
-                fprintf(stderr, "spritex: %s %d decoded %ux%u\n", fam->kind,
-                        id, bm.w, bm.h);
             } else {
                 fam->fail = 1;
                 fprintf(stderr, "spritex: %s %d DECODE FAILED\n", fam->kind, id);

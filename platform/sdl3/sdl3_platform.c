@@ -164,9 +164,14 @@ static void sdl3_poll(engine_platform *p, engine_input *out)
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_QUIT)
             b |= ENGINE_BTN_QUIT;
-        else if (ev.type == SDL_EVENT_KEY_DOWN &&
-                 ev.key.key == SDLK_ESCAPE)
-            b |= ENGINE_BTN_QUIT;
+        else if (ev.type == SDL_EVENT_KEY_DOWN) {
+            if (ev.key.key == SDLK_ESCAPE)
+                b |= ENGINE_BTN_QUIT;
+            else if (ev.key.key == SDLK_F)
+                b |= ENGINE_BTN_FLIP;
+            else if (ev.key.key == SDLK_P)
+                b |= ENGINE_BTN_PAL;
+        }
     }
     out->buttons_prev = out->buttons;
     out->buttons = b;
