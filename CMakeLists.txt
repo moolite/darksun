@@ -51,6 +51,10 @@ add_test(NAME mas COMMAND test_mas)
 
 add_executable(spritex tools/spritex.c)
 target_link_libraries(spritex PRIVATE darksun platform_null)
+if(WITH_SDL3)
+    target_compile_definitions(spritex PRIVATE WITH_SDL3)
+    target_link_libraries(spritex PRIVATE platform_sdl3)
+endif()
 
 add_executable(gpldis tools/gpldis.c)
 target_link_libraries(gpldis PRIVATE darksun)
