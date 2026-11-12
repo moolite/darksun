@@ -34,7 +34,8 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   and up to 24 entries, asks `gpl_vm_set_menu` (default: first enabled
   entry) and resumes through a LocalSub-style return; `Search` (`0x33`) and
   `SetRecord` (`0x40`) consume their documented shapes and dispatch to the
-  effects callback.
+  effects callback. InputString/InputNumber/InputMoney (`0x42..0x44`) write
+  into their variable sinks through `gpl_vm_set_input`.
 - **String variables**: LSTR/GSTR storage (`gpl_vm_get_str`/`gpl_vm_set_str`),
   `StringCopy` (`0x0A`) and `StringCompare` (`0x5A`; result 0 when either
   operand is the accumulator).
@@ -53,12 +54,11 @@ DS1 GPL chunk 9 decode exactly as OpenDS §5a: eight branches including
 unknown opcode bytes are the reserved/custom bytes and embedded data.
 
 Still open: the concrete complex-field numbering (built at runtime by the
-original engine; resolved through `gpl_vm_set_fields`), input sinks
-(`0x42`/`0x43`/`0x44` need an input service), menu selection beyond the
-callback/default, Search/SetRecord *semantics* (shapes are consumed and the
-effects hook is called, but no query/write engine exists), `Menu` inside
-`RETVAL`, and the compare/if machines need a real script trace to confirm
-(synthetic tests cover the documented semantics).
+original engine; resolved through `gpl_vm_set_fields`), Search/SetRecord
+*semantics* (shapes are consumed and the effects hook is called, but no
+query/write engine exists), and the compare/if machines need a real script
+trace to confirm (synthetic tests cover the documented semantics). Menu,
+input, print, MatchString and RETVAL shapes are implemented.
 
 ## Running scripts (`gplrun`)
 
