@@ -49,6 +49,9 @@ add_executable(test_mas tests/test_mas.c)
 target_link_libraries(test_mas PRIVATE darksun)
 add_test(NAME mas COMMAND test_mas)
 
+add_executable(spritex tools/spritex.c)
+target_link_libraries(spritex PRIVATE darksun platform_null)
+
 add_executable(gpldis tools/gpldis.c)
 target_link_libraries(gpldis PRIVATE darksun)
 
