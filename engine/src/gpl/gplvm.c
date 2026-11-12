@@ -53,6 +53,8 @@ struct gpl_vm {
     void *field_ud;
     gpl_vm_menu_fn menu_fn;
     void *menu_ud;
+    gpl_vm_input_fn input_fn;
+    void *input_ud;
     int trace;
     struct { int32_t chunk; size_t pc; } stack[MAX_STACK];
     int sp;
@@ -117,6 +119,12 @@ void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn)
 {
     v->menu_fn = fn;
     v->menu_ud = ud;
+}
+
+void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn)
+{
+    v->input_fn = fn;
+    v->input_ud = ud;
 }
 
 void gpl_vm_set_trace(gpl_vm *v, int enable)
@@ -432,6 +440,52 @@ static size_t eval_string_operand(gpl_vm *v, const uint8_t *b, size_t len,
     }
 }
 
+typedef struct gpl_menu_item {
+    char *label;
+    long target;
+    int enabled;
+} gpl_menu_item;
+
+/* Parse a Menu instruction's title + entries (does not choose or jump).
+ * Returns bytes consumed including the opcode; 0 on malformed input. */
+static size_t parse_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
+                         char **title, gpl_menu_item *items, int *n)
+{
+    size_t q = pc + 1, used;
+    gpl_strop t;
+
+    used = eval_string_operand(v, b, len, q, &t);
+    if (!used)
+        return 0;
+    q += used;
+    *title = t.text;
+    *n = 0;
+    while (*n < 24 && q < len && b[q] != 0x4A) {
+        gpl_strop lab;
+        long tgt = 0, en = 0;
+        used = eval_string_operand(v, b, len, q, &lab);
+        if (!used)
+            break;
+        q += used;
+        used = eval_expr(v, b, len, q, &tgt);
+        if (!used)
+            break;
+        q += used;
+        used = eval_expr(v, b, len, q, &en);
+        if (!used)
+            break;
+        q += used;
+        items[*n].label = lab.text;
+        items[*n].target = tgt;
+        items[*n].enabled = en != 0;
+        (*n)++;
+    }
+    if (q < len && b[q] == 0x4A)
+        q++;
+    return q - pc;
+}
+
+
 /* RETVAL (0x8C): execute one inline opcode and use the accumulator as the
  * operand (gpl-vm.md §5). Value-producing handlers are implemented; other
  * game-side opcodes go through the effects callback and yield 0. Nested
@@ -491,6 +545,16 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
         if (used > 0)
             *pos += used - 1;
         result = 0;
+    } else if (pk == GPL_P_MENU) {
+        char *title = "";
+        gpl_menu_item items[24];
+        int n = 0;
+        size_t used = parse_menu(v, b, len, *pos - 1, &title, items, &n);
+        if (used > 0)
+            *pos += used - 1;
+        if (v->text_fn)
+            v->text_fn(v->text_ud, 0x48, title, (long)(*pos - 1));
+        result = 0;
     } else {
         switch (inner) {
         case 0x18: /* load accum */
@@ -530,7 +594,58 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
     return result;
 }
 
-/* --- MENU / SEARCH / SETRECORD parameter shapes --- */
+typedef struct gpl_sink {
+    int has;
+    int slot; /* 0 = G, 1 = L */
+    unsigned tag;
+    unsigned id;
+    int is_string;
+} gpl_sink;
+
+/* Parse a simple variable token as an assignment sink; anything else is
+ * consumed through the numeric evaluator (no sink). */
+static size_t eval_sink(gpl_vm *v, const uint8_t *b, size_t len, size_t pos,
+                        gpl_sink *out)
+{
+    unsigned c;
+    memset(out, 0, sizeof(*out));
+    if (pos >= len)
+        return 0;
+    c = b[pos];
+    {
+        int ext = (c & EXTENDED_VAR) != 0 && c < OPERATOR_OFFSET;
+        unsigned dispatch = ext ? (c & ~EXTENDED_VAR) : c;
+        unsigned tag = dispatch & 0x7F;
+        if ((tag >= 1 && tag <= 10) || tag == 13 || tag == 14) {
+            unsigned id;
+            size_t used = 2;
+            if (pos + 1 >= len)
+                return 0;
+            id = b[pos + 1];
+            if (ext) {
+                if (pos + 2 >= len)
+                    return 0;
+                id = id * 0x100 + b[pos + 2];
+                used = 3;
+            }
+            out->has = 1;
+            out->tag = tag;
+            out->id = id;
+            out->slot = (tag <= 5 || tag == 14) ? 1 : 0;
+            out->is_string = (tag == 1 || tag == 6);
+            return used;
+        }
+    }
+    {
+        long val;
+        size_t used = eval_expr(v, b, len, pos, &val);
+        if (!used)
+            return 0;
+        return used;
+    }
+}
+
+
 
 static size_t complex_block_len(const uint8_t *b, size_t len, size_t pos)
 {
@@ -632,47 +747,24 @@ static size_t exec_search(gpl_vm *v, const uint8_t *b, size_t len, size_t pc)
 static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
                         int *halt, size_t *jump)
 {
-    size_t q = pc + 1;
-    gpl_strop title;
+    gpl_menu_item items[24];
     const char *labels[24];
-    long targets[24];
-    unsigned char enabled[24];
+    char *title = "";
     int n = 0, i, pick = -1;
     size_t used;
 
-    used = eval_string_operand(v, b, len, q, &title);
+    used = parse_menu(v, b, len, pc, &title, items, &n);
     if (!used)
         return 1;
-    q += used;
-    while (n < 24 && q < len && b[q] != 0x4A) {
-        gpl_strop lab;
-        long tgt = 0, en = 0;
-        used = eval_string_operand(v, b, len, q, &lab);
-        if (!used)
-            break;
-        q += used;
-        used = eval_expr(v, b, len, q, &tgt);
-        if (!used)
-            break;
-        q += used;
-        used = eval_expr(v, b, len, q, &en);
-        if (!used)
-            break;
-        q += used;
-        labels[n] = lab.text;
-        targets[n] = tgt;
-        enabled[n] = en != 0;
-        n++;
-    }
-    if (q < len && b[q] == 0x4A)
-        q++;
+    for (i = 0; i < n; i++)
+        labels[i] = items[i].label;
     if (v->text_fn)
-        v->text_fn(v->text_ud, 0x48, title.text, (long)pc);
+        v->text_fn(v->text_ud, 0x48, title, (long)pc);
     if (v->menu_fn) {
-        pick = v->menu_fn(v->menu_ud, title.text, labels, n, (long)pc);
+        pick = v->menu_fn(v->menu_ud, title, labels, n, (long)pc);
     } else {
         for (i = 0; i < n; i++) {
-            if (enabled[i]) {
+            if (items[i].enabled) {
                 pick = i;
                 break;
             }
@@ -681,14 +773,14 @@ static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
     if (pick >= 0 && pick < n) {
         if (v->sp >= MAX_STACK) {
             *halt = 1;
-            return q - pc;
+            return used;
         }
         v->stack[v->sp].chunk = v->chunk;
-        v->stack[v->sp].pc = q; /* menu returns here, LocalSub-style */
+        v->stack[v->sp].pc = pc + used; /* menu returns here, LocalSub-style */
         v->sp++;
-        *jump = (size_t)targets[pick];
+        *jump = (size_t)items[pick].target;
     }
-    return q - pc;
+    return used;
 }
 
 /* --- instruction execution --- */
@@ -931,6 +1023,37 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             break;
         }
         v->accum = (a1.is_acc || b1.is_acc) ? 0 : (strcmp(a1.text, b1.text) == 0);
+        break;
+    }
+    case 0x42: { /* input string into a string-variable sink */
+        gpl_strop s;
+        if (!eval_string_operand(v, b, len, pc + 1, &s)) {
+            *halt = 1;
+            break;
+        }
+        if (s.has_sink && v->input_fn) {
+            char buf[64];
+            buf[0] = '\0';
+            if (v->input_fn(v->input_ud, op, buf, sizeof(buf), (long)pc))
+                gpl_vm_set_str(v, s.sink_slot ? "LSTR" : "GSTR",
+                               s.sink_id, buf);
+        }
+        break;
+    }
+    case 0x43: /* input number */
+    case 0x44: { /* input money */
+        gpl_sink s;
+        if (!eval_sink(v, b, len, pc + 1, &s)) {
+            *halt = 1;
+            break;
+        }
+        if (s.has && !s.is_string && v->input_fn) {
+            char buf[64];
+            buf[0] = '\0';
+            if (v->input_fn(v->input_ud, op, buf, sizeof(buf), (long)pc))
+                gpl_vm_set(v, KIND_NAMES[s.tag - 1], s.id,
+                           strtol(buf, NULL, 10));
+        }
         break;
     }
     case 0x4F: { /* print string: style, text */

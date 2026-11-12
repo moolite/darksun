@@ -52,6 +52,15 @@ static int pick_second(void *ud, const char *title, const char *const *labels,
     return n > 1 ? 1 : -1;
 }
 
+static int on_input(void *ud, unsigned opcode, char *out, size_t cap,
+                    long pc)
+{
+    (void)ud;
+    (void)pc;
+    snprintf(out, cap, "%s", opcode == 0x42 ? "Bob" : "42");
+    return 1;
+}
+
 int main(void)
 {
     engine_arena *a = engine_arena_create(4 * 1024 * 1024);
@@ -448,6 +457,19 @@ int main(void)
         assert(gpl_vm_run_code(v, se, sizeof(se), 1) == 0);
         assert(effect_count >= 2);
         gpl_vm_set_effects(v, NULL, NULL);
+    }
+
+    /* --- input service: InputString / InputNumber --- */
+    {
+        uint8_t str[] = {0x19, 0x42, 0x86, 0x03, 0x00};
+        uint8_t num[] = {0x19, 0x43, 0x87, 0x04, 0x00};
+
+        gpl_vm_set_input(v, NULL, on_input);
+        assert(gpl_vm_run_code(v, str, sizeof(str), 1) == 0);
+        assert(!strcmp(gpl_vm_get_str(v, "GSTR", 3), "Bob"));
+        assert(gpl_vm_run_code(v, num, sizeof(num), 1) == 0);
+        assert(gpl_vm_get(v, "GNUM", 4) == 42);
+        gpl_vm_set_input(v, NULL, NULL);
     }
 
     /* --- step limit stops runaway scripts --- */

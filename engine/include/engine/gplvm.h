@@ -41,6 +41,12 @@ typedef long (*gpl_vm_field_fn)(void *ud, unsigned obj_name,
 typedef int (*gpl_vm_menu_fn)(void *ud, const char *title,
                               const char *const *labels, int n, long pc);
 
+/* Input service for InputString/InputNumber/InputMoney (0x42..0x44).
+ * Return 1 and fill `out` when input was supplied, 0 to leave the sink
+ * unchanged. opcode tells the caller which prompt/number type is wanted. */
+typedef int (*gpl_vm_input_fn)(void *ud, unsigned opcode, char *out,
+                               size_t cap, long pc);
+
 gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata);
 
 /* Run chunk `chunk_id` from instruction offset `entry`. Returns 0 when
@@ -65,6 +71,7 @@ void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn);
 void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn);
 void gpl_vm_set_fields(gpl_vm *v, void *ud, gpl_vm_field_fn fn);
 void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn);
+void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn);
 void gpl_vm_set_trace(gpl_vm *v, int enable);
 
 /* Current accumulator (the GPL result channel). */
