@@ -8,6 +8,7 @@
  */
 #include "engine/engine.h"
 #include "engine/gff.h"
+#include "engine/gpl.h"
 #include "engine/gplvm.h"
 
 #include <stdio.h>
@@ -26,6 +27,46 @@ static int on_text(void *ud, unsigned opcode, const char *text, long pc)
 {
     (void)ud;
     fprintf(stderr, "  %06lx text[%02x]: %s\n", (long)pc, opcode, text);
+    return 0;
+}
+
+static long on_request(void *ud, int code, int32_t object, long a2, long a3)
+{
+    (void)ud;
+    fprintf(stderr, "  request %d (%s) obj=%ld a2=%ld a3=%ld\n", code,
+            gpl_request_name(code), (long)object, a2, a3);
+    return 0;
+}
+
+static long on_service(void *ud, unsigned opcode, const long *params,
+                       int nparams)
+{
+    int i;
+    (void)ud;
+    fprintf(stderr, "  service %02x %s", opcode,
+            gpl_opcode_name(opcode) ? gpl_opcode_name(opcode) : "??");
+    for (i = 0; i < nparams; i++)
+        fprintf(stderr, " %ld", params[i]);
+    fputc('\n', stderr);
+    return 0;
+}
+
+static long on_search(void *ud, long target, const uint8_t *tail,
+                      size_t tail_len)
+{
+    (void)ud;
+    (void)tail;
+    fprintf(stderr, "  search target=%ld tail=%zu bytes\n", target, tail_len);
+    return 0;
+}
+
+static long on_setrecord(void *ud, unsigned object, const uint8_t *fields,
+                         int depth, long value)
+{
+    (void)ud;
+    (void)fields;
+    fprintf(stderr, "  setrecord obj=0x%x depth=%d value=%ld\n", object,
+            depth, value);
     return 0;
 }
 
@@ -64,6 +105,15 @@ int main(int argc, char **argv)
         return 1;
     gpl_vm_set_effects(v, NULL, on_effect);
     gpl_vm_set_text(v, NULL, on_text);
+    {
+        gpl_host host;
+        memset(&host, 0, sizeof(host));
+        host.request = on_request;
+        host.service = on_service;
+        host.search = on_search;
+        host.setrecord = on_setrecord;
+        gpl_vm_set_host(v, &host);
+    }
     gpl_vm_set_step_limit(v, limit);
     rc = gpl_vm_run(v, (int32_t)id, (size_t)entry);
     printf("GPL %ld entry %ld: %s after %ld steps\n", id, entry,

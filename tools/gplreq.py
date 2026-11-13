@@ -137,6 +137,21 @@ def resolve(exe_path):
     }
 
 
+def disasm(b, exe_path, start, end):
+    """Best-effort 16-bit disassembly via objdump (diagnostic aid)."""
+    import subprocess
+    try:
+        out = subprocess.run(
+            ["objdump", "-D", "-b", "binary", "-m", "i8086",
+             "--start-address=0x%x" % start, "--stop-address=0x%x" % end,
+             exe_path],
+            capture_output=True, text=True, check=False)
+        return "\n".join(l for l in out.stdout.splitlines()
+                         if l.startswith(" "))
+    except OSError:
+        return "(objdump not available)"
+
+
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
@@ -154,6 +169,23 @@ def main():
     print("  dispatcher 0x%x, table module 0x%x (file 0x%x), codes 1..%d"
           % (info["dispatcher"], info["table_module_off"],
              info["table_file"], len(info["codes"])))
+    if "--code" in sys.argv[2:]:
+        try:
+            code = int(sys.argv[sys.argv.index("--code") + 1], 0)
+        except (ValueError, IndexError):
+            raise SystemExit("--code needs a number")
+        entry = next((c for c in info["codes"] if c["code"] == code), None)
+        if not entry:
+            raise SystemExit("code %d is outside this game's table" % code)
+        nxt = [c["module_off"] for c in info["codes"]
+               if c["module_off"] > entry["module_off"]]
+        end_off = min(nxt) if nxt else info["code_size"]
+        start = info["payload"] + entry["module_off"]
+        end = info["payload"] + end_off
+        print("\n--- request %d (module 0x%04x, file 0x%x..0x%x)"
+              % (code, entry["module_off"], start, end))
+        print(disasm(None, sys.argv[1], start, end))
+        return
     print()
     print("code  module  file    bytes")
     for c in info["codes"]:

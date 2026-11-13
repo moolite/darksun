@@ -32,7 +32,6 @@ enum {
 
 typedef struct gpl_host {
     void *ud;
-
     /* 0x22 request: object is a resolved handle, args are P2/P3.
      * Return value becomes the accumulator. May be NULL. */
     long (*request)(void *ud, int code, int32_t object, long arg2, long arg3);
@@ -54,5 +53,8 @@ typedef struct gpl_host {
     long (*setrecord)(void *ud, unsigned object, const uint8_t *fields,
                       int depth, long value);
 } gpl_host;
+
+/* Human-readable name for a known request code ("request" if unnamed). */
+const char *gpl_request_name(int code);
 
 #endif

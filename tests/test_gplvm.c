@@ -558,6 +558,13 @@ int main(void)
         gpl_vm_set_host(v, NULL);
     }
 
+    /* --- host API helpers --- */
+    {
+        assert(!strcmp(gpl_request_name(GPL_REQ_PLACE), "place"));
+        assert(!strcmp(gpl_request_name(GPL_REQ_ACTIVATE), "activate"));
+        assert(!strcmp(gpl_request_name(999), "request"));
+    }
+
     /* --- step limit stops runaway scripts --- */
     {
         uint8_t loop[] = {0x19, 0x12, 0x00, 0x01}; /* jump to 1 forever */
