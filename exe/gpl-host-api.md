@@ -214,7 +214,7 @@ The rest helper also prints through `0x4d0:0x2a`: DGROUP `0x2524` and
 | 16 | MEL music branch selector | `0x530:0xa2` = ovr15 entry 4009 caches P2 in `0xd9a`; resident `0x3b5a0` validates branch `1..0x22` against the per-song branch-count table DGROUP `0x1675` (stride 3) and updates the MEL branch state | probable |
 | 17 | place object | requires object<0; coords<<4; ovr41+`0xe2e` (camera window check) | confirmed |
 | 18 | update party/NPC record | `0x120c`: table 0x360:0xc36, type==2, object>=4, `0x598:0x25` | probable |
-| 19 | set module word 0x116a=1 | no calls; other sites: 0x1a6ac clears it in a dialogue/UI routine, 0x59d27 sets it in a 5-member party loop (byte +5 |= 0x50), 0x59e02 tests it before a second party pass, 0x6185e sets it | unresolved |
+| 19 | start combat / set combat-mode flag | handler sets module word `0x116a=1` and returns; the only corpus call site is the end of the dragon mindlink dialog (`GPL 20` @ `0x0661`), just before exit; `0x116a` is set/cleared in party/UI routines (`0x1a6ac`, `0x59d27`, `0x59e02`, `0x6185e`) | probable |
 | 20 | count matching objects/party | `0x13b9`: loops 5..0x13f, type==2, tests party field with mask | probable |
 
 "Confirmed" means the observable (strings, service address, or docs) pins the
@@ -321,7 +321,8 @@ operations:
 | DS2 14/16/42/43 | no-op (returns 0) |
 | DS1 15 | `interaction_mode(1)` |
 | DS1 16 | `music_branch(a2)` |
-| DS1 14/19 | `apply(code, object, a2, a3)` (unresolved arms) |
+| DS1 19 | `combat(object, a2, a3)` |
+| DS1 14 | `apply(code, object, a2, a3)` (provisional) |
 | DS2 5/18/22/23/24/40/41 | `apply(code, object, a2, a3)` |
 | DS2 19/25-30/33-36/38/44/46/47/48/52 | `apply(code, object, a2, a3)` |
 | DS2 31/32 | `chunk_flag(set=1/0, a2, a3)` |
@@ -401,8 +402,8 @@ request call to chunk 2/136/141 (or capture a pre-trigger state).
 
 ## 11. Open work
 
-- Remaining unclassified arms: DS1 19 (module word 0x116a) and DS2 36/46
-  need targeted helper decompilation or a runtime trace.
+- Remaining unresolved arms: DS2 36 and 46 need targeted helper
+  decompilation or a runtime trace.
 - Extend the world model beyond the first slice: 8-directional/wall-follow
   path repair, combat rounds, audio/UI routing, and the remaining
   field-numbered setrecord/search semantics.
