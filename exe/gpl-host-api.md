@@ -12,8 +12,9 @@ the request-code dispatch tables, and documents the C interface in
 `tools/gplreq.py DSUN.EXE [--json]` reproduces both tables below by walking
 the MZ header, stub descriptor, overlay payload and dispatcher. Add
 `--code N` to disassemble one arm with correct bounds, `--calls` for its
-correlated calls, `--helper OFF` for a module-local helper, and
-`--overlay ID --entry OFF` for an arbitrary overlay target.
+correlated calls, `--helper OFF` for a module-local helper,
+`--overlay ID --entry OFF` for an arbitrary overlay target, and
+`--far SEG:OFF` to resolve/disassemble any far pointer.
 
 ## 1. Where Request (0x22) goes
 
@@ -210,7 +211,7 @@ The rest helper also prints through `0x4d0:0x2a`: DGROUP `0x2524` and
 | 13 | GMAP AND-NOT 0x80 | branch to `0x11` body with mask 0x80 | confirmed |
 | 14 | interact with current object | `0xfe9`: far `0x5c8:0x39`, current object 0x369, coords, helper `0x11c5` | provisional |
 | 15 | force walk mode | stores immediate 1 to DGROUP 0x4c25/0x11b8 (interaction mode; docs exploration-flow) and runs the mode router | confirmed |
-| 16 | set overlay15 byte 0xd9a + engine call | ovr15+`0xfa9`; used 369x with values 0..3 | unresolved |
+| 16 | set overlay15 byte 0xd9a + engine call | ovr15+`0xfa9`; used 369x with values 0..3; then far `0x270:0` → resident `0x3b5a0` (party/stat table `0x1675`, index `0x3d75`) | unresolved |
 | 17 | place object | requires object<0; coords<<4; ovr41+`0xe2e` (camera window check) | confirmed |
 | 18 | update party/NPC record | `0x120c`: table 0x360:0xc36, type==2, object>=4, `0x598:0x25` | probable |
 | 19 | set module word 0x116a=1 | no calls | unresolved |
