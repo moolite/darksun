@@ -21,6 +21,7 @@
  */
 #include "engine/engine.h"
 #include "engine/gff.h"
+#include "engine/gpl.h"
 #include "engine/gplast.h"
 
 #include <stdio.h>
@@ -76,6 +77,111 @@ static gff_file *open_gff(engine_arena *a, const char *path)
         return NULL;
     }
     return f;
+}
+
+static gpl_expr *lit_expr(engine_arena *a, long v)
+{
+    gpl_expr *e = (gpl_expr *)engine_arena_alloc(a, sizeof(*e), 8);
+    if (!e)
+        return NULL;
+    memset(e, 0, sizeof(*e));
+    e->kind = GPL_X_LIT;
+    e->value = v;
+    if (v >= -128 && v <= 127)
+        e->enc = GPL_ENC_IMM8;
+    else if (v >= -32768 && v <= 32767)
+        e->enc = GPL_ENC_IMM16;
+    else
+        e->enc = GPL_ENC_IMM32;
+    return e;
+}
+
+/* Prepend a request instruction to a chunk, relocating every branch whose
+ * operand matches an existing label. This is the scripted probe path used
+ * for runtime instrumentation. */
+static int cmd_inject(const char *gffpath, const char *chunk_s,
+                      const char *code_s, const char *obj_s,
+                      const char *a2_s, const char *a3_s,
+                      const char *outpath)
+{
+    engine_arena *a = engine_arena_create(64 * 1024 * 1024);
+    gff_file *f = open_gff(a, gffpath);
+    const gff_chunk *c;
+    gpl_program *src, *p;
+    gpl_insn req;
+    gpl_insn *insns;
+    uint8_t *code;
+    size_t clen = 0, nflen = 0;
+    const uint8_t *newfile;
+    long id = strtol(chunk_s, NULL, 0);
+    long req_code = strtol(code_s, NULL, 0);
+    long obj = strtol(obj_s, NULL, 0);
+    long a2 = strtol(a2_s, NULL, 0);
+    long a3 = strtol(a3_s, NULL, 0);
+
+    if (!f)
+        return 1;
+    c = gff_find(f, "GPL ", (int32_t)id);
+    if (!c) {
+        fprintf(stderr, "gplast: GPL chunk %ld not found\n", id);
+        return 1;
+    }
+    src = gpl_ast_decompile(a, gff_file_bytes(f) + c->location, c->length);
+    if (!src) {
+        fprintf(stderr, "gplast: cannot decompile GPL %ld\n", id);
+        return 1;
+    }
+
+    memset(&req, 0, sizeof(req));
+    req.off = 0xFFFFFFFFu; /* never a real branch label */
+    req.op = 0x22;         /* request */
+    req.name = gpl_opcode_name(0x22);
+    req.kind = gpl_param_kind(0x22);
+    req.nparams = 4;
+    req.params[0] = lit_expr(a, req_code);
+    req.params[1] = lit_expr(a, obj);
+    req.params[2] = lit_expr(a, a2);
+    req.params[3] = lit_expr(a, a3);
+    if (!req.params[0] || !req.params[1] || !req.params[2] || !req.params[3]) {
+        fprintf(stderr, "gplast: out of memory\n");
+        return 1;
+    }
+
+    p = (gpl_program *)engine_arena_alloc(a, sizeof(*p), 8);
+    insns = (gpl_insn *)engine_arena_alloc(
+        a, sizeof(gpl_insn) * (size_t)(src->count + 1), 8);
+    if (!p || !insns) {
+        fprintf(stderr, "gplast: out of memory\n");
+        return 1;
+    }
+    p->arena = a;
+    p->length = src->length;
+    p->count = src->count + 1;
+    p->insns = insns;
+    insns[0] = req;
+    if (src->count)
+        memcpy(&insns[1], src->insns,
+               sizeof(gpl_insn) * (size_t)src->count);
+
+    code = gpl_ast_compile_reloc(p, &clen);
+    if (!code) {
+        fprintf(stderr, "gplast: cannot relocate the injected chunk\n");
+        return 1;
+    }
+    newfile = gff_replace_chunk(a, f, "GPL ", (int32_t)id, code, clen, &nflen);
+    if (!newfile) {
+        fprintf(stderr, "gplast: cannot rewrite the chunk in %s\n", gffpath);
+        return 1;
+    }
+    if (write_file(outpath, newfile, nflen) != 0) {
+        fprintf(stderr, "gplast: cannot write %s\n", outpath);
+        return 1;
+    }
+    printf("injected request %ld, %ld, %ld, %ld into GPL %ld "
+           "(%u -> %zu bytes) -> %s\n",
+           req_code, obj, a2, a3, id, c->length, clen, outpath);
+    engine_arena_destroy(a);
+    return 0;
 }
 
 static int cmd_dump(const char *gffpath, const char *chunk_s)
@@ -259,6 +365,7 @@ int main(int argc, char **argv)
                 "  gplast extract GPLDATA.GFF CHUNK OUT.bin\n"
                 "  gplast build AST.sexp OUT.bin\n"
                 "  gplast apply GPLDATA.GFF CHUNK AST.sexp OUT.GFF\n"
+                "  gplast inject GPLDATA.GFF CHUNK CODE OBJECT A2 A3 OUT.GFF\n"
                 "  gplast roundtrip GPLDATA.GFF [KIND]\n");
         return 2;
     }
@@ -270,6 +377,9 @@ int main(int argc, char **argv)
         return cmd_build(argv[2], argv[3]);
     if (!strcmp(argv[1], "apply") && argc == 6)
         return cmd_apply(argv[2], argv[3], argv[4], argv[5]);
+    if (!strcmp(argv[1], "inject") && argc == 9)
+        return cmd_inject(argv[2], argv[3], argv[4], argv[5], argv[6],
+                          argv[7], argv[8]);
     if (!strcmp(argv[1], "roundtrip") && (argc == 3 || argc == 4))
         return cmd_roundtrip(argv[2], argc == 4 ? argv[3] : NULL);
     fprintf(stderr, "gplast: bad arguments (try no arguments for usage)\n");
