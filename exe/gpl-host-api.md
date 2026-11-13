@@ -233,7 +233,7 @@ DS2 module offsets come from the jump table at module `0x6c7` (file
 | 3 | `0x02cc` | `0x80b` | unresolved |
 | 4 | `0x02e0` | rest variant (no calls) | probable |
 | 5 | `0x02e8` | pushes `0x660`,`0x39` → shared applier `0x1a68` | confirmed (docs) |
-| 6 | `0x02f9` | ovr13+`0x1856`, ovr18+`0x2546`, ovr13+`0x19f8` | unresolved |
+| 6 | `0x02f9` | ovr13+`0x1856` (party/combat flags), ovr18+`0x2546` (encounter build), ovr13+`0x19f8` (party record init) | probable: start combat |
 | 7 | `0x0312` | `0x1322` | unresolved |
 | 8 | `0x0326` | `0x1547` | unresolved |
 | 9 | `0x0339` | `0x17b1` (object table), enumerator `0xc8:0xd94` (res `0x23394`) | confirmed |
@@ -304,6 +304,7 @@ operations:
 | DS1 2, DS2 2 | `object_byte(object, a2, a3)` |
 | DS1 3, DS2 3/15 | `check(object, a2, a3)` |
 | DS1 5 | `activate(object)` |
+| DS2 6 | `combat(object, a2, a3)` |
 | DS1 6 | `effect(a2)` |
 | DS1 7, DS2 7 | `spawn(object, a2, a3)` |
 | DS1 8, DS2 8 | `encounter(object, a2, a3)` |
@@ -344,18 +345,33 @@ typed host operations. `gpl_world_create(arena, w, h)` builds:
 
 `gpl_world_host_init(&host, world)` fills the typed callbacks and installs a
 request entry that routes through `gpl_request_ds1`/`gpl_request_ds2`
-according to `world->game` (1/2). This makes the arms executable end-to-end:
-the new `test_gplworld` drives DS1 flag/place/activate/state/encounter/rest
-arms and DS2 quantity/chunk-flag/send/elevator/state arms, and checks the
-resulting world state.
+according to `world->game` (1/2). It also installs a `service` callback that
+implements the movement/inventory opcodes:
+
+| opcode | behaviour |
+|---|---|
+| `0x41 setother` | set the acting object (`world->self`) |
+| `0x08 hunt`, `0x32 fetch`, `0x37 follow` | order + target on the acting object |
+| `0x36 flee` | flee order |
+| `0x3A go` | order + x/y on the acting object |
+| `0x3C goxy` | order + x/y on an explicit object |
+| `0x3D readorders`, `0x09 getxy` | query order / packed x,y |
+| `0x34 getparty` | count party members matching the mask |
+| `0x35 fight`, request 6 | enter combat |
+| `0x0C changemoney` | adjust and return money |
+| `0x2F drop`, `0x39 give`, `0x5C take` | inventory quantity transfer |
+
+This makes the arms executable end-to-end: `test_gplworld` drives DS1 flag/
+place/activate/state/encounter/rest arms, DS2 quantity/chunk-flag/send/
+elevator/state/combat arms, and the movement/inventory services, and checks
+the resulting world state.
 
 ## 10. Open work
 
-- Remaining unclassified arm: DS2 6 (overlay 13/18 service chain) and DS1
-  15/16/19 (global-state writes) need targeted helper decompilation or a
-  runtime trace.
-- Extend the world model beyond the first slice: movement orders
-  (hunt/fetch/follow/go/goxy/flee), combat entry, inventory transfer,
-  audio/UI routing.
+- Remaining unclassified arms: DS1 15/16/19 (global-state writes) need
+  targeted helper decompilation or a runtime trace.
+- Extend the world model beyond the first slice: pathfinding/order execution,
+  combat rounds, audio/UI routing, and the remaining field-numbered
+  setrecord/search semantics.
 - Field numbering for complex accesses is still runtime-built; keep using
   `gpl_vm_set_fields`.
