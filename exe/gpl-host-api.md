@@ -10,7 +10,8 @@ the request-code dispatch tables, and documents the C interface in
 `engine/include/engine/gplhost.h`.
 
 `tools/gplreq.py DSUN.EXE [--json]` reproduces both tables below by walking
-the MZ header, stub descriptor, overlay payload and dispatcher.
+the MZ header, stub descriptor, overlay payload and dispatcher. Add
+`--code N` to disassemble one arm with correct bounds.
 
 ## 1. Where Request (0x22) goes
 
@@ -61,10 +62,10 @@ Module offsets from the jump table; file = `0x7ff30 + offset`.
 | 7 | `0x006b` | `0x7ff9b` | far `0x13f:0x90`, P2/P3 + object → `0xa11` |
 | 8 | `0x008b` | `0x7ffbb` | random encounter: local `0xcb4` = file `0x80be4` (combat-flow) |
 | 9 | `0x009c` | `0x7ffcc` | set state; object>0, calls `0xe4c` |
-| 10 | `0x00e4` | `0x80014` | far `0x58:0x52` with `0x40` + args |
-| 11 | `0x00f3` | `0x80023` | far `0x58:0x83` with `0x40` + args |
-| 12 | `0x00f7` | `0x80027` | far `0x58:0x83` with `0x80` + args |
-| 13 | `0x00fc` | `0x8002c` | far `0x58:0x83` with `0x80` + args |
+| 10 | `0x00e4` | `0x80014` | mask `0x40` + P2/P3 → far `0x58:0x52` (flag write) |
+| 11 | `0x00f3` | `0x80023` | mask `0x40` → far `0x58:0x83` (flag write) |
+| 12 | `0x00f7` | `0x80027` | mask `0x80` → far `0x58:0x83` (flag write) |
+| 13 | `0x00fc` | `0x8002c` | mask `0x80` → far `0x58:0x83` (flag write) |
 | 14 | `0x010c` | `0x8003c` | local `0xf19` |
 | 15 | `0x0113` | `0x80043` | pushes 1, far `0x88:0x2927` |
 | 16 | `0x011c` | `0x8004c` | far `0x530:0xa2` with P2 byte |
@@ -161,7 +162,9 @@ is not yet decoded for every arm; documented ones are marked.
 | `0x40` setrecord | `setrecord(object, fields, depth, value)` | acc = return |
 
 If no host is installed, engine opcodes fall back to the generic effects
-callback, so existing tracing tools keep working.
+callback, so existing tracing tools keep working. `gpl_request_name()` maps
+known codes to names; `gplrun` installs a logging host, so running a chunk
+shows semantic calls, e.g. `request 17 (place) obj=-8304 a2=14 a3=65`.
 
 ## 5. Open work
 
