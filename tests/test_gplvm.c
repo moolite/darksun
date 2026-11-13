@@ -185,6 +185,13 @@ static long t_effect_fn(void *ud, long id)
     t_x = id;
     return 1;
 }
+static long t_music_branch(void *ud, long branch)
+{
+    (void)ud;
+    t_apply = 16;
+    t_x = branch;
+    return 1;
+}
 static long t_spawn_fn(void *ud, int32_t obj, long x, long y)
 {
     (void)ud;
@@ -807,6 +814,7 @@ int main(void)
         h.set_quantity = t_quantity_fn;
         h.object_byte = t_object_byte;
         h.effect = t_effect_fn;
+        h.music_branch = t_music_branch;
         h.spawn = t_spawn_fn;
         h.party_update = t_party_update;
         h.count_matching = t_count_fn;
@@ -840,6 +848,8 @@ int main(void)
                t_obj == 7 && t_x == 2);
         assert(gpl_request_ds1(&h, 6, 0, 300, 0) == 1 && t_apply == 6 &&
                t_x == 300);
+        assert(gpl_request_ds1(&h, 16, 0, 3, 0) == 1 && t_apply == 16 &&
+               t_x == 3);
         assert(gpl_request_ds1(&h, 7, -2, 5, 6) == 1 && t_apply == 7 &&
                t_obj == -2 && t_x == 5 && t_y == 6);
         assert(gpl_request_ds1(&h, 18, 3, 2, 0) == 1 && t_apply == 18 &&

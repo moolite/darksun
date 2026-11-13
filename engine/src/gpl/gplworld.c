@@ -208,6 +208,13 @@ static long w_effect(void *ud, long id)
     return 1;
 }
 
+static long w_music_branch(void *ud, long branch)
+{
+    gpl_world *w = world_of(ud);
+    w->last_music_branch = branch;
+    return 1;
+}
+
 static long w_spawn(void *ud, int32_t object, long x, long y)
 {
     gpl_world *w = world_of(ud);
@@ -529,6 +536,7 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->encounter = w_encounter;
     host->object_byte = w_object_byte;
     host->effect = w_effect;
+    host->music_branch = w_music_branch;
     host->spawn = w_spawn;
     host->party_update = w_party_update;
     host->count_matching = w_count_matching;

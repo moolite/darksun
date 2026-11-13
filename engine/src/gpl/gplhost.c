@@ -75,8 +75,13 @@ long gpl_request_ds1(gpl_host *h, int code, int32_t object, long a2, long a3)
         if (h->interaction_mode)
             return h->interaction_mode(h->ud, 1);
         break;
+    case 16: /* MEL music branch selector: validates branch 1..0x22 against
+              * the per-song branch count table at DGROUP 0x1675 (stride 3),
+              * caches the last branch in overlay15 byte 0xd9a. */
+        if (h->music_branch)
+            return h->music_branch(h->ud, a2);
+        break;
     case 14: /* use/interact with the current object; args ignored */
-    case 16: /* set a module-global byte (P2) */
     case 19: /* set a module flag word */
         if (h->apply)
             return h->apply(h->ud, code, object, a2, a3);

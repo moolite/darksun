@@ -79,6 +79,7 @@ typedef struct gpl_world {
     long money;
     int32_t self; /* current object set by GPL setother (0x41) */
     long last_effect;
+    long last_music_branch;
     long last_sound;
     long last_music;
     long last_picture;

@@ -74,6 +74,7 @@ typedef struct gpl_host {
     long (*object_byte)(void *ud, int32_t object, long value, long flag);
                                                                /* DS1 2 */
     long (*effect)(void *ud, long id);                         /* DS1 6 */
+    long (*music_branch)(void *ud, long branch);               /* DS1 16 */
     long (*spawn)(void *ud, int32_t object, long x, long y);   /* DS1 7 */
     long (*party_update)(void *ud, int32_t object, long mode); /* DS1 18 */
     long (*count_matching)(void *ud, long mask);               /* DS1 20 */
