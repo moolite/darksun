@@ -235,6 +235,13 @@ static long t_get_state(void *ud)
     t_apply = 50;
     return 2;
 }
+static long t_query_record(void *ud, int32_t object)
+{
+    (void)ud;
+    t_apply = 45;
+    t_obj = object;
+    return 1;
+}
 
 static long host_request(void *ud, int code, int32_t object, long a2, long a3)
 {
@@ -759,6 +766,7 @@ int main(void)
         h.encounter = t_encounter_fn;
         h.get_global = t_get_global;
         h.get_state = t_get_state;
+        h.query_record = t_query_record;
         h.request = t_fallback_fn;
 
         assert(gpl_request_ds1(&h, 1, 0, 0, 0) == 1 && t_rest_mode == 1);
@@ -802,6 +810,8 @@ int main(void)
         assert(gpl_request_ds2(&h, 20, 0, 0x7f, 0) == 3 && t_apply == 20);
         assert(gpl_request_ds2(&h, 21, 0, 0, 0) == 44 && t_apply == 21);
         assert(gpl_request_ds2(&h, 50, 0, 0, 0) == 2 && t_apply == 50);
+        assert(gpl_request_ds2(&h, 45, 9, 0, 0) == 1 && t_apply == 45 &&
+               t_obj == 9);
         assert(gpl_request_ds2(&h, 10, 0, 11, 12) == 1 && t_mask == 0x40 &&
                t_set == 1);
         assert(gpl_request_ds2(&h, 11, 0, 11, 12) == 1 && t_mask == 0x40 &&

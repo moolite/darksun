@@ -265,6 +265,13 @@ static long w_apply(void *ud, int code, int32_t object, long a2, long a3)
     return 1;
 }
 
+static long w_query_record(void *ud, int32_t object)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, object);
+    return o && (o->flags & 1) ? 1 : 0;
+}
+
 static long w_unknown(void *ud, int code, int32_t object, long a2, long a3)
 {
     (void)ud;
@@ -332,6 +339,7 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->check = w_check;
     host->get_global = w_get_global;
     host->get_state = w_get_state;
+    host->query_record = w_query_record;
     host->elevator = w_elevator;
     host->send = w_send;
     host->set_quantity = w_set_quantity;

@@ -141,6 +141,15 @@ long gpl_request_ds2(gpl_host *h, int code, int32_t object, long a2, long a3)
         if (h->get_state)
             return h->get_state(h->ud);
         break;
+    case 45: /* is record `object` active? (table 0x67bb, stride 0x25) */
+        if (h->query_record)
+            return h->query_record(h->ud, object);
+        break;
+    case 44: /* conditional service call (global 0x13f7, resident 0x222ea) */
+    case 46: /* coordinate/placement service chain */
+        if (h->apply)
+            return h->apply(h->ud, code, object, a2, a3);
+        break;
     case 17: /* coordinate-place */
     case 53: /* tile-center placement through module-32 */
         if (h->place)
