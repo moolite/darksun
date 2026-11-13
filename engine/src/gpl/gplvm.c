@@ -55,6 +55,7 @@ struct gpl_vm {
     void *menu_ud;
     gpl_vm_input_fn input_fn;
     void *input_ud;
+    const gpl_host *host;
     int trace;
     struct { int32_t chunk; size_t pc; } stack[MAX_STACK];
     int sp;
@@ -125,6 +126,11 @@ void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn)
 {
     v->input_fn = fn;
     v->input_ud = ud;
+}
+
+void gpl_vm_set_host(gpl_vm *v, const gpl_host *host)
+{
+    v->host = host;
 }
 
 void gpl_vm_set_trace(gpl_vm *v, int enable)
@@ -691,26 +697,34 @@ static size_t exec_setrecord(gpl_vm *v, const uint8_t *b, size_t len,
                              size_t pc)
 {
     size_t q = pc + 1, cb;
-    long val;
+    unsigned obj = 0, depth = 0;
+    const uint8_t *fields = NULL;
+    long val = 0;
 
     cb = complex_block_len(b, len, q);
     if (!cb)
         return 1;
+    obj = ((unsigned)b[q] << 8) | b[q + 1];
+    depth = b[q + 2];
+    fields = b + q + 3;
     q += cb;
     {
         size_t used = eval_expr(v, b, len, q, &val);
-        if (!used)
-            return q - pc;
-        q += used;
+        if (used)
+            q += used;
     }
-    if (v->effect)
+    if (v->host && v->host->setrecord) {
+        v->accum = (int32_t)v->host->setrecord(v->host->ud, obj, fields,
+                                               (int)depth, val);
+    } else if (v->effect) {
         v->effect(v->effect_ud, 0x40, "gpl setrecord", (long)pc);
+    }
     return q - pc;
 }
 
 static size_t exec_search(gpl_vm *v, const uint8_t *b, size_t len, size_t pc)
 {
-    size_t q = pc + 1;
+    size_t q = pc + 1, tail_start;
     long val;
 
     {
@@ -719,6 +733,7 @@ static size_t exec_search(gpl_vm *v, const uint8_t *b, size_t len, size_t pc)
             return 1;
         q += used;
     }
+    tail_start = q;
     if (q + 2 > len)
         return q - pc;
     q += 2; /* range argument */
@@ -731,7 +746,8 @@ static size_t exec_search(gpl_vm *v, const uint8_t *b, size_t len, size_t pc)
         q++; /* field id */
         type = b[q++];
         if (type >= 4 && type <= 6) {
-            size_t used = eval_expr(v, b, len, q, &val);
+            long cond;
+            size_t used = eval_expr(v, b, len, q, &cond);
             if (!used)
                 break;
             q += used;
@@ -739,8 +755,12 @@ static size_t exec_search(gpl_vm *v, const uint8_t *b, size_t len, size_t pc)
         if (!(q < len && b[q] == 0x53))
             break;
     }
-    if (v->effect)
+    if (v->host && v->host->search) {
+        v->accum = (int32_t)v->host->search(v->host->ud, val, b + tail_start,
+                                            q - tail_start);
+    } else if (v->effect) {
         v->effect(v->effect_ud, 0x33, "gpl search", (long)pc);
+    }
     return q - pc;
 }
 
@@ -783,6 +803,24 @@ static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
     return used;
 }
 
+/* Opcodes whose host-service return value becomes the accumulator. */
+static int opcode_value_result(unsigned op)
+{
+    switch (op) {
+    case 0x0F: /* getstatus */
+    case 0x10: /* getlos */
+    case 0x1A: /* nextto */
+    case 0x34: /* getparty */
+    case 0x3D: /* readorders */
+    case 0x41: /* setother */
+    case 0x49: /* setthing */
+    case 0x25: /* clone */
+    case 0x80: /* get range */
+        return 1;
+    }
+    return 0;
+}
+
 /* --- instruction execution --- */
 
 /* Execute one instruction at pc. Returns bytes consumed; sets *halt when
@@ -796,7 +834,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     int kind = gpl_param_kind(op);
     long vals[8];
     size_t p = pc + 1;
-    int i;
+    int i, np = 0;
     *jump = (size_t)-1;
 
     if (kind == GPL_P_CUSTOM) {
@@ -807,7 +845,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
 
     memset(vals, 0, sizeof(vals));
     if (kind == GPL_P_FIXED) {
-        int np = gpl_param_count(op);
+        np = gpl_param_count(op);
         for (i = 0; i < np && i < 8; i++) {
             size_t used = eval_expr(v, b, len, p, &vals[i]);
             if (!used) {
@@ -977,11 +1015,6 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     case 0x0E: /* toggle accum */
         v->accum = !v->accum;
         break;
-    case 0x0F: /* getstatus (stub) */
-    case 0x10: /* getlos (stub) */
-    case 0x08: /* hunt (stub) */
-    case 0x09: /* getxy (stub) */
-        break;
     case 0x1E: /* nametonum: A = -eval() (gpl-vm.md §4) */
     case 0x1F: /* numtoname: same handler as nametonum */
         v->accum = (int32_t)-vals[0];
@@ -1106,6 +1139,17 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
                        glob_match(b1.text, a1.text);
         break;
     }
+    case 0x22: /* request code, object, arg2, arg3 */
+        if (v->host && v->host->request) {
+            v->accum = (int32_t)v->host->request(
+                v->host->ud, (int)vals[0], (int32_t)vals[1], vals[2],
+                vals[3]);
+        } else if (v->host && v->host->service) {
+            v->accum = (int32_t)v->host->service(v->host->ud, op, vals, np);
+        } else if (v->effect) {
+            v->effect(v->effect_ud, op, "gpl request", pc);
+        }
+        break;
     case 0x30: /* passtime N: add N*60 seconds to the game clock */
         v->game_clock += (uint32_t)(vals[0] * 60);
         break;
@@ -1126,9 +1170,14 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         break;
     }
     default:
-        if (v->effect)
+        if (v->host && v->host->service) {
+            long r = v->host->service(v->host->ud, op, vals, np);
+            if (opcode_value_result(op))
+                v->accum = (int32_t)r;
+        } else if (v->effect) {
             v->effect(v->effect_ud, op,
                       gpl_opcode_name(op) ? gpl_opcode_name(op) : "??", pc);
+        }
         break;
     }
 

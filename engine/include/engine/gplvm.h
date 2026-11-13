@@ -16,6 +16,7 @@
 
 #include "engine/arena.h"
 #include "engine/gff.h"
+#include "engine/gplhost.h"
 
 typedef struct gpl_vm gpl_vm;
 
@@ -72,6 +73,9 @@ void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn);
 void gpl_vm_set_fields(gpl_vm *v, void *ud, gpl_vm_field_fn fn);
 void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn);
 void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn);
+
+/* Engine services (request, query/write, value-producing opcodes). */
+void gpl_vm_set_host(gpl_vm *v, const gpl_host *host);
 void gpl_vm_set_trace(gpl_vm *v, int enable);
 
 /* Current accumulator (the GPL result channel). */

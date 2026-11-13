@@ -1,0 +1,58 @@
+/* engine/gplhost.h — the engine-side API that GPL bytecode calls.
+ *
+ * The VM decodes operands; the host supplies game state and side effects.
+ * Unless noted, a callback's return value is written to the accumulator for
+ * value-producing opcodes (0x0F getstatus, 0x10 getlos, 0x1A nextto,
+ * 0x34 getparty, 0x3D readorders, 0x41 setother, 0x49 setthing, 0x25 clone,
+ * 0x80 getrange). Side-effect opcodes ignore the return value.
+ *
+ * Request codes are per-game: DS1 accepts 1..20, DS2 1..53 (dispatch tables
+ * in wiki/exe/gpl-host-api.md). Names below cover the codes documented so
+ * far; unknown codes should be ignored by hosts.
+ */
+#ifndef ENGINE_GPLHOST_H
+#define ENGINE_GPLHOST_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* Request (0x22) codes with evidence-backed meanings. DS1 bounds 1..20,
+ * DS2 bounds 1..53; the same number can mean different things per game. */
+enum {
+    GPL_REQ_REST = 1,             /* DS1 1/4: rest; string-only, no screen */
+    GPL_REQ_REST_QUIET = 4,       /* DS1: rest variant (0 argument) */
+    GPL_REQ_ACTIVATE = 5,         /* activate/open gate, start fans */
+    GPL_REQ_RANDOM_ENCOUNTER = 8, /* DS1: MONR encounter selection */
+    GPL_REQ_SET_STATE = 9,        /* set object state/parameter */
+    GPL_REQ_PLACE = 17,           /* coordinate-place (coords << 4) */
+    GPL_REQ_ELEVATOR = 37,        /* DS2: elevator operate (3-case) */
+    GPL_REQ_SEND = 39,            /* send/move to destination */
+    GPL_REQ_QUANTITY = 49         /* set stack quantity */
+};
+
+typedef struct gpl_host {
+    void *ud;
+
+    /* 0x22 request: object is a resolved handle, args are P2/P3.
+     * Return value becomes the accumulator. May be NULL. */
+    long (*request)(void *ud, int code, int32_t object, long arg2, long arg3);
+
+    /* Fallback for engine opcodes not implemented by the VM itself.
+     * `params` holds the decoded fixed parameters (numeric expressions).
+     * Return value is used for value-producing opcodes, ignored otherwise.
+     * May be NULL (the VM then only reports the effect callback). */
+    long (*service)(void *ud, unsigned opcode, const long *params,
+                    int nparams);
+
+    /* 0x33 Search: target selector plus the raw qualifier/range tail.
+     * Return value becomes the accumulator. May be NULL. */
+    long (*search)(void *ud, long target, const uint8_t *tail,
+                   size_t tail_len);
+
+    /* 0x40 SetRecord: complex-access object/field chain + value.
+     * Return value becomes the accumulator. May be NULL. */
+    long (*setrecord)(void *ud, unsigned object, const uint8_t *fields,
+                      int depth, long value);
+} gpl_host;
+
+#endif

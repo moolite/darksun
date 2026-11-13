@@ -61,6 +61,57 @@ static int on_input(void *ud, unsigned opcode, char *out, size_t cap,
     return 1;
 }
 
+static int host_requests, host_services, host_searches, host_records;
+static int last_req_code;
+static int32_t last_req_obj;
+static long last_req_a2, last_req_a3;
+
+static long host_request(void *ud, int code, int32_t object, long a2, long a3)
+{
+    (void)ud;
+    host_requests++;
+    last_req_code = code;
+    last_req_obj = object;
+    last_req_a2 = a2;
+    last_req_a3 = a3;
+    return 55;
+}
+
+static long host_service(void *ud, unsigned opcode, const long *params,
+                         int nparams)
+{
+    (void)ud;
+    (void)params;
+    (void)nparams;
+    host_services++;
+    if (opcode == 0x0f)
+        return 77;
+    if (opcode == 0x1a)
+        return 1;
+    return 0;
+}
+
+static long host_search(void *ud, long target, const uint8_t *tail,
+                        size_t tail_len)
+{
+    (void)ud;
+    (void)tail;
+    (void)tail_len;
+    host_searches++;
+    return target == 5 ? 9 : 0;
+}
+
+static long host_setrecord(void *ud, unsigned object, const uint8_t *fields,
+                           int depth, long value)
+{
+    (void)ud;
+    (void)value;
+    host_records++;
+    if (object == 0x8025 && depth == 2 && fields[0] == 4 && fields[1] == 7)
+        return 2;
+    return 0;
+}
+
 int main(void)
 {
     engine_arena *a = engine_arena_create(4 * 1024 * 1024);
@@ -470,6 +521,41 @@ int main(void)
         assert(gpl_vm_run_code(v, num, sizeof(num), 1) == 0);
         assert(gpl_vm_get(v, "GNUM", 4) == 42);
         gpl_vm_set_input(v, NULL, NULL);
+    }
+
+    /* --- host interface: request, services, search, setrecord --- */
+    {
+        gpl_host host;
+        uint8_t req[] = {0x19, 0x22, 0x8f, 0x05, 0x8f, 0x02,
+                         0x8f, 0x03, 0x8f, 0x04, 0x00};
+        uint8_t stat[] = {0x19, 0x0f, 0x8f, 0x01, 0x00};
+        uint8_t srch[] = {0x19, 0x33, 0x8f, 0x05, 0x00, 0x00,
+                          0x00, 0x00, 0x00};
+        uint8_t setrec[] = {0x19, 0x40, 0x80, 0x25, 0x02, 0x04, 0x07,
+                            0x8f, 0x01, 0x00};
+
+        memset(&host, 0, sizeof(host));
+        host.request = host_request;
+        host.service = host_service;
+        host.search = host_search;
+        host.setrecord = host_setrecord;
+        gpl_vm_set_host(v, &host);
+
+        assert(gpl_vm_run_code(v, req, sizeof(req), 1) == 0);
+        assert(host_requests == 1 && last_req_code == 5);
+        assert(last_req_obj == 2 && last_req_a2 == 3 && last_req_a3 == 4);
+        assert(gpl_vm_accum(v) == 55);
+
+        assert(gpl_vm_run_code(v, stat, sizeof(stat), 1) == 0);
+        assert(host_services == 1 && gpl_vm_accum(v) == 77);
+
+        assert(gpl_vm_run_code(v, srch, sizeof(srch), 1) == 0);
+        assert(host_searches == 1 && gpl_vm_accum(v) == 9);
+
+        assert(gpl_vm_run_code(v, setrec, sizeof(setrec), 1) == 0);
+        assert(host_records == 1 && gpl_vm_accum(v) == 2);
+
+        gpl_vm_set_host(v, NULL);
     }
 
     /* --- step limit stops runaway scripts --- */
