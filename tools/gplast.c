@@ -158,10 +158,18 @@ static int cmd_inject(const char *gffpath, const char *chunk_s,
     p->length = src->length;
     p->count = src->count + 1;
     p->insns = insns;
-    insns[0] = req;
-    if (src->count)
-        memcpy(&insns[1], src->insns,
-               sizeof(gpl_insn) * (size_t)src->count);
+    {
+        /* GPL chunks conventionally start at offset 1, after a placeholder
+         * `global-ret` at offset 0. Keep that byte first so the injected
+         * request becomes the real entry instruction. */
+        int at = (src->count > 0 && src->insns[0].op == 0x19) ? 1 : 0;
+        if (at)
+            insns[0] = src->insns[0];
+        insns[at] = req;
+        if (src->count > at)
+            memcpy(&insns[at + 1], &src->insns[at],
+                   sizeof(gpl_insn) * (size_t)(src->count - at));
+    }
 
     code = gpl_ast_compile_reloc(p, &clen);
     if (!code) {
