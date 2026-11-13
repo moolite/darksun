@@ -1,0 +1,342 @@
+/* gplworld.c — concrete world-side implementations of the typed GPL arms. */
+#include "engine/gplworld.h"
+
+#include <string.h>
+
+static gpl_world *world_of(void *ud)
+{
+    return (gpl_world *)ud;
+}
+
+static gpl_object *find_obj(gpl_world *w, int32_t id)
+{
+    int i;
+    for (i = 0; i < w->nobjects; i++)
+        if (w->objects[i].id == id)
+            return &w->objects[i];
+    return NULL;
+}
+
+gpl_object *gpl_world_find_object(gpl_world *w, int32_t id)
+{
+    return find_obj(w, id);
+}
+
+gpl_object *gpl_world_add_object(gpl_world *w, int32_t id, int x, int y,
+                                 uint8_t type)
+{
+    gpl_object *o;
+    if (w->nobjects >= GPL_WORLD_MAX_OBJECTS)
+        return NULL;
+    o = &w->objects[w->nobjects++];
+    memset(o, 0, sizeof(*o));
+    o->id = id;
+    o->x = x;
+    o->y = y;
+    o->type = type;
+    return o;
+}
+
+gpl_party_member *gpl_world_add_party(gpl_world *w, int32_t object,
+                                      uint8_t type, uint8_t flags, int hp)
+{
+    gpl_party_member *m;
+    if (w->nparty >= GPL_WORLD_MAX_PARTY)
+        return NULL;
+    m = &w->party[w->nparty++];
+    memset(m, 0, sizeof(*m));
+    m->object = object;
+    m->type = type;
+    m->flags = flags;
+    m->hp = hp;
+    return m;
+}
+
+uint8_t gpl_world_gmap(const gpl_world *w, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= w->width || y >= w->height)
+        return 0;
+    return w->gmap[y * w->width + x];
+}
+
+long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item)
+{
+    int i;
+    for (i = 0; i < w->ninv; i++)
+        if (w->inv[i].object == object && w->inv[i].item == item)
+            return w->inv[i].quantity;
+    return 0;
+}
+
+static long w_rest(void *ud, int mode)
+{
+    gpl_world *w = world_of(ud);
+    w->resting = mode ? 1 : 0;
+    return 1;
+}
+
+static long w_activate(void *ud, int32_t object)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, object);
+    if (!o)
+        return 0;
+    o->flags |= 0x40;
+    return 1;
+}
+
+static long w_set_state(void *ud, int32_t object, long a2, long a3)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, object);
+    if (!o)
+        return 0;
+    o->state = (uint8_t)a2;
+    o->byte = (uint8_t)a3;
+    return 1;
+}
+
+static long w_map_flag(void *ud, long x, long y, unsigned mask, int set)
+{
+    gpl_world *w = world_of(ud);
+    size_t idx;
+    if (x < 0 || y < 0 || x >= w->width || y >= w->height)
+        return 0;
+    idx = (size_t)y * (size_t)w->width + (size_t)x;
+    if (set)
+        w->gmap[idx] |= (uint8_t)mask;
+    else
+        w->gmap[idx] &= (uint8_t)~mask;
+    return 1;
+}
+
+static long w_place(void *ud, int32_t object, long x, long y)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, object);
+    if (!o)
+        return 0;
+    o->x = (int32_t)x;
+    o->y = (int32_t)y;
+    return 1;
+}
+
+static long w_encounter(void *ud, int32_t object, long a2, long a3)
+{
+    gpl_world *w = world_of(ud);
+    (void)object;
+    (void)a2;
+    (void)a3;
+    w->encounters++;
+    return 1;
+}
+
+static long w_object_byte(void *ud, int32_t object, long value, long flag)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, object);
+    if (!o)
+        return 0;
+    o->byte = (uint8_t)value;
+    (void)flag;
+    return 1;
+}
+
+static long w_effect(void *ud, long id)
+{
+    gpl_world *w = world_of(ud);
+    w->last_effect = id;
+    return 1;
+}
+
+static long w_spawn(void *ud, int32_t object, long x, long y)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *tmpl = find_obj(w, object);
+    int32_t id = 0x1000 + w->nobjects;
+    gpl_object *o = gpl_world_add_object(w, id, (int)x, (int)y,
+                                         tmpl ? tmpl->type : 0);
+    return o ? 1 : 0;
+}
+
+static long w_party_update(void *ud, int32_t object, long mode)
+{
+    gpl_world *w = world_of(ud);
+    int i;
+    for (i = 0; i < w->nparty; i++)
+        if (w->party[i].object == object) {
+            w->party[i].flags = (uint8_t)mode;
+            return 1;
+        }
+    return 0;
+}
+
+static long w_count_matching(void *ud, long mask)
+{
+    gpl_world *w = world_of(ud);
+    long n = 0;
+    int i;
+    for (i = 0; i < w->nparty; i++)
+        if (w->party[i].type == 2 && ((long)w->party[i].flags & mask))
+            n++;
+    return n;
+}
+
+static long w_check(void *ud, int32_t object, long a2, long a3)
+{
+    gpl_world *w = world_of(ud);
+    unsigned roll;
+    (void)object;
+    (void)a3;
+    w->rng = w->rng * 0x015A4E35u + 1u;
+    roll = (w->rng >> 16) & 0x7FFFu;
+    roll = (roll * 100) / 32768;
+    return (long)roll < a2 ? 1 : 0;
+}
+
+static long w_get_global(void *ud)
+{
+    return (long)world_of(ud)->global_word;
+}
+
+static long w_get_state(void *ud)
+{
+    gpl_world *w = world_of(ud);
+    if (w->state_flags[0] && w->state_flags[1])
+        return 1;
+    if (w->state_flags[1])
+        return 2;
+    return 0;
+}
+
+static long w_elevator(void *ud, int32_t object, long a2, long a3)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, object);
+    (void)a3;
+    if (!o)
+        return 0;
+    o->byte = (uint8_t)a2;
+    return 1;
+}
+
+static long w_send(void *ud, int32_t object, long x, long y)
+{
+    return w_place(ud, object, x, y);
+}
+
+static long w_set_quantity(void *ud, int32_t object, long item, long count)
+{
+    gpl_world *w = world_of(ud);
+    int i;
+    for (i = 0; i < w->ninv; i++)
+        if (w->inv[i].object == object && w->inv[i].item == (int32_t)item) {
+            w->inv[i].quantity = count;
+            return 1;
+        }
+    if (w->ninv >= GPL_WORLD_MAX_INV)
+        return 0;
+    w->inv[w->ninv].object = object;
+    w->inv[w->ninv].item = (int32_t)item;
+    w->inv[w->ninv].quantity = count;
+    w->ninv++;
+    return 1;
+}
+
+static long w_chunk_flag(void *ud, int set, long a, long b)
+{
+    gpl_world *w = world_of(ud);
+    unsigned idx = (unsigned)a & (GPL_WORLD_MAX_CHUNK_FLAGS - 1);
+    uint8_t bit = (uint8_t)(1u << ((unsigned)b & 7u));
+    if (set)
+        w->chunk_flags[idx] |= bit;
+    else
+        w->chunk_flags[idx] &= (uint8_t)~bit;
+    return 1;
+}
+
+static long w_apply(void *ud, int code, int32_t object, long a2, long a3)
+{
+    gpl_world *w = world_of(ud);
+    (void)object;
+    (void)a2;
+    (void)a3;
+    w->last_apply = code;
+    return 1;
+}
+
+static long w_unknown(void *ud, int code, int32_t object, long a2, long a3)
+{
+    (void)ud;
+    (void)code;
+    (void)object;
+    (void)a2;
+    (void)a3;
+    return 0;
+}
+
+/* Request entry: route through the per-game dispatcher. The host's request
+ * slot is temporarily cleared so an unknown arm cannot recurse back here;
+ * it lands on arm_unknown instead. */
+static long w_request_entry(void *ud, int code, int32_t object, long a2,
+                            long a3)
+{
+    gpl_world *w = world_of(ud);
+    gpl_host *h = w->host;
+    long (*saved)(void *, int, int32_t, long, long) = h->request;
+    long r;
+    h->request = NULL;
+    if (w->game == 2)
+        r = gpl_request_ds2(h, code, object, a2, a3);
+    else
+        r = gpl_request_ds1(h, code, object, a2, a3);
+    h->request = saved;
+    return r;
+}
+
+gpl_world *gpl_world_create(engine_arena *arena, int width, int height)
+{
+    gpl_world *w = (gpl_world *)engine_arena_alloc(arena, sizeof(*w), 16);
+    if (!w)
+        return NULL;
+    memset(w, 0, sizeof(*w));
+    w->arena = arena;
+    w->width = width;
+    w->height = height;
+    w->gmap = (uint8_t *)engine_arena_alloc(
+        arena, (size_t)width * (size_t)height, 16);
+    if (!w->gmap)
+        return NULL;
+    memset(w->gmap, 0, (size_t)width * (size_t)height);
+    w->rng = 1;
+    w->game = 1;
+    return w;
+}
+
+void gpl_world_host_init(gpl_host *host, gpl_world *world)
+{
+    memset(host, 0, sizeof(*host));
+    world->host = host;
+    host->ud = world;
+    host->rest = w_rest;
+    host->activate = w_activate;
+    host->set_state = w_set_state;
+    host->map_flag = w_map_flag;
+    host->place = w_place;
+    host->encounter = w_encounter;
+    host->object_byte = w_object_byte;
+    host->effect = w_effect;
+    host->spawn = w_spawn;
+    host->party_update = w_party_update;
+    host->count_matching = w_count_matching;
+    host->check = w_check;
+    host->get_global = w_get_global;
+    host->get_state = w_get_state;
+    host->elevator = w_elevator;
+    host->send = w_send;
+    host->set_quantity = w_set_quantity;
+    host->chunk_flag = w_chunk_flag;
+    host->apply = w_apply;
+    host->arm_unknown = w_unknown;
+    host->request = w_request_entry;
+}

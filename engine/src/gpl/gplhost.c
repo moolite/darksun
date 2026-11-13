@@ -66,6 +66,10 @@ long gpl_request_ds1(gpl_host *h, int code, int32_t object, long a2, long a3)
         if (h->count_matching)
             return h->count_matching(h->ud, a2);
         break;
+    case 3: /* skill/stat check (d100) against object or party */
+        if (h->check)
+            return h->check(h->ud, object, a2, a3);
+        break;
     case 14: /* use/interact with the current object; args ignored */
     case 15: /* set a global mode + engine call */
     case 16: /* set a module-global byte (P2) */
@@ -102,6 +106,40 @@ long gpl_request_ds2(gpl_host *h, int code, int32_t object, long a2, long a3)
     case 41:
         if (h->apply)
             return h->apply(h->ud, code, object, a2, a3);
+        break;
+    case 2: /* object byte write (frame/facing) */
+        if (h->object_byte)
+            return h->object_byte(h->ud, object, a2, a3);
+        break;
+    case 3: /* skill/stat check */
+    case 15: /* roll-style service (ignores the object args) */
+        if (h->check)
+            return h->check(h->ud, object, a2, a3);
+        break;
+    case 7: /* spawn object at coords */
+        if (h->spawn)
+            return h->spawn(h->ud, object, a2, a3);
+        break;
+    case 8: /* random encounter (MONR) */
+        if (h->encounter)
+            return h->encounter(h->ud, object, a2, a3);
+        break;
+    case 14: /* no-op stub */
+    case 16: /* default/no-op arm */
+    case 42: /* default/no-op arm */
+    case 43: /* default/no-op arm */
+        return 0;
+    case 20: /* count party members matching a mask */
+        if (h->count_matching)
+            return h->count_matching(h->ud, a2);
+        break;
+    case 21: /* read the global word 0x143a */
+        if (h->get_global)
+            return h->get_global(h->ud);
+        break;
+    case 50: /* query mode: 0/1/2 from two global flags */
+        if (h->get_state)
+            return h->get_state(h->ud);
         break;
     case 17: /* coordinate-place */
     case 53: /* tile-center placement through module-32 */

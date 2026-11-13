@@ -1,0 +1,80 @@
+/* engine/gplworld.h — minimal world state for the GPL host operations.
+ *
+ * This is the first concrete implementation of the typed arms: a map-flag
+ * grid, an object table, party members, inventory slots and a few mode/global
+ * cells. It is intentionally small and deterministic so the request arms can
+ * be tested end-to-end; richer game state can replace it behind the same
+ * gpl_host interface.
+ */
+#ifndef ENGINE_GPLWORLD_H
+#define ENGINE_GPLWORLD_H
+
+#include "engine/arena.h"
+#include "engine/gplhost.h"
+
+#define GPL_WORLD_MAX_OBJECTS 256
+#define GPL_WORLD_MAX_PARTY 16
+#define GPL_WORLD_MAX_INV 128
+#define GPL_WORLD_MAX_CHUNK_FLAGS 256
+
+typedef struct gpl_object {
+    int32_t id;  /* object handle as passed by GPL (often negative) */
+    int32_t x, y;
+    uint8_t type;
+    uint8_t flags;
+    uint8_t state;
+    uint8_t byte;
+} gpl_object;
+
+typedef struct gpl_party_member {
+    int32_t object;
+    uint8_t type;
+    uint8_t flags;
+    int hp;
+} gpl_party_member;
+
+typedef struct gpl_inv_slot {
+    int32_t object;
+    int32_t item;
+    long quantity;
+} gpl_inv_slot;
+
+typedef struct gpl_world {
+    engine_arena *arena;
+    gpl_host *host; /* set by gpl_world_host_init for the request entry */
+    int width, height;
+    uint8_t *gmap; /* width*height, bit 0x40 blocked, 0x80 special */
+    uint32_t rng;
+    int game; /* 1 = DS1, 2 = DS2 (selects the request dispatcher) */
+
+    gpl_object objects[GPL_WORLD_MAX_OBJECTS];
+    int nobjects;
+    gpl_party_member party[GPL_WORLD_MAX_PARTY];
+    int nparty;
+    gpl_inv_slot inv[GPL_WORLD_MAX_INV];
+    int ninv;
+
+    uint8_t globals[64];
+    uint32_t global_word;
+    uint8_t state_flags[2];
+    uint8_t chunk_flags[GPL_WORLD_MAX_CHUNK_FLAGS];
+    int resting;
+    int encounters;
+    long last_effect;
+    int last_apply;
+} gpl_world;
+
+gpl_world *gpl_world_create(engine_arena *arena, int width, int height);
+/* Fill `host` with the world operations; host->ud points at the world.
+ * The request entry dispatches through gpl_request_ds1/ds2 by world->game. */
+void gpl_world_host_init(gpl_host *host, gpl_world *world);
+
+gpl_object *gpl_world_add_object(gpl_world *w, int32_t id, int x, int y,
+                                 uint8_t type);
+gpl_object *gpl_world_find_object(gpl_world *w, int32_t id);
+gpl_party_member *gpl_world_add_party(gpl_world *w, int32_t object,
+                                      uint8_t type, uint8_t flags, int hp);
+long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item);
+uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
+
+#endif

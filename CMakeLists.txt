@@ -15,6 +15,7 @@ add_library(darksun
     engine/src/gpl/gplast.c
     engine/src/gpl/gplast_sexp.c
     engine/src/gpl/gplhost.c
+    engine/src/gpl/gplworld.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -51,6 +52,10 @@ add_test(NAME toc COMMAND test_toc)
 add_executable(test_gplast tests/test_gplast.c)
 target_link_libraries(test_gplast PRIVATE darksun)
 add_test(NAME gplast COMMAND test_gplast)
+
+add_executable(test_gplworld tests/test_gplworld.c)
+target_link_libraries(test_gplworld PRIVATE darksun)
+add_test(NAME gplworld COMMAND test_gplworld)
 
 add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
