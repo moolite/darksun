@@ -163,6 +163,47 @@ compiles through `gpl_ast_read_sexp` + `gpl_ast_compile` and runs in the VM.
 reach the host with the expected object/arguments. This gives us a reusable
 way to exercise specific host callbacks without patching game data.
 
+### BASIC-like reading
+
+The opcode shapes also read naturally as a structured BASIC-like script,
+which is plausible for a 1993 SSI-era scripting system (probable lineage;
+the bytecode alone cannot prove the original source syntax). This is a
+presentation only: s-expressions remain the exact round-trip form.
+
+```basic
+SUB TalkToGuard
+  IF PartyCount(2) > 0 THEN
+    PRINT "Halt! State your business."
+    REQUEST 16, guard, 3, 0
+    choice = MENU("Yes", "No")
+    IF choice = 1 THEN
+      REQUEST 19
+    ELSE
+      REQUEST 35, guard, 0, 0
+    END IF
+  END IF
+END SUB
+```
+
+| GPL opcode | BASIC-like construct |
+|---|---|
+| `0x3E if`, `0x3F else`, `0x67 endif` | `IF ... THEN` / `ELSE` / `END IF` |
+| `0x63 while`, `0x61 wend` | `WHILE ... WEND` |
+| `0x12 jump` | `GOTO label` |
+| `0x13 local-sub`, `0x15 local-ret` | local `GOSUB` / `RETURN` |
+| `0x14 global-sub`, `0x19 global-ret` | global procedure call / `RETURN` |
+| `0x22 request` | engine call, `REQUEST code, object, a2, a3` |
+| `0x4F/0x50/0x51` | `PRINT` string / number / newline |
+| `0x42..0x44` | `INPUT` string / number / money |
+| `0x48 menu` | `MENU(...)` expression |
+| `0x33 search`, `0x40 setrecord` | record/query helpers |
+
+The fit is not perfect: the VM is typed (`flag`/`number`/`string` and
+global/local views), has no `FOR`/`NEXT`, arrays or line numbers, and keeps
+complex record access in custom operands. A C-like or Pascal-like source
+compiler could also emit these shapes, so the BASIC reading should be treated
+as a useful mental model, not established provenance.
+
 Packed-string payloads are editable: markers 2 (uncompressed, rotated bytes,
 0xC0 terminator) and 5 (7-bit window codec, 0x03 terminator) are decoded and
 re-encoded when the text changes; marker 1 (INTRODUCE) has no payload and
