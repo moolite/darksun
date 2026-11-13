@@ -9,6 +9,9 @@ a **host** call. This page records the static evidence for that boundary and
 the request-code dispatch tables, and documents the C interface in
 `engine/include/engine/gplhost.h`.
 
+`tools/gplreq.py DSUN.EXE [--json]` reproduces both tables below by walking
+the MZ header, stub descriptor, overlay payload and dispatcher.
+
 ## 1. Where Request (0x22) goes
 
 The VM's Request handler pushes the four decoded parameters and calls an
