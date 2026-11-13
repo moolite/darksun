@@ -94,6 +94,7 @@ gplast dump GPLDATA.GFF 9 > chunk9.sexp         # decompile to s-expressions
 gplast build chunk9.sexp chunk9.bin             # AST -> raw chunk bytes
 gplast extract GPLDATA.GFF 9 chunk9.bin         # raw chunk bytes
 gplast apply GPLDATA.GFF 9 chunk9.sexp out.GFF  # patch a GFF copy
+gplast inject GPLDATA.GFF 2 19 0 0 0 out.GFF    # prepend request CODE,OBJ,A2,A3
 gplast roundtrip GPLDATA.GFF [KIND]             # verify byte-identical codec
 ```
 
@@ -162,6 +163,12 @@ compiles through `gpl_ast_read_sexp` + `gpl_ast_compile` and runs in the VM.
 `tests/test_gplvm.c` uses exactly this path to verify that request 16 and 19
 reach the host with the expected object/arguments. This gives us a reusable
 way to exercise specific host callbacks without patching game data.
+
+`gplast inject GPLDATA.GFF CHUNK CODE OBJECT A2 A3 OUT.GFF` prepends one
+`request` instruction to a chunk (for example `... 2 19 0 0 0 ...`), relocates
+every branch whose operand matches an existing label, and writes a patched
+GFF. This is the scripted runtime-probe path: the chunk grows by the request
+encoding, and the original entry instructions follow it unchanged.
 
 ### BASIC-like reading
 

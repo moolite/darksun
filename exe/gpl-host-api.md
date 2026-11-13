@@ -395,9 +395,8 @@ The request-16 handler is **not resident** in the navigation/combat
 snapshots; it appears only once dialog scripts load. Patching the handler
 bytes in a copied state (`Memory` offsets `0x2a0243` for request 16 and
 `0x2a0282` for request 19) loads correctly, but the snapshot is taken after
-those calls, so advancing the dialog did not re-enter them. The reliable
-next step is to inject a targeted request call into chunk 2/136/141 (or
-capture a pre-trigger state).
+those calls, so advancing the dialog did not re-enter them. The reliable next step is to use `gplast inject` to prepend a targeted
+request call to chunk 2/136/141 (or capture a pre-trigger state).
 
 ## 11. Open work
 
