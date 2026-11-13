@@ -362,6 +362,11 @@ implements the movement/inventory opcodes:
 | `0x0C changemoney` | adjust and return money |
 | `0x2F drop`, `0x39 give`, `0x5C take` | inventory quantity transfer |
 
+`gpl_world_tick()` executes orders one tile per call: a 4-directional greedy
+step toward the destination/target (x first), respecting GMAP bit `0x40`;
+hunt/fetch/follow use the target object, flee moves away, and orders clear on
+arrival. This mirrors the engine's greedy move_step (there is no A*).
+
 This makes the arms executable end-to-end: `test_gplworld` drives DS1 flag/
 place/activate/state/encounter/rest arms, DS2 quantity/chunk-flag/send/
 elevator/state/combat arms, and the movement/inventory services, and checks
@@ -371,8 +376,8 @@ the resulting world state.
 
 - Remaining unclassified arms: DS1 16 (module byte 0xd9a) and 19 (module
   word 0x116a) need targeted helper decompilation or a runtime trace.
-- Extend the world model beyond the first slice: pathfinding/order execution,
-  combat rounds, audio/UI routing, and the remaining field-numbered
-  setrecord/search semantics.
+- Extend the world model beyond the first slice: 8-directional/wall-follow
+  path repair, combat rounds, audio/UI routing, and the remaining
+  field-numbered setrecord/search semantics.
 - Field numbering for complex accesses is still runtime-built; keep using
   `gpl_vm_set_fields`.
