@@ -214,7 +214,7 @@ The rest helper also prints through `0x4d0:0x2a`: DGROUP `0x2524` and
 | 16 | set overlay15 byte 0xd9a + engine call | ovr15+`0xfa9`; used 369x with values 0..3; then far `0x270:0` → resident `0x3b5a0` (party/stat table `0x1675`, index `0x3d75`) | unresolved |
 | 17 | place object | requires object<0; coords<<4; ovr41+`0xe2e` (camera window check) | confirmed |
 | 18 | update party/NPC record | `0x120c`: table 0x360:0xc36, type==2, object>=4, `0x598:0x25` | probable |
-| 19 | set module word 0x116a=1 | no calls | unresolved |
+| 19 | set module word 0x116a=1 | no calls; other sites: 0x1a6ac clears it in a dialogue/UI routine, 0x59d27 sets it in a 5-member party loop (byte +5 |= 0x50), 0x59e02 tests it before a second party pass, 0x6185e sets it | unresolved |
 | 20 | count matching objects/party | `0x13b9`: loops 5..0x13f, type==2, tests party field with mask | probable |
 
 "Confirmed" means the observable (strings, service address, or docs) pins the
