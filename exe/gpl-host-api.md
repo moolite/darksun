@@ -11,7 +11,9 @@ the request-code dispatch tables, and documents the C interface in
 
 `tools/gplreq.py DSUN.EXE [--json]` reproduces both tables below by walking
 the MZ header, stub descriptor, overlay payload and dispatcher. Add
-`--code N` to disassemble one arm with correct bounds.
+`--code N` to disassemble one arm with correct bounds, `--calls` for its
+correlated calls, `--helper OFF` for a module-local helper, and
+`--overlay ID --entry OFF` for an arbitrary overlay target.
 
 ## 1. Where Request (0x22) goes
 
@@ -194,23 +196,23 @@ The rest helper also prints through `0x4d0:0x2a`: DGROUP `0x2524` and
 | code | action | helpers / calls | confidence |
 |---:|---|---|---|
 | 1 | rest(1) | `0x73d`: combat check (`0x88:0x2914`), strings, party loop | confirmed |
-| 2 | apply byte P2 to object/group | `0x237`: `0x530:0x70`, enumerate `0xa0:0x922` | probable |
+| 2 | apply byte P2 to object/group (frame/facing?) | `0x237`: `0x530:0x70`, enumerate `0xa0:0x922` | probable |
 | 3 | skill/stat check (d100) | `0x28d` → `0x30b` (`0x598:0x25`, `0x4f8:0x84`), `0x488` roll via `rand()%100` | probable |
 | 4 | rest(0) | same as 1 with 0 | confirmed |
 | 5 | activate object/group | `0x19f`: toggle record bit 0x40 (stride 0x20 table at 0x6694), `0xb8:0x1999/0x2360` | probable |
-| 6 | delayed/scheduled action | `0xac7`: if word 0x1162 then ovr4+0x42e(P2) else (1000) | provisional |
-| 7 | spawn/update with lock pair | `0xae1` (copies DGROUP 0x251c, coords<<4, `0xb8:0x55a`), guarded by `0x90:0x13f` | provisional |
+| 6 | effect/fade id (0,1,100,200,300) | `0xac7` → ovr4+`0x42e`; constant table at ovr4 cs:`0x73c`; gated by 0x1162 | probable |
+| 7 | spawn object at tile coords | `0xae1`: copies 8-byte template DGROUP 0x251c, coords<<4+8, `0xb8:0x55a`, guarded by `0x90:0x13f` | probable |
 | 8 | random encounter | `0xcb4`: loads `MONR`, divides by 42, loop over 0x2a-byte records | confirmed |
 | 9 | set state | `0xf1c` (object table 0x6694, stride 0x20), enumerate `0xa0:0x922` | confirmed |
 | 10 | GMAP OR 0x40 at (P2,P3) | `0x58:0x52` | confirmed |
 | 11 | GMAP AND-NOT 0x40 | `0x58:0x83` | confirmed |
 | 12 | GMAP OR 0x80 | branch to `0x10` body with mask 0x80 | confirmed |
 | 13 | GMAP AND-NOT 0x80 | branch to `0x11` body with mask 0x80 | confirmed |
-| 14 | engine call | `0xfe9` | unresolved |
-| 15 | single-arg service | `0x88:0x2927` with 1 | unresolved |
-| 16 | byte service | ovr15+0xfa9 with P2 | unresolved |
-| 17 | place object | requires object<0; coords<<4; ovr41+0xe2e | confirmed |
-| 18 | party/object gate | `0x120c`: table 0x360:0xc36, type==2, object>=4, `0x598:0x25` | probable |
+| 14 | interact with current object | `0xfe9`: far `0x5c8:0x39`, current object 0x369, coords, helper `0x11c5` | provisional |
+| 15 | set global mode + engine call | stores arg to DGROUP 0x4c25/0x11b8, far `0x191f:0xa99` | unresolved |
+| 16 | set overlay15 byte 0xd9a + engine call | ovr15+`0xfa9`; used 369x with values 0..3 | unresolved |
+| 17 | place object | requires object<0; coords<<4; ovr41+`0xe2e` (camera window check) | confirmed |
+| 18 | update party/NPC record | `0x120c`: table 0x360:0xc36, type==2, object>=4, `0x598:0x25` | probable |
 | 19 | set module word 0x116a=1 | no calls | unresolved |
 | 20 | count matching objects/party | `0x13b9`: loops 5..0x13f, type==2, tests party field with mask | probable |
 
@@ -235,6 +237,10 @@ DS2 module offsets come from the jump table at module `0x6c7` (file
 | 7 | `0x0312` | `0x1322` | unresolved |
 | 8 | `0x0326` | `0x1547` | unresolved |
 | 9 | `0x0339` | `0x17b1` (object table), enumerator `0xc8:0xd94` (res `0x23394`) | confirmed |
+| 10 | `0x03bc` | mask `0x40` → resident `0x1ad47` (GMAP OR) | confirmed |
+| 11 | `0x03c1` | mask `0x40` → resident `0x1ad78` (GMAP AND-NOT) | confirmed |
+| 12 | `0x03c6` | mask `0x80` → resident `0x1ad47` (GMAP OR) | confirmed |
+| 13 | `0x03cc` | mask `0x80` → resident `0x1ad78` (GMAP AND-NOT) | confirmed |
 | 17 | `0x03fd` | jmp `0x6c1` guard; ovr37+`0x1073` placement | confirmed |
 | 18 | `0x0427` | applier set (no direct calls) | confirmed (docs) |
 | 22/23/24 | `0x046d`/`0x047e`/`0x048f` | appliers | confirmed (docs) |
@@ -261,12 +267,18 @@ operations:
 | arm(s) | host operation |
 |---|---|
 | DS1 1/4, DS2 1/4 | `rest(mode)` |
+| DS1 2 | `object_byte(object, a2, a3)` |
 | DS1 5 | `activate(object)` |
+| DS1 6 | `effect(a2)` |
+| DS1 7 | `spawn(object, a2, a3)` |
 | DS1 8 | `encounter(object, a2, a3)` |
 | DS1 9 | `set_state(object, a2, a3)` |
-| DS1 10/12 | `map_flag(a2, a3, 0x40/0x80, set=1)` |
-| DS1 11/13 | `map_flag(a2, a3, 0x40/0x80, set=0)` |
+| DS1 10/12, DS2 10/12 | `map_flag(a2, a3, 0x40/0x80, set=1)` |
+| DS1 11/13, DS2 11/13 | `map_flag(a2, a3, 0x40/0x80, set=0)` |
 | DS1 17, DS2 17/53 | `place(object, a2, a3)` |
+| DS1 18 | `party_update(object, a2)` |
+| DS1 20 | `count_matching(a2)` |
+| DS1 14/15/16/19 | `apply(code, object, a2, a3)` (unresolved arms) |
 | DS2 5/18/22/23/24/40/41 | `apply(code, object, a2, a3)` |
 | DS2 31/32 | `chunk_flag(set=1/0, a2, a3)` |
 | DS2 37 | `elevator(object, a2, a3)` |
@@ -280,13 +292,13 @@ The mapping is unit-tested with a mock host.
 
 ## 9. Open work
 
-- Finish the DS2 arms with no direct calls (inline writes / shared bodies)
-  via `--helper` and tail-jump following.
-- Name the unresolved DS1 arms (6, 7, 14, 15, 16, 19) via runtime capture or
-  deeper helper analysis.
-- Implement the typed host operations behind the reimplemented arms:
-  object activate/state, movement orders (hunt/fetch/follow/go/goxy/flee),
-  party enumeration, inventory transfer, combat entry, elevation, sound/
-  picture routing.
+- Classify the remaining DS2 arms without direct calls (2, 3, 7, 8, 14-16,
+  19-30, 33-36, 38, 42-45, 47, 48, 50, 52) via `--helper`/`--overlay` and
+  usage-context mining.
+- DS1 remaining semantics: 14 (interact), 15 (global mode), 16 (module
+  byte), 19 (module flag) need a runtime trace; 3/6/7/18/20 are probable.
+- Implement the world side of the typed operations: object table/record
+  updates, party/NPC records, GMAP bit updates, placement, encounter
+  selection, inventory quantity, panel/mode services.
 - Field numbering for complex accesses is still runtime-built; keep using
   `gpl_vm_set_fields`.
