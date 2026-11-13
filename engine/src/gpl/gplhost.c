@@ -46,6 +46,33 @@ long gpl_request_ds1(gpl_host *h, int code, int32_t object, long a2, long a3)
         if (h->map_flag)
             return h->map_flag(h->ud, a2, a3, code == 11 ? 0x40 : 0x80, 0);
         break;
+    case 2: /* apply a byte value to an object/group (frame/facing?) */
+        if (h->object_byte)
+            return h->object_byte(h->ud, object, a2, a3);
+        break;
+    case 6: /* effect/fade id: 0,1,100,200,300 table in ovr4+0x42e */
+        if (h->effect)
+            return h->effect(h->ud, a2);
+        break;
+    case 7: /* spawn object at tile coords (template + create) */
+        if (h->spawn)
+            return h->spawn(h->ud, object, a2, a3);
+        break;
+    case 18: /* update a party/NPC record (object, mode) */
+        if (h->party_update)
+            return h->party_update(h->ud, object, a2);
+        break;
+    case 20: /* count objects/party members matching a mask */
+        if (h->count_matching)
+            return h->count_matching(h->ud, a2);
+        break;
+    case 14: /* use/interact with the current object; args ignored */
+    case 15: /* set a global mode + engine call */
+    case 16: /* set a module-global byte (P2) */
+    case 19: /* set a module flag word */
+        if (h->apply)
+            return h->apply(h->ud, code, object, a2, a3);
+        break;
     case 17: /* place object at tile coords (handler shifts <<4) */
         if (h->place)
             return h->place(h->ud, object, a2, a3);
@@ -80,6 +107,16 @@ long gpl_request_ds2(gpl_host *h, int code, int32_t object, long a2, long a3)
     case 53: /* tile-center placement through module-32 */
         if (h->place)
             return h->place(h->ud, object, a2, a3);
+        break;
+    case 10: /* GMAP OR 0x40/0x80 at (P2,P3) */
+    case 12:
+        if (h->map_flag)
+            return h->map_flag(h->ud, a2, a3, code == 10 ? 0x40 : 0x80, 1);
+        break;
+    case 11: /* GMAP AND-NOT 0x40/0x80 */
+    case 13:
+        if (h->map_flag)
+            return h->map_flag(h->ud, a2, a3, code == 11 ? 0x40 : 0x80, 0);
         break;
     case 31: /* resident flag-matrix bit OR */
         if (h->chunk_flag)

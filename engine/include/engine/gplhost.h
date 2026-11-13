@@ -71,6 +71,12 @@ typedef struct gpl_host {
     long (*set_quantity)(void *ud, int32_t object, long a2, long a3);
                                                                   /* DS2 49 */
     long (*chunk_flag)(void *ud, int set, long a, long b);  /* DS2 31/32 */
+    long (*object_byte)(void *ud, int32_t object, long value, long flag);
+                                                               /* DS1 2 */
+    long (*effect)(void *ud, long id);                         /* DS1 6 */
+    long (*spawn)(void *ud, int32_t object, long x, long y);   /* DS1 7 */
+    long (*party_update)(void *ud, int32_t object, long mode); /* DS1 18 */
+    long (*count_matching)(void *ud, long mask);               /* DS1 20 */
     long (*arm_unknown)(void *ud, int code, int32_t object, long a2,
                         long a3);
 } gpl_host;

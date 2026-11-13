@@ -165,6 +165,47 @@ static long t_fallback_fn(void *ud, int code, int32_t obj, long a2, long a3)
     return 88;
 }
 
+static long t_object_byte(void *ud, int32_t obj, long value, long flag)
+{
+    (void)ud;
+    t_apply = 2;
+    t_obj = obj;
+    t_x = value;
+    t_y = flag;
+    return 1;
+}
+static long t_effect_fn(void *ud, long id)
+{
+    (void)ud;
+    t_apply = 6;
+    t_x = id;
+    return 1;
+}
+static long t_spawn_fn(void *ud, int32_t obj, long x, long y)
+{
+    (void)ud;
+    t_apply = 7;
+    t_obj = obj;
+    t_x = x;
+    t_y = y;
+    return 1;
+}
+static long t_party_update(void *ud, int32_t obj, long mode)
+{
+    (void)ud;
+    t_apply = 18;
+    t_obj = obj;
+    t_x = mode;
+    return 1;
+}
+static long t_count_fn(void *ud, long mask)
+{
+    (void)ud;
+    t_apply = 20;
+    t_x = mask;
+    return 3;
+}
+
 static long host_request(void *ud, int code, int32_t object, long a2, long a3)
 {
     (void)ud;
@@ -679,6 +720,11 @@ int main(void)
         h.elevator = t_elevator_fn;
         h.send = t_send_fn;
         h.set_quantity = t_quantity_fn;
+        h.object_byte = t_object_byte;
+        h.effect = t_effect_fn;
+        h.spawn = t_spawn_fn;
+        h.party_update = t_party_update;
+        h.count_matching = t_count_fn;
         h.request = t_fallback_fn;
 
         assert(gpl_request_ds1(&h, 1, 0, 0, 0) == 1 && t_rest_mode == 1);
@@ -697,9 +743,27 @@ int main(void)
                t_mask == 0x80 && t_set == 0);
         assert(gpl_request_ds1(&h, 17, -5, 14, 15) == 1 && t_place &&
                t_obj == -5 && t_x == 14 && t_y == 15);
+        assert(gpl_request_ds1(&h, 2, 9, 4, 1) == 1 && t_apply == 2 &&
+               t_obj == 9 && t_x == 4 && t_y == 1);
+        assert(gpl_request_ds1(&h, 6, 0, 300, 0) == 1 && t_apply == 6 &&
+               t_x == 300);
+        assert(gpl_request_ds1(&h, 7, -2, 5, 6) == 1 && t_apply == 7 &&
+               t_obj == -2 && t_x == 5 && t_y == 6);
+        assert(gpl_request_ds1(&h, 18, 3, 2, 0) == 1 && t_apply == 18 &&
+               t_obj == 3 && t_x == 2);
+        assert(gpl_request_ds1(&h, 20, 0, 0x7f, 0) == 3 && t_apply == 20 &&
+               t_x == 0x7f);
         assert(gpl_request_ds1(&h, 99, 0, 0, 0) == 88 && t_fallback == 99);
 
         assert(gpl_request_ds2(&h, 5, 2, 3, 4) == 1 && t_apply == 5);
+        assert(gpl_request_ds2(&h, 10, 0, 11, 12) == 1 && t_mask == 0x40 &&
+               t_set == 1);
+        assert(gpl_request_ds2(&h, 11, 0, 11, 12) == 1 && t_mask == 0x40 &&
+               t_set == 0);
+        assert(gpl_request_ds2(&h, 12, 0, 11, 12) == 1 && t_mask == 0x80 &&
+               t_set == 1);
+        assert(gpl_request_ds2(&h, 13, 0, 11, 12) == 1 && t_mask == 0x80 &&
+               t_set == 0);
         assert(gpl_request_ds2(&h, 17, 2, 3, 4) == 1 && t_place);
         assert(gpl_request_ds2(&h, 31, 0, 5, 6) == 1 && t_chunk == 1);
         assert(gpl_request_ds2(&h, 32, 0, 5, 6) == 1 && t_chunk == 0);

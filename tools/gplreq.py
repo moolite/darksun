@@ -309,6 +309,34 @@ def main():
     print("  dispatcher 0x%x, table module 0x%x (file 0x%x), codes 1..%d"
           % (info["dispatcher"], info["table_module_off"],
              info["table_file"], len(info["codes"])))
+    if "--overlay" in sys.argv[2:]:
+        try:
+            oid = int(sys.argv[sys.argv.index("--overlay") + 1], 0)
+            ent = int(sys.argv[sys.argv.index("--entry") + 1], 0)
+        except (ValueError, IndexError):
+            raise SystemExit("--overlay needs ID and --entry OFF")
+        b = open(sys.argv[1], "rb").read()
+        header = info["header"]
+        layout = parse_layout(b, header)
+        d = layout["descs"].get(oid)
+        if not d:
+            raise SystemExit("overlay %d out of range" % oid)
+        payload = layout["overlay"] + d["payload"]
+        start = payload + ent
+        end = scan_end(b, start, 0x100)
+        print("\n--- overlay %d entry 0x%x (file 0x%x..0x%x)"
+              % (oid, ent, start, end))
+        print(disasm(None, sys.argv[1], start, end))
+        rsym, osym = ({}, {})
+        if "--syms" in sys.argv[2:]:
+            try:
+                rsym, osym = load_syms(
+                    sys.argv[sys.argv.index("--syms") + 1])
+            except (OSError, IndexError):
+                raise SystemExit("--syms needs a readable ovr-map TOML")
+        calls = arm_calls(b, header, layout, payload, ent, ent + 0x100)
+        print(format_calls(calls, rsym, osym))
+        return
     if "--helper" in sys.argv[2:]:
         try:
             off = int(sys.argv[sys.argv.index("--helper") + 1], 0)
