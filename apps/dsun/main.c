@@ -2,7 +2,7 @@
  *
  * Usage: dsun [-p null|sdl3] [-d DATADIR] [-r REGION_HEX] [-P PAL_ID]
  *             [--ppm OUT]
- * Defaults: -p sdl3, DATADIR=~/Games/DarkSun/SL/data, region 2, CPAL 300. */
+ * Defaults: -p sdl3, DATADIR=~/Games/DOS/DarkSun/SL/data, region 2, CPAL 300. */
 #include "engine/engine.h"
 #include "engine/map.h"
 #include "engine/res.h"
@@ -39,7 +39,7 @@ int main(int argc, char **argv)
     uint8_t *frame;
     char datadir[512];
     const char *backend = "sdl3";
-    const char *datadir_in = "~/Games/DarkSun/SL/data";
+    const char *datadir_in = "~/Games/DOS/DarkSun/SL/data";
     int region = 2, pal_id = 300, i, have_region = 0;
     int vx = 0, vy = 0;
     uint32_t last_ticks = 0, now;

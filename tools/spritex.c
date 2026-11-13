@@ -109,7 +109,7 @@ int main(int argc, char **argv)
     engine_palette pal;
     uint8_t *frame;
     char datadir[512];
-    const char *datadir_in = "~/Games/DarkSun/SL/data";
+    const char *datadir_in = "~/Games/DOS/DarkSun/SL/data";
     const char *backend = "sdl3";
     sprite_family fams[4];
     int nfam = 0, fam_i = 0;
