@@ -309,6 +309,24 @@ def main():
     print("  dispatcher 0x%x, table module 0x%x (file 0x%x), codes 1..%d"
           % (info["dispatcher"], info["table_module_off"],
              info["table_file"], len(info["codes"])))
+    if "--far" in sys.argv[2:]:
+        try:
+            spec = sys.argv[sys.argv.index("--far") + 1]
+            seg_s, off_s = spec.split(":")
+            seg = int(seg_s, 0)
+            off = int(off_s, 0)
+        except (ValueError, IndexError):
+            raise SystemExit("--far needs SEG:OFF")
+        b = open(sys.argv[1], "rb").read()
+        header = info["header"]
+        layout = parse_layout(b, header)
+        r = resolve_far(b, header, layout, seg, off)
+        print("\n--- far %04x:%04x -> %s" % (seg, off, r))
+        if r and "file" in r:
+            start = r["file"]
+            end = scan_end(b, start, 0x100)
+            print(disasm(None, sys.argv[1], start, end))
+        return
     if "--overlay" in sys.argv[2:]:
         try:
             oid = int(sys.argv[sys.argv.index("--overlay") + 1], 0)
