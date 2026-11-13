@@ -9,7 +9,7 @@ the Ravager*). This wiki documents the **original DOS implementation** — file
 formats, executable internals, engine behaviour — as reverse-engineered from the
 GOG releases. It is the reference the modern C/SDL3 engine is built against.
 
-Sources: `~/Games/DarkSun/SL` (Shattered Lands) and `~/Games/DarkSun/DSWotR`
+Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSWotR`
 (Wake of the Ravager).
 
 ## Part I — Overview

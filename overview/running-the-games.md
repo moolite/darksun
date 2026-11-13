@@ -10,10 +10,10 @@ Confirmed working 2026-11-11: intro → gameplay, MT32 music, on this machine.
 
 ```sh
 # one-time: MT32 ROMs (already symlinked from ~/.config/dosbox-x/mt32)
-mkdir -p ~/Games/DarkSun/SL/mt32-roms
-ln -sf ~/.config/dosbox-x/mt32/*.ROM ~/Games/DarkSun/SL/mt32-roms/
+mkdir -p ~/Games/DOS/DarkSun/SL/mt32-roms
+ln -sf ~/.config/dosbox-x/mt32/*.ROM ~/Games/DOS/DarkSun/SL/mt32-roms/
 
-cd ~/Games/DarkSun/SL
+cd ~/Games/DOS/DarkSun/SL
 dosbox-staging -conf dosbox_darksun.conf -conf staging-mt32.conf -conf dosbox_darksun_single.conf
 ```
 

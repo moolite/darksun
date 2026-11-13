@@ -8,7 +8,7 @@ toc: false
 Full listing of both installs with observations. Regenerate with `tools/` scripts
 as they appear.
 
-## Shattered Lands (`~/Games/DarkSun/SL/data`)
+## Shattered Lands (`~/Games/DOS/DarkSun/SL/data`)
 
 | File | Size | Notes |
 |------|-----:|-------|
@@ -22,7 +22,7 @@ as they appear.
 | GM1/GM2.BNK | ~24 KB | MIDI banks |
 | MIDITSR.EXE / GRAVIS.EXE | | Miles/Gravis audio support |
 
-## Wake of the Ravager (`~/Games/DarkSun/DSWotR/data`)
+## Wake of the Ravager (`~/Games/DOS/DarkSun/DSWotR/data`)
 
 | File | Size | Notes |
 |------|-----:|-------|

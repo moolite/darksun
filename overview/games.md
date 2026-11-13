@@ -6,7 +6,7 @@ title: Games
 
 | | Shattered Lands | Wake of the Ravager |
 |---|---|---|
-| Install | `~/Games/DarkSun/SL` | `~/Games/DarkSun/DSWotR` |
+| Install | `~/Games/DOS/DarkSun/SL` | `~/Games/DOS/DarkSun/DSWotR` |
 | Main exe | `data/DSUN.EXE` (611,408 B) | `data/DSUN.EXE` + `PATCH.EXE` |
 | Engine | DOS 16-bit MZ executable | DOS 16-bit MZ executable |
 
