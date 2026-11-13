@@ -234,6 +234,15 @@ static long t_encounter_fn(void *ud, int32_t obj, long a2, long a3)
     t_x = a2;
     return 1;
 }
+static long t_combat_fn(void *ud, int32_t obj, long a2, long a3)
+{
+    (void)ud;
+    (void)a3;
+    t_apply = 19;
+    t_obj = obj;
+    t_x = a2;
+    return 1;
+}
 static long t_get_global(void *ud)
 {
     (void)ud;
@@ -820,6 +829,7 @@ int main(void)
         h.count_matching = t_count_fn;
         h.check = t_check_fn;
         h.encounter = t_encounter_fn;
+        h.combat = t_combat_fn;
         h.get_global = t_get_global;
         h.get_state = t_get_state;
         h.query_record = t_query_record;
@@ -850,6 +860,8 @@ int main(void)
                t_x == 300);
         assert(gpl_request_ds1(&h, 16, 0, 3, 0) == 1 && t_apply == 16 &&
                t_x == 3);
+        assert(gpl_request_ds1(&h, 19, 7, 4, 5) == 1 && t_apply == 19 &&
+               t_obj == 7 && t_x == 4);
         assert(gpl_request_ds1(&h, 7, -2, 5, 6) == 1 && t_apply == 7 &&
                t_obj == -2 && t_x == 5 && t_y == 6);
         assert(gpl_request_ds1(&h, 18, 3, 2, 0) == 1 && t_apply == 18 &&

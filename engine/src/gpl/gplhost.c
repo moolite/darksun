@@ -82,9 +82,13 @@ long gpl_request_ds1(gpl_host *h, int code, int32_t object, long a2, long a3)
             return h->music_branch(h->ud, a2);
         break;
     case 14: /* use/interact with the current object; args ignored */
-    case 19: /* set a module flag word */
         if (h->apply)
             return h->apply(h->ud, code, object, a2, a3);
+        break;
+    case 19: /* set the combat-mode flag 0x116a; the only corpus call site
+              * is the end of the dragon mindlink dialog, where combat starts. */
+        if (h->combat)
+            return h->combat(h->ud, object, a2, a3);
         break;
     case 17: /* place object at tile coords (handler shifts <<4) */
         if (h->place)

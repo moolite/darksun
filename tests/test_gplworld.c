@@ -48,6 +48,7 @@ int main(void)
     assert(h.request(h.ud, 1, 0, 0, 0) == 1 && w->resting == 1);
     assert(h.request(h.ud, 6, 0, 300, 0) == 1 && w->last_effect == 300);
     assert(h.request(h.ud, 16, 0, 3, 0) == 1 && w->last_music_branch == 3);
+    assert(h.request(h.ud, 19, 7, 0, 0) == 1 && w->in_combat == 1);
     assert(h.request(h.ud, 15, 0, 0, 0) == 1 && w->interaction_mode == 1);
     assert(h.request(h.ud, 99, 0, 0, 0) == 0); /* no recursion, arm_unknown */
 
