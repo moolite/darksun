@@ -427,6 +427,28 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
             return w->money;
         }
         break;
+    case 0x5D: /* sound effect */
+        if (n >= 1) {
+            w->last_sound = p[0];
+            return 1;
+        }
+        break;
+    case 0x5F: /* music */
+        if (n >= 1) {
+            w->last_music = p[0];
+            return 1;
+        }
+        break;
+    case 0x54: /* showpic */
+        if (n >= 1) {
+            w->last_picture = p[0];
+            w->picture_visible = 1;
+            return 1;
+        }
+        break;
+    case 0x2A: /* clearpic */
+        w->picture_visible = 0;
+        return 1;
     case 0x2F: /* drop object,item,count */
         if (n >= 3) {
             long q = gpl_world_quantity(w, (int32_t)p[0], (int32_t)p[1]);

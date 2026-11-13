@@ -84,6 +84,13 @@ int main(void)
     assert(h.service(h.ud, 0x35, vals, 0) == 1 && w->in_combat == 1);
     vals[0] = 100;
     assert(h.service(h.ud, 0x0C, vals, 1) == 100 && w->money == 100);
+    vals[0] = 72;
+    assert(h.service(h.ud, 0x5D, vals, 1) == 1 && w->last_sound == 72);
+    assert(h.service(h.ud, 0x5F, vals, 1) == 1 && w->last_music == 72);
+    vals[0] = 12;
+    assert(h.service(h.ud, 0x54, vals, 1) == 1 && w->last_picture == 12 &&
+           w->picture_visible);
+    assert(h.service(h.ud, 0x2A, vals, 0) == 1 && !w->picture_visible);
     assert(h.set_quantity(h.ud, -2059, 33, 7) == 1);
     vals[0] = -2059;
     vals[1] = -2060;
