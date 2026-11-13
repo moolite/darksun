@@ -166,10 +166,66 @@ callback, so existing tracing tools keep working. `gpl_request_name()` maps
 known codes to names; `gplrun` installs a logging host, so running a chunk
 shows semantic calls, e.g. `request 17 (place) obj=-8304 a2=14 a3=65`.
 
-## 5. Open work
+## 5. Correlated services
 
-- Name every DS1/DS2 request arm (handler bodies and the resident services
-  they call); the tables above are the skeleton.
+| target | evidence | meaning |
+|---|---|---|
+| `0x19742` (via `0x58:0x52`) | exploration-flow §2 | GMAP bit OR at (x,y) |
+| `0x19773` (via `0x58:0x83`) | exploration-flow §2 | GMAP bit AND-NOT at (x,y) |
+| `0x1fdc2` (via `0xa0:0x922`) | used by 2/5/9/20 | enumerate next object in a group; `0x270f` = end |
+| `0x1f785` (via `0xa0:0x2e5`) | code 3 party loop | enumerate next party member |
+| `0x1e72f` (via `0x90:0x13f`) | code 7 | lock/unlock pair around an object update |
+| `0x1d597` (via `0x88:0x2927`) | code 15 | single-argument engine service |
+| `0x1d584` (via `0x88:0x2914`) | rest helper | combat/no-rest check |
+| `0x20ecd` (via `0xa0:0x1a2d`) | code 20 helper | item/record builder (see port-digs 2026-10-06) |
+| `0x5c22` (via `0x0:0x822`) | roll helper | Borland `rand()` |
+| `0x568be` (overlay 4 +0x42e) | code 6 | service taking P2 or 1000 |
+| `0x62d43` (overlay 15 +0xd13) | code 2 | apply a byte to object/group |
+| `0x82abe` (overlay 41 +0xe2e) | code 17 | placement primitive |
+| `0x73725`-family (`0x530:0x70`) | code 2/5 | object byte write |
+| `0xb8:0x1999` / `0xb8:0x2360` | code 5 | object record flag/bit update |
+
+The rest helper also prints through `0x4d0:0x2a`: DGROUP `0x2524` and
+`0x253d` are, at DS1 file `0x48960+off`, **"NO RESTING DURING COMBAT"** and
+**"THE PARTY RESTS"**.
+
+## 6. DS1 arm decompilation (first pass)
+
+| code | action | helpers / calls | confidence |
+|---:|---|---|---|
+| 1 | rest(1) | `0x73d`: combat check (`0x88:0x2914`), strings, party loop | confirmed |
+| 2 | apply byte P2 to object/group | `0x237`: `0x530:0x70`, enumerate `0xa0:0x922` | probable |
+| 3 | skill/stat check (d100) | `0x28d` → `0x30b` (`0x598:0x25`, `0x4f8:0x84`), `0x488` roll via `rand()%100` | probable |
+| 4 | rest(0) | same as 1 with 0 | confirmed |
+| 5 | activate object/group | `0x19f`: toggle record bit 0x40 (stride 0x20 table at 0x6694), `0xb8:0x1999/0x2360` | probable |
+| 6 | delayed/scheduled action | `0xac7`: if word 0x1162 then ovr4+0x42e(P2) else (1000) | provisional |
+| 7 | spawn/update with lock pair | `0xae1` (copies DGROUP 0x251c, coords<<4, `0xb8:0x55a`), guarded by `0x90:0x13f` | provisional |
+| 8 | random encounter | `0xcb4`: loads `MONR`, divides by 42, loop over 0x2a-byte records | confirmed |
+| 9 | set state | `0xf1c` (object table 0x6694, stride 0x20), enumerate `0xa0:0x922` | confirmed |
+| 10 | GMAP OR 0x40 at (P2,P3) | `0x58:0x52` | confirmed |
+| 11 | GMAP AND-NOT 0x40 | `0x58:0x83` | confirmed |
+| 12 | GMAP OR 0x80 | branch to `0x10` body with mask 0x80 | confirmed |
+| 13 | GMAP AND-NOT 0x80 | branch to `0x11` body with mask 0x80 | confirmed |
+| 14 | engine call | `0xfe9` | unresolved |
+| 15 | single-arg service | `0x88:0x2927` with 1 | unresolved |
+| 16 | byte service | ovr15+0xfa9 with P2 | unresolved |
+| 17 | place object | requires object<0; coords<<4; ovr41+0xe2e | confirmed |
+| 18 | party/object gate | `0x120c`: table 0x360:0xc36, type==2, object>=4, `0x598:0x25` | probable |
+| 19 | set module word 0x116a=1 | no calls | unresolved |
+| 20 | count matching objects/party | `0x13b9`: loops 5..0x13f, type==2, tests party field with mask | probable |
+
+"Confirmed" means the observable (strings, service address, or docs) pins the
+semantics; "probable" means call structure and field constants agree but no
+runtime trace yet; "provisional"/"unresolved" need a DOSBox capture or more
+helper decompilation.
+
+
+## 7. Open work
+
+- Decompile the 53 DS2 arms (the table extractor and `--calls` already
+  resolve their overlay targets).
+- Name the unresolved DS1 arms (6, 7, 14, 15, 16, 19) via runtime capture or
+  deeper helper analysis.
 - Implement the resident services behind `service`: object activate/state,
   movement orders (hunt/fetch/follow/go/goxy/flee), party enumeration,
   inventory transfer, combat entry, elevation, sound/picture routing.
