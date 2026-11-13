@@ -66,6 +66,105 @@ static int last_req_code;
 static int32_t last_req_obj;
 static long last_req_a2, last_req_a3;
 
+static int t_rest_mode, t_activate, t_state, t_place, t_apply, t_chunk;
+static int t_elevator, t_send, t_quantity, t_fallback;
+static long t_x, t_y, t_mask, t_set;
+static int32_t t_obj;
+
+static long t_rest(void *ud, int mode)
+{
+    (void)ud;
+    t_rest_mode = mode;
+    return 1;
+}
+static long t_activate_fn(void *ud, int32_t obj)
+{
+    (void)ud;
+    t_activate = 1;
+    t_obj = obj;
+    return 1;
+}
+static long t_set_state(void *ud, int32_t obj, long a2, long a3)
+{
+    (void)ud;
+    t_state = 1;
+    t_obj = obj;
+    t_x = a2;
+    t_y = a3;
+    return 1;
+}
+static long t_map_flag(void *ud, long x, long y, unsigned mask, int set)
+{
+    (void)ud;
+    t_x = x;
+    t_y = y;
+    t_mask = mask;
+    t_set = set;
+    return 1;
+}
+static long t_place_fn(void *ud, int32_t obj, long x, long y)
+{
+    (void)ud;
+    t_place = 1;
+    t_obj = obj;
+    t_x = x;
+    t_y = y;
+    return 1;
+}
+static long t_apply_fn(void *ud, int code, int32_t obj, long a2, long a3)
+{
+    (void)ud;
+    (void)obj;
+    (void)a3;
+    t_apply = code;
+    t_x = a2;
+    return 1;
+}
+static long t_chunk_flag(void *ud, int set, long a, long b)
+{
+    (void)ud;
+    (void)b;
+    t_chunk = set;
+    t_x = a;
+    return 1;
+}
+static long t_elevator_fn(void *ud, int32_t obj, long a2, long a3)
+{
+    (void)ud;
+    (void)obj;
+    (void)a3;
+    t_elevator = 1;
+    t_x = a2;
+    return 1;
+}
+static long t_send_fn(void *ud, int32_t obj, long a2, long a3)
+{
+    (void)ud;
+    (void)obj;
+    t_send = 1;
+    t_x = a2;
+    t_y = a3;
+    return 1;
+}
+static long t_quantity_fn(void *ud, int32_t obj, long a2, long a3)
+{
+    (void)ud;
+    (void)obj;
+    t_quantity = 1;
+    t_x = a2;
+    t_y = a3;
+    return 1;
+}
+static long t_fallback_fn(void *ud, int code, int32_t obj, long a2, long a3)
+{
+    (void)ud;
+    (void)obj;
+    (void)a2;
+    (void)a3;
+    t_fallback = code;
+    return 88;
+}
+
 static long host_request(void *ud, int code, int32_t object, long a2, long a3)
 {
     (void)ud;
@@ -563,6 +662,53 @@ int main(void)
         assert(!strcmp(gpl_request_name(GPL_REQ_PLACE), "place"));
         assert(!strcmp(gpl_request_name(GPL_REQ_ACTIVATE), "activate"));
         assert(!strcmp(gpl_request_name(999), "request"));
+    }
+
+    /* --- reimplemented request arms (typed host ops) --- */
+    {
+        gpl_host h;
+
+        memset(&h, 0, sizeof(h));
+        h.rest = t_rest;
+        h.activate = t_activate_fn;
+        h.set_state = t_set_state;
+        h.map_flag = t_map_flag;
+        h.place = t_place_fn;
+        h.apply = t_apply_fn;
+        h.chunk_flag = t_chunk_flag;
+        h.elevator = t_elevator_fn;
+        h.send = t_send_fn;
+        h.set_quantity = t_quantity_fn;
+        h.request = t_fallback_fn;
+
+        assert(gpl_request_ds1(&h, 1, 0, 0, 0) == 1 && t_rest_mode == 1);
+        assert(gpl_request_ds1(&h, 4, 0, 0, 0) == 1 && t_rest_mode == 0);
+        assert(gpl_request_ds1(&h, 5, 7, 0, 0) == 1 && t_activate &&
+               t_obj == 7);
+        assert(gpl_request_ds1(&h, 9, 3, 4, 5) == 1 && t_state &&
+               t_obj == 3 && t_x == 4 && t_y == 5);
+        assert(gpl_request_ds1(&h, 10, 0, 11, 12) == 1 &&
+               t_x == 11 && t_y == 12 && t_mask == 0x40 && t_set == 1);
+        assert(gpl_request_ds1(&h, 11, 0, 11, 12) == 1 &&
+               t_mask == 0x40 && t_set == 0);
+        assert(gpl_request_ds1(&h, 12, 0, 11, 12) == 1 &&
+               t_mask == 0x80 && t_set == 1);
+        assert(gpl_request_ds1(&h, 13, 0, 11, 12) == 1 &&
+               t_mask == 0x80 && t_set == 0);
+        assert(gpl_request_ds1(&h, 17, -5, 14, 15) == 1 && t_place &&
+               t_obj == -5 && t_x == 14 && t_y == 15);
+        assert(gpl_request_ds1(&h, 99, 0, 0, 0) == 88 && t_fallback == 99);
+
+        assert(gpl_request_ds2(&h, 5, 2, 3, 4) == 1 && t_apply == 5);
+        assert(gpl_request_ds2(&h, 17, 2, 3, 4) == 1 && t_place);
+        assert(gpl_request_ds2(&h, 31, 0, 5, 6) == 1 && t_chunk == 1);
+        assert(gpl_request_ds2(&h, 32, 0, 5, 6) == 1 && t_chunk == 0);
+        assert(gpl_request_ds2(&h, 37, 2, 3, 4) == 1 && t_elevator);
+        assert(gpl_request_ds2(&h, 39, 2, 3, 4) == 1 && t_send &&
+               t_x == 3 && t_y == 4);
+        assert(gpl_request_ds2(&h, 49, 2, 3, 4) == 1 && t_quantity &&
+               t_x == 3 && t_y == 4);
+        assert(gpl_request_ds2(&h, 99, 0, 0, 0) == 88 && t_fallback == 99);
     }
 
     /* --- step limit stops runaway scripts --- */

@@ -52,7 +52,35 @@ typedef struct gpl_host {
      * Return value becomes the accumulator. May be NULL. */
     long (*setrecord)(void *ud, unsigned object, const uint8_t *fields,
                       int depth, long value);
+
+    /* ---- typed request-arm operations (optional) ----
+     * A host may implement these and use gpl_request_ds1/ds2 as its raw
+     * request callback; this is the C reimplementation of the overlay arms.
+     * Unimplemented operations fall back to `request`/`arm_unknown`. */
+    long (*rest)(void *ud, int mode);                        /* DS1 1/4 */
+    long (*activate)(void *ud, int32_t object);              /* DS1 5 */
+    long (*set_state)(void *ud, int32_t object, long a2, long a3); /* 9 */
+    long (*map_flag)(void *ud, long x, long y, unsigned mask,
+                     int set);                               /* 10..13 */
+    long (*place)(void *ud, int32_t object, long x, long y); /* 17, DS2 53 */
+    long (*encounter)(void *ud, int32_t object, long a2, long a3); /* 8 */
+    long (*apply)(void *ud, int code, int32_t object, long a2, long a3);
+                                                    /* DS2 appliers */
+    long (*elevator)(void *ud, int32_t object, long a2, long a3); /* DS2 37 */
+    long (*send)(void *ud, int32_t object, long a2, long a3);     /* DS2 39 */
+    long (*set_quantity)(void *ud, int32_t object, long a2, long a3);
+                                                                  /* DS2 49 */
+    long (*chunk_flag)(void *ud, int set, long a, long b);  /* DS2 31/32 */
+    long (*arm_unknown)(void *ud, int code, int32_t object, long a2,
+                        long a3);
 } gpl_host;
+
+/* Reimplemented request arms. Use as gpl_host.request or call directly.
+ * Unknown codes fall back to host->request, then host->arm_unknown, then 0. */
+long gpl_request_ds1(gpl_host *host, int code, int32_t object, long a2,
+                     long a3);
+long gpl_request_ds2(gpl_host *host, int code, int32_t object, long a2,
+                     long a3);
 
 /* Human-readable name for a known request code ("request" if unnamed). */
 const char *gpl_request_name(int code);
