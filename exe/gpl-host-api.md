@@ -361,6 +361,8 @@ implements the movement/inventory opcodes:
 | `0x34 getparty` | count party members matching the mask |
 | `0x35 fight`, request 6 | enter combat |
 | `0x0C changemoney` | adjust and return money |
+| `0x5D sound`, `0x5F music` | record the last sound/music id |
+| `0x54 showpic`, `0x2A clearpic` | record picture id / visibility |
 | `0x2F drop`, `0x39 give`, `0x5C take` | inventory quantity transfer |
 
 `gpl_world_tick()` executes orders one tile per call: a 4-directional greedy
