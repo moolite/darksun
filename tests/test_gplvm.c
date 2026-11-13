@@ -3,6 +3,7 @@
  * arithmetic, compare chains, while/wend, value ops, retval, expression
  * operand coverage (acc/imm16/string/complex) and LOG text decoding. */
 #include "engine/gpl.h"
+#include "engine/gplast.h"
 #include "engine/gplvm.h"
 
 #include <assert.h>
@@ -65,6 +66,9 @@ static int host_requests, host_services, host_searches, host_records;
 static int last_req_code;
 static int32_t last_req_obj;
 static long last_req_a2, last_req_a3;
+static int first_req_code;
+static int32_t first_req_obj;
+static long first_req_a2, first_req_a3;
 
 static int t_rest_mode, t_activate, t_state, t_place, t_apply, t_chunk;
 static int t_elevator, t_send, t_quantity, t_fallback;
@@ -254,6 +258,12 @@ static long host_request(void *ud, int code, int32_t object, long a2, long a3)
 {
     (void)ud;
     host_requests++;
+    if (host_requests == 1) {
+        first_req_code = code;
+        first_req_obj = object;
+        first_req_a2 = a2;
+        first_req_a3 = a3;
+    }
     last_req_code = code;
     last_req_obj = object;
     last_req_a2 = a2;
@@ -739,6 +749,37 @@ int main(void)
         assert(gpl_vm_run_code(v, setrec, sizeof(setrec), 1) == 0);
         assert(host_records == 1 && gpl_vm_accum(v) == 2);
 
+        gpl_vm_set_host(v, NULL);
+    }
+
+    /* --- targeted script: request 16/19 via s-expression --- */
+    {
+        const char *src =
+            "(gplast\n"
+            "  (length 0)\n"
+            "  (insns\n"
+            "    (0 34 request (params (lit 16 i8) (lit -2059 i32)"
+            " (lit 3 i8) (lit 0 i8)))\n"
+            "    (10 34 request (params (lit 19 i8) (lit 0 i8)"
+            " (lit 0 i8) (lit 0 i8)))\n"
+            "    (20 49 exit-gpl)))\n";
+        gpl_program *p = gpl_ast_read_sexp(a, src, strlen(src));
+        gpl_host host;
+        size_t len = 0;
+        uint8_t *code;
+        assert(p);
+        code = gpl_ast_compile(p, &len);
+        assert(code && len > 0);
+        memset(&host, 0, sizeof(host));
+        host.request = host_request;
+        host_requests = 0;
+        gpl_vm_set_host(v, &host);
+        assert(gpl_vm_run_code(v, code, len, 0) == 0);
+        assert(host_requests == 2);
+        assert(first_req_code == 16 && first_req_obj == -2059 &&
+               first_req_a2 == 3 && first_req_a3 == 0);
+        assert(last_req_code == 19 && last_req_obj == 0 &&
+               last_req_a2 == 0 && last_req_a3 == 0);
         gpl_vm_set_host(v, NULL);
     }
 
