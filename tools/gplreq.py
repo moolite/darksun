@@ -18,6 +18,7 @@ images are detected by MZ header size:
   DS2 (WoTR)   header 0x5200, request handler file 0xd444
 """
 import json
+import re
 import struct
 import sys
 
@@ -152,6 +153,145 @@ def disasm(b, exe_path, start, end):
         return "(objdump not available)"
 
 
+def parse_layout(b, header):
+    """FBOV/overlay layout: segment table, descriptor chain, overlay base."""
+    fbov = align16(mz_image_end(b))
+    ovrsize = u32(b, fbov + 4)
+    exeinfo = u32(b, fbov + 8)
+    nsegs = u32(b, fbov + 12)
+    overlay = fbov + 16
+    segs = [struct.unpack_from("<HHHH", b, exeinfo + i * 8)
+            for i in range(nsegs)]
+    class3 = [i for i, (_s, _z, cls, _x) in enumerate(segs) if cls == 3]
+    first3 = class3[0] if class3 else 0
+    descs = {}
+    for k, i in enumerate(class3):
+        start, size, _cls, _x = segs[i]
+        d = header + start * 16
+        descs[k] = {
+            "file": d,
+            "payload": u32(b, d + 4),
+            "size": u16(b, d + 8),
+            "reloc": u16(b, d + 10),
+            "nstubs": u32(b, d + 12),
+        }
+    return {
+        "overlay": overlay,
+        "segs": segs,
+        "first3": first3,
+        "descs": descs,
+    }
+
+
+def resolve_far(b, header, layout, segword, off):
+    """Resolve a far pointer found inside overlay code (overlay-formats §6)."""
+    r = segword >> 3
+    segs = layout["segs"]
+    if r >= len(segs):
+        return None
+    start, _size, cls, _x = segs[r]
+    if cls == 3:
+        k = r - layout["first3"]
+        stub = header + start * 16 + off
+        if word_is_stub(b, stub):
+            entry = u16(b, stub + 2)
+            return {"type": "overlay", "id": k, "entry": entry,
+                    "file": layout["overlay"]
+                    + layout["descs"][k]["payload"] + entry}
+        return {"type": "stub?"}
+    return {"type": "resident", "file": header + start * 16 + off}
+
+
+def word_is_stub(b, off):
+    return b[off:off + 2] == b"\xcd\x3f"
+
+
+def load_syms(path):
+    """Parse ovr-map symbol TOML (name/segment/offset)."""
+    resident, overlays = {}, {}
+    name = seg = None
+    for line in open(path):
+        s = line.strip()
+        m = re.match(r'name = "(.*)"', s)
+        if m:
+            name = m.group(1)
+            continue
+        m = re.match(r'segment = "(.*)"', s)
+        if m:
+            seg = m.group(1)
+            continue
+        m = re.match(r"offset = (0x[0-9a-fA-F]+)", s)
+        if m and name is not None and seg is not None:
+            off = int(m.group(1), 16)
+            if seg == "resident":
+                resident[off] = name
+            else:
+                overlays[(int(seg), off)] = name
+            name = seg = None
+    return resident, overlays
+
+
+def scan_end(b, start, maxlen):
+    """End of a function-ish window: first ret/lret, capped by maxlen."""
+    end = min(start + maxlen, len(b))
+    for i in range(start, end):
+        if b[i] in (0xC3, 0xCB):
+            return i + 1
+    return end
+
+
+def arm_calls(b, header, layout, payload, module_off, end_off):
+    """Calls and near jumps in one arm, correctly bounded."""
+    base = payload  # absolute file offset of the module code
+    start = base + module_off
+    end = min(base + end_off, scan_end(b, start, 0x100))
+    calls = []
+    for i in range(start, max(start, end - 4)):
+        if b[i] == 0xE8:
+            rel = struct.unpack_from("<h", b, i + 1)[0]
+            tgt = (i - base) + 3 + rel
+            calls.append({"kind": "near", "at": i - start,
+                          "module": tgt, "file": base + tgt})
+        elif b[i] == 0xE9:
+            rel = struct.unpack_from("<h", b, i + 1)[0]
+            tgt = (i - base) + 3 + rel
+            calls.append({"kind": "jump", "at": i - start,
+                          "module": tgt, "file": base + tgt})
+        elif b[i] == 0x9A:
+            off, seg = struct.unpack_from("<HH", b, i + 1)
+            r = resolve_far(b, header, layout, seg, off)
+            calls.append({"kind": "far", "at": i - start, "seg": seg,
+                          "off": off, "target": r})
+    return calls
+
+
+def format_calls(calls, resident_syms, overlay_syms):
+    out = []
+    for c in calls:
+        if c["kind"] in ("near", "jump"):
+            out.append("  %s +0x%02x -> module 0x%04x (file 0x%05x)"
+                       % ("call" if c["kind"] == "near" else "jmp ",
+                          c["at"], c["module"], c["file"]))
+            continue
+        t = c["target"]
+        if not t:
+            out.append("  far  %04x:%04x -> ?" % (c["seg"], c["off"]))
+        elif t["type"] == "resident":
+            nm = resident_syms.get(t["file"])
+            out.append("  far  %04x:%04x -> resident file 0x%05x%s"
+                       % (c["seg"], c["off"], t["file"],
+                          "  ; " + nm if nm else ""))
+        elif t["type"] == "overlay":
+            nm = overlay_syms.get((t["id"], t["entry"]))
+            out.append("  far  %04x:%04x -> overlay %d +0x%x (file 0x%05x)%s"
+                       % (c["seg"], c["off"], t["id"], t["entry"], t["file"],
+                          "  ; " + nm if nm else ""))
+        else:
+            out.append("  far  %04x:%04x -> %s"
+                       % (c["seg"], c["off"], t["type"]))
+    return "\n".join(out)
+
+
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
@@ -169,6 +309,58 @@ def main():
     print("  dispatcher 0x%x, table module 0x%x (file 0x%x), codes 1..%d"
           % (info["dispatcher"], info["table_module_off"],
              info["table_file"], len(info["codes"])))
+    if "--helper" in sys.argv[2:]:
+        try:
+            off = int(sys.argv[sys.argv.index("--helper") + 1], 0)
+        except (ValueError, IndexError):
+            raise SystemExit("--helper needs a module offset")
+        b = open(sys.argv[1], "rb").read()
+        header = info["header"]
+        layout = parse_layout(b, header)
+        rsym, osym = ({}, {})
+        if "--syms" in sys.argv[2:]:
+            try:
+                rsym, osym = load_syms(
+                    sys.argv[sys.argv.index("--syms") + 1])
+            except (OSError, IndexError):
+                raise SystemExit("--syms needs a readable ovr-map TOML")
+        start = info["payload"] + off
+        end = scan_end(b, start, 0x100)
+        print("\n--- helper module 0x%04x (file 0x%x..0x%x)"
+              % (off, start, end))
+        print(disasm(None, sys.argv[1], start, end))
+        calls = arm_calls(b, header, layout, info["payload"], off, off + 0x100)
+        print(format_calls(calls, rsym, osym))
+        return
+    if "--calls" in sys.argv[2:]:
+        b = open(sys.argv[1], "rb").read()
+        header = info["header"]
+        layout = parse_layout(b, header)
+        rsym, osym = ({}, {})
+        if "--syms" in sys.argv[2:]:
+            try:
+                rsym, osym = load_syms(
+                    sys.argv[sys.argv.index("--syms") + 1])
+            except (OSError, IndexError):
+                raise SystemExit("--syms needs a readable ovr-map TOML")
+        wanted = None
+        if "--code" in sys.argv[2:]:
+            try:
+                wanted = int(sys.argv[sys.argv.index("--code") + 1], 0)
+            except (ValueError, IndexError):
+                raise SystemExit("--code needs a number")
+        for c in info["codes"]:
+            if wanted is not None and c["code"] != wanted:
+                continue
+            nxt = [x["module_off"] for x in info["codes"]
+                   if x["module_off"] > c["module_off"]]
+            end_off = min(nxt) if nxt else info["code_size"]
+            calls = arm_calls(b, header, layout, info["payload"],
+                              c["module_off"], end_off)
+            print("--- request %d (module 0x%04x)" %
+                  (c["code"], c["module_off"]))
+            print(format_calls(calls, rsym, osym))
+        return
     if "--code" in sys.argv[2:]:
         try:
             code = int(sys.argv[sys.argv.index("--code") + 1], 0)
