@@ -46,6 +46,12 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   stack; `run_code` without GFF data stops instead of dereferencing.
 - Game-side opcodes still dispatch to the effects callback.
 
+Engine state is supplied through `gpl_host` (`engine/include/engine/gplhost.h`):
+Request (0x22) goes to `host->request`, other engine opcodes to
+`host->service`, and Search/SetRecord to their typed callbacks. The static
+request-dispatch tables and addresses are in
+[GPL host API](gpl-host-api.md).
+
 **Param table correction (2026-11-12):** the 0x50–0x5F row was off
 (`tport=1, sound=4`); adopting the corpus table (`tport=5, sound=1`) makes
 DS1 GPL chunk 9 decode exactly as OpenDS §5a: eight branches including

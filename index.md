@@ -32,7 +32,8 @@ Sources: `~/Games/DarkSun/SL` (Shattered Lands) and `~/Games/DarkSun/DSWotR`
 
 1. [DSUN.EXE](exe/dsun.md) — DOS MZ layout, segments, memory model.
 2. [Engine subsystems](exe/subsystems.md) — the major modules as they emerge.
-3. [SL vs WoTR deltas](exe/deltas.md) — how the second game's binary diverges.
+3. [GPL host API](exe/gpl-host-api.md) — request-code dispatch tables and the VM↔engine service boundary.
+4. [SL vs WoTR deltas](exe/deltas.md) — how the second game's binary diverges.
 
 ## Appendix
 
