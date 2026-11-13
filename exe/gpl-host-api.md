@@ -280,8 +280,9 @@ Additional arms (classified from `--code`/`--helper` disassembly):
 | 36 | `0x0635` | resident `0xb8:0x139` (file `0x21929`) | unresolved |
 | 38 | `0x063d` | coords<<4 + resident `0xb8:0x1f3` (`0x219e3`) | probable (coordinate service) |
 | 42/43 | `0x06c1` | default arm: returns DI | confirmed no-op |
-| 44 | `0x04d4` | `0x22e0` | unresolved |
-| 45 | `0x04b1` | `0x22fa` with object | unresolved |
+| 44 | `0x04d4` | `0x22e0`: if global `0x13f7`, resident `0xb8:0xafa` (`0x222ea`) with P2 | probable: conditional service |
+| 45 | `0x04b1` | `0x22fa`: record table `0x67bb`, stride `0x25`, active bit 0 → returns 0/1 | confirmed |
+| 46 | `0x025e` | coordinate/placement chain: `0x18cd` (÷1000, <<4+8), overlay 30/13/4 bodies | probable |
 | 47 | `0x020b` | coordinate conversion of P2 into `0x43d3/0x43d5` | probable |
 | 48 | `0x01da` | object-range guard + `0x2327` with P2/P3 | probable |
 | 50 | `0x06a0` | reads flags `0x14e4`/`0x14e3`, returns 0/1/2 | confirmed |
@@ -313,11 +314,12 @@ operations:
 | DS1 18 | `party_update(object, a2)` |
 | DS1 20, DS2 20 | `count_matching(a2)` |
 | DS2 21 | `get_global()` |
+| DS2 45 | `query_record(object)` |
 | DS2 50 | `get_state()` |
 | DS2 14/16/42/43 | no-op (returns 0) |
 | DS1 14/15/16/19 | `apply(code, object, a2, a3)` (unresolved arms) |
 | DS2 5/18/22/23/24/40/41 | `apply(code, object, a2, a3)` |
-| DS2 19/25-30/33-36/38/44/45/47/48/52 | `apply(code, object, a2, a3)` |
+| DS2 19/25-30/33-36/38/44/46/47/48/52 | `apply(code, object, a2, a3)` |
 | DS2 31/32 | `chunk_flag(set=1/0, a2, a3)` |
 | DS2 37 | `elevator(object, a2, a3)` |
 | DS2 39 | `send(object, a2, a3)` |
@@ -349,8 +351,8 @@ resulting world state.
 
 ## 10. Open work
 
-- Remaining unclassified arms: DS2 6, 44, 45, 46 (overlay-service bodies) and
-  DS1 15/16/19 (global-state writes) need targeted helper decompilation or a
+- Remaining unclassified arm: DS2 6 (overlay 13/18 service chain) and DS1
+  15/16/19 (global-state writes) need targeted helper decompilation or a
   runtime trace.
 - Extend the world model beyond the first slice: movement orders
   (hunt/fetch/follow/go/goxy/flee), combat entry, inventory transfer,
