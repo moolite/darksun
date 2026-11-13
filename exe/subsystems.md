@@ -147,6 +147,22 @@ Verified by inserting 3 bytes into SL `GPL 9`: the file reopens with the same
 1084-chunk census, the `if` target moves 0x20→0x23, and every other non-GFFI
 chunk is byte-identical.
 
+Targeted scripts can be authored the same way: a minimal program such as
+
+```scheme
+(gplast
+  (length 0)
+  (insns
+    (0 34 request (params (lit 16 i8) (lit -2059 i32) (lit 3 i8) (lit 0 i8)))
+    (10 34 request (params (lit 19 i8) (lit 0 i8) (lit 0 i8) (lit 0 i8)))
+    (20 49 exit-gpl)))
+```
+
+compiles through `gpl_ast_read_sexp` + `gpl_ast_compile` and runs in the VM.
+`tests/test_gplvm.c` uses exactly this path to verify that request 16 and 19
+reach the host with the expected object/arguments. This gives us a reusable
+way to exercise specific host callbacks without patching game data.
+
 Packed-string payloads are editable: markers 2 (uncompressed, rotated bytes,
 0xC0 terminator) and 5 (7-bit window codec, 0x03 terminator) are decoded and
 re-encoded when the text changes; marker 1 (INTRODUCE) has no payload and

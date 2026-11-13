@@ -375,7 +375,31 @@ place/activate/state/encounter/rest arms, DS2 quantity/chunk-flag/send/
 elevator/state/combat arms, and the movement/inventory services, and checks
 the resulting world state.
 
-## 10. Open work
+## 10. Runtime instrumentation (DOSBox-X save states)
+
+DOSBox-X save states are ZIPs containing the full hardware snapshot (`CPU`,
+`Memory`, `Vga`, etc.). They load with **F12 then L** (or Capture → Load
+state) after selecting the slot; the machine/memory must match
+(`MCH_VGA`, 8 MB in the DS1 checkpoints). Slot 1 was navigation, slot 2
+combat.
+
+Scanning the `Memory` entry for loaded GPL chunk prefixes gives the active
+dialog scripts (verified memory scan):
+
+| state | remark | active GPL chunks |
+|---|---|---|
+| slot 4 | dialog with choice | **2** |
+| slot 5 | guard dialog | **136**, **141** |
+
+The request-16 handler is **not resident** in the navigation/combat
+snapshots; it appears only once dialog scripts load. Patching the handler
+bytes in a copied state (`Memory` offsets `0x2a0243` for request 16 and
+`0x2a0282` for request 19) loads correctly, but the snapshot is taken after
+those calls, so advancing the dialog did not re-enter them. The reliable
+next step is to inject a targeted request call into chunk 2/136/141 (or
+capture a pre-trigger state).
+
+## 11. Open work
 
 - Remaining unclassified arms: DS1 16 (module byte 0xd9a) and 19 (module
   word 0x116a) need targeted helper decompilation or a runtime trace.
