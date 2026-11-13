@@ -164,11 +164,12 @@ compiles through `gpl_ast_read_sexp` + `gpl_ast_compile` and runs in the VM.
 reach the host with the expected object/arguments. This gives us a reusable
 way to exercise specific host callbacks without patching game data.
 
-`gplast inject GPLDATA.GFF CHUNK CODE OBJECT A2 A3 OUT.GFF` prepends one
-`request` instruction to a chunk (for example `... 2 19 0 0 0 ...`), relocates
-every branch whose operand matches an existing label, and writes a patched
-GFF. This is the scripted runtime-probe path: the chunk grows by the request
-encoding, and the original entry instructions follow it unchanged.
+`gplast inject GPLDATA.GFF CHUNK CODE OBJECT A2 A3 OUT.GFF` inserts one
+`request` instruction at the chunk entry (after the leading placeholder
+`global-ret` at offset 0), relocates every branch whose operand matches an
+existing label, and writes a patched GFF. This is the scripted runtime-probe
+path: run the result with `gplrun OUT.GFF CHUNK 1`, which executes the
+injected request before the original path.
 
 ### BASIC-like reading
 
