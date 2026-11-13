@@ -124,6 +124,10 @@ long gpl_request_ds2(gpl_host *h, int code, int32_t object, long a2, long a3)
         if (h->encounter)
             return h->encounter(h->ud, object, a2, a3);
         break;
+    case 6: /* start combat with an object/group (ovr13/18 chain) */
+        if (h->combat)
+            return h->combat(h->ud, object, a2, a3);
+        break;
     case 14: /* no-op stub */
     case 16: /* default/no-op arm */
     case 42: /* default/no-op arm */

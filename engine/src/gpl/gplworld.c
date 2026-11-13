@@ -272,6 +272,114 @@ static long w_query_record(void *ud, int32_t object)
     return o && (o->flags & 1) ? 1 : 0;
 }
 
+static long w_combat(void *ud, int32_t object, long a2, long a3)
+{
+    gpl_world *w = world_of(ud);
+    (void)object;
+    (void)a2;
+    (void)a3;
+    w->in_combat = 1;
+    return 1;
+}
+
+/* Engine services: movement orders, inventory transfer, money, queries. */
+static long w_service(void *ud, unsigned op, const long *p, int n)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o;
+
+    switch (op) {
+    case 0x08: /* hunt target */
+        o = find_obj(w, w->self);
+        if (o && n >= 1) {
+            o->order = GPL_ORDER_HUNT;
+            o->target = (int32_t)p[0];
+            return 1;
+        }
+        break;
+    case 0x32: /* fetch object/container */
+        o = find_obj(w, w->self);
+        if (o && n >= 1) {
+            o->order = GPL_ORDER_FETCH;
+            o->target = (int32_t)p[0];
+            return 1;
+        }
+        break;
+    case 0x36: /* flee */
+        o = find_obj(w, w->self);
+        if (o) {
+            o->order = GPL_ORDER_FLEE;
+            return 1;
+        }
+        break;
+    case 0x37: /* follow target */
+        o = find_obj(w, w->self);
+        if (o && n >= 1) {
+            o->order = GPL_ORDER_FOLLOW;
+            o->target = (int32_t)p[0];
+            return 1;
+        }
+        break;
+    case 0x3A: /* go x,y */
+        o = find_obj(w, w->self);
+        if (o && n >= 2) {
+            o->order = GPL_ORDER_GO;
+            o->x = (int32_t)p[0];
+            o->y = (int32_t)p[1];
+            return 1;
+        }
+        break;
+    case 0x3C: /* goxy object,x,y */
+        o = find_obj(w, (int32_t)p[0]);
+        if (o && n >= 3) {
+            o->order = GPL_ORDER_GOXY;
+            o->x = (int32_t)p[1];
+            o->y = (int32_t)p[2];
+            return 1;
+        }
+        break;
+    case 0x3D: /* readorders object */
+        o = find_obj(w, (int32_t)p[0]);
+        return o ? (long)o->order : 0;
+    case 0x34: /* getparty mask */
+        return w_count_matching(ud, n >= 1 ? p[0] : 0);
+    case 0x09: /* getxy object -> packed (x | y<<8) */
+        o = find_obj(w, (int32_t)p[0]);
+        return o ? (long)((o->x & 0xff) | ((o->y & 0xff) << 8)) : 0;
+    case 0x35: /* fight */
+        w->in_combat = 1;
+        return 1;
+    case 0x41: /* setother: current object for movement orders */
+        if (n >= 1) {
+            w->self = (int32_t)p[0];
+            return 1;
+        }
+        break;
+    case 0x0C: /* changemoney */
+        if (n >= 1) {
+            w->money += p[0];
+            return w->money;
+        }
+        break;
+    case 0x2F: /* drop object,item,count */
+        if (n >= 3) {
+            long q = gpl_world_quantity(w, (int32_t)p[0], (int32_t)p[1]);
+            return w_set_quantity(ud, (int32_t)p[0], p[1], q - p[2]);
+        }
+        break;
+    case 0x39: /* give from,to,item,count */
+    case 0x5C: /* take */
+        if (n >= 4) {
+            long from = gpl_world_quantity(w, (int32_t)p[0], (int32_t)p[2]);
+            long to = gpl_world_quantity(w, (int32_t)p[1], (int32_t)p[2]);
+            w_set_quantity(ud, (int32_t)p[0], p[2], from - p[3]);
+            return w_set_quantity(ud, (int32_t)p[1], p[2], to + p[3]);
+        }
+        break;
+    }
+    return 0;
+}
+
 static long w_unknown(void *ud, int code, int32_t object, long a2, long a3)
 {
     (void)ud;
@@ -340,6 +448,8 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->get_global = w_get_global;
     host->get_state = w_get_state;
     host->query_record = w_query_record;
+    host->combat = w_combat;
+    host->service = w_service;
     host->elevator = w_elevator;
     host->send = w_send;
     host->set_quantity = w_set_quantity;

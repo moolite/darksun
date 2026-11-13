@@ -10,10 +10,14 @@ int main(void)
     gpl_world *w = gpl_world_create(a, 128, 98);
     gpl_host h;
     gpl_object *o;
+    gpl_object *o2;
+    long vals[4];
 
     assert(w);
     o = gpl_world_add_object(w, -2059, 0, 0, 1);
     assert(o);
+    o2 = gpl_world_add_object(w, -2060, 1, 1, 1);
+    assert(o2);
     assert(gpl_world_add_party(w, 7, 2, 0x01, 10));
     assert(gpl_world_add_party(w, 8, 2, 0x02, 10));
     gpl_world_host_init(&h, w);
@@ -45,6 +49,46 @@ int main(void)
     assert(h.request(h.ud, 6, 0, 300, 0) == 1 && w->last_effect == 300);
     assert(h.request(h.ud, 99, 0, 0, 0) == 0); /* no recursion, arm_unknown */
 
+    /* engine services: setother + movement orders */
+    vals[0] = -2059;
+    assert(h.service(h.ud, 0x41, vals, 1) == 1 && w->self == -2059);
+    vals[0] = -2060;
+    assert(h.service(h.ud, 0x08, vals, 1) == 1);
+    assert(o->order == GPL_ORDER_HUNT && o->target == -2060);
+    assert(h.service(h.ud, 0x37, vals, 1) == 1 && o->order == GPL_ORDER_FOLLOW);
+    assert(h.service(h.ud, 0x36, vals, 1) == 1 && o->order == GPL_ORDER_FLEE);
+    vals[0] = 20;
+    vals[1] = 21;
+    assert(h.service(h.ud, 0x3A, vals, 2) == 1);
+    assert(o->order == GPL_ORDER_GO && o->x == 20 && o->y == 21);
+    vals[0] = -2060;
+    vals[1] = 5;
+    vals[2] = 6;
+    assert(h.service(h.ud, 0x3C, vals, 3) == 1);
+    assert(o2->order == GPL_ORDER_GOXY && o2->x == 5 && o2->y == 6);
+    vals[0] = -2059;
+    assert(h.service(h.ud, 0x3D, vals, 1) == GPL_ORDER_GO);
+
+    /* party query, fight, money, inventory transfer */
+    vals[0] = 0x01;
+    assert(h.service(h.ud, 0x34, vals, 1) == 1);
+    assert(h.service(h.ud, 0x35, vals, 0) == 1 && w->in_combat == 1);
+    vals[0] = 100;
+    assert(h.service(h.ud, 0x0C, vals, 1) == 100 && w->money == 100);
+    assert(h.set_quantity(h.ud, -2059, 33, 7) == 1);
+    vals[0] = -2059;
+    vals[1] = -2060;
+    vals[2] = 33;
+    vals[3] = 2;
+    assert(h.service(h.ud, 0x39, vals, 4) == 1);
+    assert(gpl_world_quantity(w, -2059, 33) == 5);
+    assert(gpl_world_quantity(w, -2060, 33) == 2);
+    vals[0] = -2059;
+    vals[1] = 33;
+    vals[2] = 1;
+    assert(h.service(h.ud, 0x2F, vals, 3) == 1);
+    assert(gpl_world_quantity(w, -2059, 33) == 4);
+
     /* DS2 */
     w->game = 2;
     assert(h.request(h.ud, 49, -2059, 33, 7) == 1);
@@ -65,7 +109,7 @@ int main(void)
     assert(h.request(h.ud, 21, 0, 0, 0) == (long)w->global_word);
 
     assert(h.request(h.ud, 7, -2059, 30, 31) == 1);
-    assert(w->nobjects == 2);
+    assert(w->nobjects == 3);
 
     engine_arena_destroy(a);
     printf("test_gplworld: OK\n");

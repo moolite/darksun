@@ -81,6 +81,7 @@ typedef struct gpl_host {
     long (*get_global)(void *ud);                              /* DS2 21 */
     long (*get_state)(void *ud);                               /* DS2 50 */
     long (*query_record)(void *ud, int32_t object);            /* DS2 45 */
+    long (*combat)(void *ud, int32_t object, long a2, long a3); /* DS2 6 */
     long (*arm_unknown)(void *ud, int code, int32_t object, long a2,
                         long a3);
 } gpl_host;

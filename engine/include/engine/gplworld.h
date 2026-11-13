@@ -20,11 +20,24 @@
 typedef struct gpl_object {
     int32_t id;  /* object handle as passed by GPL (often negative) */
     int32_t x, y;
+    int32_t target; /* movement-order target */
     uint8_t type;
     uint8_t flags;
     uint8_t state;
     uint8_t byte;
+    uint8_t order;
 } gpl_object;
+
+/* Movement orders (GPL hunt/fetch/follow/go/goxy/flee). */
+enum {
+    GPL_ORDER_NONE = 0,
+    GPL_ORDER_HUNT,
+    GPL_ORDER_FETCH,
+    GPL_ORDER_FOLLOW,
+    GPL_ORDER_GO,
+    GPL_ORDER_GOXY,
+    GPL_ORDER_FLEE
+};
 
 typedef struct gpl_party_member {
     int32_t object;
@@ -60,6 +73,9 @@ typedef struct gpl_world {
     uint8_t chunk_flags[GPL_WORLD_MAX_CHUNK_FLAGS];
     int resting;
     int encounters;
+    int in_combat;
+    long money;
+    int32_t self; /* current object set by GPL setother (0x41) */
     long last_effect;
     int last_apply;
 } gpl_world;
