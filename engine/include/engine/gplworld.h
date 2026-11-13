@@ -20,6 +20,7 @@
 typedef struct gpl_object {
     int32_t id;  /* object handle as passed by GPL (often negative) */
     int32_t x, y;
+    int32_t dest_x, dest_y; /* go/goxy destination */
     int32_t target; /* movement-order target */
     uint8_t type;
     uint8_t flags;
@@ -93,5 +94,8 @@ gpl_party_member *gpl_world_add_party(gpl_world *w, int32_t object,
                                       uint8_t type, uint8_t flags, int hp);
 long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item);
 uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
+/* Advance movement orders by one tile; returns the number of objects that
+ * moved. Orders clear when the destination/target is reached. */
+int gpl_world_tick(gpl_world *w);
 
 #endif

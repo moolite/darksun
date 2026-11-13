@@ -61,14 +61,22 @@ int main(void)
     vals[0] = 20;
     vals[1] = 21;
     assert(h.service(h.ud, 0x3A, vals, 2) == 1);
-    assert(o->order == GPL_ORDER_GO && o->x == 20 && o->y == 21);
+    assert(o->order == GPL_ORDER_GO && o->dest_x == 20 && o->dest_y == 21);
     vals[0] = -2060;
     vals[1] = 5;
     vals[2] = 6;
     assert(h.service(h.ud, 0x3C, vals, 3) == 1);
-    assert(o2->order == GPL_ORDER_GOXY && o2->x == 5 && o2->y == 6);
+    assert(o2->order == GPL_ORDER_GOXY && o2->dest_x == 5 && o2->dest_y == 6);
     vals[0] = -2059;
     assert(h.service(h.ud, 0x3D, vals, 1) == GPL_ORDER_GO);
+
+    /* orders execute one tile per tick */
+    for (int i = 0; i < 20 && o->order != GPL_ORDER_NONE; i++)
+        gpl_world_tick(w);
+    assert(o->x == 20 && o->y == 21 && o->order == GPL_ORDER_NONE);
+    for (int i = 0; i < 20 && o2->order != GPL_ORDER_NONE; i++)
+        gpl_world_tick(w);
+    assert(o2->x == 5 && o2->y == 6 && o2->order == GPL_ORDER_NONE);
 
     /* party query, fight, money, inventory transfer */
     vals[0] = 0x01;

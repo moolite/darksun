@@ -68,6 +68,65 @@ long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item)
     return 0;
 }
 
+static int walkable(const gpl_world *w, int x, int y)
+{
+    return x >= 0 && y >= 0 && x < w->width && y < w->height &&
+           !(w->gmap[y * w->width + x] & 0x40);
+}
+
+/* One greedy step toward (tx,ty), 4-directional, x first. Returns 1 if the
+ * object moved. */
+static int step_toward(gpl_world *w, gpl_object *o, int tx, int ty)
+{
+    int dx = (tx > o->x) - (tx < o->x);
+    int dy = (ty > o->y) - (ty < o->y);
+    if (dx && walkable(w, o->x + dx, o->y)) {
+        o->x += dx;
+        return 1;
+    }
+    if (dy && walkable(w, o->x, o->y + dy)) {
+        o->y += dy;
+        return 1;
+    }
+    return 0;
+}
+
+int gpl_world_tick(gpl_world *w)
+{
+    int i, moved = 0;
+    for (i = 0; i < w->nobjects; i++) {
+        gpl_object *o = &w->objects[i];
+        int tx, ty;
+        if (o->order == GPL_ORDER_NONE)
+            continue;
+        if (o->order == GPL_ORDER_GO || o->order == GPL_ORDER_GOXY) {
+            tx = o->dest_x;
+            ty = o->dest_y;
+        } else {
+            gpl_object *t = find_obj(w, o->target);
+            if (!t) {
+                o->order = GPL_ORDER_NONE;
+                continue;
+            }
+            tx = t->x;
+            ty = t->y;
+            if (o->order == GPL_ORDER_FLEE) {
+                tx = 2 * o->x - tx;
+                ty = 2 * o->y - ty;
+            }
+        }
+        if (o->x == tx && o->y == ty) {
+            o->order = GPL_ORDER_NONE;
+            continue;
+        }
+        if (step_toward(w, o, tx, ty))
+            moved++;
+        if (o->x == tx && o->y == ty)
+            o->order = GPL_ORDER_NONE;
+    }
+    return moved;
+}
+
 static long w_rest(void *ud, int mode)
 {
     gpl_world *w = world_of(ud);
@@ -331,8 +390,8 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
         o = find_obj(w, w->self);
         if (o && n >= 2) {
             o->order = GPL_ORDER_GO;
-            o->x = (int32_t)p[0];
-            o->y = (int32_t)p[1];
+            o->dest_x = (int32_t)p[0];
+            o->dest_y = (int32_t)p[1];
             return 1;
         }
         break;
@@ -340,8 +399,8 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
         o = find_obj(w, (int32_t)p[0]);
         if (o && n >= 3) {
             o->order = GPL_ORDER_GOXY;
-            o->x = (int32_t)p[1];
-            o->y = (int32_t)p[2];
+            o->dest_x = (int32_t)p[1];
+            o->dest_y = (int32_t)p[2];
             return 1;
         }
         break;
