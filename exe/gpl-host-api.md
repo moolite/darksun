@@ -254,9 +254,42 @@ DS2 module offsets come from the jump table at module `0x6c7` (file
 | 51 | `0x01ac` | resident `0xb0:0x2522` twice + ovr13+`0x1e81` | probable: skill/stat roll |
 | 53 | `0x018e` | `0x1a68` tile-center placement | confirmed (docs) |
 
-The remaining arms have no direct calls in their first 0x100 bytes (inline
-field writes or tail jumps into shared bodies); they need `--helper` work on
-their local targets before they can be classified.
+Additional arms (classified from `--code`/`--helper` disassembly):
+
+| code | module | notes | confidence |
+|---:|---:|---|---|
+| 2 | `0x02bf` | `0x7ac`: object byte write via `0x5b0:0x75`, group enumerate | probable |
+| 3 | `0x02cc` | `0x80b`: party/group skill-check loop (d100-style) | probable |
+| 7 | `0x0312` | `0x1322`: 8-byte template + coords/1000 → spawn | probable |
+| 8 | `0x0326` | `0x1547`: loads `MONR`, `/42` → random encounter | confirmed |
+| 14 | `0x03d2` | `0x187c` is a bare `push bp/mov/pop/lret` stub | confirmed no-op |
+| 15 | `0x03f3` | resident `0xb0:0x2535` with 1 (roll-style) | probable |
+| 16 | `0x06c1` | default arm: returns DI | confirmed no-op |
+| 19 | `0x0438` | sets globals `0x13fb=1`, `0x4458=P2`, `0x690=(P3==1)`: mode flags | probable |
+| 20 | `0x045a` | `0x1a15`: loops party table `0x388:0xc33`, counts matches | probable |
+| 21 | `0x0466` | returns word `0x143a` | confirmed |
+| 22/23/24 | `0x046d`/`0x047e`/`0x048f` | applier codes `0xb6`/`0xa2`/`0x9d` | confirmed (docs) |
+| 25 | `0x04c4` | writes byte P2 to `ES:0x308:0x6` | confirmed |
+| 26 | `0x04e0` | `0x1b9f`: coordinate conversion (÷10, ×0x280) + dispatch | probable |
+| 27 | `0x04ef` | `0x1f06`: coordinate digits → shared dispatcher | probable |
+| 28 | `0x0502` | writes P2/P3 to `ES:0x370:0x36/0x34` | confirmed |
+| 29/30 | `0x051f`/`0x0527` | `0x1f45`/`0x1fb7`: far `0:0x3f5a` panel calls with masks 9/0x40/0x28 | probable |
+| 33 | `0x0562` | coordinate conversion (÷1000, <<4) into `0x14d7..` | probable |
+| 34 | `0x0623` | writes P2 byte to `0x4459` | confirmed |
+| 35 | `0x062c` | writes P2 byte to `0x4458` | confirmed |
+| 36 | `0x0635` | resident `0xb8:0x139` (file `0x21929`) | unresolved |
+| 38 | `0x063d` | coords<<4 + resident `0xb8:0x1f3` (`0x219e3`) | probable (coordinate service) |
+| 42/43 | `0x06c1` | default arm: returns DI | confirmed no-op |
+| 44 | `0x04d4` | `0x22e0` | unresolved |
+| 45 | `0x04b1` | `0x22fa` with object | unresolved |
+| 47 | `0x020b` | coordinate conversion of P2 into `0x43d3/0x43d5` | probable |
+| 48 | `0x01da` | object-range guard + `0x2327` with P2/P3 | probable |
+| 50 | `0x06a0` | reads flags `0x14e4`/`0x14e3`, returns 0/1/2 | confirmed |
+| 52 | `0x03da` | writes P2 byte to `0x14e7` | confirmed |
+
+Arms with no direct calls are classified above; the remaining unclassified
+ones (6, 44, 45, 46) involve overlay services that need their own helper
+decompilation.
 
 ## 8. Reimplemented arms (C)
 
@@ -267,19 +300,24 @@ operations:
 | arm(s) | host operation |
 |---|---|
 | DS1 1/4, DS2 1/4 | `rest(mode)` |
-| DS1 2 | `object_byte(object, a2, a3)` |
+| DS1 2, DS2 2 | `object_byte(object, a2, a3)` |
+| DS1 3, DS2 3/15 | `check(object, a2, a3)` |
 | DS1 5 | `activate(object)` |
 | DS1 6 | `effect(a2)` |
-| DS1 7 | `spawn(object, a2, a3)` |
-| DS1 8 | `encounter(object, a2, a3)` |
+| DS1 7, DS2 7 | `spawn(object, a2, a3)` |
+| DS1 8, DS2 8 | `encounter(object, a2, a3)` |
 | DS1 9 | `set_state(object, a2, a3)` |
 | DS1 10/12, DS2 10/12 | `map_flag(a2, a3, 0x40/0x80, set=1)` |
 | DS1 11/13, DS2 11/13 | `map_flag(a2, a3, 0x40/0x80, set=0)` |
 | DS1 17, DS2 17/53 | `place(object, a2, a3)` |
 | DS1 18 | `party_update(object, a2)` |
-| DS1 20 | `count_matching(a2)` |
+| DS1 20, DS2 20 | `count_matching(a2)` |
+| DS2 21 | `get_global()` |
+| DS2 50 | `get_state()` |
+| DS2 14/16/42/43 | no-op (returns 0) |
 | DS1 14/15/16/19 | `apply(code, object, a2, a3)` (unresolved arms) |
 | DS2 5/18/22/23/24/40/41 | `apply(code, object, a2, a3)` |
+| DS2 19/25-30/33-36/38/44/45/47/48/52 | `apply(code, object, a2, a3)` |
 | DS2 31/32 | `chunk_flag(set=1/0, a2, a3)` |
 | DS2 37 | `elevator(object, a2, a3)` |
 | DS2 39 | `send(object, a2, a3)` |
@@ -290,15 +328,32 @@ Hosts implement only the operations they support; missing ones fall through.
 The mapping is unit-tested with a mock host.
 
 
-## 9. Open work
+## 9. World-side implementation
 
-- Classify the remaining DS2 arms without direct calls (2, 3, 7, 8, 14-16,
-  19-30, 33-36, 38, 42-45, 47, 48, 50, 52) via `--helper`/`--overlay` and
-  usage-context mining.
-- DS1 remaining semantics: 14 (interact), 15 (global mode), 16 (module
-  byte), 19 (module flag) need a runtime trace; 3/6/7/18/20 are probable.
-- Implement the world side of the typed operations: object table/record
-  updates, party/NPC records, GMAP bit updates, placement, encounter
-  selection, inventory quantity, panel/mode services.
+`engine/gplworld.{c,h}` provides the first concrete implementation behind the
+typed host operations. `gpl_world_create(arena, w, h)` builds:
+
+- a `w*h` GMAP byte grid (bit `0x40` = blocked, `0x80` = special)
+- an object table (`id`, `x`, `y`, `type`, `flags`, `state`, `byte`)
+- party members (`object`, `type`, `flags`, `hp`)
+- inventory slots (`object`, `item`, `quantity`)
+- global bytes/word, two state flags, chunk-flag bytes, rest/encounter
+  counters, a deterministic LCG for `check`.
+
+`gpl_world_host_init(&host, world)` fills the typed callbacks and installs a
+request entry that routes through `gpl_request_ds1`/`gpl_request_ds2`
+according to `world->game` (1/2). This makes the arms executable end-to-end:
+the new `test_gplworld` drives DS1 flag/place/activate/state/encounter/rest
+arms and DS2 quantity/chunk-flag/send/elevator/state arms, and checks the
+resulting world state.
+
+## 10. Open work
+
+- Remaining unclassified arms: DS2 6, 44, 45, 46 (overlay-service bodies) and
+  DS1 15/16/19 (global-state writes) need targeted helper decompilation or a
+  runtime trace.
+- Extend the world model beyond the first slice: movement orders
+  (hunt/fetch/follow/go/goxy/flee), combat entry, inventory transfer,
+  audio/UI routing.
 - Field numbering for complex accesses is still runtime-built; keep using
   `gpl_vm_set_fields`.
