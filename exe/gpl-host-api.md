@@ -219,15 +219,74 @@ semantics; "probable" means call structure and field constants agree but no
 runtime trace yet; "provisional"/"unresolved" need a DOSBox capture or more
 helper decompilation.
 
+## 7. DS2 arm decompilation (first pass)
 
-## 7. Open work
+DS2 module offsets come from the jump table at module `0x6c7` (file
+`0x8c487`); targets below are resolved with the same overlay procedure.
 
-- Decompile the 53 DS2 arms (the table extractor and `--calls` already
-  resolve their overlay targets).
+| code | module | resolved calls / notes | confidence |
+|---:|---:|---|---|
+| 1 | `0x02b1` | `0xcba` rest-style helper | probable |
+| 2 | `0x02bf` | `0x7ac` | unresolved |
+| 3 | `0x02cc` | `0x80b` | unresolved |
+| 4 | `0x02e0` | rest variant (no calls) | probable |
+| 5 | `0x02e8` | pushes `0x660`,`0x39` → shared applier `0x1a68` | confirmed (docs) |
+| 6 | `0x02f9` | ovr13+`0x1856`, ovr18+`0x2546`, ovr13+`0x19f8` | unresolved |
+| 7 | `0x0312` | `0x1322` | unresolved |
+| 8 | `0x0326` | `0x1547` | unresolved |
+| 9 | `0x0339` | `0x17b1` (object table), enumerator `0xc8:0xd94` (res `0x23394`) | confirmed |
+| 17 | `0x03fd` | jmp `0x6c1` guard; ovr37+`0x1073` placement | confirmed |
+| 18 | `0x0427` | applier set (no direct calls) | confirmed (docs) |
+| 22/23/24 | `0x046d`/`0x047e`/`0x048f` | appliers | confirmed (docs) |
+| 31 | `0x052f` | resident `0x1ad47` | confirmed: flag-matrix OR |
+| 32 | `0x053f` | resident `0x1ad78` | confirmed: flag-matrix AND-out |
+| 37 | `0x0657` | `0x284d`, resident `0x1611b`, `0x1d2e` | confirmed: elevator |
+| 39 | `0x03e3` | direct field writes | confirmed: send/move |
+| 40/41 | `0x04a0`/`0x054f` | appliers | confirmed (docs) |
+| 46 | `0x025e` | ovr30+`0xc21`, ovr13+`0x1bba`, `0x18cd`, `0x1a68`, ovr4+`0x24c7` | unresolved |
+| 49 | `0x01fb` | direct quantity write | confirmed |
+| 51 | `0x01ac` | resident `0xb0:0x2522` twice + ovr13+`0x1e81` | probable: skill/stat roll |
+| 53 | `0x018e` | `0x1a68` tile-center placement | confirmed (docs) |
+
+The remaining arms have no direct calls in their first 0x100 bytes (inline
+field writes or tail jumps into shared bodies); they need `--helper` work on
+their local targets before they can be classified.
+
+## 8. Reimplemented arms (C)
+
+`gpl_request_ds1()` and `gpl_request_ds2()` in `engine/src/gpl/gplhost.c`
+are the C reimplementation of the dispatch layer. They call the typed host
+operations:
+
+| arm(s) | host operation |
+|---|---|
+| DS1 1/4, DS2 1/4 | `rest(mode)` |
+| DS1 5 | `activate(object)` |
+| DS1 8 | `encounter(object, a2, a3)` |
+| DS1 9 | `set_state(object, a2, a3)` |
+| DS1 10/12 | `map_flag(a2, a3, 0x40/0x80, set=1)` |
+| DS1 11/13 | `map_flag(a2, a3, 0x40/0x80, set=0)` |
+| DS1 17, DS2 17/53 | `place(object, a2, a3)` |
+| DS2 5/18/22/23/24/40/41 | `apply(code, object, a2, a3)` |
+| DS2 31/32 | `chunk_flag(set=1/0, a2, a3)` |
+| DS2 37 | `elevator(object, a2, a3)` |
+| DS2 39 | `send(object, a2, a3)` |
+| DS2 49 | `set_quantity(object, a2, a3)` |
+| anything else | raw `request`, then `arm_unknown`, then 0 |
+
+Hosts implement only the operations they support; missing ones fall through.
+The mapping is unit-tested with a mock host.
+
+
+## 9. Open work
+
+- Finish the DS2 arms with no direct calls (inline writes / shared bodies)
+  via `--helper` and tail-jump following.
 - Name the unresolved DS1 arms (6, 7, 14, 15, 16, 19) via runtime capture or
   deeper helper analysis.
-- Implement the resident services behind `service`: object activate/state,
-  movement orders (hunt/fetch/follow/go/goxy/flee), party enumeration,
-  inventory transfer, combat entry, elevation, sound/picture routing.
+- Implement the typed host operations behind the reimplemented arms:
+  object activate/state, movement orders (hunt/fetch/follow/go/goxy/flee),
+  party enumeration, inventory transfer, combat entry, elevation, sound/
+  picture routing.
 - Field numbering for complex accesses is still runtime-built; keep using
   `gpl_vm_set_fields`.
