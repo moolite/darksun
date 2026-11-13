@@ -282,6 +282,13 @@ static long w_combat(void *ud, int32_t object, long a2, long a3)
     return 1;
 }
 
+static long w_interaction_mode(void *ud, int mode)
+{
+    gpl_world *w = world_of(ud);
+    w->interaction_mode = mode;
+    return 1;
+}
+
 /* Engine services: movement orders, inventory transfer, money, queries. */
 static long w_service(void *ud, unsigned op, const long *p, int n)
 {
@@ -449,6 +456,7 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->get_state = w_get_state;
     host->query_record = w_query_record;
     host->combat = w_combat;
+    host->interaction_mode = w_interaction_mode;
     host->service = w_service;
     host->elevator = w_elevator;
     host->send = w_send;

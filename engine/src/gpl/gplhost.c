@@ -70,8 +70,12 @@ long gpl_request_ds1(gpl_host *h, int code, int32_t object, long a2, long a3)
         if (h->check)
             return h->check(h->ud, object, a2, a3);
         break;
+    case 15: /* store 1 into mode/saved-mode (DGROUP 0x11b8/0x4c25) and
+              * run the mode router: force walk mode */
+        if (h->interaction_mode)
+            return h->interaction_mode(h->ud, 1);
+        break;
     case 14: /* use/interact with the current object; args ignored */
-    case 15: /* set a global mode + engine call */
     case 16: /* set a module-global byte (P2) */
     case 19: /* set a module flag word */
         if (h->apply)

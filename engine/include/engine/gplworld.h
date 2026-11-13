@@ -74,6 +74,7 @@ typedef struct gpl_world {
     int resting;
     int encounters;
     int in_combat;
+    int interaction_mode; /* DGROUP 0x11b8 equivalent */
     long money;
     int32_t self; /* current object set by GPL setother (0x41) */
     long last_effect;
