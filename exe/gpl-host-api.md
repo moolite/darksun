@@ -123,7 +123,7 @@ is not yet decoded for every arm; documented ones are marked.
 | 33 | `0x0562` | |
 | 34 | `0x0623` | |
 | 35 | `0x062c` | |
-| 36 | `0x0635` | |
+| 36 | `0x0635` | set entity target (docs `gpl-bytecode.md`); resident `0xb8:0x139` pushes viewport globals into `0x262c`/`0x21ba` services | probable |
 | 37 | `0x0657` | elevator operate (3-case) |
 | 38 | `0x063d` | |
 | 39 | `0x03e3` | send/move to destination |
@@ -133,7 +133,7 @@ is not yet decoded for every arm; documented ones are marked.
 | 43 | `0x06c1` | default/no-op arm |
 | 44 | `0x04d4` | |
 | 45 | `0x04b1` | |
-| 46 | `0x025e` | |
+| 46 | `0x025e` | coordinate/placement chain: `0x18cd` (÷1000, <<4+8), overlay 30/13/4 bodies | probable: packed-coordinate placement |
 | 47 | `0x020b` | |
 | 48 | `0x01da` | |
 | 49 | `0x01fb` | quantity set; pair-carrying applier |
@@ -250,7 +250,7 @@ DS2 module offsets come from the jump table at module `0x6c7` (file
 | 37 | `0x0657` | `0x284d`, resident `0x1611b`, `0x1d2e` | confirmed: elevator |
 | 39 | `0x03e3` | direct field writes | confirmed: send/move |
 | 40/41 | `0x04a0`/`0x054f` | appliers | confirmed (docs) |
-| 46 | `0x025e` | ovr30+`0xc21`, ovr13+`0x1bba`, `0x18cd`, `0x1a68`, ovr4+`0x24c7` | unresolved |
+| 46 | `0x025e` | ovr30+`0xc21`, ovr13+`0x1bba`, `0x18cd`, `0x1a68`, ovr4+`0x24c7` | probable: packed-coordinate placement |
 | 49 | `0x01fb` | direct quantity write | confirmed |
 | 51 | `0x01ac` | resident `0xb0:0x2522` twice + ovr13+`0x1e81` | probable: skill/stat roll |
 | 53 | `0x018e` | `0x1a68` tile-center placement | confirmed (docs) |
@@ -278,7 +278,7 @@ Additional arms (classified from `--code`/`--helper` disassembly):
 | 33 | `0x0562` | coordinate conversion (÷1000, <<4) into `0x14d7..` | probable |
 | 34 | `0x0623` | writes P2 byte to `0x4459` | confirmed |
 | 35 | `0x062c` | writes P2 byte to `0x4458` | confirmed |
-| 36 | `0x0635` | resident `0xb8:0x139` (file `0x21929`) | unresolved |
+| 36 | `0x0635` | resident `0xb8:0x139` (file `0x21929`) | probable: set entity target (docs) |
 | 38 | `0x063d` | coords<<4 + resident `0xb8:0x1f3` (`0x219e3`) | probable (coordinate service) |
 | 42/43 | `0x06c1` | default arm: returns DI | confirmed no-op |
 | 44 | `0x04d4` | `0x22e0`: if global `0x13f7`, resident `0xb8:0xafa` (`0x222ea`) with P2 | probable: conditional service |
@@ -402,8 +402,9 @@ request call to chunk 2/136/141 (or capture a pre-trigger state).
 
 ## 11. Open work
 
-- Remaining unresolved arms: DS2 36 and 46 need targeted helper
-  decompilation or a runtime trace.
+- Live-confirmation gaps: DS1 14 (interact), DS2 36 (set entity target) and
+  DS2 46 (packed-coordinate placement) are classified but still marked
+  probable/provisional.
 - Extend the world model beyond the first slice: 8-directional/wall-follow
   path repair, combat rounds, audio/UI routing, and the remaining
   field-numbered setrecord/search semantics.
