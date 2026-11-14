@@ -57,6 +57,8 @@ struct gpl_vm {
     void *input_ud;
     gpl_vm_picture_fn picture_fn;
     void *picture_ud;
+    gpl_vm_media_fn media_fn;
+    void *media_ud;
     /* Deferred input (0x42..0x44): remembered sink, written by
      * gpl_vm_supply_input once the UI has the value. */
     int in_pending;
@@ -130,6 +132,12 @@ void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn)
 {
     v->menu_fn = fn;
     v->menu_ud = ud;
+}
+
+void gpl_vm_set_media(gpl_vm *v, void *ud, gpl_vm_media_fn fn)
+{
+    v->media_fn = fn;
+    v->media_ud = ud;
 }
 
 void gpl_vm_set_picture(gpl_vm *v, void *ud, gpl_vm_picture_fn fn)
@@ -1213,6 +1221,15 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             v->picture_fn(v->picture_ud, (int32_t)vals[0], (long)pc);
         else if (v->effect)
             v->effect(v->effect_ud, op, "gpl showpic", (long)pc);
+        break;
+    case 0x5D: /* sound: one id */
+    case 0x5F: /* music: one id */
+    case 0x5E: /* tport: destination parameters */
+        if (v->media_fn)
+            v->media_fn(v->media_ud, op, vals, np, (long)pc);
+        else if (v->effect)
+            v->effect(v->effect_ud, op,
+                      gpl_opcode_name(op) ? gpl_opcode_name(op) : "??", pc);
         break;
     case 0x2A: /* clearpic: drop the card */
         if (v->picture_fn)

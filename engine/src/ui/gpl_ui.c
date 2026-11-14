@@ -164,6 +164,41 @@ static void picture_cb(void *ud, int32_t picture, long pc)
                   pc, "showpic");
 }
 
+static void media_cb(void *ud, unsigned opcode, const long *params,
+                     int nparams, long pc)
+{
+    gpl_ui *b = ud;
+    char label[UI_CONSOLE_MAX_COLS + 1];
+    (void)nparams;
+    if (!b->u)
+        return;
+    if (opcode == 0x5D) { /* sound */
+        b->sound = (int)params[0];
+        snprintf(b->media_status, sizeof(b->media_status), "SOUND %d", b->sound);
+        ui_signal_add(b->u, UI_SIGNAL_MEDIA, (int)opcode, params[0], 0, 0, pc,
+                      b->media_status);
+        gpl_ui_write(b, b->media_status);
+        gpl_ui_newline(b);
+        return;
+    }
+    if (opcode == 0x5F) { /* music */
+        b->music = (int)params[0];
+        snprintf(b->media_status, sizeof(b->media_status), "MUSIC %d", b->music);
+        ui_signal_add(b->u, UI_SIGNAL_MEDIA, (int)opcode, params[0], 0, 0, pc,
+                      b->media_status);
+        gpl_ui_write(b, b->media_status);
+        gpl_ui_newline(b);
+        return;
+    }
+    /* 0x5E tport: a transition card instead of a real screen change */
+    snprintf(label, sizeof(label), "TRAVEL %ld,%ld", params[0],
+             nparams > 1 ? params[1] : 0L);
+    ui_transition_open(b->u, &b->transition, label, 12);
+    ui_signal_add(b->u, UI_SIGNAL_MEDIA, (int)opcode,
+                  nparams > 0 ? params[0] : 0, nparams > 1 ? params[1] : 0,
+                  nparams > 2 ? params[2] : 0, pc, label);
+}
+
 ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
 {
     memset(b, 0, sizeof(*b));
@@ -180,6 +215,7 @@ ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
         gpl_vm_set_menu(vm, b, menu_cb);
         gpl_vm_set_input(vm, b, input_cb);
         gpl_vm_set_picture(vm, b, picture_cb);
+        gpl_vm_set_media(vm, b, media_cb);
         gpl_vm_set_effects(vm, b, effect_cb);
         b->effects_installed = 1;
         b->installed = 1;
@@ -196,6 +232,7 @@ void gpl_ui_detach(gpl_ui *b)
         gpl_vm_set_menu(b->vm, NULL, NULL);
         gpl_vm_set_input(b->vm, NULL, NULL);
         gpl_vm_set_picture(b->vm, NULL, NULL);
+        gpl_vm_set_media(b->vm, NULL, NULL);
         if (b->effects_installed)
             gpl_vm_set_effects(b->vm, NULL, NULL);
         b->effects_installed = 0;
@@ -215,6 +252,8 @@ void gpl_ui_detach(gpl_ui *b)
     if (b->picture.open && b->u)
         ui_picture_close(b->u, &b->picture);
     b->picture.id = -1;
+    if (b->transition.open && b->u)
+        ui_transition_close(b->u, &b->transition);
     b->u = NULL;
     b->vm = NULL;
     b->console = NULL;
@@ -369,4 +408,38 @@ int gpl_ui_picture_id(const gpl_ui *b)
 int gpl_ui_picture_pending(const gpl_ui *b)
 {
     return b->picture.open;
+}
+
+const char *gpl_ui_media_status(const gpl_ui *b)
+{
+    return b->media_status;
+}
+
+int gpl_ui_media_sound(const gpl_ui *b)
+{
+    return b->sound;
+}
+
+int gpl_ui_media_music(const gpl_ui *b)
+{
+    return b->music;
+}
+
+int gpl_ui_transition_pending(const gpl_ui *b)
+{
+    return b->transition.open;
+}
+
+int gpl_ui_transition_tick(gpl_ui *b)
+{
+    if (!b->transition.open)
+        return 1;
+    if (!ui_transition_tick(&b->transition))
+        return 0;
+    if (b->u) {
+        ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x5E, 0, 0, 0, 0,
+                      "tport done");
+        ui_transition_close(b->u, &b->transition);
+    }
+    return 1;
 }

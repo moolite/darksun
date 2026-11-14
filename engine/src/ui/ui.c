@@ -372,6 +372,72 @@ const char *ui_input_text(const ui_input *in)
     return in->text;
 }
 
+int ui_transition_open(ui *u, ui_transition *t, const char *label, int frames)
+{
+    ui_panel *panel;
+    memset(t, 0, sizeof(*t));
+    if (label) {
+        strncpy(t->label, label, sizeof(t->label) - 1);
+        t->label[sizeof(t->label) - 1] = '\0';
+    }
+    if (frames < 0)
+        frames = 0;
+    t->frames = frames;
+    t->total = frames;
+    panel = ui_push(u, UI_PANEL_STATUS, 8, u->h / 2 - 16, u->w - 16, 32,
+                    "TRANSITION");
+    if (!panel)
+        return 0;
+    t->open = 1;
+    u->transition = t;
+    return 1;
+}
+
+void ui_transition_close(ui *u, ui_transition *t)
+{
+    ui_panel *panel = ui_top(u);
+    if (u->transition == t)
+        u->transition = NULL;
+    if (panel && panel->kind == UI_PANEL_STATUS)
+        ui_pop(u);
+    t->open = 0;
+}
+
+int ui_transition_tick(ui_transition *t)
+{
+    if (!t->open)
+        return 1;
+    if (t->frames > 0)
+        t->frames--;
+    if (t->frames == 0)
+        t->open = 0;
+    return t->frames == 0;
+}
+
+int ui_transition_done(const ui_transition *t)
+{
+    return !t->open || t->frames == 0;
+}
+
+void ui_transition_render(ui *u, const ui_transition *t)
+{
+    ui_panel *panel = ui_top(u);
+    char bar[UI_CONSOLE_MAX_COLS + 1];
+    int n, filled, i;
+    if (!panel || panel->kind != UI_PANEL_STATUS || !t)
+        return;
+    ui_text(u, panel->x + 3, panel->y + 2,
+            t->label[0] ? t->label : "TRANSITION", u->fg);
+    n = panel->w - 8;
+    if (n > UI_CONSOLE_MAX_COLS)
+        n = UI_CONSOLE_MAX_COLS;
+    filled = t->total > 0 ? (t->total - t->frames) * n / t->total : n;
+    for (i = 0; i < n; i++)
+        bar[i] = i < filled ? '=' : '-';
+    bar[n > 0 ? n : 0] = '\0';
+    ui_text(u, panel->x + 3, panel->y + 12, bar, u->border);
+}
+
 int ui_wait_open(ui *u, ui_wait *w, const char *prompt, int frames)
 {
     ui_panel *p;
@@ -650,6 +716,8 @@ void ui_render(ui *u)
         ui_picture_render(u, u->picture);
     } else if (p->kind == UI_PANEL_STATUS && u->wait) {
         ui_wait_render(u, u->wait);
+    } else if (p->kind == UI_PANEL_STATUS && u->transition) {
+        ui_transition_render(u, u->transition);
     } else if (p->kind == UI_PANEL_CONSOLE || p->kind == UI_PANEL_SIGNAL) {
         int rows = (p->h - 12) / UI_TEXT_HEIGHT;
         int start = p->nlines > rows ? p->nlines - rows : 0;

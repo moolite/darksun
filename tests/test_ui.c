@@ -264,6 +264,31 @@ int main(void)
         assert(!pic.open && ui_depth(&u) == 0);
     }
 
+    /* transition card: label, progress bar, ticks down */
+    {
+        ui_transition t;
+        int lit = 0;
+        assert(ui_transition_open(&u, &t, "TRAVEL -2,-3", 2) == 1);
+        assert(t.open && t.frames == 2 && t.total == 2);
+        assert(strcmp(ui_top(&u)->title, "TRANSITION") == 0);
+        ui_clear(&u, 0);
+        ui_render(&u);
+        for (int k = 0; k < 320 * 200; k++)
+            lit += frame[k] != 0;
+        assert(lit > 0);
+        assert(ui_transition_done(&t) == 0);
+        assert(ui_transition_tick(&t) == 0 && t.frames == 1);
+        ui_render(&u);
+        assert(ui_transition_tick(&t) == 1 && t.frames == 0);
+        assert(ui_transition_done(&t) == 1 && !t.open);
+        ui_transition_close(&u, &t);
+        assert(u.transition == NULL && ui_depth(&u) == 0);
+        /* a zero-length transition is done immediately */
+        assert(ui_transition_open(&u, &t, "NOW", 0) == 1);
+        assert(ui_transition_done(&t) == 1);
+        ui_transition_close(&u, &t);
+    }
+
     printf("test_ui: OK\n");
     return 0;
 }

@@ -326,6 +326,50 @@ int main(void)
         assert(gpl_ui_picture_pending(&b) == 0);
     }
 
+    /* sound/music update the media status; tport shows a transition card */
+    {
+        uint8_t snd[] = {0x19, 0x5D, 0x8f, 0x0a, 0x00};
+        uint8_t mus[] = {0x19, 0x5F, 0x8f, 0x03, 0x00};
+        uint8_t tp[] = {0x19, 0x5E, 0x8f, 0x01, 0x8f, 0x02, 0x8f, 0x03,
+                        0x8f, 0x04, 0x8f, 0x05, 0x00};
+        int console_before, sig_before;
+
+        /* re-attach if an earlier block detached the bridge */
+        if (!b.installed)
+            assert(gpl_ui_attach(&b, &u, v) == p);
+
+        console_before = ui_console_lines(p);
+        sig_before = ui_signal_count(&u);
+        assert(gpl_vm_run_code(v, snd, sizeof(snd), 1) == 0);
+        assert(gpl_ui_media_sound(&b) == 10);
+        assert(strcmp(gpl_ui_media_status(&b), "SOUND 10") == 0);
+        assert(ui_console_lines(p) == console_before + 1);
+        assert(strcmp(ui_console_line(p, console_before), "SOUND 10") == 0);
+        assert(ui_signal_at(&u, sig_before)->kind == UI_SIGNAL_MEDIA);
+        assert(ui_signal_at(&u, sig_before)->code == 0x5d);
+
+        assert(gpl_vm_run_code(v, mus, sizeof(mus), 1) == 0);
+        assert(gpl_ui_media_music(&b) == 3);
+        assert(strcmp(gpl_ui_media_status(&b), "MUSIC 3") == 0);
+
+        assert(gpl_vm_run_code(v, tp, sizeof(tp), 1) == 0);
+        assert(gpl_ui_transition_pending(&b) == 1);
+        assert(strcmp(b.transition.label, "TRAVEL 1,2") == 0);
+        assert(ui_top(&u)->kind == UI_PANEL_STATUS);
+        ui_clear(&u, 0);
+        ui_render(&u);
+        {
+            int guard = 0;
+            while (!gpl_ui_transition_tick(&b) && guard++ < 1000)
+                ;
+            assert(guard < 1000);
+        }
+        assert(gpl_ui_transition_pending(&b) == 0);
+        assert(u.transition == NULL);
+        assert(ui_signal_at(&u, ui_signal_count(&u) - 1)->kind ==
+               UI_SIGNAL_MEDIA);
+    }
+
     printf("test_gplui: OK\n");
     return 0;
 }

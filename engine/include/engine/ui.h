@@ -119,6 +119,14 @@ typedef struct ui_picture {
     int open;
 } ui_picture;
 
+/* Transition card (tport): a labelled card shown while the screen changes. */
+typedef struct ui_transition {
+    char label[UI_CONSOLE_MAX_COLS + 1];
+    int frames;
+    int total;
+    int open;
+} ui_transition;
+
 /* Countdown panel (wait). */
 typedef struct ui_wait {
     char prompt[UI_MENU_ITEM_LEN];
@@ -139,6 +147,7 @@ typedef struct ui {
     ui_input *input; /* input prompt panel content, may be NULL */
     ui_wait *wait;   /* countdown panel content, may be NULL */
     ui_picture *picture; /* picture card content, may be NULL */
+    ui_transition *transition; /* transition card content, may be NULL */
 } ui;
 
 /* Bind the UI to an 8-bit indexed framebuffer. */
@@ -205,6 +214,14 @@ const char *ui_input_text(const ui_input *in);
 int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption);
 void ui_picture_close(ui *u, ui_picture *p);
 void ui_picture_render(ui *u, const ui_picture *p);
+
+/* Transition card for tport: label plus a fade/progress bar, ticked down.
+ * ui_transition_tick returns 1 when it has run its course. */
+int ui_transition_open(ui *u, ui_transition *t, const char *label, int frames);
+void ui_transition_close(ui *u, ui_transition *t);
+int ui_transition_tick(ui_transition *t);
+int ui_transition_done(const ui_transition *t);
+void ui_transition_render(ui *u, const ui_transition *t);
 
 /* Countdown panel for wait. ui_wait_tick decrements and returns 1 at zero. */
 int ui_wait_open(ui *u, ui_wait *w, const char *prompt, int frames);

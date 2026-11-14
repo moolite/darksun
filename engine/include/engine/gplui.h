@@ -31,6 +31,10 @@ typedef struct gpl_ui {
     ui_wait wait;
     /* picture (0x54/0x2A) */
     ui_picture picture;
+    /* media: sound (0x5D), tport (0x5E), music (0x5F) */
+    ui_transition transition;
+    int sound, music; /* last ids, -1 when none */
+    char media_status[UI_CONSOLE_MAX_COLS + 1];
     int effects_installed;
 } gpl_ui;
 
@@ -83,5 +87,14 @@ int gpl_ui_wait_tick(gpl_ui *b);
  * clears the card; gpl_ui_picture_id is -1 when nothing is shown. */
 int gpl_ui_picture_id(const gpl_ui *b);
 int gpl_ui_picture_pending(const gpl_ui *b);
+
+/* Media stubs: sound/music only update a status line (and the log); tport
+ * opens a transition card. gpl_ui_media_status is the last status text,
+ * gpl_ui_media_sound/music the last ids (-1 when unset). */
+const char *gpl_ui_media_status(const gpl_ui *b);
+int gpl_ui_media_sound(const gpl_ui *b);
+int gpl_ui_media_music(const gpl_ui *b);
+int gpl_ui_transition_pending(const gpl_ui *b);
+int gpl_ui_transition_tick(gpl_ui *b);
 
 #endif
