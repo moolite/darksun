@@ -29,6 +29,8 @@ typedef struct gpl_ui {
     ui_input yn;
     int yn_pending;
     ui_wait wait;
+    /* picture (0x54/0x2A) */
+    ui_picture picture;
     int effects_installed;
 } gpl_ui;
 
@@ -76,5 +78,10 @@ int gpl_ui_yn_key(gpl_ui *b, int key);
 int gpl_ui_yn_answer(const gpl_ui *b);
 int gpl_ui_wait_pending(const gpl_ui *b);
 int gpl_ui_wait_tick(gpl_ui *b);
+
+/* Picture card (showpic 0x54 / clearpic 0x2A). The VM callback opens or
+ * clears the card; gpl_ui_picture_id is -1 when nothing is shown. */
+int gpl_ui_picture_id(const gpl_ui *b);
+int gpl_ui_picture_pending(const gpl_ui *b);
 
 #endif

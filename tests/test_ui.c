@@ -240,6 +240,30 @@ int main(void)
         (void)k;
     }
 
+    /* picture card: id + placeholder art, cleared on request */
+    {
+        ui_picture pic;
+        int lit;
+        assert(ui_picture_open(&u, &pic, 42, "CARD") == 1);
+        assert(pic.open && pic.id == 42);
+        assert(strcmp(pic.caption, "CARD") == 0);
+        assert(ui_top(&u)->kind == UI_PANEL_PICTURE);
+        assert(strcmp(ui_top(&u)->title, "PICTURE") == 0);
+        ui_clear(&u, 0);
+        ui_render(&u);
+        /* the placeholder art block is drawn, not just the frame */
+        lit = 0;
+        for (int k = 0; k < 320 * 200; k++)
+            lit += frame[k] != 0;
+        assert(lit > 100);
+        ui_picture_close(&u, &pic);
+        assert(!pic.open && pic.id == -1);
+        assert(ui_depth(&u) == 0 && u.picture == NULL);
+        /* a negative id clears instead of opening */
+        assert(ui_picture_open(&u, &pic, -1, NULL) == 0);
+        assert(!pic.open && ui_depth(&u) == 0);
+    }
+
     printf("test_ui: OK\n");
     return 0;
 }

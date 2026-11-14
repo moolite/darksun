@@ -147,6 +147,23 @@ static int effect_cb(void *ud, unsigned opcode, const char *name, long pc)
     return 0;
 }
 
+static void picture_cb(void *ud, int32_t picture, long pc)
+{
+    gpl_ui *b = ud;
+    if (!b->u)
+        return;
+    if (picture < 0) {
+        ui_picture_close(b->u, &b->picture);
+        ui_signal_add(b->u, UI_SIGNAL_PICTURE, -1, -1, 0, 0, pc, "clearpic");
+        return;
+    }
+    b->picture.id = -1;
+    b->picture.open = 0;
+    ui_picture_open(b->u, &b->picture, (int)picture, "");
+    ui_signal_add(b->u, UI_SIGNAL_PICTURE, (int)picture, (long)picture, 0, 0,
+                  pc, "showpic");
+}
+
 ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
 {
     memset(b, 0, sizeof(*b));
@@ -162,6 +179,7 @@ ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
         gpl_vm_set_text(vm, b, text_cb);
         gpl_vm_set_menu(vm, b, menu_cb);
         gpl_vm_set_input(vm, b, input_cb);
+        gpl_vm_set_picture(vm, b, picture_cb);
         gpl_vm_set_effects(vm, b, effect_cb);
         b->effects_installed = 1;
         b->installed = 1;
@@ -177,6 +195,7 @@ void gpl_ui_detach(gpl_ui *b)
         gpl_vm_set_text(b->vm, NULL, NULL);
         gpl_vm_set_menu(b->vm, NULL, NULL);
         gpl_vm_set_input(b->vm, NULL, NULL);
+        gpl_vm_set_picture(b->vm, NULL, NULL);
         if (b->effects_installed)
             gpl_vm_set_effects(b->vm, NULL, NULL);
         b->effects_installed = 0;
@@ -193,6 +212,9 @@ void gpl_ui_detach(gpl_ui *b)
     b->yn_pending = 0;
     if (b->wait.open && b->u)
         ui_wait_close(b->u, &b->wait);
+    if (b->picture.open && b->u)
+        ui_picture_close(b->u, &b->picture);
+    b->picture.id = -1;
     b->u = NULL;
     b->vm = NULL;
     b->console = NULL;
@@ -337,4 +359,14 @@ int gpl_ui_wait_tick(gpl_ui *b)
         ui_wait_close(b->u, &b->wait);
     }
     return 1;
+}
+
+int gpl_ui_picture_id(const gpl_ui *b)
+{
+    return b->picture.open ? b->picture.id : -1;
+}
+
+int gpl_ui_picture_pending(const gpl_ui *b)
+{
+    return b->picture.open;
 }

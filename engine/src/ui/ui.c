@@ -436,6 +436,62 @@ void ui_wait_render(ui *u, const ui_wait *w)
     ui_text(u, p->x + 3, p->y + 10, bar, u->border);
 }
 
+int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
+{
+    ui_panel *panel;
+    memset(p, 0, sizeof(*p));
+    p->id = id;
+    if (caption) {
+        strncpy(p->caption, caption, sizeof(p->caption) - 1);
+        p->caption[sizeof(p->caption) - 1] = '\0';
+    }
+    if (id < 0)
+        return 0; /* clear: nothing to show */
+    panel = ui_push(u, UI_PANEL_PICTURE, 8, 8, u->w - 16, u->h - 16,
+                    "PICTURE");
+    if (!panel)
+        return 0;
+    p->open = 1;
+    u->picture = p;
+    return 1;
+}
+
+void ui_picture_close(ui *u, ui_picture *p)
+{
+    ui_panel *panel = ui_top(u);
+    if (u->picture == p)
+        u->picture = NULL;
+    if (panel && panel->kind == UI_PANEL_PICTURE)
+        ui_pop(u);
+    p->open = 0;
+    p->id = -1;
+}
+
+void ui_picture_render(ui *u, const ui_picture *p)
+{
+    ui_panel *panel = ui_top(u);
+    int x, y, w, h, i, j;
+    char label[UI_MENU_ITEM_LEN + 16];
+    if (!panel || panel->kind != UI_PANEL_PICTURE || !p || p->id < 0)
+        return;
+    /* placeholder art: a filled block with a diagonal hatch */
+    w = panel->w - 12;
+    h = panel->h - 34;
+    if (h > 96)
+        h = 96;
+    x = panel->x + 6;
+    y = panel->y + 10;
+    if (w > 0 && h > 0) {
+        ui_rect_frame(u, x, y, w, h, u->border);
+        for (j = 0; j < h; j += 4)
+            for (i = 0; i < w; i += 4)
+                ui_rect(u, x + i + (j / 4) % 4, y + j, 2, 2, u->border);
+    }
+    snprintf(label, sizeof(label), "#%d%s%s", p->id,
+             p->caption[0] ? " " : "", p->caption);
+    ui_text(u, x, y + h + 4, label, u->fg);
+}
+
 static int menu_rows(const ui_panel *p)
 {
     int rows = (p->h - 12) / 8; /* 5 px glyph + 3 px gap */
@@ -590,6 +646,8 @@ void ui_render(ui *u)
             ui_text(u, p->x + 4 + ui_text_width(u->input->text), p->y + 16,
                     "_", u->border);
         }
+    } else if (p->kind == UI_PANEL_PICTURE && u->picture) {
+        ui_picture_render(u, u->picture);
     } else if (p->kind == UI_PANEL_STATUS && u->wait) {
         ui_wait_render(u, u->wait);
     } else if (p->kind == UI_PANEL_CONSOLE || p->kind == UI_PANEL_SIGNAL) {

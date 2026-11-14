@@ -112,6 +112,13 @@ typedef struct ui_input {
     int open;
 } ui_input;
 
+/* Picture card (showpic): the id plus a placeholder art block. */
+typedef struct ui_picture {
+    int id;   /* card id, -1 when nothing is shown */
+    char caption[UI_MENU_ITEM_LEN];
+    int open;
+} ui_picture;
+
 /* Countdown panel (wait). */
 typedef struct ui_wait {
     char prompt[UI_MENU_ITEM_LEN];
@@ -131,6 +138,7 @@ typedef struct ui {
     ui_menu *menu;   /* menu panel content drawn by ui_render, may be NULL */
     ui_input *input; /* input prompt panel content, may be NULL */
     ui_wait *wait;   /* countdown panel content, may be NULL */
+    ui_picture *picture; /* picture card content, may be NULL */
 } ui;
 
 /* Bind the UI to an 8-bit indexed framebuffer. */
@@ -191,6 +199,12 @@ int ui_input_key(ui_input *in, int key);
 int ui_input_char(ui_input *in, int ch);
 int ui_input_submit(ui_input *in, const char *text);
 const char *ui_input_text(const ui_input *in);
+
+/* Picture card panel for showpic: id plus a placeholder art block.
+ * ui_picture_open with id < 0 clears the card. */
+int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption);
+void ui_picture_close(ui *u, ui_picture *p);
+void ui_picture_render(ui *u, const ui_picture *p);
 
 /* Countdown panel for wait. ui_wait_tick decrements and returns 1 at zero. */
 int ui_wait_open(ui *u, ui_wait *w, const char *prompt, int frames);

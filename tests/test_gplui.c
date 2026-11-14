@@ -294,6 +294,38 @@ int main(void)
         assert(u.wait == NULL);
     }
 
+    /* showpic opens a card with its id; clearpic closes it */
+    {
+        uint8_t show[] = {0x19, 0x54, 0x8f, 0x05, 0x00};
+        uint8_t clear[] = {0x19, 0x2A, 0x00};
+        int sig_before;
+
+        sig_before = ui_signal_count(&u);
+        assert(gpl_vm_run_code(v, show, sizeof(show), 1) == 0);
+        assert(gpl_ui_picture_pending(&b) == 1);
+        assert(gpl_ui_picture_id(&b) == 5);
+        assert(ui_top(&u)->kind == UI_PANEL_PICTURE);
+        assert(ui_signal_at(&u, sig_before)->kind == UI_SIGNAL_PICTURE);
+        assert(ui_signal_at(&u, sig_before)->code == 5);
+
+        ui_clear(&u, 0);
+        ui_render(&u);
+
+        assert(gpl_vm_run_code(v, clear, sizeof(clear), 1) == 0);
+        assert(gpl_ui_picture_pending(&b) == 0);
+        assert(gpl_ui_picture_id(&b) == -1);
+        assert(u.picture == NULL);
+        assert(ui_signal_at(&u, ui_signal_count(&u) - 1)->kind ==
+               UI_SIGNAL_PICTURE);
+        assert(ui_signal_at(&u, ui_signal_count(&u) - 1)->code == -1);
+
+        /* detach also drops a card left on screen */
+        assert(gpl_vm_run_code(v, show, sizeof(show), 1) == 0);
+        assert(gpl_ui_picture_pending(&b) == 1);
+        gpl_ui_detach(&b);
+        assert(gpl_ui_picture_pending(&b) == 0);
+    }
+
     printf("test_gplui: OK\n");
     return 0;
 }

@@ -48,6 +48,10 @@ typedef int (*gpl_vm_menu_fn)(void *ud, const char *title,
 typedef int (*gpl_vm_input_fn)(void *ud, unsigned opcode, char *out,
                                size_t cap, long pc);
 
+/* Picture service for showpic (0x54) / clearpic (0x2A). `picture` is the
+ * decoded card id, or -1 to clear the shown picture. */
+typedef void (*gpl_vm_picture_fn)(void *ud, int32_t picture, long pc);
+
 gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata);
 
 /* Run chunk `chunk_id` from instruction offset `entry`. Returns 0 when
@@ -73,6 +77,7 @@ void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn);
 void gpl_vm_set_fields(gpl_vm *v, void *ud, gpl_vm_field_fn fn);
 void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn);
 void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn);
+void gpl_vm_set_picture(gpl_vm *v, void *ud, gpl_vm_picture_fn fn);
 
 /* Deferred input. When input_fn returns 0 for InputString/Number/Money the
  * VM remembers the destination sink; gpl_vm_supply_input writes it once the
