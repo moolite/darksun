@@ -217,6 +217,24 @@ Findings:
 - `CHARSAVE.GFF` is **not opened during boot** — it is loaded later (party or
   save screen), which resolves the "startup / party screen" ambiguity in the
   session plan below.
+
+### CHARSAVE.GFF capture (party screen)
+
+Saving from the party screen opens the save set through the `3860:00D9`
+wrapper (`AX=3D02` read/write, `3D00` read, `3D01` write):
+
+```text
+C:\darkrun.GFF      AX=3D02
+c:\darkrun.gff      AX=3D00
+c:\save02.sav       AX=3D01
+C:\CHARSAVE.GFF     AX=3D02   <- character pool
+```
+
+The stack at the CHARSAVE open carries the far returns `222E:32B2`
+(party-screen code), `3E77:0553` / `3E77:09E2` (overlay runtime) and
+`2D55:07EF`. The mounted data dir must contain `CHARSAVE.GFF`; if only
+`CHARSAVE.GFF.bak` is present, restore it first or the save path never opens
+the pool.
 - The data-file opens all funnel through `3860:0009`, the resume point after
   the INT 21h call in the C runtime; `DSUN.EXE` is opened by the overlay
   runtime at `3E77:018E`/`3E77:028B`.
