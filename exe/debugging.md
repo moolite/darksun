@@ -183,6 +183,13 @@ breakpoint (after the read has executed), not at the read breakpoint itself.
 The stub overlay at `0x7FF30` had not been requested in the observed window;
 watch for a seek with `CX:DX = 0007:FF30` to capture it.
 
+**Request 16 is resolved:** `gplreq … --overlay 15 --entry 0xfa9` gives the
+handler at file `0x62fd9` (payload base `0x62030`). The boot seek trace loads
+that payload at segment `0x62c3` (read `0xA65` bytes), so the live handler is
+`62c3:0fa9` — arm it and read the first argument at `[bp+6]`. The segment is
+allocated per boot, so re-derive it from the `0x62030` seek/read pair each
+session.
+
 ## Runtime file-open trace (boot)
 
 `BPINT 21 3D` + resume, reading `CS:IP` and dumping the `DS:DX` name buffer
