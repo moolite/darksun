@@ -126,11 +126,8 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
             if (!o)
                 break;
             added++;
-            /* Placeholder party: ETAB stores negative handles, and the real
-             * active party lives in DARKRUN.GFF, so the first distinct
-             * negative handles stand in until the save parser exists. */
-            if (oid < 0 && w->nparty < GPL_WORLD_MAX_PARTY)
-                gpl_world_add_party(w, oid, 0, 0, 10);
+            /* Party members are not seeded here: the active party comes from
+             * DARKRUN.GFF (engine/save.h, ds1_party_load). */
         }
     }
     return added;

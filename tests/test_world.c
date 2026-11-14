@@ -1,4 +1,5 @@
-/* test_world.c — region GFF -> gpl_world population (GMAP, ETAB, party).
+/* test_world.c — region GFF -> gpl_world population (GMAP, ETAB objects).
+ * The active party comes from the save (tests/test_party.c), not the region.
  * Skips when the game data is not available (DARKSUN_SL). */
 #include "engine/gplworld.h"
 #include "engine/map.h"
@@ -63,21 +64,13 @@ int main(void)
     assert(gpl_world_gmap(w, -1, 0) == 0);
     assert(gpl_world_gmap(w, w->width, 0) == 0);
 
-    /* every ETAB entity is an object at its tile, and the party convention
-     * (negative handles) is reflected in the member list */
+    /* every ETAB entity is an object at its tile; the region seeds no party */
     assert(w->nobjects > 0);
     for (int i = 0; i < w->nobjects; i++) {
         assert(w->objects[i].x >= 0 && w->objects[i].x < w->width);
         assert(w->objects[i].y >= 0 && w->objects[i].y < w->height);
     }
-    {
-        int neg = 0, i;
-        for (i = 0; i < w->nobjects; i++)
-            neg += w->objects[i].id < 0;
-        assert(w->nparty == (neg < GPL_WORLD_MAX_PARTY ? neg
-                                                    : GPL_WORLD_MAX_PARTY));
-        assert(w->nparty > 0);
-    }
+    assert(w->nparty == 0);
 
     /* a second fill adds nothing (handles are de-duplicated) */
     assert(region_view_world_fill(view, w) == 0);
@@ -88,7 +81,7 @@ int main(void)
     assert(region_view_world_fill(NULL, w) == -1);
     assert(region_view_world_fill(view, NULL) == -1);
 
-    printf("test_world: OK (%d objects, %d party, %d blocked, %d flagged)\n",
-           nobjects, w->nparty, blocked, walls);
+    printf("test_world: OK (%d objects, %d blocked, %d flagged)\n", nobjects,
+           blocked, walls);
     return 0;
 }

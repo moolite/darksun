@@ -18,6 +18,7 @@ add_library(darksun
     engine/src/gpl/gplworld.c
     engine/src/ui/ui.c
     engine/src/ui/gpl_ui.c
+    engine/src/save/party.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -70,6 +71,10 @@ add_test(NAME gplui COMMAND test_gplui)
 add_executable(test_world tests/test_world.c)
 target_link_libraries(test_world PRIVATE darksun)
 add_test(NAME world COMMAND test_world)
+
+add_executable(test_party tests/test_party.c)
+target_link_libraries(test_party PRIVATE darksun)
+add_test(NAME party COMMAND test_party)
 
 add_executable(test_context tests/test_context.c apps/dsun/context.c)
 target_link_libraries(test_context PRIVATE darksun)

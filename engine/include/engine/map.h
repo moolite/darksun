@@ -31,9 +31,9 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
 
 /* Populate a gpl_world from the loaded region: the GMAP grid becomes the
  * world obstacle map (blocked bit 0x40 where the tile carries a wall, 0x80
- * forwarded), every ETAB entity becomes an object at its tile, and entities
- * with a negative handle (the GPL party convention) also become party
- * members. Returns the number of objects added, -1 on bad input. */
+ * forwarded) and every ETAB entity becomes an object at its tile. The active
+ * party is not seeded from here; load it from the save (engine/save.h,
+ * ds1_party_load). Returns the number of objects added, -1 on bad input. */
 int region_view_world_fill(const dsun_region_view *v, gpl_world *w);
 
 #endif

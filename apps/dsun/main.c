@@ -7,6 +7,7 @@
 #include "engine/engine.h"
 #include "engine/map.h"
 #include "engine/res.h"
+#include "engine/save.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -111,8 +112,26 @@ int main(int argc, char **argv)
             fprintf(stderr, "world fill failed\n");
             world = NULL;
         } else {
-            fprintf(stderr, "dsun: region %d: %d objects, %d party members\n",
-                    view->region_number, nobjects, world->nparty);
+            fprintf(stderr, "dsun: region %d: %d objects\n",
+                    view->region_number, nobjects);
+        }
+    }
+
+    /* active party from the save (DARKRUN.GFF); the pre-save placeholder has
+     * no SAVE/5 block and yields 0 */
+    if (world) {
+        char savep[512];
+        gff_file *save;
+        int nparty;
+        snprintf(savep, sizeof(savep), "%s/DARKRUN.GFF", datadir);
+        save = gff_open(game, savep);
+        if (save && gff_index_chunks(save) >= 0) {
+            nparty = ds1_party_load(save, world);
+            if (nparty < 0) {
+                fprintf(stderr, "dsun: party load failed\n");
+            } else {
+                fprintf(stderr, "dsun: party: %d members\n", nparty);
+            }
         }
     }
 
