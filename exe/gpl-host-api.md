@@ -220,7 +220,7 @@ The rest helper also prints through `0x4d0:0x2a`: DGROUP `0x2524` and
 | 16 | MEL music branch selector | `0x530:0xa2` = ovr15 entry 4009 caches P2 in `0xd9a`; resident `0x3b5a0` validates branch `1..0x22` against the per-song branch-count table DGROUP `0x1675` (stride 3) and updates the MEL branch state. Resolved handler file **`0x62fd9`** (ovr15 entry `0xfa9`, payload base `0x62030`); the boot trace loads that payload at segment `0x62c3`, so the live handler is `62c3:0fa9` (segment is per-boot) | probable |
 | 17 | place object | requires object<0; coords<<4; ovr41+`0xe2e` (camera window check) | confirmed |
 | 18 | update party/NPC record | `0x120c`: table 0x360:0xc36, type==2, object>=4, `0x598:0x25` | probable |
-| 19 | start combat / set combat-mode flag | handler sets module word `0x116a=1` and returns; the only corpus call site is the end of the dragon mindlink dialog (`GPL 20` @ `0x0661`), just before exit; `0x116a` is set/cleared in party/UI routines (`0x1a6ac`, `0x59d27`, `0x59e02`, `0x6185e`) | probable |
+| 19 | start combat / set combat-mode flag | handler sets module word `0x116a=1` and returns; the only corpus call site is the end of the dragon mindlink dialog (`GPL 20` @ `0x0661`), just before exit; `0x116a` is set/cleared in party/UI routines (`0x1a6ac`, `0x59d27`, `0x59e02`, `0x6185e`). Resolved: stub-overlay module **`0x15e`** (file **`0x8008e`**), bytes `c7 06 6a 11 01 00 eb 0b` = `mov word [0x116a],1; jmp +0x0b`; runtime = stub_base + `0x15e` | probable |
 | 20 | count matching objects/party | `0x13b9`: loops 5..0x13f, type==2, tests party field with mask | probable |
 
 "Confirmed" means the observable (strings, service address, or docs) pins the
