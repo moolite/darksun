@@ -406,11 +406,43 @@ bytes in a copied state (`Memory` offsets `0x2a0243` for request 16 and
 those calls, so advancing the dialog did not re-enter them. The reliable next step is to use `gplast inject` to prepend a targeted
 request call to chunk 2/136/141 (or capture a pre-trigger state).
 
+### Live debugger control (MCP)
+
+DOSBox-X's upstream debugger MCP server (`mcp_server=<port>`) removes the pty
+scraping step. `tools/debug/mcpc.py` binds the port, launches DOSBox-X with a
+console pty, and exposes `CPU`, `EV`, `BP`, `DOS MCBS`, `MEMDUMPBIN`, … as
+one-shot commands (see [debugging](debugging.md) for the verified recipe and
+caveats). Runtime checks against checkpoint 8 so far:
+
+- `DOS MCBS`: `DSUN` PSP `0x0814`, one 595,968-byte block at
+  `0x0813`–`0x9994`; `COMMAND` at `0x0701`.
+- The loaded image is **unpacked**, so the file→memory mapping
+  (`PSP+0x10 + file − 0x5400`) matches only ~16% of the resident range; do not
+  derive breakpoint addresses from file offsets.
+- At an idle dialog the request-dispatcher bytes
+  (`4B 83 FB 13`, `2E FF A7 77 01`) are absent from the DSUN block: the
+  overlay is evicted. Arm the breakpoint while the overlay is loaded.
+- MCP commands are only serviced while the debugger loop is paused
+  (`alt+Pause`); resume with **F5**, not `EXEC RUN`.
+
+### Field-number resolution against RDFF
+
+`tools/gplrun GPLDATA.GFF CHUNK [ENTRY] [MAXSTEPS] [OBJECTS.GFF]` now resolves
+every complex field access: `obj & 0x7fff` selects the RDFF record in the
+supplied GFF, and the tool prints the record length plus candidate byte/word
+values at the field offset. Use it with `SEGOBJEX.GFF` (SL) or `OBJEX.GFF`
+(WoTR) to turn field-id recovery into a data comparison instead of guessing.
+Field ids are still runtime-built by the VM; the RDFF comparison pins them but
+does not yet replace `gpl_vm_set_fields`.
+
 ## 11. Open work
 
 - Live-confirmation gaps: DS1 14 (interact), DS2 36 (set entity target) and
   DS2 46 (packed-coordinate placement) are classified but still marked
   probable/provisional.
+- Runtime capture is blocked on the **unpacked image map**: locate the
+  packer/unpacker entry, or break on the overlay loader and record the resident
+  segment, before arming request-handler breakpoints.
 - Extend the world model beyond the first slice: 8-directional/wall-follow
   path repair, combat rounds, audio/UI routing, and the remaining
   field-numbered setrecord/search semantics.

@@ -269,6 +269,16 @@ Specific gaps:
 - Request handlers such as `request 16` (`file 0x8004c`) and `request 19`
   (`file 0x8008e`) live in the overlay; their runtime segment changes with the
   loaded module, so static file offsets are not breakpoint addresses.
+- **Runtime check (MCP trace, save slot 8, 2026-11-14):** the running image is
+  *unpacked*, so file offsets are not valid breakpoint addresses even for
+  resident code. Comparing the on-disk resident range (`0x5400–0x7ff30`) with
+  the runtime block at the nominal load base (`PSP+0x10 = 0x0824`) matches only
+  ~16% of bytes. See [debugging](debugging.md) for the trace recipe.
+- The same trace shows the request dispatcher overlay is **evicted** while the
+  game idles at a dialog: `55 8B EC 83 EC 08…4B 83 FB 13` and the
+  `2E FF A7 77 01` jump-table form are absent from the whole 595,968-byte
+  `DSUN` memory block. Request capture must arm the breakpoint while that
+  overlay is mapped (watch the overlay loader) and then trigger a script action.
 - The resident stub → descriptor → payload mapping is known from
   `gplreq.py`, but the full overlay table and all module entry points are not
   yet enumerated.
