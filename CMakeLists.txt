@@ -76,6 +76,10 @@ target_link_libraries(test_context PRIVATE darksun)
 target_include_directories(test_context PRIVATE apps/dsun)
 add_test(NAME context COMMAND test_context)
 
+add_executable(test_coverage tests/test_coverage.c)
+target_link_libraries(test_coverage PRIVATE darksun)
+add_test(NAME coverage COMMAND test_coverage)
+
 add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
 add_test(NAME gplvm COMMAND test_gplvm)
