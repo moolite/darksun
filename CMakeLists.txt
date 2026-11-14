@@ -71,6 +71,11 @@ add_executable(test_world tests/test_world.c)
 target_link_libraries(test_world PRIVATE darksun)
 add_test(NAME world COMMAND test_world)
 
+add_executable(test_context tests/test_context.c apps/dsun/context.c)
+target_link_libraries(test_context PRIVATE darksun)
+target_include_directories(test_context PRIVATE apps/dsun)
+add_test(NAME context COMMAND test_context)
+
 add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
 add_test(NAME gplvm COMMAND test_gplvm)
@@ -95,7 +100,8 @@ target_link_libraries(gplast PRIVATE darksun)
 add_executable(gplrun tools/gplrun.c)
 target_link_libraries(gplrun PRIVATE darksun)
 
-add_executable(dsun apps/dsun/main.c)
+add_executable(dsun apps/dsun/main.c apps/dsun/context.c)
+target_include_directories(dsun PRIVATE apps/dsun)
 target_link_libraries(dsun PRIVATE darksun platform_null)
 
 option(WITH_SDL3 "Build the SDL3 platform backend" ON)

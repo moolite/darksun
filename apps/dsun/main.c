@@ -3,6 +3,7 @@
  * Usage: dsun [-p null|sdl3] [-d DATADIR] [-r REGION_HEX] [-P PAL_ID]
  *             [--ppm OUT]
  * Defaults: -p sdl3, DATADIR=~/Games/DOS/DarkSun/SL/data, region 2, CPAL 300. */
+#include "context.h"
 #include "engine/engine.h"
 #include "engine/map.h"
 #include "engine/res.h"
@@ -36,6 +37,7 @@ int main(int argc, char **argv)
     engine_arena *game, *scratch;
     dsun_region_view *view = NULL;
     gpl_world *world = NULL;
+    dsun_context_stack ctx;
     engine_palette pal;
     uint8_t *frame;
     char datadir[512];
@@ -114,6 +116,10 @@ int main(int argc, char **argv)
         }
     }
 
+    /* the app starts in exploration until a script pushes another context */
+    dsun_context_init(&ctx);
+    dsun_context_enter(&ctx, DSUN_CTX_EXPLORATION, -1, 0);
+
     /* palette: region PAL (DS2) else RESOURCE CPAL[pal_id] (DS1) */
     if (view && res_palette_load_id(view->rgn, view->res, "CPAL", pal_id,
                                     &pal) == 0)
@@ -138,6 +144,12 @@ int main(int argc, char **argv)
         plat->input_poll(plat, &input);
         if (input.buttons & ENGINE_BTN_QUIT)
             break;
+        /* the context stack owns input routing and world ticking */
+        if (input.buttons & ENGINE_BTN_CONFIRM)
+            dsun_context_input(&ctx, NULL, UI_KEY_ENTER);
+        else if (input.buttons & ENGINE_BTN_CANCEL)
+            dsun_context_input(&ctx, NULL, UI_KEY_ESC);
+        dsun_context_tick(&ctx, world);
         if (input.buttons & ENGINE_BTN_LEFT)
             vx = vx > SCROLL_STEP ? vx - SCROLL_STEP : 0;
         if (input.buttons & ENGINE_BTN_UP)
