@@ -124,10 +124,19 @@ Control rules found at runtime:
 
 ## Driving the game (input)
 
+- **Off-screen harness (preferred):** run
+  `Xvfb :99 -screen 0 1280x1024x24`, start the daemon with `DISPLAY=:99`, and
+  drive it with `DISPLAY=:99 xdotool …`; capture with
+  `import -display :99 -window "$WID" out.png`. There is no window manager, so
+  set focus explicitly with `xdotool windowfocus --sync "$WID"`. The game loads
+  checkpoints and screenshots identically on the headless server.
 - **Mouse clicks work** when aimed at the client coordinates: the window is
   640x400 at the Announcer, and clicking the "No" line at `(40,310)` advanced
   the dialog (`xdotool mousemove --window "$WID" 40 310 click 1`). Clicks must
   stay inside the client area — 470 was already outside the 400-pixel height.
+  On the Xvfb session the same click (and Escape/Y keys, with focus set) did
+  not advance this dialogue while motion reached the guest, which suggests the
+  script is in a timed wait rather than polling input at that point.
 - Keys sent to the SDL window (`xdotool key y` / `Return`) do **not** reach the
   game's dialogue handler, and injecting scancodes into the BIOS buffer
   (`SM 40:001A 00 02`, `SM 40:001E 79 15 0D 1C`) has no effect either — the
