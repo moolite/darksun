@@ -1,0 +1,84 @@
+---
+title: Engine architecture and next features
+---
+
+# Engine architecture and next features
+
+## Direction (agreed)
+
+- **Keep the bytecode VM** for script bodies (dialogue, quests, triggers). It
+  decodes GPL chunks and calls the engine; it must never be the per-frame hot
+  path.
+- **Engine services are native.** The request arms, queries and movement
+  orders already live in `gplhost.c` / `gplworld.c`; extend them instead of
+  routing through the VM.
+- **Contexts + orders.** Exploration, dialogue, combat and menu each own an
+  active handler/script; switching context swaps it. Scripts set object
+  *orders* and flags that a fixed-step native tick consumes.
+- **Scripts run on events**, with a step budget: trigger, interaction,
+  dialogue advance, timer. No chunk re-execution per frame.
+- Heavy computation (movement, LOS, combat rounds) becomes native over time;
+  the VM remains the compatibility fallback.
+
+## The call surface (“signals”)
+
+Everything a script can ask the engine to do, and what the UI layer must
+cover. VM callbacks: `text_fn`, `menu_fn`, `input_fn`, `effects`,
+`host->request` / `host->service`, typed queries, `field_fn`.
+
+| category | signal | placeholder target |
+|---|---|---|
+| text | `LOG 0x2C`, `print string 0x4F`, `print number 0x50`, `printnl 0x51` | console/dialogue panel (scrollback) |
+| choice | `menu 0x48` | selectable list panel, title + up to 24 entries |
+| input | `input string 0x42`, `input number 0x43`, `input money 0x44`, `getyn 0x38` | prompt line / yes-no panel |
+| flow | `wait 0x62` | countdown panel |
+| picture | `showpic 0x54`, `clearpic 0x2A` | picture card (ID + placeholder art) |
+| media | `sound 0x5D`, `music 0x5F`, `tport 0x5E` | status/log stub, transition card for tport |
+| effects | `damage 0x2D`, `p damage 0x0B`, `award 0x21`, `shop 0x24`, `fight 0x35`, `give 0x39`, `drop 0x2F`, `take 0x5C`, `skillroll 0x58`, `statroll 0x59` | message toast / panel placeholder |
+| requests | `request 0x22` codes 1..20 (DS1), 1..53 (DS2) | native arms; screens for rest, encounter, combat, party, inventory |
+| queries | `getstatus 0x0F`, `getlos 0x10`, `nextto 0x1A`, `getparty 0x34`, `readorders 0x3D`, `get range 0x80`, `search 0x33`, `setrecord 0x40`, field `0xB1..0xBF` | world only (no UI), debug entries in the signal log |
+| movement | `hunt 0x08`, `fetch 0x32`, `flee 0x35*`, `follow 0x36`, `go 0x37`, `goxy 0x3C` | native orders; debug overlay |
+| unknown | any unhandled opcode/code | “unhandled signal” card + log entry |
+
+\* opcode numbers from the mnemonic table; verify against `gpl.c` when wiring.
+
+## UI layer
+
+`engine/ui` — a small, palette-aware UI on the engine framebuffer:
+
+- **Frame + font**: 8-bit indexed framebuffer, built-in 8×8 placeholder font
+  (replace with the RESOURCE font later), palette upload via `platform`.
+- **Panel stack** (modal): console, menu, input, picture, status, signal log.
+  Each panel has `enter / tick(input) / render(frame)`.
+- **Signal log**: ring buffer of every call (kind, opcode/request code, args,
+  pc, chunk). Toggle overlay in the app; always fed by the bridge.
+- **Placeholders**: text lines, list rows, input prompt, picture rectangle
+  with the picture ID, media status, transition card. No real media yet.
+
+`gpl_ui` bridge (`engine/src/ui/gpl_ui.c`) implements/installs:
+
+- `text_fn` → console lines; `menu_fn` → list selection; `input_fn` →
+  prompt; `effects` → toast/panel + log; `field_fn` → world query + log.
+- `host->request` / `host->service` → native `gpl_request_ds1/ds2` and world
+  operations, with a placeholder screen for the UI-producing codes.
+- Unknown calls → placeholder card, never silent.
+
+## Coverage rule
+
+Every VM callback is installed; anything not implemented lands in the
+placeholder + signal log. A **mock UI** in tests records calls, and a corpus
+run over the GPL chunks asserts that no call is dropped silently. This is the
+“cover all the calls” acceptance test.
+
+## Phases
+
+1. **UI core**: framebuffer panels + placeholder font + signal log; wire
+   `LOG`/`print*` to the console.
+2. **Choice/input**: `menu`, `input *`, `getyn`, `wait`.
+3. **Media placeholders**: `showpic`/`clearpic`, `sound`/`music`/`tport`.
+4. **Request screens**: rest, encounter, combat, shop, effect, transition,
+   party/inventory — wired to the existing native arms.
+5. **App + coverage**: region → `gpl_world`, context stack in `apps/dsun`,
+   mock-UI coverage test over the corpus.
+
+Each phase keeps the VM event-driven and the native services underneath.
