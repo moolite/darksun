@@ -23,6 +23,16 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   result `0..N` inclusive; `passtime N` advances a game clock by `N*60`,
   `setother v` stores the OTHER-object register (accum 1), `lockdoor` sets
   its VM flag.
+- **Flow / input opcodes**: `wait` (`0x62`) is FIXED with one expression
+  operand and no result channel; 7 sites execute in the DS1 corpus (GPLDATA
+  chunk sweep), operands decoded as 0, -9, -191, -192, ... — the unit
+  (ticks vs. game seconds) is unverified, so the engine treats it as a
+  frame count. `getyn` (`0x38`) is FIXED with no operands; **no** site
+  executes in the DS1 corpus, and the linear static hits (`gpl_disasm_insn`
+  from entry 1) land in regions that then decode as unknown opcodes, so they
+  are not evidence. Its result channel is assumed to be the accumulator
+  (1 = yes, 0 = no) from the input-opcode family; that is probable, not
+  confirmed.
 - **Expression operands**: accumulator (`0x80`), immediate word (`0x90`),
   packed strings (`0x92`) and complex accesses (`0xB1..0xBF`) are all
   consumed. Complex accesses call `gpl_vm_set_fields` (object, field ids)
