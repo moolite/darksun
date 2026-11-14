@@ -1,13 +1,21 @@
 /* main.c — DarkSun app entry. M3: region viewport with arrow-key scrolling.
  *
  * Usage: dsun [-p null|sdl3] [-d DATADIR] [-r REGION_HEX] [-P PAL_ID]
- *             [--ppm OUT]
- * Defaults: -p sdl3, DATADIR=~/Games/DOS/DarkSun/SL/data, region 2, CPAL 300. */
+ *             [-x CHUNK[,ENTRY]] [--ppm OUT]
+ * Defaults: -p sdl3, DATADIR=~/Games/DOS/DarkSun/SL/data, region 2, CPAL 300.
+ *
+ * With -x the app enters a dialogue context and runs that GPL chunk (entry
+ * defaults to 1, the usual body offset); text/menu/input panels come from the
+ * gpl_ui bridge, requests reach the world arms and their screens, and the
+ * context is stepped on the script's result. */
 #include "context.h"
 #include "engine/engine.h"
+#include "engine/gplui.h"
+#include "engine/gplvm.h"
 #include "engine/map.h"
 #include "engine/res.h"
 #include "engine/save.h"
+#include "engine/ui.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +26,23 @@
 #define FRAME_W 320
 #define FRAME_H 200
 #define SCROLL_STEP 2 /* tiles per key press */
+
+/* Request screens: the app's request callback shows the routed screen and
+ * then runs the native arm. The bridge is a single instance per process. */
+static gpl_ui *APP_UI;
+static gpl_world *APP_WORLD;
+static long (*APP_ORIG_REQUEST)(void *ud, int code, int32_t object, long a2,
+                               long a3);
+
+static long app_request(void *ud, int code, int32_t object, long a2, long a3)
+{
+    if (APP_UI) {
+        int game = (APP_WORLD && APP_WORLD->game == 2) ? GPL_UI_GAME_DS2
+                                                       : GPL_UI_GAME_DS1;
+        gpl_ui_request_show_code(APP_UI, game, code, object, a2, a3);
+    }
+    return APP_ORIG_REQUEST ? APP_ORIG_REQUEST(ud, code, object, a2, a3) : 0;
+}
 
 extern engine_platform *engine_platform_null(void);
 #ifdef WITH_SDL3
@@ -39,6 +64,13 @@ int main(int argc, char **argv)
     dsun_region_view *view = NULL;
     gpl_world *world = NULL;
     dsun_context_stack ctx;
+    gpl_host host;
+    gpl_vm *vm = NULL;
+    gpl_ui gui;
+    ui ui_ctx;
+    int have_vm = 0;
+    int script_active = 0, script_suspended = 0;
+    int script_chunk = -1, script_entry = 1;
     engine_palette pal;
     uint8_t *frame;
     char datadir[512];
@@ -60,6 +92,13 @@ int main(int argc, char **argv)
             pal_id = (int)strtol(argv[++i], NULL, 0);
         else if (strcmp(argv[i], "--ppm") == 0 && i + 1 < argc)
             setenv("ENGINE_NULL_OUT", argv[++i], 1);
+        else if (strcmp(argv[i], "-x") == 0 && i + 1 < argc) {
+            char *spec = argv[++i];
+            char *comma = strchr(spec, ',');
+            script_chunk = (int)strtol(spec, NULL, 0);
+            if (comma)
+                script_entry = (int)strtol(comma + 1, NULL, 0);
+        }
     }
 
     if (datadir_in[0] == '~') {
@@ -158,25 +197,105 @@ int main(int argc, char **argv)
         return 2;
     memset(frame, 0, (size_t)FRAME_W * FRAME_H);
 
+    /* UI + VM: the bridge owns the VM callbacks, the app drives the panels */
+    ui_init(&ui_ctx, frame, FRAME_W, FRAME_H, FRAME_W);
+    if (view && world) {
+        gpl_world_host_init(&host, world);
+        world->game = 1; /* DS1 request numbering for the SL data */
+        APP_ORIG_REQUEST = host.request;
+        host.request = app_request;
+        APP_WORLD = world;
+        vm = gpl_vm_create(game, view->gpl);
+        if (vm) {
+            gpl_vm_set_host(vm, &host);
+            /* a runaway script must not hang the frame loop */
+            gpl_vm_set_step_limit(vm, 200000);
+            /* console across the bottom third; panels stack above it */
+            ui_push(&ui_ctx, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3,
+                    FRAME_W, FRAME_H / 3, "CONSOLE");
+            gpl_ui_attach(&gui, &ui_ctx, vm);
+            have_vm = 1;
+        }
+    }
+    if (have_vm && script_chunk >= 0) {
+        dsun_context_enter(&ctx, DSUN_CTX_DIALOGUE, script_chunk,
+                           (size_t)script_entry);
+        script_active = 1;
+        fprintf(stderr, "dsun: script %d entry %d queued\n", script_chunk,
+                script_entry);
+    }
+
     while (1) {
         engine_input input;
         plat->input_poll(plat, &input);
         if (input.buttons & ENGINE_BTN_QUIT)
             break;
         /* the context stack owns input routing and world ticking */
-        if (input.buttons & ENGINE_BTN_CONFIRM)
-            dsun_context_input(&ctx, NULL, UI_KEY_ENTER);
-        else if (input.buttons & ENGINE_BTN_CANCEL)
-            dsun_context_input(&ctx, NULL, UI_KEY_ESC);
+        {
+            int key = 0, consumed = 0;
+            if (input.buttons & ENGINE_BTN_UP)
+                key = UI_KEY_UP;
+            else if (input.buttons & ENGINE_BTN_DOWN)
+                key = UI_KEY_DOWN;
+            else if (input.buttons & ENGINE_BTN_RIGHT)
+                key = UI_KEY_YES;
+            else if (input.buttons & ENGINE_BTN_LEFT)
+                key = UI_KEY_NO;
+            else if (input.buttons & ENGINE_BTN_CONFIRM)
+                key = UI_KEY_ENTER;
+            else if (input.buttons & ENGINE_BTN_CANCEL)
+                key = UI_KEY_ESC;
+            if (key)
+                consumed = dsun_context_input(&ctx, have_vm ? &gui : NULL, key);
+            if (!consumed) {
+                if (input.buttons & ENGINE_BTN_LEFT)
+                    vx = vx > SCROLL_STEP ? vx - SCROLL_STEP : 0;
+                if (input.buttons & ENGINE_BTN_UP)
+                    vy = vy > SCROLL_STEP ? vy - SCROLL_STEP : 0;
+                if (input.buttons & ENGINE_BTN_RIGHT)
+                    vx += SCROLL_STEP;
+                if (input.buttons & ENGINE_BTN_DOWN)
+                    vy += SCROLL_STEP;
+            }
+        }
+
+        /* run the context's script and step the context on its result */
+        if (have_vm) {
+            if (script_active && !script_suspended) {
+                long script = dsun_context_script(&ctx);
+                size_t entry = dsun_context_top(&ctx)->entry;
+                int rc = script >= 0 ? gpl_vm_run(vm, (int32_t)script, entry)
+                                     : 0;
+                long steps = gpl_vm_steps(vm);
+                if (rc == 1) {
+                    script_suspended = 1;
+                    fprintf(stderr, "dsun: script %ld suspended on input\n",
+                            script);
+                } else {
+                    fprintf(stderr,
+                            "dsun: script %ld %s after %ld steps, "
+                            "%d signals logged\n",
+                            script,
+                            rc == 0 ? "exited"
+                                    : (steps >= 200000 ? "hit the step guard"
+                                                       : "failed"),
+                            steps, ui_signal_count(&ui_ctx));
+                    script_active = 0;
+                    dsun_context_leave(&ctx);
+                }
+            } else if (script_suspended && !gpl_vm_suspended(vm)) {
+                /* the answer resumed and finished the run */
+                fprintf(stderr, "dsun: script resumed and finished\n");
+                script_active = 0;
+                script_suspended = 0;
+                dsun_context_leave(&ctx);
+            }
+            if (gpl_ui_wait_pending(&gui))
+                gpl_ui_wait_tick(&gui);
+            if (gpl_ui_transition_pending(&gui))
+                gpl_ui_transition_tick(&gui);
+        }
         dsun_context_tick(&ctx, world);
-        if (input.buttons & ENGINE_BTN_LEFT)
-            vx = vx > SCROLL_STEP ? vx - SCROLL_STEP : 0;
-        if (input.buttons & ENGINE_BTN_UP)
-            vy = vy > SCROLL_STEP ? vy - SCROLL_STEP : 0;
-        if (input.buttons & ENGINE_BTN_RIGHT)
-            vx += SCROLL_STEP;
-        if (input.buttons & ENGINE_BTN_DOWN)
-            vy += SCROLL_STEP;
         if (vx > MAP_W - FRAME_W / TILE)
             vx = MAP_W - FRAME_W / TILE;
         if (vy > MAP_H - FRAME_H / TILE)
@@ -190,6 +309,8 @@ int main(int argc, char **argv)
             region_view_render(view, frame, FRAME_W, FRAME_H, vx, vy);
         else
             frame_pattern(frame, FRAME_W);
+        if (have_vm) /* panels overlay the region */
+            ui_render(&ui_ctx);
         plat->video_present(plat, frame, FRAME_W);
 
         /* frame pacing (no sleep hook yet; platforms with real ticks spin) */
