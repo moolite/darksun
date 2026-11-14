@@ -35,6 +35,45 @@ psi_group, palette…`
 Live verification (our save, 2026-11-11): Gerakis HP54/PSP27, K'ratchek 18,
 Cermak 45, Cilla 7 — matched the in-game display exactly.
 
+### Combat records (SAVE/5) — offsets verified 2026-11-15
+
+The `SAVE` chunk group holds sub-blocks by index: **SAVE/5 = combat
+records**, **SAVE/6 = character records**. `SAVE/5` is a flat array of
+**58-byte** records (2436 B = 42 records in the live save); `SAVE/6` is
+1207 B in the same save and does not contain the party handles.
+
+| off | size | field |
+|---:|---:|---|
+| 0 | 2 | `i16 hp` (current) |
+| 2 | 2 | `i16 psp` (current) |
+| 4 | 2 | `i16 char_index` (party slot 0..; 10+ for NPCs, 16 = guard) |
+| 6 | 2 | `i16 id` (GPL object handle: party = `-32000 - char_index`) |
+| 8 | 2 | `i16 ready_item_index` (9999 = none) |
+| 10 | 2 | `i16 weapon_index` (9999 = none) |
+| 12 | 2 | `i16 pack_index` (9999 = none) |
+| 14 | 8 | `u8 data[8]` |
+| 22 | 1 | `u8 special_atk` |
+| 23 | 1 | `u8 special_def` |
+| 24 | 2 | `u16 icon` |
+| 26 | 1 | `u8 ac` |
+| 27 | 1 | `u8 move` |
+| 28 | 1 | `u8 status` |
+| 29 | 1 | `u8 allegiance` |
+| 30 | 1 | `u8 data` |
+| 31 | 1 | `i8 thac0` |
+| 32 | 1 | `u8 priority` |
+| 33 | 1 | `u8 flags` |
+| 34 | 6 | `u8 stats[6]` str, dex, con, int, wis, cha |
+| 40 | 18 | `char name[18]`, NUL-terminated |
+
+Cross-checks on the live save: the character block's `base_hp` (+8 = 54)
+and `base_psp` (+12 = 39) match the documented Gerakis maxima and the
+combat record's psp, and `stats[6]` at +34 (18,15,22,13,15,14) is
+byte-identical in both blocks. The four party records are recognisable by
+`id == -32000 - char_index` with `char_index` 0..3, `hp > 0` and a
+non-empty name; NPC records carry region handles (-29, -90, -326, ...) and
+`char_index` 10..16; unused slots are all zero.
+
 ## CHARSAVE.GFF (character pool) — verified
 
 Same GFF container; chunk groups per slot (our earlier decode confirmed):
