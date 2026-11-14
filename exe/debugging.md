@@ -193,6 +193,14 @@ that payload at segment `0x62c3` (read `0xA65` bytes), so the live handler is
 allocated per boot, so re-derive it from the `0x62030` seek/read pair each
 session.
 
+**Live invocation (verified):** the handler is a normal far-callable
+`push bp; mov bp,sp; … retf`, so it can be exercised without gameplay. With
+overlay 15 live at segment `0x6276`, pushing a return address and P2=`0x11`
+onto the stack and jumping to `6276:0FA9` made the handler read P2 at
+`[bp+6]`, pass the `0x1162` guard, write `0xD9A`=`0x11`, and return cleanly to
+the chosen address. Watch it with BPs at the argument read (`+3`) and at the
+return address; restore `SP` after `retf` (the argument word is not popped).
+
 ## Runtime file-open trace (boot)
 
 `BPINT 21 3D` + resume, reading `CS:IP` and dumping the `DS:DX` name buffer

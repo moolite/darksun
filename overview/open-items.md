@@ -33,8 +33,10 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 
 ## Unresolved
 
-- **Live request arguments (`P0..P3`)** for 16/19: needs the stub overlay
-  resident (seek `CX:DX = 0007:FF30`) or a deterministic script trigger.
+- **Live request arguments (`P0..P3`)**: request 16 is **live-confirmed** —
+  handler at `0x6276:0FA9`, P2 read at `[bp+6]`, cache `0xD9A`=`0x11`, clean
+  return. Request 19's handler (stub overlay module `0x15E`) still needs the
+  stub overlay resident (seek `CX:DX = 0007:FF30`).
 - **CHARSAVE parser `CS:IP`** and the runtime `CHAR` layout (314-byte record):
   open the party/save screen under `BPINT 21 3D`.
 - **RDFF field-id resolution during live execution**: `gplrun` resolves field
