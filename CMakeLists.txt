@@ -76,6 +76,11 @@ add_executable(test_party tests/test_party.c)
 target_link_libraries(test_party PRIVATE darksun)
 add_test(NAME party COMMAND test_party)
 
+# end-to-end: the app runs a GPL chunk headlessly (skips without game data)
+add_test(NAME app_script
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_app_script.sh
+                 $<TARGET_FILE:dsun>)
+
 add_executable(test_context tests/test_context.c apps/dsun/context.c)
 target_link_libraries(test_context PRIVATE darksun)
 target_include_directories(test_context PRIVATE apps/dsun)
