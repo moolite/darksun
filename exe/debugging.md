@@ -135,8 +135,11 @@ Control rules found at runtime:
   the dialog (`xdotool mousemove --window "$WID" 40 310 click 1`). Clicks must
   stay inside the client area — 470 was already outside the 400-pixel height.
   On the Xvfb session the same click (and Escape/Y keys, with focus set) did
-  not advance this dialogue while motion reached the guest, which suggests the
-  script is in a timed wait rather than polling input at that point.
+  not advance the *first* dialogue attempt, but after loading checkpoint 8 and
+  resuming, clicking the "No" line at `(40,310)` did advance it to the
+  "WHAT DO YOU SAY?" menu. Clicking or double-clicking the menu options
+  (`(60,292)` etc.) then had no effect — that menu does not accept the
+  synthetic clicks even though the Yes/No prompt does.
 - Keys sent to the SDL window (`xdotool key y` / `Return`) do **not** reach the
   game's dialogue handler, and injecting scancodes into the BIOS buffer
   (`SM 40:001A 00 02`, `SM 40:001E 79 15 0D 1C`) has no effect either — the
