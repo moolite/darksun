@@ -38,8 +38,12 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 - **CHARSAVE parser `CS:IP`** and the runtime `CHAR` layout (314-byte record):
   open the party/save screen under `BPINT 21 3D`.
 - **RDFF field-id resolution during live execution**: `gplrun` resolves field
-  accesses against `SEGOBJEX.GFF`/`OBJEX.GFF`, but SL chunks 1–218 executed no
-  `B1–BF` access within 20k steps; needs DS2 or a deeper entry point.
+  accesses against `SEGOBJEX.GFF`/`OBJEX.GFF`. The `B1–BF` bytes are *expression
+  operands*, not standalone instructions — running them as entry points fails
+  with "unsupported param kind" — so they are reached through enclosing
+  instructions. SL chunks 1–218 ran without hitting one within 20k steps;
+  needs a deeper entry or DS2 data. (`setrecord` does execute live:
+  `obj=0x118 depth=1 value=8` from chunk 2 at `0x109`.)
 - **Overlay directory/runtime map**: which overlay loads at which segment;
   payloads are per-boot segments, buffers reused.
 - **Formats**: RGN `param`/ETAB high byte, event payload table, `RDFF`/`SCMD`/
