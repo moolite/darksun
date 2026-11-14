@@ -46,8 +46,9 @@ cover. VM callbacks: `text_fn`, `menu_fn`, `input_fn`, `effects`,
 
 `engine/ui` — a small, palette-aware UI on the engine framebuffer:
 
-- **Frame + font**: 8-bit indexed framebuffer, built-in 8×8 placeholder font
-  (replace with the RESOURCE font later), palette upload via `platform`.
+- **Frame + font**: 8-bit indexed framebuffer, built-in 3×5 placeholder font
+  (4 px advance, 6 px line, so 80 columns fit the 320-px frame; replace with
+  the RESOURCE font later), palette upload via `platform`.
 - **Panel stack** (modal): console, menu, input, picture, status, signal log.
   Each panel has `enter / tick(input) / render(frame)`.
 - **Signal log**: ring buffer of every call (kind, opcode/request code, args,
@@ -57,8 +58,10 @@ cover. VM callbacks: `text_fn`, `menu_fn`, `input_fn`, `effects`,
 
 `gpl_ui` bridge (`engine/src/ui/gpl_ui.c`) implements/installs:
 
-- `text_fn` → console lines; `menu_fn` → list selection; `input_fn` →
-  prompt; `effects` → toast/panel + log; `field_fn` → world query + log.
+- `text_fn` → console lines (done: LOG 0x2C, print string 0x4F, print
+  number 0x50, printnl 0x51, with wrapping, line splitting and a signal-log
+  entry per call); `menu_fn` → list selection; `input_fn` → prompt;
+  `effects` → toast/panel + log; `field_fn` → world query + log.
 - `host->request` / `host->service` → native `gpl_request_ds1/ds2` and world
   operations, with a placeholder screen for the UI-producing codes.
 - Unknown calls → placeholder card, never silent.
