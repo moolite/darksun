@@ -16,8 +16,37 @@
 #define UI_MAX_PANELS 8
 #define UI_CONSOLE_MAX_LINES 64
 #define UI_CONSOLE_MAX_COLS 96
+#define UI_SIGNAL_MAX 256
+#define UI_SIGNAL_TEXT_MAX 72
 #define UI_TEXT_ADVANCE 4
 #define UI_TEXT_HEIGHT 6
+
+/* Signal kinds for the call log (every VM/host call is recorded). */
+enum {
+    UI_SIGNAL_REQUEST = 1,
+    UI_SIGNAL_QUERY,
+    UI_SIGNAL_TEXT,
+    UI_SIGNAL_MENU,
+    UI_SIGNAL_INPUT,
+    UI_SIGNAL_EFFECT,
+    UI_SIGNAL_MEDIA,
+    UI_SIGNAL_PICTURE,
+    UI_SIGNAL_TRACE,
+    UI_SIGNAL_UNKNOWN
+};
+
+typedef struct ui_signal {
+    int kind;
+    int code;
+    long a0, a1, a2, a3;
+    unsigned long pc;
+    char text[UI_SIGNAL_TEXT_MAX];
+} ui_signal;
+
+typedef struct ui_signal_log {
+    ui_signal entries[UI_SIGNAL_MAX];
+    int count, head;
+} ui_signal_log;
 
 typedef enum {
     UI_PANEL_CONSOLE = 0,
@@ -43,6 +72,8 @@ typedef struct ui {
     uint8_t fg, bg, border, title_fg;
     ui_panel panels[UI_MAX_PANELS];
     int depth;
+    ui_signal_log log;
+    int show_log;
 } ui;
 
 /* Bind the UI to an 8-bit indexed framebuffer. */
@@ -67,6 +98,16 @@ void ui_console_add(ui_panel *p, const char *line);
 void ui_console_clear(ui_panel *p);
 int ui_console_lines(const ui_panel *p);
 const char *ui_console_line(const ui_panel *p, int i);
+
+/* Signal log: every VM/host call is recorded here (ring buffer).
+ * `ui_signal_at` returns 0 = oldest. */
+void ui_signal_add(ui *u, int kind, int code, long a0, long a1, long a2,
+                   long a3, const char *text);
+void ui_signal_clear(ui *u);
+int ui_signal_count(const ui *u);
+const ui_signal *ui_signal_at(const ui *u, int i);
+void ui_signal_toggle(ui *u);
+int ui_signal_visible(const ui *u);
 
 /* Render the top panel (or the stack's topmost console) to the framebuffer. */
 void ui_render(ui *u);

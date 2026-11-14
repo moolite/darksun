@@ -58,6 +58,10 @@ add_executable(test_gplworld tests/test_gplworld.c)
 target_link_libraries(test_gplworld PRIVATE darksun)
 add_test(NAME gplworld COMMAND test_gplworld)
 
+add_executable(test_ui tests/test_ui.c)
+target_link_libraries(test_ui PRIVATE darksun)
+add_test(NAME ui COMMAND test_ui)
+
 add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
 add_test(NAME gplvm COMMAND test_gplvm)

@@ -5,6 +5,7 @@
  */
 #include "engine/ui.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static const uint8_t ui_font3x5[64][3] = {
@@ -179,6 +180,75 @@ const char *ui_console_line(const ui_panel *p, int i)
     return p->lines[(p->head + i) % UI_CONSOLE_MAX_LINES];
 }
 
+void ui_signal_add(ui *u, int kind, int code, long a0, long a1, long a2,
+                   long a3, const char *text)
+{
+    ui_signal *s;
+    if (u->log.count < UI_SIGNAL_MAX) {
+        s = &u->log.entries[(u->log.head + u->log.count) % UI_SIGNAL_MAX];
+        u->log.count++;
+    } else {
+        s = &u->log.entries[u->log.head];
+        u->log.head = (u->log.head + 1) % UI_SIGNAL_MAX;
+    }
+    memset(s, 0, sizeof(*s));
+    s->kind = kind;
+    s->code = code;
+    s->a0 = a0;
+    s->a1 = a1;
+    s->a2 = a2;
+    s->a3 = a3;
+    snprintf(s->text, sizeof(s->text), "k%d c%d %ld %ld %ld %ld%s%s", kind,
+             code, a0, a1, a2, a3, (text && text[0]) ? " " : "",
+             text ? text : "");
+}
+
+void ui_signal_clear(ui *u)
+{
+    u->log.count = 0;
+    u->log.head = 0;
+}
+
+int ui_signal_count(const ui *u)
+{
+    return u->log.count;
+}
+
+const ui_signal *ui_signal_at(const ui *u, int i)
+{
+    if (i < 0 || i >= u->log.count)
+        return NULL;
+    return &u->log.entries[(u->log.head + i) % UI_SIGNAL_MAX];
+}
+
+void ui_signal_toggle(ui *u)
+{
+    u->show_log = !u->show_log;
+}
+
+int ui_signal_visible(const ui *u)
+{
+    return u->show_log;
+}
+
+static void render_signal(ui *u)
+{
+    int x = 4, y = u->h / 2, w = u->w - 8, h = u->h - y - 4;
+    int rows, start, i, yy;
+    if (!u->show_log || u->log.count == 0)
+        return;
+    ui_rect(u, x, y, w, h, u->bg);
+    ui_rect_frame(u, x, y, w, h, 10);
+    ui_text(u, x + 3, y + 2, "SIGNALS", u->title_fg);
+    rows = (h - 12) / UI_TEXT_HEIGHT;
+    start = u->log.count > rows ? u->log.count - rows : 0;
+    yy = y + 10;
+    for (i = start; i < u->log.count && yy + 5 < y + h; i++) {
+        ui_text(u, x + 3, yy, ui_signal_at(u, i)->text, u->fg);
+        yy += UI_TEXT_HEIGHT;
+    }
+}
+
 void ui_render(ui *u)
 {
     ui_panel *p = ui_top(u);
@@ -198,4 +268,5 @@ void ui_render(ui *u)
             y += UI_TEXT_HEIGHT;
         }
     }
+    render_signal(u);
 }
