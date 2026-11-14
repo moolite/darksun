@@ -120,6 +120,68 @@ static strings, not confirmed structure layouts.
 | Event table | `formats/events.md` | 8-byte records and some fields; semantics partial |
 | Palettes | `formats/palettes.md` | PAL/CPAL locations partial |
 
+## Static confirmation pass (payload sizes)
+
+A second static pass measured every chunk in the missing register in both
+corpora. These sizes confirm record shape/width; they do **not** prove field
+semantics. Sizes are bytes.
+
+### Fixed or tightly bounded shapes
+
+| kind | file(s) | count | size | confirmed observation |
+|---|---|---:|---:|---|
+| `CPAL` | SL `RESOURCE` | 2 | 768 | fixed; 768 B is 256×3, consistent with a VGA palette (probable) |
+| `VECT` | both `RESOURCE` | 1 | 1024 | fixed-size table; meaning unresolved |
+| `FONT` | both `RESOURCE` | 1 | 8299 | identical size in both games; format unresolved |
+| `RDAT` | SL `RESOURCE` | 45 | 49 | fixed-size record |
+| `EBOX` | both `RESOURCE` | 6/7 | 168 | fixed-size record |
+| `APFM` | both `RESOURCE` | 97 | 116 | fixed-size record |
+| `OJFF` | SL `SEGOBJEX`, WoTR `OBJEX` | 2775/4479 | 16 | fixed 16-byte record |
+| `GREQ` | WoTR `CHARSAVE` | 10 | 9 | fixed 9-byte record |
+| `ETME` | both `DARKRUN`/`DARKSAVE` | 1 | 931 | identical fixed size; meaning unresolved |
+| `STXT` | WoTR `DARKRUN` | 1 | 45 | single fixed record |
+| `MAP ` | every WoTR `RGN*` | 1 | 12544 | same 112×112 u8 size as SL `RMAP` |
+| `CSEQ` | SL `CINE`/`RESOURCE` | 1 | 74/78 | near-fixed header/sequence block |
+| `MONR` | both `RESOURCE` | 1 | 1218/1134 | fixed per game but not identical across games |
+
+### Variable-size families
+
+| kind | count | observed size range |
+|---|---:|---|
+| `CMAT` | 2 | 21643–41368 |
+| `MERR` | 31 | 10–150 |
+| `SPIN` | 180/269 | 17–165 |
+| `BVOC` | 111/177 | 396–26785 |
+| `WIND` | 27/28 | 291–2931 |
+| `BUTN` | 139 | 110–163 |
+| `ICON` | 292/400 | 64–8184 |
+| `BMP ` | 105/247 + CINE/OBJEX | 21–73581 |
+| `GSEQ` | 4/23 | 1966–11878 |
+| `LSEQ` | 4/23 | 1972–11870 |
+| `PSEQ` | 4/23 | 60–738 |
+| `ADV ` | 13/17 | 2720–16357 |
+| `BMA ` | 11 | 53035–448390 |
+| `ACF ` | 13 | 46–25682 |
+| `RDFF` | 1046/1643 | 41–1383 (SL), 43–739 (WoTR) |
+| `SCMD` | 256/538/5 | 80–968 |
+| `CBMP` | 130 | 2307–31560 |
+| `FNFO` | 3 | 10–980 |
+| `ALL ` | 5 | 1530–30291 |
+| `DATA` | 323 | 73–576 |
+| `PLYL` | 6 | 3–7 |
+| `RNME` | every WoTR `RGN*` | 4–16 |
+| `RG29` | 4 (SL `DARKRUN`) | 190–252 |
+
+`RNME`'s 4–16-byte sizes and its one-per-region placement make a
+length-delimited region name a **probable** interpretation; the encoding is
+not yet confirmed. `CPAL`'s 768 bytes make it a **probable** 256-colour
+palette; `VECT` and `OJFF` are confirmed fixed-width tables, but their field
+meanings remain unresolved.
+
+These measurements close the "does this kind have a stable record shape?"
+question for the listed kinds. They do not close field semantics, record
+ordering, or consumer paths.
+
 ## Missing-information register
 
 ### 1. `RESOURCE.GFF` resource/UI blocks
