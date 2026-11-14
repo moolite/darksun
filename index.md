@@ -16,6 +16,7 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 
 1. [Games](overview/games.md) — the two titles, versions, what differs between them.
 2. [Methodology](overview/methodology.md) — how we reverse: tools, workflow, evidence standards.
+3. [Open items and runtime status](overview/open-items.md) — what is runtime-verified, what is still static inference, and the next probes.
 
 ## Part II — Data Formats
 
