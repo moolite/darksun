@@ -150,6 +150,24 @@ Control rules found at runtime:
   within the observed window. Both states wait for player input, so overlays
   load on script execution they do not reach without a deterministic trigger.
 
+## Runtime seek trace (boot)
+
+`BPINT 21 42` at boot, reading `AX/BX/CX:DX` (handle 5 = `DSUN.EXE`):
+
+```text
+4200 bx=5 cx=5 dx=2ea0   -> file 0x52EA0  (load-module end)
+4200 bx=5 cx=5 dx=2eb0   -> file 0x52EB0  (overlay base, matches the static map)
+4200 bx=5 cx=6 dx=0bc0   -> file 0x60BC0  (overlay payload)
+4200 bx=5 cx=6 dx=2030   -> file 0x62030  (overlay payload)
+```
+
+This **confirms the static overlay base `0x52EB0` at runtime**. The payload
+reads that follow land in segments `0x5B7C` (`CX=0x7470`, `0x11FA`), `0x62C3`
+(`0xA65`), `0x5C8E` (`0xE47`), `0x5D65` (`0xF3`), `0x5D73` (`0x2CA`),
+`0x5D9D` (`0x50A`) — these are the overlay buffers. Scanning them for the
+request-dispatcher signature found none, so the stub overlay at `0x7FF30` is
+loaded later than this boot window.
+
 ## Runtime file-open trace (boot)
 
 `BPINT 21 3D` + resume, reading `CS:IP` and dumping the `DS:DX` name buffer
