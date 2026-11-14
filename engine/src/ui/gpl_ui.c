@@ -124,8 +124,8 @@ static int input_cb(void *ud, unsigned opcode, char *out, size_t cap,
     return 0; /* deferred: the app supplies the value */
 }
 
-/* Effects: getyn (0x38) opens a yes/no panel, wait (0x62) a countdown.
- * Everything else is recorded in the signal log and left to the caller. */
+/* Effects: everything not owned by a dedicated hook is recorded in the
+ * signal log and left to the caller. getyn/wait have their own hooks. */
 /* Effect opcodes that own a placeholder screen (the architecture table). */
 static const char *effect_screen(unsigned opcode)
 {
@@ -267,22 +267,40 @@ const char *gpl_ui_request_title(const gpl_ui *b)
     return b->request.title;
 }
 
+/* getyn (0x38): open the yes/no panel and suspend the run. gpl_ui_yn_key
+ * answers and resumes the VM through gpl_vm_supply_yn, so the answer lands in
+ * the accumulator before the script continues. */
+static int yn_cb(void *ud, long pc)
+{
+    gpl_ui *b = ud;
+    if (!b->u)
+        return -1; /* no UI: stay suspended until the app answers */
+    ui_input_open(b->u, &b->yn, UI_INPUT_YESNO, "YES/NO");
+    b->yn_pending = 1;
+    ui_signal_add(b->u, UI_SIGNAL_INPUT, 0x38, 0, 0, 0, pc, "getyn");
+    return -1; /* modal */
+}
+
+/* wait (0x62): show the countdown for the script's own operand. The VM does
+ * not block, so the script keeps running while the panel ticks down. */
+static void wait_cb(void *ud, long frames, long pc)
+{
+    gpl_ui *b = ud;
+    if (!b->u)
+        return;
+    if (frames < 0)
+        frames = 0;
+    if (frames > 600) /* keep a runaway operand from stalling the panel */
+        frames = 600;
+    ui_wait_open(b->u, &b->wait, "WAIT", (int)frames);
+    ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x62, frames, 0, 0, pc, "wait");
+}
+
 static int effect_cb(void *ud, unsigned opcode, const char *name, long pc)
 {
     gpl_ui *b = ud;
     if (!b->u)
         return 0;
-    if (opcode == 0x38) {
-        ui_input_open(b->u, &b->yn, UI_INPUT_YESNO, name);
-        b->yn_pending = 1;
-        ui_signal_add(b->u, UI_SIGNAL_INPUT, 0x38, 0x38, 0, 0, pc, name);
-        return 0;
-    }
-    if (opcode == 0x62) {
-        ui_wait_open(b->u, &b->wait, name, 30);
-        ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x62, 0x62, 0, 0, pc, name);
-        return 0;
-    }
     {
         const char *screen = effect_screen(opcode);
         if (screen) {
@@ -364,6 +382,8 @@ ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
         gpl_vm_set_input(vm, b, input_cb);
         gpl_vm_set_picture(vm, b, picture_cb);
         gpl_vm_set_media(vm, b, media_cb);
+        gpl_vm_set_yn(vm, b, yn_cb);
+        gpl_vm_set_wait(vm, b, wait_cb);
         gpl_vm_set_effects(vm, b, effect_cb);
         b->effects_installed = 1;
         b->installed = 1;
@@ -381,6 +401,8 @@ void gpl_ui_detach(gpl_ui *b)
         gpl_vm_set_input(b->vm, NULL, NULL);
         gpl_vm_set_picture(b->vm, NULL, NULL);
         gpl_vm_set_media(b->vm, NULL, NULL);
+        gpl_vm_set_yn(b->vm, NULL, NULL);
+        gpl_vm_set_wait(b->vm, NULL, NULL);
         if (b->effects_installed)
             gpl_vm_set_effects(b->vm, NULL, NULL);
         b->effects_installed = 0;
@@ -530,6 +552,9 @@ int gpl_ui_yn_key(gpl_ui *b, int key)
         gpl_ui_write(b, answer ? "YES" : "NO");
         gpl_ui_newline(b);
     }
+    /* the suspended run continues with the answer in the accumulator */
+    if (b->vm && gpl_vm_suspended(b->vm))
+        gpl_vm_supply_yn(b->vm, answer);
     return 1;
 }
 

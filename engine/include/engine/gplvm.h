@@ -52,6 +52,16 @@ typedef int (*gpl_vm_input_fn)(void *ud, unsigned opcode, char *out,
  * decoded card id, or -1 to clear the shown picture. */
 typedef void (*gpl_vm_picture_fn)(void *ud, int32_t picture, long pc);
 
+/* getyn (0x38): a yes/no question. Return 1 for yes, 0 for no, or -1 to
+ * suspend the run; the answer then arrives through gpl_vm_supply_yn, which
+ * writes it to the accumulator and resumes after the instruction. The
+ * accumulator result is probable, not confirmed (see wiki/exe/subsystems.md). */
+typedef int (*gpl_vm_yn_fn)(void *ud, long pc);
+
+/* wait (0x62): the pause operand (frames). The VM never blocks; the app
+ * plays the countdown. The unit is unverified, see the wiki note. */
+typedef void (*gpl_vm_wait_fn)(void *ud, long frames, long pc);
+
 /* Media service for sound (0x5D), tport (0x5E) and music (0x5F): the raw
  * decoded fixed parameters (ids for sound/music, destination for tport). */
 typedef void (*gpl_vm_media_fn)(void *ud, unsigned opcode, const long *params,
@@ -60,7 +70,8 @@ typedef void (*gpl_vm_media_fn)(void *ud, unsigned opcode, const long *params,
 gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata);
 
 /* Run chunk `chunk_id` from instruction offset `entry`. Returns 0 when
- * the program exits normally (exit gpl / global ret), -1 on error. */
+ * the program exits normally (exit gpl / global ret), 1 when the program
+ * suspended on getyn (see gpl_vm_supply_yn), -1 on error. */
 int gpl_vm_run(gpl_vm *v, int32_t chunk_id, size_t entry);
 
 /* Run raw bytecode directly (no GFF chunk needed; local/global subs
@@ -84,6 +95,15 @@ void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn);
 void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn);
 void gpl_vm_set_picture(gpl_vm *v, void *ud, gpl_vm_picture_fn fn);
 void gpl_vm_set_media(gpl_vm *v, void *ud, gpl_vm_media_fn fn);
+void gpl_vm_set_yn(gpl_vm *v, void *ud, gpl_vm_yn_fn fn);
+void gpl_vm_set_wait(gpl_vm *v, void *ud, gpl_vm_wait_fn fn);
+
+/* Suspended on getyn? gpl_vm_supply_yn writes the answer to the accumulator
+ * and resumes after the getyn; it fails (-1) when nothing is suspended. The
+ * code the VM was running must still be valid (the GFF buffer for
+ * gpl_vm_run, the caller's bytes for gpl_vm_run_code). */
+int gpl_vm_suspended(const gpl_vm *v);
+int gpl_vm_supply_yn(gpl_vm *v, int answer);
 
 /* Deferred input. When input_fn returns 0 for InputString/Number/Money the
  * VM remembers the destination sink; gpl_vm_supply_input writes it once the

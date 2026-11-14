@@ -59,6 +59,12 @@ struct gpl_vm {
     void *picture_ud;
     gpl_vm_media_fn media_fn;
     void *media_ud;
+    gpl_vm_yn_fn yn_fn;
+    void *yn_ud;
+    gpl_vm_wait_fn wait_fn;
+    void *wait_ud;
+    int yn_suspended;      /* stopped on getyn, awaiting gpl_vm_supply_yn */
+    size_t yn_resume_pc;
     /* Deferred input (0x42..0x44): remembered sink, written by
      * gpl_vm_supply_input once the UI has the value. */
     int in_pending;
@@ -132,6 +138,18 @@ void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn)
 {
     v->menu_fn = fn;
     v->menu_ud = ud;
+}
+
+void gpl_vm_set_yn(gpl_vm *v, void *ud, gpl_vm_yn_fn fn)
+{
+    v->yn_fn = fn;
+    v->yn_ud = ud;
+}
+
+void gpl_vm_set_wait(gpl_vm *v, void *ud, gpl_vm_wait_fn fn)
+{
+    v->wait_fn = fn;
+    v->wait_ud = ud;
 }
 
 void gpl_vm_set_media(gpl_vm *v, void *ud, gpl_vm_media_fn fn)
@@ -1228,6 +1246,30 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         else if (v->effect)
             v->effect(v->effect_ud, op, "gpl showpic", (long)pc);
         break;
+    case 0x38: { /* getyn: yes/no answer written to the accumulator */
+        int answer;
+        if (!v->yn_fn) {
+            if (v->effect)
+                v->effect(v->effect_ud, op, "gpl getyn", (long)pc);
+            break;
+        }
+        answer = v->yn_fn(v->yn_ud, (long)pc);
+        if (answer < 0) {
+            /* modal: stop here; the app answers and resumes the run */
+            v->yn_suspended = 1;
+            v->yn_resume_pc = pc + 1; /* getyn has no operands */
+            *halt = 2;
+        } else {
+            v->accum = answer ? 1 : 0;
+        }
+        break;
+    }
+    case 0x62: /* wait N: report the pause, never block */
+        if (v->wait_fn)
+            v->wait_fn(v->wait_ud, vals[0], (long)pc);
+        else if (v->effect)
+            v->effect(v->effect_ud, op, "gpl wait", (long)pc);
+        break;
     case 0x5D: /* sound: one id */
     case 0x5F: /* music: one id */
     case 0x5E: /* tport: destination parameters */
@@ -1361,15 +1403,12 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     return p - pc;
 }
 
-int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
-                    size_t entry)
+/* Execute from `entry` on the currently loaded code. Returns 0 on exit,
+ * 1 when suspended on getyn, -1 on error. Keeps the call stack so a
+ * suspended run can resume. */
+static int vm_exec(gpl_vm *v, size_t entry)
 {
-    v->code = code;
-    v->code_len = len;
     v->pc = entry;
-    v->sp = 0;
-    v->steps = 0;
-
     for (;;) {
         int halt = 0;
         size_t jump = (size_t)-1, used;
@@ -1392,10 +1431,35 @@ int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
         if (!used)
             return -1;
         if (halt)
-            return 0;
+            return halt == 2 ? 1 : 0; /* 2 = suspended on getyn */
         v->pc = jump != (size_t)-1 ? jump : v->pc + used;
     }
     return 0;
+}
+
+int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
+                    size_t entry)
+{
+    v->code = code;
+    v->code_len = len;
+    v->sp = 0;
+    v->steps = 0;
+    v->yn_suspended = 0;
+    return vm_exec(v, entry);
+}
+
+int gpl_vm_suspended(const gpl_vm *v)
+{
+    return v->yn_suspended;
+}
+
+int gpl_vm_supply_yn(gpl_vm *v, int answer)
+{
+    if (!v->yn_suspended)
+        return -1;
+    v->yn_suspended = 0;
+    v->accum = answer ? 1 : 0;
+    return vm_exec(v, v->yn_resume_pc);
 }
 
 int gpl_vm_run(gpl_vm *v, int32_t chunk_id, size_t entry)

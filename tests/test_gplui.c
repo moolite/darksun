@@ -263,26 +263,42 @@ int main(void)
         assert(ui_signal_count(&u) == sig_before + 2);
     }
 
-    /* getyn opens a yes/no panel; wait opens a countdown */
+    /* getyn suspends the script and its answer reaches the accumulator;
+     * wait shows a countdown for the script's own operand */
     {
-        uint8_t yn[] = {0x19, 0x38, 0x00};
-        uint8_t wt[] = {0x19, 0x62, 0x8f, 0x05, 0x00};
+        /* 0x38 getyn; if accum==0 jump to the "no" path */
+        uint8_t yn[] = {0x19, 0x38, 0x3e, 0x00, 0x0a, 0x18, 0x8f, 0x07,
+                        0x31, 0x00, 0x18, 0x8f, 0x09, 0x31};
+        uint8_t wt[] = {0x19, 0x62, 0x8f, 0x05, 0x31};
 
-        assert(gpl_vm_run_code(v, yn, sizeof(yn), 1) == 0);
+        if (!b.installed)
+            assert(gpl_ui_attach(&b, &u, v) == p);
+
+        assert(gpl_vm_run_code(v, yn, sizeof(yn), 1) == 1); /* suspended */
+        assert(gpl_vm_suspended(v) == 1);
         assert(gpl_ui_yn_pending(&b) == 1);
         assert(b.yn.kind == UI_INPUT_YESNO);
         assert(ui_top(&u)->kind == UI_PANEL_INPUT);
+        assert(gpl_vm_accum(v) == 0); /* not written until answered */
+
+        /* yes: the run resumes at the if and takes the "yes" path (accum 7) */
         assert(gpl_ui_yn_key(&b, 'y') == 1);
         assert(gpl_ui_yn_pending(&b) == 0);
         assert(gpl_ui_yn_answer(&b) == 1);
+        assert(gpl_vm_suspended(v) == 0);
+        assert(gpl_vm_accum(v) == 7);
         assert(gpl_ui_yn_key(&b, UI_KEY_ENTER) == 1); /* not pending */
 
-        assert(gpl_vm_run_code(v, yn, sizeof(yn), 1) == 0);
+        /* no: accum 0, the if jumps to the "no" path (accum 9) */
+        assert(gpl_vm_run_code(v, yn, sizeof(yn), 1) == 1);
         assert(gpl_ui_yn_key(&b, 'n') == 1);
         assert(gpl_ui_yn_answer(&b) == 0);
+        assert(gpl_vm_accum(v) == 9);
 
+        /* wait uses the operand for its countdown (5 frames, not 30) */
         assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 0);
         assert(gpl_ui_wait_pending(&b) == 1);
+        assert(b.wait.total == 5 && b.wait.frames == 5);
         assert(ui_top(&u)->kind == UI_PANEL_STATUS);
         {
             int guard = 0;
