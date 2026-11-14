@@ -17,6 +17,7 @@ add_library(darksun
     engine/src/gpl/gplhost.c
     engine/src/gpl/gplworld.c
     engine/src/ui/ui.c
+    engine/src/ui/gpl_ui.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -61,6 +62,10 @@ add_test(NAME gplworld COMMAND test_gplworld)
 add_executable(test_ui tests/test_ui.c)
 target_link_libraries(test_ui PRIVATE darksun)
 add_test(NAME ui COMMAND test_ui)
+
+add_executable(test_gplui tests/test_gplui.c)
+target_link_libraries(test_gplui PRIVATE darksun)
+add_test(NAME gplui COMMAND test_gplui)
 
 add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
