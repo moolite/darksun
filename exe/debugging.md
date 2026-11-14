@@ -57,9 +57,10 @@ Control rules found at runtime:
 
 - **Commands are serviced only from the debugger loop.** While the guest is
   running, EXEC/PING time out (mcpc reports this). Pause first (`alt+Pause`).
-- `EXEC RUN` is acknowledged but does **not** reliably resume this build; use
-  **F5** in the debugger window. `EXEC BREAK` likewise does not replace
-  `alt+Pause`.
+- `EXEC RUN` is acknowledged but does **not** reliably resume this build, and
+  key `F5` sent to the SDL window does not reach the debugger UI on the pty.
+  Resume with `mcpc.py console RUN` (types into the pty); `EXEC BREAK` likewise
+  does not replace `alt+Pause`.
 - The debugger needs a terminal; `mcpc.py` gives DOSBox-X a pty and tees it to
   `<state-dir>/console.log` (the full debugger UI, including disassembly, is
   there).
@@ -85,11 +86,17 @@ Control rules found at runtime:
 - `MEMDUMPBIN` reads only a **64 KB window**: offsets beyond `0xFFFF` alias the
   same window. Dump long ranges by advancing the segment (`0813`, `1813`,
   `2813`, … one 64 KB each).
-- Overlay loads go through the Borland runtime at `file 0x3BBC4`
-  (`B4 3F CD 21`, read) → runtime `3EA0:0004`, and `file 0x3BD3D` →
-  `3EB7:000D`; the open is at `file 0x35897` (`3D`) → `386D:0007`. Arm those
-  while a script action runs, read `CX` (size) and `DS:DX` (destination), and
-  dump the destination to capture the live overlay base.
+- Overlay and data reads pass through the Borland C runtime at `file 0x3BBC4`
+  (`B4 3F CD 21`) → runtime `3EA0:0004` and `file 0x3BD3D` → `3EB7:000D`; the
+  open is at `file 0x35897` (`3D`) → `386D:0007`. **Runtime check
+  (boot trace):** both fire (the debugger prints them as `3E77:0294` /
+  `3E77:040D`, the same linear addresses). Observed sequence: reads of
+  `CX=0x14`/`0x10` to `DS:DX=4B7A:FFD0` (file header probe), then large reads
+  (`CX=0x7470`, `0xA65`, `0x11FA`, `0xE47`, `0xF3`…) to `DS:0000`. Dumping
+  `4B7A:0000` after one of those shows the **Borland C++ copyright banner**:
+  these are generic C-runtime `read()` wrappers, not the overlay loader
+  specifically, so they must be filtered by file offset or by scanning the
+  destination for the overlay bytes.
 - The request dispatcher overlay is **evicted** when idle: at a dialog pause the
   signatures `55 8B EC 83 EC 08…4B 83 FB 13` and `2E FF A7 77 01` (jump table)
   are absent from the whole 595 KB block. Any capture of request handling must
