@@ -836,6 +836,12 @@ static int host_value_query(gpl_vm *v, unsigned op, const long *p, int n,
             return 1;
         }
         break;
+    case 0x10: /* getlos object, x, y */
+        if (h->get_los && n >= 3) {
+            *out = h->get_los(h->ud, p[0], p[1], p[2]);
+            return 1;
+        }
+        break;
     case 0x1A: /* nextto a, b */
         if (h->next_to && n >= 2) {
             *out = h->next_to(h->ud, p[0], p[1]);

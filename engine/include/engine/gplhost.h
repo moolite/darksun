@@ -48,6 +48,7 @@ typedef struct gpl_host {
      * is installed, and otherwise falls back to `service`. Semantics are
      * probable until the original engine's query routines are confirmed. */
     long (*get_status)(void *ud, long object);            /* 0x0F */
+    long (*get_los)(void *ud, long object, long x, long y); /* 0x10 */
     long (*next_to)(void *ud, long a, long b);            /* 0x1A */
     long (*get_range)(void *ud, long a, long b);           /* 0x80 */
 

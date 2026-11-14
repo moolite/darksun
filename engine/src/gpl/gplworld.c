@@ -482,6 +482,46 @@ static long w_get_status(void *ud, long object)
     return o ? (long)o->state : 0;
 }
 
+static long w_get_los(void *ud, long object, long x, long y)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, (int32_t)object);
+    int x0, y0, x1, y1;
+    int dx, sx, dy, sy, err, e2;
+
+    if (!o)
+        return 0;
+    x0 = o->x;
+    y0 = o->y;
+    x1 = (int)x;
+    y1 = (int)y;
+    dx = x1 - x0;
+    sx = dx < 0 ? -1 : 1;
+    dx = dx < 0 ? -dx : dx;
+    dy = y1 - y0;
+    sy = dy < 0 ? -1 : 1;
+    dy = dy < 0 ? -dy : dy;
+    err = dx - dy;
+
+    /* Probable: blocked tiles interrupt line of sight; the endpoints and
+     * every traversed cell must be walkable. */
+    for (;;) {
+        if (!walkable(w, x0, y0))
+            return 0;
+        if (x0 == x1 && y0 == y1)
+            return 1;
+        e2 = 2 * err;
+        if (e2 > -dy) {
+            err -= dy;
+            x0 += sx;
+        }
+        if (e2 < dx) {
+            err += dx;
+            y0 += sy;
+        }
+    }
+}
+
 static long w_next_to(void *ud, long a, long b)
 {
     gpl_world *w = world_of(ud);
@@ -591,6 +631,7 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->interaction_mode = w_interaction_mode;
     host->service = w_service;
     host->get_status = w_get_status;
+    host->get_los = w_get_los;
     host->next_to = w_next_to;
     host->get_range = w_get_range;
     host->elevator = w_elevator;

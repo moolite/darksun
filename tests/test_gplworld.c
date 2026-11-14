@@ -28,6 +28,10 @@ int main(void)
     assert(h.get_status(h.ud, 1234) == 0);
     assert(h.next_to(h.ud, -2059, -2060) == 1);
     assert(h.get_range(h.ud, -2059, -2060) == 1);
+    assert(h.get_los(h.ud, -2059, 2, 0) == 1);
+    assert(h.request(h.ud, 10, 0, 1, 0) == 1);
+    assert(h.get_los(h.ud, -2059, 2, 0) == 0);
+    assert(h.request(h.ud, 11, 0, 1, 0) == 1);
 
     /* DS1 map flags */
     assert(h.request(h.ud, 10, 0, 5, 6) == 1);

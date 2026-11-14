@@ -328,6 +328,12 @@ static long host_get_status(void *ud, long object)
     return object + 1;
 }
 
+static long host_get_los(void *ud, long object, long x, long y)
+{
+    (void)ud;
+    return object == 1 && x == 2 && y == 3;
+}
+
 static long host_next_to(void *ud, long a, long b)
 {
     (void)ud;
@@ -790,17 +796,21 @@ int main(void)
     {
         gpl_host host;
         uint8_t status[] = {0x19, 0x0f, 0x8f, 0x07, 0x00};
+        uint8_t los[] = {0x19, 0x10, 0x8f, 0x01, 0x8f, 0x02, 0x8f, 0x03, 0x00};
         uint8_t next[] = {0x19, 0x1a, 0x8f, 0x02, 0x8f, 0x03, 0x00};
         uint8_t range[] = {0x19, 0x80, 0x8f, 0x04, 0x8f, 0x05, 0x00};
 
         memset(&host, 0, sizeof(host));
         host.get_status = host_get_status;
+        host.get_los = host_get_los;
         host.next_to = host_next_to;
         host.get_range = host_get_range;
         gpl_vm_set_host(v, &host);
 
         assert(gpl_vm_run_code(v, status, sizeof(status), 1) == 0);
         assert(gpl_vm_accum(v) == 8);
+        assert(gpl_vm_run_code(v, los, sizeof(los), 1) == 0);
+        assert(gpl_vm_accum(v) == 1);
         assert(gpl_vm_run_code(v, next, sizeof(next), 1) == 0);
         assert(gpl_vm_accum(v) == 1);
         assert(gpl_vm_run_code(v, range, sizeof(range), 1) == 0);
