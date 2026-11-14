@@ -223,6 +223,13 @@ The rest helper also prints through `0x4d0:0x2a`: DGROUP `0x2524` and
 | 19 | start combat / set combat-mode flag | handler sets module word `0x116a=1` and returns; the only corpus call site is the end of the dragon mindlink dialog (`GPL 20` @ `0x0661`), just before exit; `0x116a` is set/cleared in party/UI routines (`0x1a6ac`, `0x59d27`, `0x59e02`, `0x6185e`). Resolved: stub-overlay module **`0x15e`** (file **`0x8008e`**), bytes `c7 06 6a 11 01 00 eb 0b` = `mov word [0x116a],1; jmp +0x0b`; runtime = stub_base + `0x15e` | probable |
 | 20 | count matching objects/party | `0x13b9`: loops 5..0x13f, type==2, tests party field with mask | probable |
 
+**Interaction model (user-observed, runtime):** the cursor has three modes —
+move (arrow), attack/aim, and inspect — cycled with a **right mouse click**.
+Acting on the object under the cursor talks to NPCs, attacks, destroys (e.g.
+doors) or picks up items. This is the runtime behaviour behind arm 15 ("force
+walk mode" sets the interaction mode) and arm 14 ("interact with current
+object"): the action performed depends on the current cursor mode.
+
 "Confirmed" means the observable (strings, service address, or docs) pins the
 semantics; "probable" means call structure and field constants agree but no
 runtime trace yet; "provisional"/"unresolved" need a DOSBox capture or more
