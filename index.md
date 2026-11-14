@@ -34,6 +34,7 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 2. [Engine subsystems](exe/subsystems.md) — the major modules as they emerge.
 3. [GPL host API](exe/gpl-host-api.md) — request-code dispatch tables and the VM↔engine service boundary.
 4. [SL vs WoTR deltas](exe/deltas.md) — how the second game's binary diverges.
+5. [Static engine map](exe/static-engine-map.md) — chunk census, executable anchors, and the missing-information register.
 
 ## Appendix
 
