@@ -282,16 +282,19 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
             } else if (cop >= (COMPLEX_LOW | 0x80) &&
                        cop <= (COMPLEX_HIGH | 0x80)) {
                 unsigned obj_name, depth, k;
+                size_t n;
                 if (pos + 3 > len)
                     break;
                 obj_name = ((unsigned)b[pos] << 8) | b[pos + 1];
                 depth = b[pos + 2];
                 if (pos + 3 + depth > len)
                     break;
-                snprintf(tok, sizeof(tok), "obj[%u].%u", obj_name, depth);
+                n = (size_t)snprintf(tok, sizeof(tok), "obj[%u]", obj_name);
+                for (k = 0; k < depth && n < sizeof(tok); k++)
+                    n += (size_t)snprintf(
+                        tok + n, sizeof(tok) - n, "%c%02x",
+                        k == 0 ? '.' : ':', b[pos + 3 + k]);
                 pos += 3 + depth;
-                for (k = 0; k < depth; k++)
-                    (void)b[pos - depth + k]; /* elements: printed loosely */
             } else {
                 break; /* unknown byte: stop (caller resyncs) */
             }

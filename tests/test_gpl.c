@@ -31,6 +31,19 @@ int main(void)
     size_t wi = 0, nbranches = 0;
     char txt[256];
 
+    /* Synthetic complex access: B1 8025 01 48 must print the actual field id,
+     * not the depth.  This is independent of the game-data checks below. */
+    {
+        uint8_t ccode[] = {0x18, 0xb1, 0x80, 0x25, 0x01, 0x48, 0x19};
+        long branch = -1;
+        size_t used = gpl_disasm_insn(ccode, sizeof(ccode), 0, &branch, txt,
+                                      sizeof(txt));
+        if (used == 0 || strstr(txt, "obj[32805].48") == NULL) {
+            fprintf(stderr, "FAIL: complex field disasm: %s\n", txt);
+            return 1;
+        }
+    }
+
     if (!dir || !*dir) {
         printf("test_gpl: SKIP (DARKSUN_SL not set)\n");
         return 0;
