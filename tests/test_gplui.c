@@ -370,6 +370,53 @@ int main(void)
                UI_SIGNAL_MEDIA);
     }
 
+    /* effect opcodes open their placeholder request screens */
+    {
+        uint8_t shop[] = {0x19, 0x24, 0x8f, 0x01, 0x00};
+        uint8_t fight[] = {0x19, 0x35, 0x00};
+        uint8_t dmg[] = {0x19, 0x2D, 0x8f, 0x01, 0x8f, 0x02, 0x00};
+        uint8_t give[] = {0x19, 0x39, 0x8f, 0x01, 0x8f, 0x02, 0x8f, 0x03,
+                          0x8f, 0x04, 0x00};
+
+        if (!b.installed)
+            assert(gpl_ui_attach(&b, &u, v) == p);
+
+        assert(gpl_vm_run_code(v, shop, sizeof(shop), 1) == 0);
+        assert(gpl_ui_request_pending(&b) == 1);
+        assert(strcmp(gpl_ui_request_title(&b), "SHOP") == 0);
+        assert(ui_top(&u)->kind == UI_PANEL_REQUEST);
+        ui_render(&u);
+        assert(ui_signal_at(&u, ui_signal_count(&u) - 1)->kind ==
+               UI_SIGNAL_REQUEST);
+        gpl_ui_request_hide(&b);
+        assert(gpl_ui_request_pending(&b) == 0);
+        assert(ui_depth(&u) == 1); /* console panel remains */
+
+        assert(gpl_vm_run_code(v, fight, sizeof(fight), 1) == 0);
+        assert(strcmp(gpl_ui_request_title(&b), "COMBAT") == 0);
+        gpl_ui_request_hide(&b);
+
+        assert(gpl_vm_run_code(v, dmg, sizeof(dmg), 1) == 0);
+        assert(strcmp(gpl_ui_request_title(&b), "EFFECT") == 0);
+        gpl_ui_request_hide(&b);
+
+        assert(gpl_vm_run_code(v, give, sizeof(give), 1) == 0);
+        assert(strcmp(gpl_ui_request_title(&b), "INVENTORY") == 0);
+        gpl_ui_request_hide(&b);
+
+        /* the app can raise a screen directly (its request arm does) */
+        assert(gpl_ui_request_show(&b, "REST", 1, -2059, 0, 0, 0) == 1);
+        assert(gpl_ui_request_pending(&b) == 1);
+        assert(strcmp(b.request.lines[0], "CODE 1") == 0);
+        assert(strcmp(b.request.lines[1], "OBJ -2059") == 0);
+        assert(ui_signal_at(&u, ui_signal_count(&u) - 1)->code == 1);
+
+        /* detach drops an open screen */
+        gpl_ui_detach(&b);
+        assert(gpl_ui_request_pending(&b) == 0);
+        assert(u.request == NULL);
+    }
+
     printf("test_gplui: OK\n");
     return 0;
 }

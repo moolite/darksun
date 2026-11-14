@@ -372,6 +372,54 @@ const char *ui_input_text(const ui_input *in)
     return in->text;
 }
 
+int ui_request_show(ui *u, ui_request *r, const char *title,
+                    const char *const *lines, int n)
+{
+    ui_panel *panel;
+    int i;
+    memset(r, 0, sizeof(*r));
+    if (title) {
+        strncpy(r->title, title, sizeof(r->title) - 1);
+        r->title[sizeof(r->title) - 1] = '\0';
+    }
+    for (i = 0; i < n && i < UI_CONSOLE_MAX_LINES; i++) {
+        const char *line = lines && lines[i] ? lines[i] : "";
+        strncpy(r->lines[i], line, UI_CONSOLE_MAX_COLS);
+        r->lines[i][UI_CONSOLE_MAX_COLS] = '\0';
+        r->nlines++;
+    }
+    panel = ui_push(u, UI_PANEL_REQUEST, 8, u->h / 2 - 24, u->w - 16, 48,
+                    r->title[0] ? r->title : "SCREEN");
+    if (!panel)
+        return 0;
+    r->open = 1;
+    u->request = r;
+    return 1;
+}
+
+void ui_request_hide(ui *u, ui_request *r)
+{
+    ui_panel *panel = ui_top(u);
+    if (u->request == r)
+        u->request = NULL;
+    if (panel && panel->kind == UI_PANEL_REQUEST)
+        ui_pop(u);
+    r->open = 0;
+}
+
+void ui_request_render(ui *u, const ui_request *r)
+{
+    ui_panel *panel = ui_top(u);
+    int i, y;
+    if (!panel || panel->kind != UI_PANEL_REQUEST || !r)
+        return;
+    y = panel->y + 10;
+    for (i = 0; i < r->nlines && y + 5 < panel->y + panel->h; i++) {
+        ui_text(u, panel->x + 3, y, r->lines[i], u->fg);
+        y += UI_TEXT_HEIGHT;
+    }
+}
+
 int ui_transition_open(ui *u, ui_transition *t, const char *label, int frames)
 {
     ui_panel *panel;
@@ -714,6 +762,8 @@ void ui_render(ui *u)
         }
     } else if (p->kind == UI_PANEL_PICTURE && u->picture) {
         ui_picture_render(u, u->picture);
+    } else if (p->kind == UI_PANEL_REQUEST && u->request) {
+        ui_request_render(u, u->request);
     } else if (p->kind == UI_PANEL_STATUS && u->wait) {
         ui_wait_render(u, u->wait);
     } else if (p->kind == UI_PANEL_STATUS && u->transition) {

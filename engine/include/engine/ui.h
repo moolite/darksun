@@ -70,7 +70,8 @@ typedef enum {
     UI_PANEL_INPUT,
     UI_PANEL_PICTURE,
     UI_PANEL_STATUS,
-    UI_PANEL_SIGNAL
+    UI_PANEL_SIGNAL,
+    UI_PANEL_REQUEST
 } ui_panel_kind;
 
 typedef struct ui_panel {
@@ -119,6 +120,16 @@ typedef struct ui_picture {
     int open;
 } ui_picture;
 
+/* Request screen placeholder: a titled card with detail lines, used for
+ * rest/encounter/combat/shop/effect/transition/party/inventory until the
+ * real screens exist. */
+typedef struct ui_request {
+    char title[48];
+    char lines[UI_CONSOLE_MAX_LINES][UI_CONSOLE_MAX_COLS + 1];
+    int nlines;
+    int open;
+} ui_request;
+
 /* Transition card (tport): a labelled card shown while the screen changes. */
 typedef struct ui_transition {
     char label[UI_CONSOLE_MAX_COLS + 1];
@@ -148,6 +159,7 @@ typedef struct ui {
     ui_wait *wait;   /* countdown panel content, may be NULL */
     ui_picture *picture; /* picture card content, may be NULL */
     ui_transition *transition; /* transition card content, may be NULL */
+    ui_request *request;       /* request screen content, may be NULL */
 } ui;
 
 /* Bind the UI to an 8-bit indexed framebuffer. */
@@ -214,6 +226,13 @@ const char *ui_input_text(const ui_input *in);
 int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption);
 void ui_picture_close(ui *u, ui_picture *p);
 void ui_picture_render(ui *u, const ui_picture *p);
+
+/* Request screen placeholder: title plus up to UI_CONSOLE_MAX_LINES lines.
+ * ui_request_show opens the card, ui_request_hide closes it. */
+int ui_request_show(ui *u, ui_request *r, const char *title,
+                    const char *const *lines, int n);
+void ui_request_hide(ui *u, ui_request *r);
+void ui_request_render(ui *u, const ui_request *r);
 
 /* Transition card for tport: label plus a fade/progress bar, ticked down.
  * ui_transition_tick returns 1 when it has run its course. */

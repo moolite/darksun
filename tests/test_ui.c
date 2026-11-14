@@ -289,6 +289,38 @@ int main(void)
         ui_transition_close(&u, &t);
     }
 
+    /* request screen placeholder: title + detail lines */
+    {
+        ui_request r;
+        const char *lines[3] = {"CODE 1", "OBJ -2059", "PLACEHOLDER"};
+        int lit = 0;
+        assert(ui_request_show(&u, &r, "REST", lines, 3) == 1);
+        assert(r.open && r.nlines == 3);
+        assert(strcmp(r.title, "REST") == 0);
+        assert(ui_top(&u)->kind == UI_PANEL_REQUEST);
+        assert(strcmp(ui_top(&u)->title, "REST") == 0);
+        ui_clear(&u, 0);
+        ui_render(&u);
+        for (int k = 0; k < 320 * 200; k++)
+            lit += frame[k] != 0;
+        assert(lit > 0);
+        assert(strcmp(r.lines[1], "OBJ -2059") == 0);
+        ui_request_hide(&u, &r);
+        assert(!r.open && u.request == NULL && ui_depth(&u) == 0);
+        /* over-long input is clipped, not overrun */
+        {
+            char longline[UI_CONSOLE_MAX_COLS + 32];
+            const char *big[1];
+            memset(longline, 'Q', sizeof(longline) - 1);
+            longline[sizeof(longline) - 1] = '\0';
+            big[0] = longline;
+            assert(ui_request_show(&u, &r, NULL, big, 1) == 1);
+            assert(strlen(r.lines[0]) == UI_CONSOLE_MAX_COLS);
+            assert(strcmp(ui_top(&u)->title, "SCREEN") == 0);
+            ui_request_hide(&u, &r);
+        }
+    }
+
     printf("test_ui: OK\n");
     return 0;
 }

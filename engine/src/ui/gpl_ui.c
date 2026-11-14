@@ -126,6 +126,68 @@ static int input_cb(void *ud, unsigned opcode, char *out, size_t cap,
 
 /* Effects: getyn (0x38) opens a yes/no panel, wait (0x62) a countdown.
  * Everything else is recorded in the signal log and left to the caller. */
+/* Effect opcodes that own a placeholder screen (the architecture table). */
+static const char *effect_screen(unsigned opcode)
+{
+    switch (opcode) {
+    case 0x24: /* shop */
+        return "SHOP";
+    case 0x35: /* fight */
+        return "COMBAT";
+    case 0x2D: /* damage */
+    case 0x0B: /* p damage */
+    case 0x21: /* award */
+    case 0x58: /* skillroll */
+    case 0x59: /* statroll */
+        return "EFFECT";
+    case 0x39: /* give */
+    case 0x2F: /* drop */
+    case 0x5C: /* take */
+        return "INVENTORY";
+    default:
+        return NULL;
+    }
+}
+
+int gpl_ui_request_show(gpl_ui *b, const char *kind, int code, long a0,
+                        long a1, long a2, long a3)
+{
+    const char *lines[UI_CONSOLE_MAX_LINES];
+    char buf[4][UI_CONSOLE_MAX_COLS + 1];
+    int n = 0;
+    if (!b->u)
+        return 0;
+    snprintf(buf[0], sizeof(buf[0]), "CODE %d", code);
+    snprintf(buf[1], sizeof(buf[1]), "OBJ %ld", a0);
+    snprintf(buf[2], sizeof(buf[2]), "ARG %ld %ld %ld", a1, a2, a3);
+    lines[n++] = buf[0];
+    lines[n++] = buf[1];
+    lines[n++] = buf[2];
+    lines[n++] = "PLACEHOLDER";
+    b->request.open = 0;
+    if (!ui_request_show(b->u, &b->request, kind, lines, n))
+        return 0;
+    ui_signal_add(b->u, UI_SIGNAL_REQUEST, code, a0, a1, a2, a3, kind);
+    return 1;
+}
+
+void gpl_ui_request_hide(gpl_ui *b)
+{
+    if (b->request.open && b->u)
+        ui_request_hide(b->u, &b->request);
+    b->request.open = 0;
+}
+
+int gpl_ui_request_pending(const gpl_ui *b)
+{
+    return b->request.open;
+}
+
+const char *gpl_ui_request_title(const gpl_ui *b)
+{
+    return b->request.title;
+}
+
 static int effect_cb(void *ud, unsigned opcode, const char *name, long pc)
 {
     gpl_ui *b = ud;
@@ -141,6 +203,13 @@ static int effect_cb(void *ud, unsigned opcode, const char *name, long pc)
         ui_wait_open(b->u, &b->wait, name, 30);
         ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x62, 0x62, 0, 0, pc, name);
         return 0;
+    }
+    {
+        const char *screen = effect_screen(opcode);
+        if (screen) {
+            gpl_ui_request_show(b, screen, (int)opcode, 0, 0, 0, 0);
+            return 0;
+        }
     }
     ui_signal_add(b->u, UI_SIGNAL_EFFECT, (int)opcode, (long)opcode, 0, 0, pc,
                   name);
@@ -254,6 +323,9 @@ void gpl_ui_detach(gpl_ui *b)
     b->picture.id = -1;
     if (b->transition.open && b->u)
         ui_transition_close(b->u, &b->transition);
+    if (b->request.open && b->u)
+        ui_request_hide(b->u, &b->request);
+    b->request.open = 0;
     b->u = NULL;
     b->vm = NULL;
     b->console = NULL;

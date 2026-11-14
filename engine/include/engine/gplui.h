@@ -35,6 +35,8 @@ typedef struct gpl_ui {
     ui_transition transition;
     int sound, music; /* last ids, -1 when none */
     char media_status[UI_CONSOLE_MAX_COLS + 1];
+    /* request screens (rest/encounter/combat/shop/effect/party/inventory) */
+    ui_request request;
     int effects_installed;
 } gpl_ui;
 
@@ -96,5 +98,16 @@ int gpl_ui_media_sound(const gpl_ui *b);
 int gpl_ui_media_music(const gpl_ui *b);
 int gpl_ui_transition_pending(const gpl_ui *b);
 int gpl_ui_transition_tick(gpl_ui *b);
+
+/* Request screen placeholders. gpl_ui_request_show opens a card titled with
+ * the screen kind ("REST", "SHOP", ...), lists the code and arguments, and
+ * records a REQUEST signal. Effect-produced screens (shop, fight, damage,
+ * award, give/drop/take, rolls) open the same card from the effects callback.
+ * gpl_ui_request_hide closes it; pending reports whether one is open. */
+int gpl_ui_request_show(gpl_ui *b, const char *kind, int code, long a0,
+                        long a1, long a2, long a3);
+void gpl_ui_request_hide(gpl_ui *b);
+int gpl_ui_request_pending(const gpl_ui *b);
+const char *gpl_ui_request_title(const gpl_ui *b);
 
 #endif
