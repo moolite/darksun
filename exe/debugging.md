@@ -96,7 +96,10 @@ Control rules found at runtime:
   `4B7A:0000` after one of those shows the **Borland C++ copyright banner**:
   these are generic C-runtime `read()` wrappers, not the overlay loader
   specifically, so they must be filtered by file offset or by scanning the
-  destination for the overlay bytes.
+  destination for the overlay bytes. A full boot scan of 25 reads (destinations
+  `5B7C`/`5C8E`/`5D65`/… and `4B7A:0000`) found **no** dispatcher signature, so
+  the overlay payload is read through the Borland runtime's own path (the
+  `DSUN.EXE` opens at `3E77:018E`/`3E77:028B`), not these C-runtime sites.
 - The request dispatcher overlay is **evicted** when idle. Confirmed over the
   *complete* 595,984-byte `DSUN` block, dumped in ten real 64 KB windows
   (`0813`, `1813`, … `9813`): the dispatcher prologue, `4B 83 FB 13` and
