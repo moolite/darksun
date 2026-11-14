@@ -95,6 +95,63 @@ int main(void)
     assert(!ui_signal_visible(&u));
     assert(ui_signal_count(&u) == UI_SIGNAL_MAX);
 
+    /* menu: open, navigate with wrap, choose, render highlighted row */
+    ui_pop(&u); /* drop the console panel left from the console test */
+    {
+        const char *labels[4] = {"ONE", "TWO", "THREE", "FOUR"};
+        ui_menu m;
+        int rc = ui_menu_open(&u, &m, "PICK", labels, 4);
+        assert(rc == 4);
+        assert(m.count == 4 && m.sel == 0 && m.result == -1 && m.open);
+        assert(strcmp(m.items[1], "TWO") == 0);
+        assert(ui_depth(&u) == 1);
+        assert(ui_top(&u)->kind == UI_PANEL_MENU);
+        assert(strcmp(ui_top(&u)->title, "PICK") == 0);
+        ui_clear(&u, 0);
+        ui_render(&u); /* draws through u.menu */
+        ui_menu_render(&u, &m);
+
+        assert(ui_menu_key(&m, UI_KEY_DOWN) == 0);
+        assert(m.sel == 1);
+        assert(ui_menu_key(&m, UI_KEY_UP) == 0 && m.sel == 0);
+        assert(ui_menu_key(&m, UI_KEY_UP) == 0 && m.sel == 3); /* wrap */
+        assert(ui_menu_key(&m, UI_KEY_DOWN) == 0 && m.sel == 0); /* wrap */
+        assert(ui_menu_key(&m, UI_KEY_END) == 0 && m.sel == 3);
+        assert(ui_menu_key(&m, UI_KEY_HOME) == 0 && m.sel == 0);
+        assert(ui_menu_key(&m, UI_KEY_ENTER) == 1);
+        assert(m.result == 0 && !m.open);
+
+        /* cancel reports -1 */
+        ui_menu_close(&u, &m);
+        assert(ui_depth(&u) == 0);
+        assert(ui_menu_open(&u, &m, "PICK", labels, 4) == 4);
+        assert(ui_menu_key(&m, UI_KEY_DOWN) == 0);
+        assert(ui_menu_key(&m, UI_KEY_ESC) == 1);
+        assert(m.result == -1 && !m.open);
+        ui_menu_close(&u, &m);
+
+        /* the entry cap is 24 and long labels are truncated, not overrun */
+        {
+            const char *many[UI_MENU_MAX_ITEMS + 6];
+            char longlab[UI_MENU_ITEM_LEN + 16];
+            int k;
+            memset(longlab, 'Z', sizeof(longlab) - 1);
+            longlab[sizeof(longlab) - 1] = '\0';
+            for (k = 0; k < UI_MENU_MAX_ITEMS + 6; k++)
+                many[k] = longlab;
+            assert(ui_menu_open(&u, &m, NULL, many, UI_MENU_MAX_ITEMS + 6) ==
+                   UI_MENU_MAX_ITEMS);
+            assert(m.count == UI_MENU_MAX_ITEMS);
+            assert(strlen(m.items[0]) == UI_MENU_ITEM_LEN - 1);
+            assert(strcmp(ui_top(&u)->title, "MENU") == 0);
+            /* selection stays visible when scrolling past the panel */
+            assert(ui_menu_key(&m, UI_KEY_END) == 0);
+            assert(m.sel == UI_MENU_MAX_ITEMS - 1);
+            assert(m.top + m.rows > m.sel);
+            ui_menu_close(&u, &m);
+        }
+    }
+
     printf("test_ui: OK\n");
     return 0;
 }

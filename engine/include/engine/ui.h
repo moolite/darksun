@@ -18,8 +18,23 @@
 #define UI_CONSOLE_MAX_COLS 96
 #define UI_SIGNAL_MAX 256
 #define UI_SIGNAL_TEXT_MAX 72
+#define UI_MENU_MAX_ITEMS 24
+#define UI_MENU_ITEM_LEN 48
 #define UI_TEXT_ADVANCE 4
 #define UI_TEXT_HEIGHT 6
+
+/* Keys panels understand. */
+enum {
+    UI_KEY_NONE = 0,
+    UI_KEY_UP,
+    UI_KEY_DOWN,
+    UI_KEY_HOME,
+    UI_KEY_END,
+    UI_KEY_ENTER,
+    UI_KEY_ESC,
+    UI_KEY_YES,
+    UI_KEY_NO
+};
 
 /* Signal kinds for the call log (every VM/host call is recorded). */
 enum {
@@ -66,6 +81,18 @@ typedef struct ui_panel {
     int head;   /* oldest line index */
 } ui_panel;
 
+/* Selectable list: title + up to UI_MENU_MAX_ITEMS entries. */
+typedef struct ui_menu {
+    char title[48];
+    char items[UI_MENU_MAX_ITEMS][UI_MENU_ITEM_LEN];
+    int count;
+    int sel;    /* highlighted entry */
+    int top;    /* first visible entry */
+    int result; /* chosen index, -1 while open */
+    int open;
+    int rows;   /* entries visible at once (from the panel height) */
+} ui_menu;
+
 typedef struct ui {
     uint8_t *frame;
     int w, h, pitch;
@@ -74,6 +101,7 @@ typedef struct ui {
     int depth;
     ui_signal_log log;
     int show_log;
+    ui_menu *menu; /* menu panel content drawn by ui_render, may be NULL */
 } ui;
 
 /* Bind the UI to an 8-bit indexed framebuffer. */
@@ -111,5 +139,16 @@ int ui_signal_visible(const ui *u);
 
 /* Render the top panel (or the stack's topmost console) to the framebuffer. */
 void ui_render(ui *u);
+
+/* Menu panel: title + up to UI_MENU_MAX_ITEMS entries, keyboard selection.
+ * ui_menu_open pushes a menu panel and fills the menu; returns the number of
+ * entries taken (0 when the stack is full or there are no labels).
+ * ui_menu_key returns 1 once an entry is chosen (result >= 0) or the menu is
+ * cancelled (result -1), 0 while it stays open. */
+int ui_menu_open(ui *u, ui_menu *m, const char *title, const char *const *labels,
+                 int n);
+void ui_menu_close(ui *u, ui_menu *m);
+int ui_menu_key(ui_menu *m, int key);
+void ui_menu_render(ui *u, const ui_menu *m);
 
 #endif

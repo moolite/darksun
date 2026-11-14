@@ -19,6 +19,9 @@ typedef struct gpl_ui {
     char line[UI_CONSOLE_MAX_COLS + 1];
     size_t len;
     int installed;
+    /* menu (0x48): opened by the VM callback, driven by the app */
+    ui_menu menu;
+    int menu_pending;
 } gpl_ui;
 
 /* Bind a UI and a VM. Creates a full-frame console panel when the UI has
@@ -36,5 +39,14 @@ void gpl_ui_clear(gpl_ui *b);
 
 /* Partial line not yet terminated by printnl. */
 const char *gpl_ui_pending(const gpl_ui *b);
+
+/* Menu panel. The VM callback opens the panel and returns -1 (the VM keeps
+ * running with its default choice); the app drives selection and reads the
+ * result here. gpl_ui_menu_pending is 1 while a menu waits for input.
+ * gpl_ui_menu_key returns 1 once the menu is finished, 0 while it stays
+ * open; gpl_ui_menu_result is the chosen index or -1 when cancelled. */
+int gpl_ui_menu_pending(const gpl_ui *b);
+int gpl_ui_menu_key(gpl_ui *b, int key);
+int gpl_ui_menu_result(const gpl_ui *b);
 
 #endif

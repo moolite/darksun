@@ -125,6 +125,89 @@ int main(void)
     assert(strcmp(ui_console_line(p, 0), "pending") == 0);
     assert(b.console == NULL && b.vm == NULL);
 
+    /* menu: the VM callback opens a panel and stays out of the way */
+    {
+        uint8_t tok_t[64], tok_a[64], tok_b[64];
+        size_t nt = gpl_encode_text(0x05, "Pick", tok_t, sizeof(tok_t));
+        size_t na = gpl_encode_text(0x05, "A", tok_a, sizeof(tok_a));
+        size_t nb = gpl_encode_text(0x05, "B", tok_b, sizeof(tok_b));
+        size_t mo = 0;
+        int console_before, sig_before;
+
+        /* the bridge was detached above; re-attach for the menu tests */
+        assert(gpl_ui_attach(&b, &u, v) == p);
+
+        memset(code, 0, sizeof(code));
+        code[mo++] = 0x19;
+        code[mo++] = 0x48;
+        code[mo++] = 0x92;
+        memcpy(code + mo, tok_t, nt);
+        mo += nt;
+        code[mo++] = 0x92;
+        memcpy(code + mo, tok_a, na);
+        mo += na;
+        code[mo++] = 0x00; /* target */
+        code[mo++] = 0x20;
+        code[mo++] = 0x8f;
+        code[mo++] = 0x01; /* enabled */
+        code[mo++] = 0x92;
+        memcpy(code + mo, tok_b, nb);
+        mo += nb;
+        code[mo++] = 0x00;
+        code[mo++] = 0x24;
+        code[mo++] = 0x8f;
+        code[mo++] = 0x01;
+        code[mo++] = 0x4a; /* end of menu */
+        while (mo < 0x20)
+            code[mo++] = 0x00;
+        code[0x20] = 0x18;
+        code[0x21] = 0x8f;
+        code[0x22] = 0x07;
+        code[0x23] = 0x00;
+        code[0x24] = 0x18;
+        code[0x25] = 0x8f;
+        code[0x26] = 0x09;
+        code[0x27] = 0x00;
+        mo = 0x28;
+
+        console_before = ui_console_lines(p);
+        sig_before = ui_signal_count(&u);
+        assert(gpl_vm_run_code(v, code, mo, 1) == 0);
+        assert(gpl_ui_menu_pending(&b) == 1);
+        assert(b.menu.count == 2);
+        assert(strcmp(b.menu.items[0], "A") == 0);
+        assert(strcmp(b.menu.items[1], "B") == 0);
+        assert(strcmp(ui_top(&u)->title, "Pick") == 0);
+        assert(ui_signal_count(&u) == sig_before + 2); /* title + menu */
+        assert(ui_signal_at(&u, sig_before)->code == 0x48);
+        assert(ui_signal_at(&u, sig_before + 1)->kind == UI_SIGNAL_MENU);
+
+        /* The bridge returned -1, so the VM takes no jump: it falls through
+         * to the code after the menu and the app supplies the choice later.
+         * (The default-choice fallback in exec_menu only applies when no
+         * menu callback is installed.) */
+        assert(gpl_vm_accum(v) == 0);
+
+        /* app drives the panel: move down, choose, result + console echo */
+        assert(gpl_ui_menu_key(&b, UI_KEY_DOWN) == 0);
+        assert(gpl_ui_menu_key(&b, UI_KEY_ENTER) == 1);
+        assert(gpl_ui_menu_pending(&b) == 0);
+        assert(gpl_ui_menu_result(&b) == 1);
+        assert(ui_console_lines(p) == console_before + 1);
+        assert(strcmp(ui_console_line(p, console_before), "B") == 0);
+
+        /* a cancelled menu reports -1 and echoes nothing */
+        assert(gpl_vm_run_code(v, code, mo, 1) == 0);
+        assert(gpl_ui_menu_pending(&b) == 1);
+        assert(gpl_ui_menu_key(&b, UI_KEY_ESC) == 1);
+        assert(gpl_ui_menu_result(&b) == -1);
+        console_before = ui_console_lines(p);
+        assert(gpl_vm_run_code(v, code, mo, 1) == 0);
+        gpl_ui_detach(&b);
+        assert(gpl_ui_menu_pending(&b) == 0);
+        assert(ui_console_lines(p) == console_before); /* detach closes it */
+    }
+
     printf("test_gplui: OK\n");
     return 0;
 }

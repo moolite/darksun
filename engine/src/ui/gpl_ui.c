@@ -86,6 +86,20 @@ static int text_cb(void *ud, unsigned opcode, const char *text, long pc)
     return 0;
 }
 
+static int menu_cb(void *ud, const char *title, const char *const *labels,
+                    int n, long pc)
+{
+    gpl_ui *b = ud;
+    if (!b->u)
+        return -1;
+    ui_menu_open(b->u, &b->menu, title, labels, n);
+    b->menu_pending = 1;
+    ui_signal_add(b->u, UI_SIGNAL_MENU, n, n, 0, 0, pc, title);
+    /* The VM keeps running with its default choice; the app drives the
+     * panel through gpl_ui_menu_key and reads gpl_ui_menu_result. */
+    return -1;
+}
+
 ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
 {
     memset(b, 0, sizeof(*b));
@@ -99,6 +113,7 @@ ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
     }
     if (vm) {
         gpl_vm_set_text(vm, b, text_cb);
+        gpl_vm_set_menu(vm, b, menu_cb);
         b->installed = 1;
     }
     return b->console;
@@ -110,9 +125,44 @@ void gpl_ui_detach(gpl_ui *b)
         flush_line(b);
     if (b->installed && b->vm) {
         gpl_vm_set_text(b->vm, NULL, NULL);
+        gpl_vm_set_menu(b->vm, NULL, NULL);
         b->installed = 0;
     }
+    if (b->menu_pending && b->u)
+        ui_menu_close(b->u, &b->menu);
+    b->menu_pending = 0;
     b->u = NULL;
     b->vm = NULL;
     b->console = NULL;
+}
+
+int gpl_ui_menu_pending(const gpl_ui *b)
+{
+    return b->menu_pending;
+}
+
+int gpl_ui_menu_result(const gpl_ui *b)
+{
+    return b->menu.result;
+}
+
+int gpl_ui_menu_key(gpl_ui *b, int key)
+{
+    int idx;
+    if (!b->menu_pending)
+        return 1;
+    if (!ui_menu_key(&b->menu, key))
+        return 0;
+    idx = b->menu.result;
+    b->menu_pending = 0;
+    if (b->u) {
+        ui_signal_add(b->u, UI_SIGNAL_MENU, idx, idx, key, 0, 0,
+                      idx >= 0 && idx < b->menu.count ? b->menu.items[idx]
+                                                      : "cancel");
+        ui_menu_close(b->u, &b->menu);
+        if (idx >= 0 && idx < b->menu.count)
+            gpl_ui_write(b, b->menu.items[idx]);
+        gpl_ui_newline(b);
+    }
+    return 1;
 }

@@ -249,6 +249,138 @@ static void render_signal(ui *u)
     }
 }
 
+static int menu_rows(const ui_panel *p)
+{
+    int rows = (p->h - 12) / 8; /* 5 px glyph + 3 px gap */
+    return rows > 0 ? rows : 1;
+}
+
+static void menu_scroll(ui_menu *m, int rows)
+{
+    if (m->sel < 0)
+        m->sel = 0;
+    if (m->sel >= m->count)
+        m->sel = m->count > 0 ? m->count - 1 : 0;
+    if (m->sel < m->top)
+        m->top = m->sel;
+    if (m->sel >= m->top + rows)
+        m->top = m->sel - rows + 1;
+    if (m->top < 0)
+        m->top = 0;
+}
+
+int ui_menu_open(ui *u, ui_menu *m, const char *title, const char *const *labels,
+                 int n)
+{
+    ui_panel *p;
+    int i;
+    memset(m, 0, sizeof(*m));
+    m->result = -1;
+    if (title) {
+        strncpy(m->title, title, sizeof(m->title) - 1);
+        m->title[sizeof(m->title) - 1] = '\0';
+    }
+    if (n > UI_MENU_MAX_ITEMS)
+        n = UI_MENU_MAX_ITEMS;
+    for (i = 0; i < n; i++) {
+        const char *lab = labels[i] ? labels[i] : "";
+        strncpy(m->items[i], lab, UI_MENU_ITEM_LEN - 1);
+        m->items[i][UI_MENU_ITEM_LEN - 1] = '\0';
+    }
+    m->count = n;
+    m->sel = 0;
+    p = ui_push(u, UI_PANEL_MENU, 8, 8, u->w - 16, u->h - 16,
+                m->title[0] ? m->title : "MENU");
+    if (!p)
+        return 0;
+    m->open = 1;
+    m->rows = menu_rows(p);
+    u->menu = m;
+    return n;
+}
+
+void ui_menu_close(ui *u, ui_menu *m)
+{
+    ui_panel *p = ui_top(u);
+    if (u->menu == m)
+        u->menu = NULL;
+    if (p && p->kind == UI_PANEL_MENU)
+        ui_pop(u);
+    m->open = 0;
+}
+
+int ui_menu_key(ui_menu *m, int key)
+{
+    int rows = m->rows > 0 ? m->rows : 1;
+    if (!m->open)
+        return 1;
+    switch (key) {
+    case UI_KEY_UP:
+        m->sel--;
+        break;
+    case UI_KEY_DOWN:
+        m->sel++;
+        break;
+    case UI_KEY_HOME:
+        m->sel = 0;
+        break;
+    case UI_KEY_END:
+        m->sel = m->count - 1;
+        break;
+    case UI_KEY_ENTER:
+        if (m->count > 0) {
+            m->result = m->sel;
+            m->open = 0;
+            return 1;
+        }
+        return 0;
+    case UI_KEY_ESC:
+        m->result = -1;
+        m->open = 0;
+        return 1;
+    default:
+        return 0;
+    }
+    /* wrap around the list, then keep the selection visible */
+    if (m->count > 0) {
+        if (m->sel < 0)
+            m->sel = m->count - 1;
+        if (m->sel >= m->count)
+            m->sel = 0;
+    } else {
+        m->sel = 0;
+    }
+    if (m->sel < m->top)
+        m->top = m->sel;
+    if (m->sel >= m->top + rows)
+        m->top = m->sel - rows + 1;
+    if (m->top < 0)
+        m->top = 0;
+    return 0;
+}
+
+void ui_menu_render(ui *u, const ui_menu *m)
+{
+    ui_panel *p = ui_top(u);
+    int rows, i, y;
+    if (!p || p->kind != UI_PANEL_MENU || !m)
+        return;
+    rows = menu_rows(p);
+    ((ui_menu *)m)->rows = rows; /* keep the key handler in step */
+    if (m->count <= 0)
+        return;
+    y = p->y + 10;
+    for (i = m->top; i < m->count && i < m->top + rows; i++) {
+        if (i == m->sel) {
+            ui_rect(u, p->x + 2, y - 1, p->w - 4, 7, u->border);
+            ui_text(u, p->x + 4, y, m->items[i], u->bg);
+        } else {
+            ui_text(u, p->x + 4, y, m->items[i], u->fg);
+        }
+        y += 8;
+    }
+}
+
 void ui_render(ui *u)
 {
     ui_panel *p = ui_top(u);
@@ -259,7 +391,9 @@ void ui_render(ui *u)
     ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
     if (p->title[0])
         ui_text(u, p->x + 3, p->y + 2, p->title, u->title_fg);
-    if (p->kind == UI_PANEL_CONSOLE || p->kind == UI_PANEL_SIGNAL) {
+    if (p->kind == UI_PANEL_MENU && u->menu) {
+        ui_menu_render(u, u->menu);
+    } else if (p->kind == UI_PANEL_CONSOLE || p->kind == UI_PANEL_SIGNAL) {
         int rows = (p->h - 12) / UI_TEXT_HEIGHT;
         int start = p->nlines > rows ? p->nlines - rows : 0;
         y = p->y + 10;
