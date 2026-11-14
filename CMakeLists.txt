@@ -67,6 +67,10 @@ add_executable(test_gplui tests/test_gplui.c)
 target_link_libraries(test_gplui PRIVATE darksun)
 add_test(NAME gplui COMMAND test_gplui)
 
+add_executable(test_world tests/test_world.c)
+target_link_libraries(test_world PRIVATE darksun)
+add_test(NAME world COMMAND test_world)
+
 add_executable(test_gplvm tests/test_gplvm.c)
 target_link_libraries(test_gplvm PRIVATE darksun)
 add_test(NAME gplvm COMMAND test_gplvm)

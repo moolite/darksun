@@ -1,0 +1,94 @@
+/* test_world.c — region GFF -> gpl_world population (GMAP, ETAB, party).
+ * Skips when the game data is not available (DARKSUN_SL). */
+#include "engine/gplworld.h"
+#include "engine/map.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void path(char *out, size_t cap, const char *dir, const char *name)
+{
+    snprintf(out, cap, "%s/%s", dir, name);
+}
+
+int main(void)
+{
+    const char *dir = getenv("DARKSUN_SL");
+    char rgn[512], res[512], gpl[512], obj[512];
+    engine_arena *arena;
+    dsun_region_view *view;
+    gpl_world *w;
+    int nobjects, x, y, blocked, walls;
+
+    if (!dir) {
+        printf("test_world: SKIP (DARKSUN_SL unset)\n");
+        return 0;
+    }
+    path(rgn, sizeof(rgn), dir, "RGN02.GFF");
+    path(res, sizeof(res), dir, "RESOURCE.GFF");
+    path(gpl, sizeof(gpl), dir, "GPLDATA.GFF");
+    path(obj, sizeof(obj), dir, "SEGOBJEX.GFF");
+
+    arena = engine_arena_create(64 * 1024 * 1024);
+    assert(arena);
+    view = (dsun_region_view *)engine_arena_alloc(arena, sizeof(*view), 8);
+    assert(view);
+    if (region_view_init(view, arena, rgn, res, gpl, obj) != 0) {
+        printf("test_world: SKIP (region data unreadable)\n");
+        return 0;
+    }
+    assert(view->region_number == 2);
+
+    w = gpl_world_create(arena, 112, 112); /* GMAP grid, not the RMAP size */
+    assert(w);
+    nobjects = region_view_world_fill(view, w);
+    assert(nobjects >= 0);
+    assert(w->nobjects == nobjects);
+
+    /* the GMAP grid mirrors wall presence as blocked cells */
+    blocked = 0;
+    walls = 0;
+    for (y = 0; y < w->height; y++)
+        for (x = 0; x < w->width; x++) {
+            uint8_t g = gpl_world_gmap(w, x, y);
+            blocked += (g & 0x40) != 0;
+            walls += (g & 0x80) != 0;
+        }
+    assert(blocked > 0);            /* walls exist on the map */
+    assert(blocked < w->width * w->height / 2); /* but most of it is open */
+    assert(walls > 0);              /* the 0x80 flag is forwarded */
+    /* outside the grid reads as open */
+    assert(gpl_world_gmap(w, -1, 0) == 0);
+    assert(gpl_world_gmap(w, w->width, 0) == 0);
+
+    /* every ETAB entity is an object at its tile, and the party convention
+     * (negative handles) is reflected in the member list */
+    assert(w->nobjects > 0);
+    for (int i = 0; i < w->nobjects; i++) {
+        assert(w->objects[i].x >= 0 && w->objects[i].x < w->width);
+        assert(w->objects[i].y >= 0 && w->objects[i].y < w->height);
+    }
+    {
+        int neg = 0, i;
+        for (i = 0; i < w->nobjects; i++)
+            neg += w->objects[i].id < 0;
+        assert(w->nparty == (neg < GPL_WORLD_MAX_PARTY ? neg
+                                                    : GPL_WORLD_MAX_PARTY));
+        assert(w->nparty > 0);
+    }
+
+    /* a second fill adds nothing (handles are de-duplicated) */
+    assert(region_view_world_fill(view, w) == 0);
+    assert(w->nobjects == nobjects);
+    assert(w->nparty <= GPL_WORLD_MAX_PARTY);
+
+    /* bad input is rejected */
+    assert(region_view_world_fill(NULL, w) == -1);
+    assert(region_view_world_fill(view, NULL) == -1);
+
+    printf("test_world: OK (%d objects, %d party, %d blocked, %d flagged)\n",
+           nobjects, w->nparty, blocked, walls);
+    return 0;
+}

@@ -35,6 +35,7 @@ int main(int argc, char **argv)
     engine_platform *plat = NULL;
     engine_arena *game, *scratch;
     dsun_region_view *view = NULL;
+    gpl_world *world = NULL;
     engine_palette pal;
     uint8_t *frame;
     char datadir[512];
@@ -96,6 +97,20 @@ int main(int argc, char **argv)
         if (!view || region_view_init(view, game, rgnp, resp, gplp, objp) != 0) {
             fprintf(stderr, "region load failed; showing test pattern\n");
             view = NULL;
+        }
+    }
+
+    /* world: region -> gpl_world (GMAP grid, ETAB objects, party) */
+    if (view) {
+        int nobjects;
+        world = gpl_world_create(game, 112, 112); /* GMAP grid */
+        nobjects = world ? region_view_world_fill(view, world) : -1;
+        if (nobjects < 0) {
+            fprintf(stderr, "world fill failed\n");
+            world = NULL;
+        } else {
+            fprintf(stderr, "dsun: region %d: %d objects, %d party members\n",
+                    view->region_number, nobjects, world->nparty);
         }
     }
 

@@ -6,8 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define TILE 16
-
 static uint32_t rd_u32(const uint8_t *b)
 {
     return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) |
@@ -74,6 +72,68 @@ static void blit(uint8_t *frame, int fw, int fh, const res_bitmap *bm,
                 frame[dy * fw + dx] = v;
         }
     }
+}
+
+/* GMAP is a 112x112 byte grid (0x3100 bytes, wiki/formats/gff.md), which is
+ * smaller than the RMAP tile grid; the world grid follows GMAP. */
+#define REGION_GMAP_W 112
+#define REGION_GMAP_H 112
+
+int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
+{
+    const uint8_t *g;
+    uint32_t k;
+    int x, y, added = 0, gw, gh;
+
+    if (!v || !w || !v->rgn || !v->gmap)
+        return -1;
+    gw = w->width < REGION_GMAP_W ? w->width : REGION_GMAP_W;
+    gh = w->height < REGION_GMAP_H ? w->height : REGION_GMAP_H;
+
+    /* The region GMAP byte and the world obstacle byte do not share a
+     * meaning (wiki/formats/rgn.md still lists GMAP value semantics as
+     * open): the region stores a 5-bit wall index in the low bits, where the
+     * world reads bit 0x40 as blocked. Map wall presence to blocked and
+     * forward the 0x80 flag; the remaining region bits are not interpreted. */
+    g = gff_file_bytes(v->rgn) + v->gmap->location;
+    for (y = 0; y < gh; y++) {
+        for (x = 0; x < gw; x++) {
+            uint8_t src, dst = 0;
+            src = g[(size_t)y * REGION_GMAP_W + (size_t)x];
+            if (GMAP_WALL_INDEX(src) != 0)
+                dst |= 0x40;
+            if (src & 0x80)
+                dst |= 0x80;
+            w->gmap[(size_t)y * (size_t)w->width + (size_t)x] = dst;
+        }
+    }
+
+    /* ETAB entities: x/y are tile pixel coordinates, the handle is signed
+     * (negative handles are the GPL party convention). */
+    if (v->etab) {
+        const uint8_t *e = gff_file_bytes(v->rgn) + v->etab_off;
+        for (k = 0; k < v->etab_len / 8; k++) {
+            int32_t ex = rd_s16(e + k * 8);
+            int32_t ey = rd_s16(e + k * 8 + 2);
+            int32_t oid = rd_s16(e + k * 8 + 6);
+            gpl_object *o;
+            int tx = ex / TILE, ty = ey / TILE;
+            if (tx < 0 || ty < 0 || tx >= w->width || ty >= w->height)
+                continue; /* entity outside the world grid */
+            if (gpl_world_find_object(w, oid))
+                continue; /* the same handle can appear twice */
+            o = gpl_world_add_object(w, oid, tx, ty, 0);
+            if (!o)
+                break;
+            added++;
+            /* Placeholder party: ETAB stores negative handles, and the real
+             * active party lives in DARKRUN.GFF, so the first distinct
+             * negative handles stand in until the save parser exists. */
+            if (oid < 0 && w->nparty < GPL_WORLD_MAX_PARTY)
+                gpl_world_add_party(w, oid, 0, 0, 10);
+        }
+    }
+    return added;
 }
 
 void region_view_render(const dsun_region_view *v, uint8_t *frame,
