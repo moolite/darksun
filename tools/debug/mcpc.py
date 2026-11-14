@@ -72,7 +72,7 @@ def read_line(conn, buf):
 def serve(conn, fifo, confifo, logf, stop, master):
     buf = [b""]
     pending = []
-    conn.settimeout(10)
+    conn.settimeout(2)
     while not stop[0]:
         # debugger console input (type into the pty, e.g. RUN/F5)
         if master is not None and confifo is not None:
