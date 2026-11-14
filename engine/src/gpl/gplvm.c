@@ -928,7 +928,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     int i, np = 0;
     *jump = (size_t)-1;
 
-    if (kind == GPL_P_CUSTOM) {
+    if (kind == GPL_P_CUSTOM || kind < 0) {
         fprintf(stderr, "gplvm: %04zx unknown opcode %02x\n", pc, op);
         *halt = 1;
         return 1;
@@ -948,32 +948,38 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             p += used;
         }
     } else if (kind == GPL_P_LOADVAR) {
-        /* expression + datatype byte + var id */
+        /* Expression + datatype byte + (extended) var id. The datatype byte
+         * is always consumed; it only selects a variable kind when it is one
+         * (compare gpl.c's GPL_P_LOADVAR decoder). Without a variable kind the
+         * instruction loads the expression value, which is what the
+         * disassembler prints as `load variable <expr>` — e.g. chunk 42's
+         * `16 8F 09 B2` loads 9 from expression 0x8F 0x09 and consumes 4
+         * bytes. Treating that byte as a decode error used to consume one
+         * byte and desync the stream. */
         size_t used = eval_expr(v, b, len, p, &vals[0]);
         unsigned raw, datatype, extended, id;
-        const char *kn;
-        if (!used)
-            return 1;
+        const char *kn = NULL;
+        if (!used || p + used >= len)
+            return 0; /* malformed: fail instead of advancing one byte */
         p += used;
-        if (p >= len)
-            return 1;
         raw = b[p];
         datatype = raw & 0x7F;
         extended = (datatype & EXTENDED_VAR) != 0;
         datatype &= ~EXTENDED_VAR;
         p++;
-        if (datatype >= 0x10)
-            return 1;
-        kn = KIND_NAMES[datatype - 1];
-        if (!kn)
-            return 1;
-        id = p < len ? b[p] : 0;
-        p++;
-        if (extended && p < len) {
-            id = id * 0x100 + b[p];
+        if (datatype >= 1 && datatype < 0x10)
+            kn = KIND_NAMES[datatype - 1];
+        if (kn) {
+            id = p < len ? b[p] : 0;
             p++;
+            if (extended && p < len) {
+                id = id * 0x100 + b[p];
+                p++;
+            }
+            v->accum = gpl_vm_get(v, kn, id);
+        } else {
+            v->accum = (int32_t)vals[0]; /* bare expression operand */
         }
-        v->accum = gpl_vm_get(v, kn, id);
         if (v->trace)
             fprintf(stderr, "gplvm: %04zx load variable -> accum=%ld\n",
                     pc, (long)v->accum);
@@ -982,7 +988,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         char tmp[512];
         size_t used = gpl_read_text(b, len, p, tmp, sizeof(tmp));
         if (!used)
-            return 1;
+            return 0; /* malformed text operand */
         p += used;
         if (v->text_fn)
             v->text_fn(v->text_ud, op, tmp, (long)pc);
@@ -1372,7 +1378,17 @@ int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
         v->steps++;
         if (v->pc >= v->code_len)
             break; /* ran off the end: treat as exit */
-        used = step_insn(v, v->pc, &halt, &jump);
+        {
+            size_t pc_now = v->pc;
+            unsigned op_now = v->code[pc_now];
+            used = step_insn(v, v->pc, &halt, &jump);
+            if (v->trace)
+                fprintf(stderr, "gplvm: %04zx %02x %-28s +%zu%s%zx\n", pc_now,
+                        op_now,
+                        gpl_opcode_name(op_now) ? gpl_opcode_name(op_now) : "??",
+                        used, jump != (size_t)-1 ? " -> " : " ",
+                        jump != (size_t)-1 ? jump : 0);
+        }
         if (!used)
             return -1;
         if (halt)

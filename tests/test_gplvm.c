@@ -372,6 +372,27 @@ int main(void)
         assert(gpl_vm_get(v, "GFLG", 13) == 1);
     }
 
+    /* --- load variable: datatype byte without a variable kind ---
+     * Chunk 42 contains `16 8F 09 B2`: expression 9, then a byte that is not
+     * a variable kind. The instruction still consumes that byte (4 bytes
+     * total, like the disassembler) and loads the expression; consuming one
+     * byte there used to desync the caller into reading 0x8F as an opcode. */
+    {
+        uint8_t bare[] = {0x19, 0x16, 0x8f, 0x09, 0xb2, 0x31};
+        uint8_t typed[] = {0x19, 0x16, 0x8f, 0x01, 0x86, 0x03, 0x31};
+        uint8_t cut[] = {0x19, 0x16, 0x8f};
+
+        assert(gpl_vm_run_code(v, bare, sizeof(bare), 1) == 0);
+        assert(gpl_vm_accum(v) == 9);
+
+        gpl_vm_set(v, "GNUM", 3, 42);
+        assert(gpl_vm_run_code(v, typed, sizeof(typed), 1) == 0);
+        assert(gpl_vm_accum(v) == 42);
+
+        /* a truncated operand fails the run instead of advancing one byte */
+        assert(gpl_vm_run_code(v, cut, sizeof(cut), 1) == -1);
+    }
+
     /* --- if/else nesting (gpl-vm.md §4) --- */
     {
         uint8_t code[] = {
