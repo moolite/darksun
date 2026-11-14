@@ -149,6 +149,85 @@ static const char *effect_screen(unsigned opcode)
     }
 }
 
+/* Which request codes own a screen. Everything else inside the documented
+ * range is a native arm (no screen of its own); codes outside the range are
+ * unknown and get the UNKNOWN card, so nothing is silently dropped. */
+static const struct {
+    int game, code;
+    const char *screen;
+} REQUEST_SCREENS[] = {
+    /* DS1 (codes 1..20): rest, encounter, party, combat, effect/fade. */
+    {GPL_UI_GAME_DS1, 1, "REST"},
+    {GPL_UI_GAME_DS1, 4, "REST"},
+    {GPL_UI_GAME_DS1, 6, "EFFECT"},
+    {GPL_UI_GAME_DS1, 8, "ENCOUNTER"},
+    {GPL_UI_GAME_DS1, 18, "PARTY"},
+    {GPL_UI_GAME_DS1, 19, "COMBAT"},
+    {GPL_UI_GAME_DS1, 20, "PARTY"},
+    /* DS2 (codes 1..53): rest, encounter, combat, party, inventory,
+     * send/elevator move the party (transition). */
+    {GPL_UI_GAME_DS2, 1, "REST"},
+    {GPL_UI_GAME_DS2, 4, "REST"},
+    {GPL_UI_GAME_DS2, 6, "COMBAT"},
+    {GPL_UI_GAME_DS2, 8, "ENCOUNTER"},
+    {GPL_UI_GAME_DS2, 20, "PARTY"},
+    {GPL_UI_GAME_DS2, 37, "TRANSITION"},
+    {GPL_UI_GAME_DS2, 39, "TRANSITION"},
+    {GPL_UI_GAME_DS2, 49, "INVENTORY"}
+};
+
+static int request_limit(int game)
+{
+    if (game == GPL_UI_GAME_DS1)
+        return 20;
+    if (game == GPL_UI_GAME_DS2)
+        return 53;
+    return 0;
+}
+
+int gpl_ui_request_known(int game, int code)
+{
+    return code >= 1 && code <= request_limit(game);
+}
+
+const char *gpl_ui_request_screen(int game, int code)
+{
+    size_t i;
+    for (i = 0; i < sizeof(REQUEST_SCREENS) / sizeof(REQUEST_SCREENS[0]); i++)
+        if (REQUEST_SCREENS[i].game == game && REQUEST_SCREENS[i].code == code)
+            return REQUEST_SCREENS[i].screen;
+    return NULL;
+}
+
+int gpl_ui_request_show_code(gpl_ui *b, int game, int code, int32_t object,
+                             long a2, long a3)
+{
+    const char *screen;
+    if (!b->u)
+        return 0;
+    if (!gpl_ui_request_known(game, code)) {
+        char title[32];
+        snprintf(title, sizeof(title), "UNKNOWN DS%d", game);
+        gpl_ui_request_show(b, title, code, object, a2, a3, 0);
+        if (ui_signal_count(b->u) > 0) {
+            /* re-label the just-recorded entry as unknown */
+            ui_signal *last = (ui_signal *)ui_signal_at(
+                b->u, ui_signal_count(b->u) - 1);
+            last->kind = UI_SIGNAL_UNKNOWN;
+            snprintf(last->text, sizeof(last->text), "unknown request %d",
+                     code);
+        }
+        return -1;
+    }
+    screen = gpl_ui_request_screen(game, code);
+    if (screen)
+        return gpl_ui_request_show(b, screen, code, object, a2, a3, 0);
+    /* native arm: no screen, but the call is still recorded */
+    ui_signal_add(b->u, UI_SIGNAL_REQUEST, code, object, a2, a3, 0,
+                  "native arm");
+    return 0;
+}
+
 int gpl_ui_request_show(gpl_ui *b, const char *kind, int code, long a0,
                         long a1, long a2, long a3)
 {

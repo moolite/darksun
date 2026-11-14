@@ -417,6 +417,70 @@ int main(void)
         assert(u.request == NULL);
     }
 
+    /* request coverage: every DS1/DS2 code is routed, none silently dropped */
+    {
+        int code, rc, sig;
+
+        if (!b.installed)
+            assert(gpl_ui_attach(&b, &u, v) == p);
+
+        assert(strcmp(gpl_ui_request_screen(GPL_UI_GAME_DS1, 1), "REST") == 0);
+        assert(strcmp(gpl_ui_request_screen(GPL_UI_GAME_DS1, 8),
+                      "ENCOUNTER") == 0);
+        assert(strcmp(gpl_ui_request_screen(GPL_UI_GAME_DS1, 19),
+                      "COMBAT") == 0);
+        assert(gpl_ui_request_screen(GPL_UI_GAME_DS1, 3) == NULL); /* native */
+        assert(strcmp(gpl_ui_request_screen(GPL_UI_GAME_DS2, 6), "COMBAT") == 0);
+        assert(strcmp(gpl_ui_request_screen(GPL_UI_GAME_DS2, 39),
+                      "TRANSITION") == 0);
+        assert(gpl_ui_request_screen(GPL_UI_GAME_DS2, 31) == NULL); /* native */
+
+        for (code = 1; code <= 20; code++) {
+            sig = ui_signal_count(&u);
+            rc = gpl_ui_request_show_code(&b, GPL_UI_GAME_DS1, code, -2059, 1,
+                                          2);
+            assert(rc == 0 || rc == 1); /* never silent, never unknown */
+            assert(ui_signal_count(&u) == sig + 1);
+            if (rc == 1) {
+                assert(gpl_ui_request_pending(&b) == 1);
+                assert(strcmp(gpl_ui_request_title(&b),
+                              gpl_ui_request_screen(GPL_UI_GAME_DS1, code)) ==
+                       0);
+            } else {
+                assert(gpl_ui_request_pending(&b) == 0);
+            }
+            gpl_ui_request_hide(&b);
+        }
+        for (code = 1; code <= 53; code++) {
+            sig = ui_signal_count(&u);
+            rc = gpl_ui_request_show_code(&b, GPL_UI_GAME_DS2, code, -2060, 3,
+                                          4);
+            assert(rc == 0 || rc == 1);
+            assert(ui_signal_count(&u) == sig + 1);
+            gpl_ui_request_hide(&b);
+        }
+
+        /* out-of-range codes open the UNKNOWN card and log as unknown */
+        {
+            int bad[4] = {0, 21, 54, 999};
+            int games[4] = {GPL_UI_GAME_DS1, GPL_UI_GAME_DS1, GPL_UI_GAME_DS2,
+                            GPL_UI_GAME_DS2};
+            int k;
+            for (k = 0; k < 4; k++) {
+                sig = ui_signal_count(&u);
+                rc = gpl_ui_request_show_code(&b, games[k], bad[k], 0, 0, 0);
+                assert(rc == -1);
+                assert(gpl_ui_request_pending(&b) == 1);
+                assert(strncmp(gpl_ui_request_title(&b), "UNKNOWN", 7) == 0);
+                assert(ui_signal_count(&u) == sig + 1);
+                assert(ui_signal_at(&u, sig)->kind == UI_SIGNAL_UNKNOWN);
+                assert(strstr(ui_signal_at(&u, sig)->text, "unknown") != NULL);
+                gpl_ui_request_hide(&b);
+            }
+        }
+        assert(ui_signal_count(&u) > 0);
+    }
+
     printf("test_gplui: OK\n");
     return 0;
 }

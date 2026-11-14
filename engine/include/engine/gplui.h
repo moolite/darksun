@@ -104,6 +104,20 @@ int gpl_ui_transition_tick(gpl_ui *b);
  * records a REQUEST signal. Effect-produced screens (shop, fight, damage,
  * award, give/drop/take, rolls) open the same card from the effects callback.
  * gpl_ui_request_hide closes it; pending reports whether one is open. */
+/* Game ids for the request routing table. */
+enum { GPL_UI_GAME_DS1 = 1, GPL_UI_GAME_DS2 = 2 };
+
+/* What a request code does in the UI: a screen name, or NULL when the arm is
+ * native (no screen of its own). Codes outside the documented range (DS1
+ * 1..20, DS2 1..53) are unknown. */
+const char *gpl_ui_request_screen(int game, int code);
+int gpl_ui_request_known(int game, int code);
+
+/* Route a request code: opens its screen (return 1), records a native call
+ * without a screen (0), or opens the UNKNOWN card and logs it (-1). */
+int gpl_ui_request_show_code(gpl_ui *b, int game, int code, int32_t object,
+                             long a2, long a3);
+
 int gpl_ui_request_show(gpl_ui *b, const char *kind, int code, long a0,
                         long a1, long a2, long a3);
 void gpl_ui_request_hide(gpl_ui *b);
