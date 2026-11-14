@@ -151,15 +151,15 @@ is not yet decoded for every arm; documented ones are marked.
 | VM opcode | host entry | result |
 |---|---|---|
 | `0x22` request | `request(code, object, arg2, arg3)` | acc = return |
-| `0x0F` getstatus | `service(0x0F, p, n)` | acc = return |
+| `0x0F` getstatus | `get_status(object)` else `service(0x0F, p, n)` | acc = return |
 | `0x10` getlos | `service(0x10, …)` | acc = return |
-| `0x1A` nextto | `service(0x1A, …)` | acc = return |
+| `0x1A` nextto | `next_to(a, b)` else `service(0x1A, …)` | acc = return |
 | `0x25` clone | `service(0x25, …)` | acc = return |
 | `0x34` getparty | `service(0x34, …)` | acc = return |
 | `0x3D` readorders | `service(0x3D, …)` | acc = return |
 | `0x41` setother | `service(0x41, …)` | acc = return |
 | `0x49` setthing | `service(0x49, …)` | acc = return |
-| `0x80` get range | `service(0x80, …)` | acc = return |
+| `0x80` get range | `get_range(a, b)` else `service(0x80, …)` | acc = return |
 | all other engine ops | `service(opcode, params, n)` | return ignored |
 | `0x33` search | `search(target, tail, len)` | acc = return |
 | `0x40` setrecord | `setrecord(object, fields, depth, value)` | acc = return |
