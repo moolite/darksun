@@ -13,7 +13,6 @@ pkgs: {
     ninja
     pkg-config
     python3
-    (callPackage ./packages/dosbox-x-mcp.nix { })
 
     sdl3
     sdl3.dev
@@ -21,6 +20,9 @@ pkgs: {
 
     # DOSBox-X (SDL2) built with the internal debugger + heavy debug.
     # Correct configure switch is --enable-debug[=heavy] (NOT --enable-debugger).
+    # This also compiles the upstream debugger MCP control server
+    # (src/debug/debug_mcp.cpp, mcp_server=<port> in [dosbox]); nixpkgs
+    # already supplies SDL2_net, so no extra flags are needed.
     (dosbox-x.overrideAttrs (a: {
       configureFlags = (a.configureFlags or []) ++ [ "--enable-debug=heavy" ];
       buildInputs = (a.buildInputs or []) ++ [ ncurses ];
