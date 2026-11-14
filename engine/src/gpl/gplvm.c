@@ -821,6 +821,37 @@ static int opcode_value_result(unsigned op)
     return 0;
 }
 
+/* Typed value queries.  A host may implement these directly; when it does
+ * not, the generic service callback keeps working unchanged. */
+static int host_value_query(gpl_vm *v, unsigned op, const long *p, int n,
+                            long *out)
+{
+    const gpl_host *h = v->host;
+    if (!h)
+        return 0;
+    switch (op) {
+    case 0x0F: /* getstatus object */
+        if (h->get_status && n >= 1) {
+            *out = h->get_status(h->ud, p[0]);
+            return 1;
+        }
+        break;
+    case 0x1A: /* nextto a, b */
+        if (h->next_to && n >= 2) {
+            *out = h->next_to(h->ud, p[0], p[1]);
+            return 1;
+        }
+        break;
+    case 0x80: /* get range a, b */
+        if (h->get_range && n >= 2) {
+            *out = h->get_range(h->ud, p[0], p[1]);
+            return 1;
+        }
+        break;
+    }
+    return 0;
+}
+
 /* --- instruction execution --- */
 
 /* Execute one instruction at pc. Returns bytes consumed; sets *halt when
@@ -1169,8 +1200,11 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
                        : 0;
         break;
     }
-    default:
-        if (v->host && v->host->service) {
+    default: {
+        long typed;
+        if (host_value_query(v, op, vals, np, &typed)) {
+            v->accum = (int32_t)typed;
+        } else if (v->host && v->host->service) {
             long r = v->host->service(v->host->ud, op, vals, np);
             if (opcode_value_result(op))
                 v->accum = (int32_t)r;
@@ -1179,6 +1213,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
                       gpl_opcode_name(op) ? gpl_opcode_name(op) : "??", pc);
         }
         break;
+    }
     }
 
     /* variable arithmetic ops (0x01..0x07, 0x11, 0x76..0x7F): first

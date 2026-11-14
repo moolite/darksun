@@ -43,6 +43,14 @@ typedef struct gpl_host {
     long (*service)(void *ud, unsigned opcode, const long *params,
                     int nparams);
 
+    /* Typed value-producing query opcodes. These are conservative host
+     * hooks: the VM writes the return value into the accumulator when one
+     * is installed, and otherwise falls back to `service`. Semantics are
+     * probable until the original engine's query routines are confirmed. */
+    long (*get_status)(void *ud, long object);            /* 0x0F */
+    long (*next_to)(void *ud, long a, long b);            /* 0x1A */
+    long (*get_range)(void *ud, long a, long b);           /* 0x80 */
+
     /* 0x33 Search: target selector plus the raw qualifier/range tail.
      * Return value becomes the accumulator. May be NULL. */
     long (*search)(void *ud, long target, const uint8_t *tail,

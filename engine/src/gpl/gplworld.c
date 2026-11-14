@@ -475,6 +475,49 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
     return 0;
 }
 
+static long w_get_status(void *ud, long object)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, (int32_t)object);
+    return o ? (long)o->state : 0;
+}
+
+static long w_next_to(void *ud, long a, long b)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *oa = find_obj(w, (int32_t)a);
+    gpl_object *ob = find_obj(w, (int32_t)b);
+    long dx, dy;
+    if (!oa || !ob)
+        return 0;
+    dx = oa->x - ob->x;
+    dy = oa->y - ob->y;
+    if (dx < 0)
+        dx = -dx;
+    if (dy < 0)
+        dy = -dy;
+    /* Probable: adjacent or identical tiles on the object grid. */
+    return dx <= 1 && dy <= 1;
+}
+
+static long w_get_range(void *ud, long a, long b)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *oa = find_obj(w, (int32_t)a);
+    gpl_object *ob = find_obj(w, (int32_t)b);
+    long dx, dy;
+    if (!oa || !ob)
+        return 0;
+    dx = oa->x - ob->x;
+    dy = oa->y - ob->y;
+    if (dx < 0)
+        dx = -dx;
+    if (dy < 0)
+        dy = -dy;
+    /* Probable: Chebyshev range used for map-grid queries. */
+    return dx > dy ? dx : dy;
+}
+
 static long w_unknown(void *ud, int code, int32_t object, long a2, long a3)
 {
     (void)ud;
@@ -547,6 +590,9 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->combat = w_combat;
     host->interaction_mode = w_interaction_mode;
     host->service = w_service;
+    host->get_status = w_get_status;
+    host->next_to = w_next_to;
+    host->get_range = w_get_range;
     host->elevator = w_elevator;
     host->send = w_send;
     host->set_quantity = w_set_quantity;

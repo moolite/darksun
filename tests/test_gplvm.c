@@ -322,6 +322,24 @@ static long host_setrecord(void *ud, unsigned object, const uint8_t *fields,
     return 0;
 }
 
+static long host_get_status(void *ud, long object)
+{
+    (void)ud;
+    return object + 1;
+}
+
+static long host_next_to(void *ud, long a, long b)
+{
+    (void)ud;
+    return a == 2 && b == 3;
+}
+
+static long host_get_range(void *ud, long a, long b)
+{
+    (void)ud;
+    return b - a;
+}
+
 int main(void)
 {
     engine_arena *a = engine_arena_create(4 * 1024 * 1024);
@@ -764,6 +782,29 @@ int main(void)
 
         assert(gpl_vm_run_code(v, setrec, sizeof(setrec), 1) == 0);
         assert(host_records == 1 && gpl_vm_accum(v) == 2);
+
+        gpl_vm_set_host(v, NULL);
+    }
+
+    /* --- typed value-query callbacks --- */
+    {
+        gpl_host host;
+        uint8_t status[] = {0x19, 0x0f, 0x8f, 0x07, 0x00};
+        uint8_t next[] = {0x19, 0x1a, 0x8f, 0x02, 0x8f, 0x03, 0x00};
+        uint8_t range[] = {0x19, 0x80, 0x8f, 0x04, 0x8f, 0x05, 0x00};
+
+        memset(&host, 0, sizeof(host));
+        host.get_status = host_get_status;
+        host.next_to = host_next_to;
+        host.get_range = host_get_range;
+        gpl_vm_set_host(v, &host);
+
+        assert(gpl_vm_run_code(v, status, sizeof(status), 1) == 0);
+        assert(gpl_vm_accum(v) == 8);
+        assert(gpl_vm_run_code(v, next, sizeof(next), 1) == 0);
+        assert(gpl_vm_accum(v) == 1);
+        assert(gpl_vm_run_code(v, range, sizeof(range), 1) == 0);
+        assert(gpl_vm_accum(v) == 1);
 
         gpl_vm_set_host(v, NULL);
     }

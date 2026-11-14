@@ -22,6 +22,13 @@ int main(void)
     assert(gpl_world_add_party(w, 8, 2, 0x02, 10));
     gpl_world_host_init(&h, w);
 
+    /* typed value queries (conservative object-grid implementations) */
+    o->state = 3;
+    assert(h.get_status(h.ud, -2059) == 3);
+    assert(h.get_status(h.ud, 1234) == 0);
+    assert(h.next_to(h.ud, -2059, -2060) == 1);
+    assert(h.get_range(h.ud, -2059, -2060) == 1);
+
     /* DS1 map flags */
     assert(h.request(h.ud, 10, 0, 5, 6) == 1);
     assert(gpl_world_gmap(w, 5, 6) & 0x40);
