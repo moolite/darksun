@@ -49,8 +49,8 @@ def state_dir(arg):
 
 
 def paths(d):
-    return (os.path.join(d, "cmd.fifo"), os.path.join(d, "mcp.log"),
-            os.path.join(d, "daemon.pid"))
+    return (os.path.join(d, "cmd.fifo"), os.path.join(d, "console.fifo"),
+            os.path.join(d, "mcp.log"), os.path.join(d, "daemon.pid"))
 
 
 def log_write(logf, text):
@@ -69,11 +69,22 @@ def read_line(conn, buf):
     return line.decode("latin1").rstrip("\r")
 
 
-def serve(conn, fifo, logf, stop):
+def serve(conn, fifo, confifo, logf, stop, master):
     buf = [b""]
     pending = []
     conn.settimeout(10)
     while not stop[0]:
+        # debugger console input (type into the pty, e.g. RUN/F5)
+        if master is not None and confifo is not None:
+            try:
+                os.set_blocking(confifo, False)
+                text = os.read(confifo, 4096)
+            except BlockingIOError:
+                text = b""
+            except OSError:
+                text = b""
+            if text:
+                os.write(master, text)
         try:
             os.set_blocking(fifo, False)
             data = os.read(fifo, 65536)
@@ -117,7 +128,7 @@ def serve(conn, fifo, logf, stop):
 
 def cmd_start(a):
     d = state_dir(a.state_dir)
-    fifo, log, pidfile = paths(d)
+    fifo, confifo, log, pidfile = paths(d)
     if os.path.exists(pidfile):
         try:
             with open(pidfile) as f:
@@ -131,10 +142,11 @@ def cmd_start(a):
     srv.bind(("127.0.0.1", a.port))
     srv.listen(1)
     srv.settimeout(a.connect_timeout)
-    for p in (fifo,):
+    for p in (fifo, confifo):
         if os.path.exists(p):
             os.unlink(p)
     os.mkfifo(fifo, 0o600)
+    os.mkfifo(confifo, 0o600)
 
     dbx = a.dbx or os.environ.get("MCPC_DOSBOX_X") or shutil.which("dosbox-x")
     if not dbx:
@@ -209,7 +221,8 @@ def cmd_start(a):
                 os.write(fd, (c + "\n").encode())
             os.close(fd)
         fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
-        serve(conn, fd, logf, stop)
+        cfd = os.open(confifo, os.O_RDWR | os.O_NONBLOCK)
+        serve(conn, fd, cfd, logf, stop, master)
     except socket.timeout:
         log_write(logf, "# timeout waiting for DOSBox-X connection\n")
     finally:
@@ -226,10 +239,11 @@ def cmd_start(a):
             proc.terminate()
         log_write(logf, "# stopped\n")
         srv.close()
-        try:
-            os.unlink(fifo)
-        except FileNotFoundError:
-            pass
+        for p in (fifo, confifo):
+            try:
+                os.unlink(p)
+            except FileNotFoundError:
+                pass
         try:
             os.unlink(pidfile)
         except FileNotFoundError:
@@ -242,7 +256,7 @@ def daemon_paths(a):
 
 def cmd_exec(a):
     d = state_dir(a.state_dir)
-    fifo, log, _ = paths(d)
+    fifo, _confifo, log, _ = paths(d)
     if not os.path.exists(fifo):
         sys.exit(f"no mcpc daemon at {fifo}; run 'mcpc.py start' first")
     rid = str(time.time_ns())
@@ -274,7 +288,7 @@ def cmd_exec(a):
 
 def cmd_stop(a):
     d = state_dir(a.state_dir)
-    fifo, log, pidfile = paths(d)
+    fifo, _confifo, log, pidfile = paths(d)
     if os.path.exists(fifo):
         fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
         os.write(fd, b"SHUTDOWN\n")
@@ -288,7 +302,7 @@ def cmd_stop(a):
 
 def cmd_status(a):
     d = state_dir(a.state_dir)
-    fifo, log, pidfile = paths(d)
+    fifo, confifo, log, pidfile = paths(d)
     pid = None
     if os.path.exists(pidfile):
         pid = open(pidfile).read().strip()
@@ -300,11 +314,22 @@ def cmd_status(a):
         except (ProcessLookupError, ValueError):
             pass
     print(f"state-dir: {d}\nfifo: {os.path.exists(fifo)}\n"
+          f"console: {os.path.exists(confifo)}\n"
           f"pid: {pid or '-'} ({'running' if alive else 'stopped'})")
     if os.path.exists(log):
         with open(log, errors="replace") as f:
             print("--- log tail ---")
             print("".join(f.readlines()[-15:]), end="")
+
+
+def cmd_console(a):
+    d = state_dir(a.state_dir)
+    _fifo, confifo, _log, _pid = paths(d)
+    if not os.path.exists(confifo):
+        sys.exit("no mcpc daemon running")
+    fd = os.open(confifo, os.O_WRONLY | os.O_NONBLOCK)
+    os.write(fd, (a.text + "\r").encode())
+    os.close(fd)
 
 
 def main():
@@ -340,6 +365,11 @@ def main():
     ex.add_argument("command")
     ex.add_argument("--timeout", type=float, default=15)
     ex.set_defaults(func=cmd_exec)
+
+    co = sub.add_parser("console", parents=[common],
+                        help="type a debugger command into the DOSBox-X pty")
+    co.add_argument("text")
+    co.set_defaults(func=cmd_console)
 
     sp = sub.add_parser("stop", parents=[common])
     sp.set_defaults(func=cmd_stop)
