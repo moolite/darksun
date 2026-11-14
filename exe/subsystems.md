@@ -48,7 +48,7 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
 
 Engine state is supplied through `gpl_host` (`engine/include/engine/gplhost.h`):
 Request (0x22) goes to `host->request`, other engine opcodes to
-`host->service` (with typed `get_status`/`next_to`/`get_range` overrides),
+`host->service` (with typed `get_status`/`get_los`/`next_to`/`get_range` overrides),
 and Search/SetRecord to their typed callbacks. The static
 request-dispatch tables and addresses are in
 [GPL host API](gpl-host-api.md).

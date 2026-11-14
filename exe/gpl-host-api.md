@@ -152,7 +152,7 @@ is not yet decoded for every arm; documented ones are marked.
 |---|---|---|
 | `0x22` request | `request(code, object, arg2, arg3)` | acc = return |
 | `0x0F` getstatus | `get_status(object)` else `service(0x0F, p, n)` | acc = return |
-| `0x10` getlos | `service(0x10, …)` | acc = return |
+| `0x10` getlos | `get_los(object, x, y)` else `service(0x10, …)` | acc = return |
 | `0x1A` nextto | `next_to(a, b)` else `service(0x1A, …)` | acc = return |
 | `0x25` clone | `service(0x25, …)` | acc = return |
 | `0x34` getparty | `service(0x34, …)` | acc = return |
@@ -163,6 +163,12 @@ is not yet decoded for every arm; documented ones are marked.
 | all other engine ops | `service(opcode, params, n)` | return ignored |
 | `0x33` search | `search(target, tail, len)` | acc = return |
 | `0x40` setrecord | `setrecord(object, fields, depth, value)` | acc = return |
+
+The typed query callbacks take precedence over `service`. The current world
+implementation uses the object state byte for `get_status`, Chebyshev
+distance for `next_to`/`get range`, and a Bresenham line over the GMAP for
+`get_los`; a cell with bit `0x40` blocks the line. These semantics are
+**probable** until the original query routines are confirmed.
 
 If no host is installed, engine opcodes fall back to the generic effects
 callback, so existing tracing tools keep working. `gpl_request_name()` maps
