@@ -74,25 +74,34 @@ Control rules found at runtime:
 - MCB chain: `DSUN` PSP `0x0814`; the program owns one 595968-byte block at
   `0x0813`–`0x9994`; `COMMAND` at `0x0701`. Idle registers at a dialog:
   `CS=3419 IP=0034 DS=ES=SS=4B7A`; after F5 the code segment moves (`37E6`).
-- The shipped `DSUN.EXE` is **packed and unpacked at load**. Comparing the
-  on-disk resident range (`file 0x5400–0x7ff30`) with the runtime dump at the
-  nominal load base (`PSP+0x10 = 0x0824`) matches only ~16% of bytes
-  (84,2091 of 502,576 differ). **File offsets are therefore not runtime
-  breakpoint addresses, even for resident code** — the debugger must be used
-  to locate the unpacked routines.
-- The request dispatcher is **overlay code and is evicted** when idle: at a
-  dialog pause the signatures `55 8B EC 83 EC 08…4B 83 FB 13` and
-  `2E FF A7 77 01` (jump table) are absent from the whole 595 KB block. Any
-  capture of request handling must arm the breakpoint while that overlay is
-  resident (break on the overlay loader, or on the resident call site) and then
+- The resident image maps **linearly**, relocated by the load segment: with
+  `PSP=0x0814` the image loads at `0x0824`, so `linear = file + 0x2E40` and
+  `segment:offset = (file+0x2E40)>>4 : (file+0x2E40)&0xF`. Verified against the
+  runtime dump: the entry stub at `file 0x5400` is at `0824:0000` and segment
+  immediates differ by exactly `+0x824` (e.g. `0x4356` → `0x4B7A`). The load
+  module ends at `file 0x582A0` (`e_cp/e_cblp` image `0x52EA0`, header
+  `0x5400`); everything after that is the overlay area, which is *not* mapped
+  contiguously.
+- `MEMDUMPBIN` reads only a **64 KB window**: offsets beyond `0xFFFF` alias the
+  same window. Dump long ranges by advancing the segment (`0813`, `1813`,
+  `2813`, … one 64 KB each).
+- Overlay loads go through the Borland runtime at `file 0x3BBC4`
+  (`B4 3F CD 21`, read) → runtime `3EA0:0004`, and `file 0x3BD3D` →
+  `3EB7:000D`; the open is at `file 0x35897` (`3D`) → `386D:0007`. Arm those
+  while a script action runs, read `CX` (size) and `DS:DX` (destination), and
+  dump the destination to capture the live overlay base.
+- The request dispatcher overlay is **evicted** when idle: at a dialog pause the
+  signatures `55 8B EC 83 EC 08…4B 83 FB 13` and `2E FF A7 77 01` (jump table)
+  are absent from the whole 595 KB block. Any capture of request handling must
+  arm the breakpoint while that overlay is resident (see above) and then
   trigger a scripted action.
 
 ## Gotchas
 
-- The shipped `DSUN.EXE` is packed with an overlay manager; addresses seen at
-  runtime are the *unpacked* image. Disassemble the runtime dump, not the file.
-- Overlays are swapped; a breakpoint set at a file-derived address will either
-  miss or crash. Watch the loader instead.
+- The shipped `DSUN.EXE` is a Borland overlay executable. Resident code maps
+  linearly (`linear = file + 0x2E40`), so file offsets in the load module
+  (below `0x582A0`) are valid breakpoint addresses. Overlay code (above
+  `0x582A0`) is swapped in on demand and must be located through the loader.
 - INT21 logging is noisy; filter visually for AH=3D/3F on "CHARSAVE".
 - Save states live in `save/` **relative to DOSBox-X's working directory**
   (`--cwd` in mcpc). A state restores the whole machine, including the DOS
@@ -114,16 +123,16 @@ stats.
    buffer (`ES:DX`) with `MEMDUMPBIN`. Correlate the handle through the INT21
    log.
 3. **Watch the parse.** `BPM seg:off RW` on the first record bytes; each hit is
-   a parser access. Record CS:IP and dump that region of the unpacked image.
+   a parser access. Record CS:IP and dump that region of memory with
+   `MEMDUMPBIN` (mind the 64 KB window and uppercase filenames).
 4. **Map fields empirically.** Save, edit one byte of a `CHAR` record, reload,
    and observe the stat that changes.
 
 ## TODO
 
-- [ ] Locate the packer/unpacker entry to derive the runtime segment map, so
-      static routine addresses can be translated to live breakpoints.
-- [ ] Catch the overlay loader (INT21 read of the overlay area) and record the
-      resident segment while `request 16`/`19` code is mapped.
+- [ ] Catch an overlay load (break at `3EA0:0004` / `3EB7:000D`; read `CX` and
+      `DS:DX`) and record the live overlay base while `request 16`/`19` code is
+      mapped.
 - [ ] Record CS:IP of the CHARSAVE parser + memory layout of the runtime CHAR
       struct.
 - [ ] Same session for `RGN*.GFF` load (ETAB/heap parse) later.

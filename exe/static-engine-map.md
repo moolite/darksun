@@ -269,16 +269,15 @@ Specific gaps:
 - Request handlers such as `request 16` (`file 0x8004c`) and `request 19`
   (`file 0x8008e`) live in the overlay; their runtime segment changes with the
   loaded module, so static file offsets are not breakpoint addresses.
-- **Runtime check (MCP trace, save slot 8, 2026-11-14):** the running image is
-  *unpacked*, so file offsets are not valid breakpoint addresses even for
-  resident code. Comparing the on-disk resident range (`0x5400–0x7ff30`) with
-  the runtime block at the nominal load base (`PSP+0x10 = 0x0824`) matches only
-  ~16% of bytes. See [debugging](debugging.md) for the trace recipe.
-- The same trace shows the request dispatcher overlay is **evicted** while the
-  game idles at a dialog: `55 8B EC 83 EC 08…4B 83 FB 13` and the
-  `2E FF A7 77 01` jump-table form are absent from the whole 595,968-byte
-  `DSUN` memory block. Request capture must arm the breakpoint while that
-  overlay is mapped (watch the overlay loader) and then trigger a script action.
+- **Runtime check (MCP trace, save slot 8, 2026-11-14):** the resident image
+  maps linearly (`linear = file + 0x2E40` for `PSP 0x0814`), with segment
+  immediates relocated by `+0x824`. The load module ends at `file 0x582A0`;
+  the overlay area beyond it is loaded on demand. The request dispatcher
+  overlay is **evicted** while the game idles at a dialog: `55 8B EC 83 EC
+  08…4B 83 FB 13` and `2E FF A7 77 01` are absent from the whole 595,968-byte
+  `DSUN` block. Request capture must arm the breakpoint while that overlay is
+  mapped (Borland loader read at `3EA0:0004` / `3EB7:000D`) and then trigger a
+  script action. See [debugging](debugging.md).
 - The resident stub → descriptor → payload mapping is known from
   `gplreq.py`, but the full overlay table and all module entry points are not
   yet enumerated.

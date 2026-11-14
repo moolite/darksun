@@ -416,9 +416,11 @@ caveats). Runtime checks against checkpoint 8 so far:
 
 - `DOS MCBS`: `DSUN` PSP `0x0814`, one 595,968-byte block at
   `0x0813`–`0x9994`; `COMMAND` at `0x0701`.
-- The loaded image is **unpacked**, so the file→memory mapping
-  (`PSP+0x10 + file − 0x5400`) matches only ~16% of the resident range; do not
-  derive breakpoint addresses from file offsets.
+- The resident image maps linearly: `linear = file + 0x2E40` (`PSP 0x0814`),
+  with segment immediates relocated by `+0x824`. The load module ends at
+  `file 0x582A0`; overlay code beyond it is loaded on demand and is not
+  contiguous. Overlay loads pass through the Borland runtime read at
+  `3EA0:0004` / `3EB7:000D`.
 - At an idle dialog the request-dispatcher bytes
   (`4B 83 FB 13`, `2E FF A7 77 01`) are absent from the DSUN block: the
   overlay is evicted. Arm the breakpoint while the overlay is loaded.
@@ -440,9 +442,9 @@ does not yet replace `gpl_vm_set_fields`.
 - Live-confirmation gaps: DS1 14 (interact), DS2 36 (set entity target) and
   DS2 46 (packed-coordinate placement) are classified but still marked
   probable/provisional.
-- Runtime capture is blocked on the **unpacked image map**: locate the
-  packer/unpacker entry, or break on the overlay loader and record the resident
-  segment, before arming request-handler breakpoints.
+- Runtime capture is blocked on catching an **overlay load**: break at
+  `3EA0:0004` / `3EB7:000D`, record `CX`/`DS:DX`, and derive the live overlay
+  base before arming request-handler breakpoints.
 - Extend the world model beyond the first slice: 8-directional/wall-follow
   path repair, combat rounds, audio/UI routing, and the remaining
   field-numbered setrecord/search semantics.
