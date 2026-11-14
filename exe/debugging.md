@@ -138,6 +138,28 @@ Control rules found at runtime:
   within the observed window. Both states wait for player input, so overlays
   load on script execution they do not reach without a deterministic trigger.
 
+## Runtime file-open trace (boot)
+
+`BPINT 21 3D` + resume, reading `CS:IP` and dumping the `DS:DX` name buffer
+(names are built in DGROUP around `4B7A:FC00–FD80`):
+
+| site | file |
+|---|---|
+| `3E77:028B`, `3E77:018E` | `C:\DSUN.EXE` (Borland overlay runtime, opened twice) |
+| `3E77:0DBD` | `EMMXXXX0` (EMS check) |
+| `3860:0009` | `C:\GPLDATA.GFF`, `c:\darksave.gff`, `c:\darkrun.gff`, `C:\RGNFF.GFF`, `C:\SEGOBJEX.GFF`, `C:\RESOURCE.GFF`, `sound.cfg`, `C:\CINE.GFF` |
+
+Findings:
+
+- `CHARSAVE.GFF` is **not opened during boot** — it is loaded later (party or
+  save screen), which resolves the "startup / party screen" ambiguity in the
+  session plan below.
+- The data-file opens all funnel through `3860:0009`, the resume point after
+  the INT 21h call in the C runtime; `DSUN.EXE` is opened by the overlay
+  runtime at `3E77:018E`/`3E77:028B`.
+- Later opens use other wrappers (`5C8E:0AAE…`) and the Borland banner read was
+  also observed, so filter by the name dump rather than by site alone.
+
 ## Session plan: map the 314-B `CHAR` record
 
 Goal: find where DSUN.EXE parses `CHARSAVE.GFF` and how the 314-byte `CHAR`
