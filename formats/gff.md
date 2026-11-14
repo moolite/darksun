@@ -106,8 +106,9 @@ Kind lookup treats a short caller string as space-padded, so `gff_find(...,
 
 1. Exact per-field encoding (label + type/count/off/size — but GFFI/CHARSAVE
    show extra u32s; maybe nested/inline sub-definitions).
-2. Meaning of header 0x14 (0 most files, 8 in CHARSAVE — maybe # of top-level
-   instances?).
+2. Header 0x14: 0 in most files, **8** in CHARSAVE and WoTR regions. Confirmed
+   on a runtime-written pool (4 characters) that still reads 8 — so it is a bit
+   flag, not an instance count.
 3. Field *type* value table (1 = data block? 5, 7, 0x22, 0xfe…).
 4. Are string fields NUL-terminated? (`Deestan\r\n` in BACKSAVE has no length
    prefix, no NUL — length must come from the field def.)
