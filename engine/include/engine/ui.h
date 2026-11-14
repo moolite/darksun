@@ -1,0 +1,74 @@
+/* engine/ui.h — minimal, palette-aware UI on the engine framebuffer.
+ *
+ * The UI is a stack of modal panels (console, menu, input, picture, status,
+ * signal log). Panels are placeholders for real game screens: they render a
+ * bordered box, a title and text, and leave interaction to the caller.
+ *
+ * Text uses a built-in 3x5 placeholder font (4 px advance, 6 px line) until
+ * the game's bitmap font is loaded.
+ */
+#ifndef ENGINE_UI_H
+#define ENGINE_UI_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define UI_MAX_PANELS 8
+#define UI_CONSOLE_MAX_LINES 64
+#define UI_CONSOLE_MAX_COLS 96
+#define UI_TEXT_ADVANCE 4
+#define UI_TEXT_HEIGHT 6
+
+typedef enum {
+    UI_PANEL_CONSOLE = 0,
+    UI_PANEL_MENU,
+    UI_PANEL_INPUT,
+    UI_PANEL_PICTURE,
+    UI_PANEL_STATUS,
+    UI_PANEL_SIGNAL
+} ui_panel_kind;
+
+typedef struct ui_panel {
+    ui_panel_kind kind;
+    int x, y, w, h;
+    char title[48];
+    char lines[UI_CONSOLE_MAX_LINES][UI_CONSOLE_MAX_COLS + 1];
+    int nlines; /* valid lines */
+    int head;   /* oldest line index */
+} ui_panel;
+
+typedef struct ui {
+    uint8_t *frame;
+    int w, h, pitch;
+    uint8_t fg, bg, border, title_fg;
+    ui_panel panels[UI_MAX_PANELS];
+    int depth;
+} ui;
+
+/* Bind the UI to an 8-bit indexed framebuffer. */
+void ui_init(ui *u, uint8_t *frame, int w, int h, int pitch);
+
+/* Drawing primitives (clipped to the frame). */
+void ui_clear(ui *u, uint8_t color);
+void ui_rect(ui *u, int x, int y, int w, int h, uint8_t color);
+void ui_rect_frame(ui *u, int x, int y, int w, int h, uint8_t color);
+void ui_text(ui *u, int x, int y, const char *s, uint8_t fg);
+int ui_text_width(const char *s);
+
+/* Panel stack. Returns NULL when full. */
+ui_panel *ui_push(ui *u, ui_panel_kind kind, int x, int y, int w, int h,
+                  const char *title);
+void ui_pop(ui *u);
+ui_panel *ui_top(ui *u);
+int ui_depth(const ui *u);
+
+/* Console content; `ui_console_line` returns 0 = oldest. */
+void ui_console_add(ui_panel *p, const char *line);
+void ui_console_clear(ui_panel *p);
+int ui_console_lines(const ui_panel *p);
+const char *ui_console_line(const ui_panel *p, int i);
+
+/* Render the top panel (or the stack's topmost console) to the framebuffer. */
+void ui_render(ui *u);
+
+#endif

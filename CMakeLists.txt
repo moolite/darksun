@@ -16,6 +16,7 @@ add_library(darksun
     engine/src/gpl/gplast_sexp.c
     engine/src/gpl/gplhost.c
     engine/src/gpl/gplworld.c
+    engine/src/ui/ui.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
