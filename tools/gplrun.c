@@ -70,6 +70,21 @@ static long on_setrecord(void *ud, unsigned object, const uint8_t *fields,
     return 0;
 }
 
+/* Complex 0xB1/0xBF access: log the live object and its field chain so field
+ * numbering can be recovered without guessing from the static bytes. */
+static long on_field(void *ud, unsigned object, const uint8_t *fields,
+                     int depth, long pc)
+{
+    int i;
+    (void)ud;
+    fprintf(stderr, "  field pc=%06lx obj=0x%04x depth=%d ids=", (long)pc,
+            object, depth);
+    for (i = 0; i < depth; i++)
+        fprintf(stderr, "%02x%s", fields[i], i + 1 < depth ? ":" : "");
+    fputc('\n', stderr);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     engine_arena *a;
@@ -115,6 +130,7 @@ int main(int argc, char **argv)
         gpl_vm_set_host(v, &host);
     }
     gpl_vm_set_step_limit(v, limit);
+    gpl_vm_set_fields(v, NULL, on_field);
     rc = gpl_vm_run(v, (int32_t)id, (size_t)entry);
     printf("GPL %ld entry %ld: %s after %ld steps\n", id, entry,
            rc == 0 ? "stopped" : "VM error/step limit", gpl_vm_steps(v));
