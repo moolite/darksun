@@ -20,6 +20,7 @@
 #define UI_SIGNAL_TEXT_MAX 72
 #define UI_MENU_MAX_ITEMS 24
 #define UI_MENU_ITEM_LEN 48
+#define UI_INPUT_MAX 32
 #define UI_TEXT_ADVANCE 4
 #define UI_TEXT_HEIGHT 6
 
@@ -93,6 +94,32 @@ typedef struct ui_menu {
     int rows;   /* entries visible at once (from the panel height) */
 } ui_menu;
 
+/* Input prompt: string, number, money, or a yes/no question. */
+typedef enum {
+    UI_INPUT_STRING = 0,
+    UI_INPUT_NUMBER,
+    UI_INPUT_MONEY,
+    UI_INPUT_YESNO
+} ui_input_kind;
+
+typedef struct ui_input {
+    char prompt[UI_CONSOLE_MAX_COLS + 1];
+    char text[UI_INPUT_MAX + 1];
+    int len;
+    ui_input_kind kind;
+    int answer; /* yes/no: 1 yes, 0 no */
+    int result; /* 1 submitted, 0 pending, -1 cancelled */
+    int open;
+} ui_input;
+
+/* Countdown panel (wait). */
+typedef struct ui_wait {
+    char prompt[UI_MENU_ITEM_LEN];
+    int frames; /* ticks remaining */
+    int total;  /* ticks started with */
+    int open;
+} ui_wait;
+
 typedef struct ui {
     uint8_t *frame;
     int w, h, pitch;
@@ -101,7 +128,9 @@ typedef struct ui {
     int depth;
     ui_signal_log log;
     int show_log;
-    ui_menu *menu; /* menu panel content drawn by ui_render, may be NULL */
+    ui_menu *menu;   /* menu panel content drawn by ui_render, may be NULL */
+    ui_input *input; /* input prompt panel content, may be NULL */
+    ui_wait *wait;   /* countdown panel content, may be NULL */
 } ui;
 
 /* Bind the UI to an 8-bit indexed framebuffer. */
@@ -150,5 +179,24 @@ int ui_menu_open(ui *u, ui_menu *m, const char *title, const char *const *labels
 void ui_menu_close(ui *u, ui_menu *m);
 int ui_menu_key(ui_menu *m, int key);
 void ui_menu_render(ui *u, const ui_menu *m);
+
+/* Input prompt panel. ui_input_open pushes the panel and clears the buffer;
+ * number/money accept digits only, string accepts printable text, yes/no
+ * selects between NO and YES. ui_input_key / ui_input_char return 1 once the
+ * prompt is finished (result 1 submitted, -1 cancelled); ui_input_submit
+ * supplies a value directly (scripted input). */
+int ui_input_open(ui *u, ui_input *in, ui_input_kind kind, const char *prompt);
+void ui_input_close(ui *u, ui_input *in);
+int ui_input_key(ui_input *in, int key);
+int ui_input_char(ui_input *in, int ch);
+int ui_input_submit(ui_input *in, const char *text);
+const char *ui_input_text(const ui_input *in);
+
+/* Countdown panel for wait. ui_wait_tick decrements and returns 1 at zero. */
+int ui_wait_open(ui *u, ui_wait *w, const char *prompt, int frames);
+void ui_wait_close(ui *u, ui_wait *w);
+int ui_wait_tick(ui_wait *w);
+int ui_wait_done(const ui_wait *w);
+void ui_wait_render(ui *u, const ui_wait *w);
 
 #endif

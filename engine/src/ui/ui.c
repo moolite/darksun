@@ -249,6 +249,193 @@ static void render_signal(ui *u)
     }
 }
 
+static int input_accepts(const ui_input *in, int ch)
+{
+    if (ch < 32 || ch > 126)
+        return 0;
+    if (in->kind == UI_INPUT_NUMBER || in->kind == UI_INPUT_MONEY) {
+        if (ch >= '0' && ch <= '9')
+            return 1;
+        if (ch == '-' && in->len == 0)
+            return 1;
+        if (ch == '.' && in->kind == UI_INPUT_MONEY && in->len > 0)
+            return 1;
+        return 0;
+    }
+    return 1;
+}
+
+int ui_input_open(ui *u, ui_input *in, ui_input_kind kind, const char *prompt)
+{
+    ui_panel *p;
+    memset(in, 0, sizeof(*in));
+    in->kind = kind;
+    in->result = 0;
+    if (prompt) {
+        strncpy(in->prompt, prompt, sizeof(in->prompt) - 1);
+        in->prompt[sizeof(in->prompt) - 1] = '\0';
+    }
+    p = ui_push(u, UI_PANEL_INPUT, 8, u->h - 48, u->w - 16, 40,
+                kind == UI_INPUT_YESNO ? "CONFIRM" : "INPUT");
+    if (!p)
+        return 0;
+    in->open = 1;
+    u->input = in;
+    return 1;
+}
+
+void ui_input_close(ui *u, ui_input *in)
+{
+    ui_panel *p = ui_top(u);
+    if (u->input == in)
+        u->input = NULL;
+    if (p && p->kind == UI_PANEL_INPUT)
+        ui_pop(u);
+    in->open = 0;
+}
+
+static int input_finish(ui_input *in, int result)
+{
+    in->result = result;
+    in->open = 0;
+    return 1;
+}
+
+int ui_input_char(ui_input *in, int ch)
+{
+    if (!in->open || in->kind == UI_INPUT_YESNO)
+        return 0;
+    if (ch == '\b' || ch == 127) {
+        if (in->len > 0)
+            in->text[--in->len] = '\0';
+        return 0;
+    }
+    if (ch == '\n' || ch == '\r')
+        return input_finish(in, 1);
+    if (!input_accepts(in, ch))
+        return 0;
+    if (in->len < UI_INPUT_MAX) {
+        in->text[in->len++] = (char)ch;
+        in->text[in->len] = '\0';
+    }
+    return 0;
+}
+
+int ui_input_key(ui_input *in, int key)
+{
+    if (!in->open)
+        return 1;
+    if (in->kind == UI_INPUT_YESNO) {
+        switch (key) {
+        case UI_KEY_YES:
+            in->answer = 1;
+            return input_finish(in, 1);
+        case UI_KEY_NO:
+            in->answer = 0;
+            return input_finish(in, 1);
+        case UI_KEY_UP:
+        case UI_KEY_DOWN:
+            in->answer = !in->answer;
+            return 0;
+        case UI_KEY_ENTER:
+            return input_finish(in, 1);
+        case UI_KEY_ESC:
+            return input_finish(in, -1);
+        default:
+            return 0;
+        }
+    }
+    if (key == UI_KEY_ENTER)
+        return input_finish(in, 1);
+    if (key == UI_KEY_ESC)
+        return input_finish(in, -1);
+    return 0;
+}
+
+int ui_input_submit(ui_input *in, const char *text)
+{
+    if (!in->open)
+        return 1;
+    in->len = 0;
+    in->text[0] = '\0';
+    if (text) {
+        size_t i;
+        for (i = 0; text[i] && in->len < UI_INPUT_MAX; i++)
+            in->text[in->len++] = text[i];
+        in->text[in->len] = '\0';
+    }
+    return input_finish(in, 1);
+}
+
+const char *ui_input_text(const ui_input *in)
+{
+    return in->text;
+}
+
+int ui_wait_open(ui *u, ui_wait *w, const char *prompt, int frames)
+{
+    ui_panel *p;
+    memset(w, 0, sizeof(*w));
+    if (prompt) {
+        strncpy(w->prompt, prompt, sizeof(w->prompt) - 1);
+        w->prompt[sizeof(w->prompt) - 1] = '\0';
+    }
+    if (frames < 0)
+        frames = 0;
+    w->frames = frames;
+    w->total = frames;
+    p = ui_push(u, UI_PANEL_STATUS, 8, u->h - 32, u->w - 16, 24, "WAIT");
+    if (!p)
+        return 0;
+    w->open = 1;
+    u->wait = w;
+    return 1;
+}
+
+void ui_wait_close(ui *u, ui_wait *w)
+{
+    ui_panel *p = ui_top(u);
+    if (u->wait == w)
+        u->wait = NULL;
+    if (p && p->kind == UI_PANEL_STATUS)
+        ui_pop(u);
+    w->open = 0;
+}
+
+int ui_wait_tick(ui_wait *w)
+{
+    if (!w->open)
+        return 1;
+    if (w->frames > 0)
+        w->frames--;
+    if (w->frames == 0)
+        w->open = 0;
+    return w->frames == 0;
+}
+
+int ui_wait_done(const ui_wait *w)
+{
+    return !w->open || w->frames == 0;
+}
+
+void ui_wait_render(ui *u, const ui_wait *w)
+{
+    ui_panel *p = ui_top(u);
+    char bar[UI_CONSOLE_MAX_COLS + 1];
+    int filled, i, n;
+    if (!p || p->kind != UI_PANEL_STATUS || !w)
+        return;
+    ui_text(u, p->x + 3, p->y + 2, w->prompt[0] ? w->prompt : "WAIT", u->fg);
+    n = p->w - 8;
+    if (n > UI_CONSOLE_MAX_COLS)
+        n = UI_CONSOLE_MAX_COLS;
+    filled = w->total > 0 ? (w->total - w->frames) * n / w->total : n;
+    for (i = 0; i < n; i++)
+        bar[i] = i < filled ? '#' : '-';
+    bar[n > 0 ? n : 0] = '\0';
+    ui_text(u, p->x + 3, p->y + 10, bar, u->border);
+}
+
 static int menu_rows(const ui_panel *p)
 {
     int rows = (p->h - 12) / 8; /* 5 px glyph + 3 px gap */
@@ -393,6 +580,18 @@ void ui_render(ui *u)
         ui_text(u, p->x + 3, p->y + 2, p->title, u->title_fg);
     if (p->kind == UI_PANEL_MENU && u->menu) {
         ui_menu_render(u, u->menu);
+    } else if (p->kind == UI_PANEL_INPUT && u->input) {
+        ui_text(u, p->x + 3, p->y + 8, u->input->prompt, u->fg);
+        if (u->input->kind == UI_INPUT_YESNO) {
+            ui_text(u, p->x + 3, p->y + 16,
+                    u->input->answer ? "  NO  [YES]" : "[NO]  YES  ", u->fg);
+        } else {
+            ui_text(u, p->x + 3, p->y + 16, u->input->text, u->fg);
+            ui_text(u, p->x + 4 + ui_text_width(u->input->text), p->y + 16,
+                    "_", u->border);
+        }
+    } else if (p->kind == UI_PANEL_STATUS && u->wait) {
+        ui_wait_render(u, u->wait);
     } else if (p->kind == UI_PANEL_CONSOLE || p->kind == UI_PANEL_SIGNAL) {
         int rows = (p->h - 12) / UI_TEXT_HEIGHT;
         int start = p->nlines > rows ? p->nlines - rows : 0;

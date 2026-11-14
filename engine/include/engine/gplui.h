@@ -22,6 +22,14 @@ typedef struct gpl_ui {
     /* menu (0x48): opened by the VM callback, driven by the app */
     ui_menu menu;
     int menu_pending;
+    /* input (0x42..0x44): deferred, the value is supplied by the app */
+    ui_input input;
+    int input_pending;
+    /* getyn (0x38) and wait (0x62) placeholders */
+    ui_input yn;
+    int yn_pending;
+    ui_wait wait;
+    int effects_installed;
 } gpl_ui;
 
 /* Bind a UI and a VM. Creates a full-frame console panel when the UI has
@@ -48,5 +56,25 @@ const char *gpl_ui_pending(const gpl_ui *b);
 int gpl_ui_menu_pending(const gpl_ui *b);
 int gpl_ui_menu_key(gpl_ui *b, int key);
 int gpl_ui_menu_result(const gpl_ui *b);
+
+/* Input prompt (0x42 string, 0x43 number, 0x44 money). The VM callback
+ * opens the panel and returns 0, leaving the destination sink pending in the
+ * VM; the app feeds keys with gpl_ui_input_key/char or a whole value with
+ * gpl_ui_input_submit, which writes the sink through gpl_vm_supply_input.
+ * Returns 1 once the prompt is finished, 0 while it is open. */
+int gpl_ui_input_pending(const gpl_ui *b);
+int gpl_ui_input_key(gpl_ui *b, int key);
+int gpl_ui_input_char(gpl_ui *b, int ch);
+int gpl_ui_input_submit(gpl_ui *b, const char *text);
+const char *gpl_ui_input_text(const gpl_ui *b);
+
+/* getyn (0x38) and wait (0x62). The effects callback opens a yes/no panel
+ * and a countdown; both are placeholders that record the call and let the
+ * app answer or tick. gpl_ui_yn_key returns 1 when answered (answer 1/0). */
+int gpl_ui_yn_pending(const gpl_ui *b);
+int gpl_ui_yn_key(gpl_ui *b, int key);
+int gpl_ui_yn_answer(const gpl_ui *b);
+int gpl_ui_wait_pending(const gpl_ui *b);
+int gpl_ui_wait_tick(gpl_ui *b);
 
 #endif

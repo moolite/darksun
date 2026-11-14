@@ -55,6 +55,14 @@ struct gpl_vm {
     void *menu_ud;
     gpl_vm_input_fn input_fn;
     void *input_ud;
+    /* Deferred input (0x42..0x44): remembered sink, written by
+     * gpl_vm_supply_input once the UI has the value. */
+    int in_pending;
+    int in_string;      /* string sink (LSTR/GSTR) vs numeric variable */
+    int in_slot;        /* 0 = G, 1 = L */
+    unsigned in_id;
+    const char *in_kind; /* KIND_NAMES entry for numeric sinks */
+    unsigned in_opcode;
     const gpl_host *host;
     int trace;
     struct { int32_t chunk; size_t pc; } stack[MAX_STACK];
@@ -803,6 +811,36 @@ static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
     return used;
 }
 
+static void remember_input(gpl_vm *v, unsigned opcode, int is_string,
+                           int slot, unsigned id, const char *kind)
+{
+    v->in_pending = 1;
+    v->in_opcode = opcode;
+    v->in_string = is_string;
+    v->in_slot = slot;
+    v->in_id = id;
+    v->in_kind = kind;
+}
+
+int gpl_vm_input_pending(const gpl_vm *v)
+{
+    return v->in_pending;
+}
+
+int gpl_vm_supply_input(gpl_vm *v, const char *text)
+{
+    if (!v->in_pending)
+        return -1;
+    if (v->in_string)
+        gpl_vm_set_str(v, v->in_slot ? "LSTR" : "GSTR", v->in_id,
+                       text ? text : "");
+    else
+        gpl_vm_set(v, v->in_kind, v->in_id,
+                   text ? strtol(text, NULL, 10) : 0);
+    v->in_pending = 0;
+    return 0;
+}
+
 /* Opcodes whose host-service return value becomes the accumulator. */
 static int opcode_value_result(unsigned op)
 {
@@ -1104,9 +1142,12 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         if (s.has_sink && v->input_fn) {
             char buf[64];
             buf[0] = '\0';
+            unsigned opc = op;
             if (v->input_fn(v->input_ud, op, buf, sizeof(buf), (long)pc))
                 gpl_vm_set_str(v, s.sink_slot ? "LSTR" : "GSTR",
                                s.sink_id, buf);
+            else
+                remember_input(v, opc, 1, s.sink_slot, s.sink_id, NULL);
         }
         break;
     }
@@ -1120,9 +1161,13 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         if (s.has && !s.is_string && v->input_fn) {
             char buf[64];
             buf[0] = '\0';
+            unsigned opc = op;
             if (v->input_fn(v->input_ud, op, buf, sizeof(buf), (long)pc))
                 gpl_vm_set(v, KIND_NAMES[s.tag - 1], s.id,
                            strtol(buf, NULL, 10));
+            else
+                remember_input(v, opc, 0, s.slot, s.id,
+                               KIND_NAMES[s.tag - 1]);
         }
         break;
     }

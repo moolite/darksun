@@ -208,6 +208,92 @@ int main(void)
         assert(ui_console_lines(p) == console_before); /* detach closes it */
     }
 
+    /* input: deferred, the app's value fills the VM sink */
+    {
+        uint8_t str[] = {0x19, 0x42, 0x86, 0x03, 0x00};
+        uint8_t num[] = {0x19, 0x43, 0x87, 0x04, 0x00};
+        uint8_t mon[] = {0x19, 0x44, 0x87, 0x05, 0x00};
+        int sig_before, console_before;
+
+        /* the menu block detached the bridge; re-attach */
+        assert(gpl_ui_attach(&b, &u, v) == p);
+
+        assert(gpl_vm_run_code(v, str, sizeof(str), 1) == 0);
+        assert(gpl_ui_input_pending(&b) == 1);
+        assert(b.input.kind == UI_INPUT_STRING);
+        assert(ui_top(&u)->kind == UI_PANEL_INPUT);
+        assert(gpl_vm_input_pending(v) == 1);
+        assert(strcmp(gpl_vm_get_str(v, "GSTR", 3), "") == 0); /* not yet */
+        assert(ui_signal_at(&u, ui_signal_count(&u) - 1)->kind ==
+               UI_SIGNAL_INPUT);
+
+        assert(gpl_ui_input_char(&b, 'B') == 0);
+        assert(gpl_ui_input_char(&b, 'o') == 0);
+        assert(gpl_ui_input_char(&b, 'b') == 0);
+        console_before = ui_console_lines(p);
+        assert(gpl_ui_input_key(&b, UI_KEY_ENTER) == 1);
+        assert(gpl_ui_input_pending(&b) == 0);
+        assert(strcmp(gpl_vm_get_str(v, "GSTR", 3), "Bob") == 0);
+        assert(gpl_vm_input_pending(v) == 0);
+        assert(ui_console_lines(p) == console_before + 1);
+        assert(strcmp(ui_console_line(p, console_before), "Bob") == 0);
+
+        /* a number sink is filled through the same path */
+        assert(gpl_vm_run_code(v, num, sizeof(num), 1) == 0);
+        assert(b.input.kind == UI_INPUT_NUMBER);
+        assert(gpl_ui_input_char(&b, 'x') == 0); /* filtered */
+        assert(gpl_ui_input_char(&b, '4') == 0);
+        assert(gpl_ui_input_char(&b, '2') == 0);
+        assert(gpl_ui_input_submit(&b, "42") == 1);
+        assert(gpl_vm_get(v, "GNUM", 4) == 42);
+
+        /* money echoes with a currency marker */
+        assert(gpl_vm_run_code(v, mon, sizeof(mon), 1) == 0);
+        assert(b.input.kind == UI_INPUT_MONEY);
+        console_before = ui_console_lines(p);
+        assert(gpl_ui_input_submit(&b, "7") == 1);
+        assert(gpl_vm_get(v, "GNUM", 5) == 7);
+        assert(strcmp(ui_console_line(p, console_before), "$7") == 0);
+
+        /* cancelling supplies an empty value and logs it */
+        sig_before = ui_signal_count(&u);
+        assert(gpl_vm_run_code(v, str, sizeof(str), 1) == 0);
+        assert(gpl_ui_input_key(&b, UI_KEY_ESC) == 1);
+        assert(gpl_vm_get_str(v, "GSTR", 3)[0] == '\0');
+        assert(ui_signal_count(&u) == sig_before + 2);
+    }
+
+    /* getyn opens a yes/no panel; wait opens a countdown */
+    {
+        uint8_t yn[] = {0x19, 0x38, 0x00};
+        uint8_t wt[] = {0x19, 0x62, 0x8f, 0x05, 0x00};
+
+        assert(gpl_vm_run_code(v, yn, sizeof(yn), 1) == 0);
+        assert(gpl_ui_yn_pending(&b) == 1);
+        assert(b.yn.kind == UI_INPUT_YESNO);
+        assert(ui_top(&u)->kind == UI_PANEL_INPUT);
+        assert(gpl_ui_yn_key(&b, 'y') == 1);
+        assert(gpl_ui_yn_pending(&b) == 0);
+        assert(gpl_ui_yn_answer(&b) == 1);
+        assert(gpl_ui_yn_key(&b, UI_KEY_ENTER) == 1); /* not pending */
+
+        assert(gpl_vm_run_code(v, yn, sizeof(yn), 1) == 0);
+        assert(gpl_ui_yn_key(&b, 'n') == 1);
+        assert(gpl_ui_yn_answer(&b) == 0);
+
+        assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 0);
+        assert(gpl_ui_wait_pending(&b) == 1);
+        assert(ui_top(&u)->kind == UI_PANEL_STATUS);
+        {
+            int guard = 0;
+            while (!gpl_ui_wait_tick(&b) && guard++ < 1000)
+                ; /* countdown */
+            assert(guard < 1000);
+        }
+        assert(gpl_ui_wait_pending(&b) == 0);
+        assert(u.wait == NULL);
+    }
+
     printf("test_gplui: OK\n");
     return 0;
 }

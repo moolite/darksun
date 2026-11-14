@@ -152,6 +152,94 @@ int main(void)
         }
     }
 
+    /* input prompt: editing, filtering per kind, submit and cancel */
+    {
+        ui_input in;
+        assert(ui_input_open(&u, &in, UI_INPUT_STRING, "NAME") == 1);
+        assert(in.open && in.kind == UI_INPUT_STRING);
+        assert(strcmp(in.prompt, "NAME") == 0);
+        assert(ui_top(&u)->kind == UI_PANEL_INPUT);
+        assert(ui_input_char(&in, 'B') == 0);
+        assert(ui_input_char(&in, 'o') == 0);
+        assert(ui_input_char(&in, 'b') == 0);
+        assert(ui_input_char(&in, 0x7f) == 0); /* backspace */
+        assert(strcmp(ui_input_text(&in), "Bo") == 0);
+        assert(ui_input_char(&in, 'b') == 0);
+        assert(ui_input_char(&in, '\n') == 1);
+        assert(in.result == 1 && !in.open);
+        assert(strcmp(ui_input_text(&in), "Bob") == 0);
+        ui_input_close(&u, &in);
+
+        /* numbers accept digits and a leading minus only */
+        assert(ui_input_open(&u, &in, UI_INPUT_NUMBER, "N") == 1);
+        assert(ui_input_char(&in, 'x') == 0);
+        assert(strcmp(ui_input_text(&in), "") == 0);
+        assert(ui_input_char(&in, '-') == 0);
+        assert(ui_input_char(&in, '1') == 0);
+        assert(ui_input_char(&in, '2') == 0);
+        assert(strcmp(ui_input_text(&in), "-12") == 0);
+        assert(ui_input_key(&in, UI_KEY_ESC) == 1);
+        assert(in.result == -1);
+        ui_input_close(&u, &in);
+
+        /* money also allows one decimal separator after a digit */
+        assert(ui_input_open(&u, &in, UI_INPUT_MONEY, "M") == 1);
+        assert(ui_input_char(&in, '1') == 0);
+        assert(ui_input_char(&in, '.') == 0);
+        assert(ui_input_char(&in, '5') == 0);
+        assert(strcmp(ui_input_text(&in), "1.5") == 0);
+        assert(ui_input_key(&in, UI_KEY_ENTER) == 1);
+        assert(in.result == 1);
+        ui_input_close(&u, &in);
+
+        /* scripted value (no keystrokes), then render the prompt */
+        assert(ui_input_open(&u, &in, UI_INPUT_STRING, "Q") == 1);
+        ui_clear(&u, 0);
+        ui_render(&u);
+        assert(ui_input_submit(&in, "typed") == 1);
+        assert(strcmp(ui_input_text(&in), "typed") == 0);
+        assert(in.result == 1);
+        ui_input_close(&u, &in);
+        assert(u.input == NULL && ui_depth(&u) == 0);
+
+        /* yes/no panel */
+        assert(ui_input_open(&u, &in, UI_INPUT_YESNO, "SURE?") == 1);
+        assert(in.answer == 0);
+        assert(ui_input_key(&in, UI_KEY_DOWN) == 0 && in.answer == 1);
+        assert(strcmp(ui_top(&u)->title, "CONFIRM") == 0);
+        ui_render(&u);
+        assert(ui_input_key(&in, UI_KEY_ENTER) == 1);
+        assert(in.result == 1 && in.answer == 1);
+        ui_input_close(&u, &in);
+        assert(ui_input_open(&u, &in, UI_INPUT_YESNO, "SURE?") == 1);
+        assert(ui_input_key(&in, UI_KEY_ESC) == 1 && in.result == -1);
+        ui_input_close(&u, &in);
+    }
+
+    /* wait countdown: ticks down to zero and closes */
+    {
+        ui_wait w;
+        int k;
+        assert(ui_wait_open(&u, &w, "RESTING", 3) == 1);
+        assert(w.open && w.frames == 3 && w.total == 3);
+        assert(ui_top(&u)->kind == UI_PANEL_STATUS);
+        ui_clear(&u, 0);
+        ui_render(&u);
+        assert(ui_wait_done(&w) == 0);
+        assert(ui_wait_tick(&w) == 0 && w.frames == 2);
+        assert(ui_wait_tick(&w) == 0 && w.frames == 1);
+        ui_render(&u);
+        assert(ui_wait_tick(&w) == 1 && w.frames == 0);
+        assert(ui_wait_done(&w) == 1 && !w.open);
+        ui_wait_close(&u, &w);
+        assert(u.wait == NULL && ui_depth(&u) == 0);
+        /* a zero-length wait is done immediately */
+        assert(ui_wait_open(&u, &w, "NOW", 0) == 1);
+        assert(ui_wait_done(&w) == 1);
+        ui_wait_close(&u, &w);
+        (void)k;
+    }
+
     printf("test_ui: OK\n");
     return 0;
 }

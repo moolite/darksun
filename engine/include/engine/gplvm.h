@@ -74,6 +74,13 @@ void gpl_vm_set_fields(gpl_vm *v, void *ud, gpl_vm_field_fn fn);
 void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn);
 void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn);
 
+/* Deferred input. When input_fn returns 0 for InputString/Number/Money the
+ * VM remembers the destination sink; gpl_vm_supply_input writes it once the
+ * UI has the value (event-driven input). Returns 1 when a sink is waiting,
+ * and 0 from supply, or -1 when nothing is pending. */
+int gpl_vm_input_pending(const gpl_vm *v);
+int gpl_vm_supply_input(gpl_vm *v, const char *text);
+
 /* Engine services (request, query/write, value-producing opcodes). */
 void gpl_vm_set_host(gpl_vm *v, const gpl_host *host);
 void gpl_vm_set_trace(gpl_vm *v, int enable);

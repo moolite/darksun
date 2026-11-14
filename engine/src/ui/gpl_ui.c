@@ -100,6 +100,53 @@ static int menu_cb(void *ud, const char *title, const char *const *labels,
     return -1;
 }
 
+static int input_cb(void *ud, unsigned opcode, char *out, size_t cap,
+                    long pc)
+{
+    gpl_ui *b = ud;
+    ui_input_kind kind = UI_INPUT_STRING;
+    (void)out;
+    (void)cap; /* the value is supplied later through gpl_vm_supply_input */
+    if (!b->u)
+        return 0;
+    if (opcode == 0x43)
+        kind = UI_INPUT_NUMBER;
+    else if (opcode == 0x44)
+        kind = UI_INPUT_MONEY;
+    ui_input_open(b->u, &b->input, kind, opcode == 0x42   ? "ENTER TEXT"
+                                             : opcode == 0x43 ? "ENTER NUMBER"
+                                                              : "ENTER MONEY");
+    b->input_pending = 1;
+    ui_signal_add(b->u, UI_SIGNAL_INPUT, (int)opcode, (long)opcode, 0, 0, pc,
+                  kind == UI_INPUT_STRING  ? "input string"
+                  : kind == UI_INPUT_NUMBER ? "input number"
+                                            : "input money");
+    return 0; /* deferred: the app supplies the value */
+}
+
+/* Effects: getyn (0x38) opens a yes/no panel, wait (0x62) a countdown.
+ * Everything else is recorded in the signal log and left to the caller. */
+static int effect_cb(void *ud, unsigned opcode, const char *name, long pc)
+{
+    gpl_ui *b = ud;
+    if (!b->u)
+        return 0;
+    if (opcode == 0x38) {
+        ui_input_open(b->u, &b->yn, UI_INPUT_YESNO, name);
+        b->yn_pending = 1;
+        ui_signal_add(b->u, UI_SIGNAL_INPUT, 0x38, 0x38, 0, 0, pc, name);
+        return 0;
+    }
+    if (opcode == 0x62) {
+        ui_wait_open(b->u, &b->wait, name, 30);
+        ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x62, 0x62, 0, 0, pc, name);
+        return 0;
+    }
+    ui_signal_add(b->u, UI_SIGNAL_EFFECT, (int)opcode, (long)opcode, 0, 0, pc,
+                  name);
+    return 0;
+}
+
 ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
 {
     memset(b, 0, sizeof(*b));
@@ -114,6 +161,9 @@ ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
     if (vm) {
         gpl_vm_set_text(vm, b, text_cb);
         gpl_vm_set_menu(vm, b, menu_cb);
+        gpl_vm_set_input(vm, b, input_cb);
+        gpl_vm_set_effects(vm, b, effect_cb);
+        b->effects_installed = 1;
         b->installed = 1;
     }
     return b->console;
@@ -126,11 +176,23 @@ void gpl_ui_detach(gpl_ui *b)
     if (b->installed && b->vm) {
         gpl_vm_set_text(b->vm, NULL, NULL);
         gpl_vm_set_menu(b->vm, NULL, NULL);
+        gpl_vm_set_input(b->vm, NULL, NULL);
+        if (b->effects_installed)
+            gpl_vm_set_effects(b->vm, NULL, NULL);
+        b->effects_installed = 0;
         b->installed = 0;
     }
     if (b->menu_pending && b->u)
         ui_menu_close(b->u, &b->menu);
     b->menu_pending = 0;
+    if (b->input_pending && b->u)
+        ui_input_close(b->u, &b->input);
+    b->input_pending = 0;
+    if (b->yn_pending && b->u)
+        ui_input_close(b->u, &b->yn);
+    b->yn_pending = 0;
+    if (b->wait.open && b->u)
+        ui_wait_close(b->u, &b->wait);
     b->u = NULL;
     b->vm = NULL;
     b->console = NULL;
@@ -163,6 +225,116 @@ int gpl_ui_menu_key(gpl_ui *b, int key)
         if (idx >= 0 && idx < b->menu.count)
             gpl_ui_write(b, b->menu.items[idx]);
         gpl_ui_newline(b);
+    }
+    return 1;
+}
+
+int gpl_ui_input_pending(const gpl_ui *b)
+{
+    return b->input_pending;
+}
+
+const char *gpl_ui_input_text(const gpl_ui *b)
+{
+    return b->input.text;
+}
+
+static int input_settle(gpl_ui *b)
+{
+    const char *text = b->input.text;
+    int kind = b->input.kind;
+    int cancelled = b->input.result < 0;
+    b->input_pending = 0;
+    if (b->vm && gpl_vm_input_pending(b->vm))
+        gpl_vm_supply_input(b->vm, cancelled ? "" : text);
+    if (b->u) {
+        ui_signal_add(b->u, UI_SIGNAL_INPUT, cancelled ? -1 : b->input.len,
+                      cancelled ? -1 : b->input.len, 0, 0, 0,
+                      cancelled ? "cancelled" : text);
+        ui_input_close(b->u, &b->input);
+        if (!cancelled) {
+            if (kind == UI_INPUT_MONEY)
+                gpl_ui_write(b, "$");
+            gpl_ui_write(b, text);
+            gpl_ui_newline(b);
+        }
+    }
+    return 1;
+}
+
+int gpl_ui_input_char(gpl_ui *b, int ch)
+{
+    if (!b->input_pending)
+        return 1;
+    if (!ui_input_char(&b->input, ch))
+        return 0;
+    return input_settle(b);
+}
+
+int gpl_ui_input_key(gpl_ui *b, int key)
+{
+    if (!b->input_pending)
+        return 1;
+    if (!ui_input_key(&b->input, key))
+        return 0;
+    return input_settle(b);
+}
+
+int gpl_ui_input_submit(gpl_ui *b, const char *text)
+{
+    if (!b->input_pending)
+        return 1;
+    ui_input_submit(&b->input, text);
+    return input_settle(b);
+}
+
+int gpl_ui_yn_pending(const gpl_ui *b)
+{
+    return b->yn_pending;
+}
+
+int gpl_ui_yn_answer(const gpl_ui *b)
+{
+    return b->yn.answer;
+}
+
+int gpl_ui_yn_key(gpl_ui *b, int key)
+{
+    int answer;
+    if (!b->yn_pending)
+        return 1;
+    if (key == 'y' || key == 'Y')
+        key = UI_KEY_YES;
+    else if (key == 'n' || key == 'N')
+        key = UI_KEY_NO;
+    if (!ui_input_key(&b->yn, key))
+        return 0;
+    answer = b->yn.answer;
+    b->yn_pending = 0;
+    if (b->u) {
+        ui_signal_add(b->u, UI_SIGNAL_INPUT, 0x38, answer, answer, 0, 0,
+                      answer ? "yes" : "no");
+        ui_input_close(b->u, &b->yn);
+        gpl_ui_write(b, answer ? "YES" : "NO");
+        gpl_ui_newline(b);
+    }
+    return 1;
+}
+
+int gpl_ui_wait_pending(const gpl_ui *b)
+{
+    return b->wait.open;
+}
+
+int gpl_ui_wait_tick(gpl_ui *b)
+{
+    if (!b->wait.open)
+        return 1;
+    if (!ui_wait_tick(&b->wait))
+        return 0;
+    if (b->u) {
+        ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x62, 0, 0, 0, 0, "wait done");
+        ui_wait_close(b->u, &b->wait);
     }
     return 1;
 }
