@@ -273,11 +273,12 @@ Specific gaps:
   maps linearly (`linear = file + 0x2E40` for `PSP 0x0814`), with segment
   immediates relocated by `+0x824`. The load module ends at `file 0x582A0`;
   the overlay area beyond it is loaded on demand. The request dispatcher
-  overlay is **evicted** while the game idles at a dialog: `55 8B EC 83 EC
-  08…4B 83 FB 13` and `2E FF A7 77 01` are absent from the whole 595,968-byte
-  `DSUN` block. Request capture must arm the breakpoint while that overlay is
-  mapped (Borland loader read at `3EA0:0004` / `3EB7:000D`) and then trigger a
-  script action. See [debugging](debugging.md).
+  overlay is **evicted** while the game idles at a dialog: a complete
+  595,984-byte dump (ten real 64 KB windows, `0813`…`9813`) contains neither
+  the dispatcher prologue, `4B 83 FB 13`, nor `2E FF A7 77 01`. Request capture
+  must arm the breakpoint while that overlay is mapped (Borland loader read at
+  `3EA0:0004` / `3EB7:000D`) and then trigger a script action. See
+  [debugging](debugging.md).
 - The resident stub → descriptor → payload mapping is known from
   `gplreq.py`, but the full overlay table and all module entry points are not
   yet enumerated.

@@ -97,11 +97,13 @@ Control rules found at runtime:
   these are generic C-runtime `read()` wrappers, not the overlay loader
   specifically, so they must be filtered by file offset or by scanning the
   destination for the overlay bytes.
-- The request dispatcher overlay is **evicted** when idle: at a dialog pause the
-  signatures `55 8B EC 83 EC 08…4B 83 FB 13` and `2E FF A7 77 01` (jump table)
-  are absent from the whole 595 KB block. Any capture of request handling must
-  arm the breakpoint while that overlay is resident (see above) and then
-  trigger a scripted action.
+- The request dispatcher overlay is **evicted** when idle. Confirmed over the
+  *complete* 595,984-byte `DSUN` block, dumped in ten real 64 KB windows
+  (`0813`, `1813`, … `9813`): the dispatcher prologue, `4B 83 FB 13` and
+  `2E FF A7 77 01` are nowhere present. (A single `MEMDUMPBIN 0813:0 91800`
+  aliases one 64 KB window and must not be used for range scans.) Any capture
+  of request handling must arm the breakpoint while that overlay is resident
+  and then trigger a script action.
 
 ## Gotchas
 
