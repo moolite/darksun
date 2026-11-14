@@ -13,6 +13,7 @@ pkgs: {
     ninja
     pkg-config
     python3
+    (callPackage ./packages/dosbox-x-mcp.nix { })
 
     sdl3
     sdl3.dev
