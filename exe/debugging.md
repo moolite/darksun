@@ -131,6 +131,10 @@ Control rules found at runtime:
   black and produced **no overlay read** (`3EA0:0004` / `3EB7:000D` never
   fired). Text dialogues run from resident scripts; overlays load on
   map/combat transitions.
+- Checkpoints 1 (navigation) and 2 (combat) load and render correctly, but a
+  map click did not move the party and idle combat produced no overlay read
+  within the observed window. Both states wait for player input, so overlays
+  load on script execution they do not reach without a deterministic trigger.
 
 ## Session plan: map the 314-B `CHAR` record
 
