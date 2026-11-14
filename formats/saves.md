@@ -48,10 +48,19 @@ alignment, inventory chains with `ds1_item` records `id/quantity/next/value/
 pack_index/item_index/icon/charges/special/slot/name_idx/bonus`).
 
 A pool **rewritten by the game** (new game, 4 characters) confirms the
-container: 5011 bytes / 47 chunks vs the shipped 2915 bytes / 27 chunks,
-struct table at `0x111b` (size `0x278`), def `type=0x8` size `0x276`,
-`PSIN` type=9 count=11 (shipped: `type=5` count=15). The group layout is
-unchanged; the file simply grows with the roster.
+container and the append model: the shipped roster is kept and the created
+characters are added — **9 slots** per kind instead of 5:
+
+| kind | shipped | runtime-written |
+|---|---:|---:|
+| `CHAR`, `CACT`, `SPST`, `PSST`, `PSIN` | 5 each | **9 each** |
+| `TEXT`, `PREF` | 1 each | 1 each |
+| total chunks | 27 | **47** |
+
+The file grows from 2915 to 5011 bytes with the struct table at `0x111b`
+(size `0x278`), def `type=0x8` size `0x276`, `PSIN` type=9 count=11
+(shipped: `type=5` count=15). The group layout is unchanged; only the number
+of character slots grows.
 
 ## Misc
 
