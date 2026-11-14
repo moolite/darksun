@@ -168,6 +168,21 @@ reads that follow land in segments `0x5B7C` (`CX=0x7470`, `0x11FA`), `0x62C3`
 request-dispatcher signature found none, so the stub overlay at `0x7FF30` is
 loaded later than this boot window.
 
+Clicking through the title screen starts the same overlay path in-game:
+
+```text
+3E77:03F3 AX=4200 BX=5 CX=6 DX=A3B0   seek DSUN.EXE to 0x6A3B0
+3E77:040D CX=19A2 DS=5F29 DX=0        read 0x19A2 bytes into 5F29:0000
+3E77:03F3 AX=4200 BX=5 CX=7 DX=50E0   seek 0x750E0
+3E77:040D CX=2B23 DS=5B7C DX=0        read 0x2B23 bytes into 5B7C:0000
+3E77:03F3 AX=4200 BX=5 CX=5 DX=D990   seek 0x5D990
+```
+
+Overlay buffers are **reused**, so a destination must be dumped at the *next*
+breakpoint (after the read has executed), not at the read breakpoint itself.
+The stub overlay at `0x7FF30` had not been requested in the observed window;
+watch for a seek with `CX:DX = 0007:FF30` to capture it.
+
 ## Runtime file-open trace (boot)
 
 `BPINT 21 3D` + resume, reading `CS:IP` and dumping the `DS:DX` name buffer
