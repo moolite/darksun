@@ -117,6 +117,21 @@ Control rules found at runtime:
 - `-nogui` disables the GUI menu but not the host-key handlers (F12+L, F5,
   Alt+Pause); the pty is what makes the debugger usable.
 
+## Driving the game (input)
+
+- **Mouse clicks work** when aimed at the client coordinates: the window is
+  640x400 at the Announcer, and clicking the "No" line at `(40,310)` advanced
+  the dialog (`xdotool mousemove --window "$WID" 40 310 click 1`). Clicks must
+  stay inside the client area — 470 was already outside the 400-pixel height.
+- Keys sent to the SDL window (`xdotool key y` / `Return`) do **not** reach the
+  game's dialogue handler, and injecting scancodes into the BIOS buffer
+  (`SM 40:001A 00 02`, `SM 40:001E 79 15 0D 1C`) has no effect either — the
+  game uses its own input path.
+- Choosing a dialogue response moved the game to a 720x400 mode that captures
+  black and produced **no overlay read** (`3EA0:0004` / `3EB7:000D` never
+  fired). Text dialogues run from resident scripts; overlays load on
+  map/combat transitions.
+
 ## Session plan: map the 314-B `CHAR` record
 
 Goal: find where DSUN.EXE parses `CHARSAVE.GFF` and how the 314-byte `CHAR`
