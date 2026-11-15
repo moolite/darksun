@@ -140,12 +140,28 @@ int main(void)
             assert(n > 0);
             assert(n == w->nparty);
             assert(n <= GPL_WORLD_MAX_PARTY);
-            /* every member has a world object and a party handle in range */
-            for (int i = 0; i < w->nparty; i++) {
-                int32_t id = w->party[i].object;
-                assert(gpl_world_find_object(w, id) != NULL);
-                assert(id <= DS1_PARTY_HANDLE_BASE);
-                assert(id > DS1_PARTY_HANDLE_BASE - GPL_WORLD_MAX_PARTY);
+            /* handles are in the party range; outside combat only the main
+             * character is placed on the map */
+            {
+                int placed = 0;
+                gpl_party_member *mainp;
+                for (int i = 0; i < w->nparty; i++) {
+                    int32_t id = w->party[i].object;
+                    assert(id <= DS1_PARTY_HANDLE_BASE);
+                    assert(id > DS1_PARTY_HANDLE_BASE - GPL_WORLD_MAX_PARTY);
+                    placed += gpl_world_find_object(w, id) != NULL;
+                }
+                assert(placed == 1);
+                mainp = gpl_world_main(w);
+                assert(mainp != NULL);
+                assert(mainp->object == w->party[0].object);
+                assert(mainp->name[0] != '\0');
+                assert(gpl_world_find_object(w, mainp->object) != NULL);
+                /* combat gives every member a position */
+                assert(gpl_world_combat_place(w) == n - 1);
+                for (int i = 0; i < w->nparty; i++)
+                    assert(gpl_world_find_object(w, w->party[i].object) != NULL);
+                assert(gpl_world_combat_place(w) == 0); /* idempotent */
             }
             printf("test_party: OK (%d live members)\n", n);
         }

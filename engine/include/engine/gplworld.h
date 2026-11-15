@@ -40,11 +40,15 @@ enum {
     GPL_ORDER_FLEE
 };
 
+#define GPL_WORLD_NAME_LEN 18
+
 typedef struct gpl_party_member {
     int32_t object;
     uint8_t type;
     uint8_t flags;
     int hp;
+    uint8_t main; /* the character shown and driven outside combat */
+    char name[GPL_WORLD_NAME_LEN];
 } gpl_party_member;
 
 typedef struct gpl_inv_slot {
@@ -97,6 +101,17 @@ gpl_object *gpl_world_add_object(gpl_world *w, int32_t id, int x, int y,
 gpl_object *gpl_world_find_object(gpl_world *w, int32_t id);
 gpl_party_member *gpl_world_add_party(gpl_world *w, int32_t object,
                                       uint8_t type, uint8_t flags, int hp);
+
+/* The party's main character: the only member placed on the map outside
+ * combat and the one that acts in exploration (the party-screen selection).
+ * Returns NULL when unset. */
+gpl_party_member *gpl_world_set_main(gpl_world *w, int32_t object);
+gpl_party_member *gpl_world_main(gpl_world *w);
+
+/* Combat placement: give every party member a map object (they only have
+ * positions during combat). Returns the number of objects created, or -1 on
+ * bad arguments. Exploration uses only the main character's object. */
+int gpl_world_combat_place(gpl_world *w);
 long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item);
 uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
 /* Advance movement orders by one tile; returns the number of objects that

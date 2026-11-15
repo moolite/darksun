@@ -140,6 +140,34 @@ int main(void)
     assert(h.request(h.ud, 7, -2059, 30, 31) == 1);
     assert(w->nobjects == 3);
 
+    /* --- main character + combat placement --- */
+    {
+        gpl_world *w2 = gpl_world_create(a, 32, 32);
+        assert(w2);
+        assert(gpl_world_add_party(w2, -32000, 0, 0, 34));
+        assert(gpl_world_add_party(w2, -32001, 0, 0, 1));
+        assert(gpl_world_main(w2) == NULL); /* unset until chosen */
+        assert(gpl_world_set_main(w2, -32001) == &w2->party[1]);
+        assert(gpl_world_main(w2) == &w2->party[1]);
+        assert(gpl_world_set_main(w2, 1234) == NULL); /* unknown object */
+        assert(gpl_world_main(w2) == &w2->party[1]);
+        assert(gpl_world_set_main(w2, -32000) == &w2->party[0]);
+        assert(gpl_world_main(w2) == &w2->party[0]);
+        assert(w2->party[1].main == 0); /* exactly one main */
+
+        /* outside combat the party has no positions; combat places all */
+        assert(gpl_world_find_object(w2, -32000) == NULL);
+        assert(gpl_world_find_object(w2, -32001) == NULL);
+        assert(gpl_world_combat_place(w2) == 2);
+        assert(gpl_world_find_object(w2, -32000) != NULL);
+        assert(gpl_world_find_object(w2, -32001) != NULL);
+        assert(gpl_world_combat_place(w2) == 0); /* idempotent */
+
+        assert(gpl_world_set_main(NULL, 1) == NULL);
+        assert(gpl_world_main(NULL) == NULL);
+        assert(gpl_world_combat_place(NULL) == -1);
+    }
+
     engine_arena_destroy(a);
     printf("test_gplworld: OK\n");
     return 0;

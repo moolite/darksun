@@ -59,6 +59,53 @@ uint8_t gpl_world_gmap(const gpl_world *w, int x, int y)
     return w->gmap[y * w->width + x];
 }
 
+gpl_party_member *gpl_world_set_main(gpl_world *w, int32_t object)
+{
+    gpl_party_member *found = NULL;
+    int i;
+    if (!w)
+        return NULL;
+    for (i = 0; i < w->nparty; i++) {
+        if (w->party[i].object == object) {
+            found = &w->party[i];
+            break;
+        }
+    }
+    if (!found)
+        return NULL;
+    for (i = 0; i < w->nparty; i++)
+        w->party[i].main = 0;
+    found->main = 1;
+    return found;
+}
+
+gpl_party_member *gpl_world_main(gpl_world *w)
+{
+    int i;
+    if (!w)
+        return NULL;
+    for (i = 0; i < w->nparty; i++)
+        if (w->party[i].main)
+            return &w->party[i];
+    return NULL;
+}
+
+int gpl_world_combat_place(gpl_world *w)
+{
+    int i, placed = 0;
+    if (!w)
+        return -1;
+    for (i = 0; i < w->nparty; i++) {
+        gpl_party_member *m = &w->party[i];
+        if (gpl_world_find_object(w, m->object))
+            continue;
+        if (!gpl_world_add_object(w, m->object, 0, 0, m->type))
+            return placed;
+        placed++;
+    }
+    return placed;
+}
+
 long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item)
 {
     int i;

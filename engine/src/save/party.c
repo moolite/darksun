@@ -1,6 +1,7 @@
 /* engine/src/save/party.c — DS1 active party from DARKRUN.GFF. */
 #include "engine/save.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static int32_t rd_s16(const uint8_t *b)
@@ -60,14 +61,24 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
     n = c->length / DS1_COMBAT_RECORD_SIZE;
     for (i = 0; i < n; i++) {
         ds1_party_record r;
+        gpl_party_member *m;
+        int is_main;
         if (ds1_party_parse(b + i * DS1_COMBAT_RECORD_SIZE,
                             DS1_COMBAT_RECORD_SIZE, &r) != 1)
             continue;
-        if (gpl_world_find_object(w, r.id) == NULL &&
+        /* The party-screen main-character flag is not decoded yet: slot 0 is
+         * the main character (the game's default and this save's leader), and
+         * only that member gets a map object outside combat — the party's
+         * positions are a combat concept (gpl_world_combat_place). */
+        is_main = r.char_index == 0;
+        if (is_main && gpl_world_find_object(w, r.id) == NULL &&
             gpl_world_add_object(w, r.id, 0, 0, 0) == NULL)
             break;
-        if (gpl_world_add_party(w, r.id, 0, 0, r.hp) == NULL)
+        m = gpl_world_add_party(w, r.id, 0, 0, r.hp);
+        if (!m)
             break;
+        snprintf(m->name, sizeof(m->name), "%s", r.name);
+        m->main = is_main ? 1 : 0;
         added++;
     }
     return added;

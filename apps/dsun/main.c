@@ -169,7 +169,9 @@ int main(int argc, char **argv)
             if (nparty < 0) {
                 fprintf(stderr, "dsun: party load failed\n");
             } else {
-                fprintf(stderr, "dsun: party: %d members\n", nparty);
+                gpl_party_member *mainp = gpl_world_main(world);
+                fprintf(stderr, "dsun: party: %d members (main: %s)\n",
+                        nparty, mainp ? mainp->name : "none");
             }
         }
     }
