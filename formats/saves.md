@@ -74,11 +74,19 @@ data without map objects until combat starts. The selection is **SAVE/45**,
 a u16 holding the main character's party slot (0..3), not a per-character
 flag: the SAVE/5 and SAVE/6 records do not change when the leader changes.
 
-Verified with a controlled switch on the live save: with Gerakis selected,
-SAVE/45 = 0; after switching the main character to Cilla in the party screen
-and saving to a new slot, SAVE/45 = 3 in both `DARKRUN.GFF` and
-`SAVE04.SAV`, while the older slots stayed 0. (Candidate bytes +48/+54 in
-SAVE/6 were a red herring — set for K'ratchek, who was never the leader.)
+Verified with controlled switches on the live save (party order Gerakis,
+K'ratchek, Cermak, Cilla):
+
+| selection | SAVE/45 | where |
+|---|---:|---|
+| Gerakis | 0 | baseline `DARKRUN.GFF`, slots 1-3 |
+| Cilla | 3 | `DARKRUN.GFF` + `SAVE04.SAV` |
+| Cermak | 2 | `DARKRUN.GFF` + `SAVE05.SAV` |
+
+The Cermak switch (slot 5) changed only eight chunks between the two saves
+— SAVE/45 3 -> 2 with the world barely ticking — and the party order,
+SAVE/5 and SAVE/6 stayed identical. (Candidate bytes +48/+54 in SAVE/6 were
+a red herring — set for K'ratchek, who was never the leader.)
 
 Cross-checks on the live save: the character block's `base_hp` (+8 = 54)
 and `base_psp` (+12 = 39) match the documented Gerakis maxima and the
