@@ -45,15 +45,34 @@ int ds1_party_parse(const uint8_t *rec, size_t len, ds1_party_record *out)
     return 1;
 }
 
+int ds1_party_main_index(gff_file *darkrun)
+{
+    const gff_chunk *c;
+    const uint8_t *b;
+    int idx;
+
+    if (!darkrun)
+        return -1;
+    c = gff_find(darkrun, "SAVE", DS1_MAIN_CHUNK_ID);
+    if (!c || c->length < 2)
+        return -1; /* older save without the selection block */
+    b = gff_file_bytes(darkrun) + c->location;
+    idx = (int)(b[0] | (b[1] << 8));
+    return (idx >= 0 && idx < GPL_WORLD_MAX_PARTY) ? idx : -1;
+}
+
 int ds1_party_load(gff_file *darkrun, gpl_world *w)
 {
     const gff_chunk *c;
     const uint8_t *b;
     size_t n, i;
-    int added = 0;
+    int added = 0, main_index;
 
     if (!darkrun || !w)
         return -1;
+    main_index = ds1_party_main_index(darkrun);
+    if (main_index < 0)
+        main_index = 0; /* older saves: the game's default is slot 0 */
     c = gff_find(darkrun, "SAVE", 5);
     if (!c)
         return 0; /* no combat block: the placeholder before the first save */
@@ -66,11 +85,10 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
         if (ds1_party_parse(b + i * DS1_COMBAT_RECORD_SIZE,
                             DS1_COMBAT_RECORD_SIZE, &r) != 1)
             continue;
-        /* The party-screen main-character flag is not decoded yet: slot 0 is
-         * the main character (the game's default and this save's leader), and
-         * only that member gets a map object outside combat — the party's
-         * positions are a combat concept (gpl_world_combat_place). */
-        is_main = r.char_index == 0;
+        /* Only the main character (SAVE/45, the party-screen selection) gets
+         * a map object outside combat — the party's positions are a combat
+         * concept (gpl_world_combat_place). */
+        is_main = r.char_index == main_index;
         if (is_main && gpl_world_find_object(w, r.id) == NULL &&
             gpl_world_add_object(w, r.id, 0, 0, 0) == NULL)
             break;
@@ -80,6 +98,15 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
         snprintf(m->name, sizeof(m->name), "%s", r.name);
         m->main = is_main ? 1 : 0;
         added++;
+    }
+    /* the recorded main character may be missing from the combat block (or an
+     * older save has no SAVE/45): fall back to the first member so exploration
+     * still has an actor */
+    if (gpl_world_main(w) == NULL && w->nparty > 0) {
+        gpl_party_member *m = &w->party[0];
+        if (gpl_world_find_object(w, m->object) == NULL)
+            gpl_world_add_object(w, m->object, 0, 0, m->type);
+        gpl_world_set_main(w, m->object);
     }
     return added;
 }

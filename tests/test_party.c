@@ -91,6 +91,7 @@ int main(void)
 
     /* loaders reject bad arguments */
     assert(ds1_party_load(NULL, NULL) == -1);
+    assert(ds1_party_main_index(NULL) == -1);
 
     /* the placeholder DARKRUN.GFF (no SAVE/5) yields no party */
     {
@@ -109,6 +110,7 @@ int main(void)
                 assert(w);
                 assert(ds1_party_load(f, w) == 0);
                 assert(w->nparty == 0);
+                assert(ds1_party_main_index(f) == -1); /* no SAVE/45 */
             }
         }
     }
@@ -125,7 +127,7 @@ int main(void)
             engine_arena *a;
             gff_file *f;
             gpl_world *w;
-            int n;
+            int n, main_index;
             snprintf(path, sizeof(path), "%s/DARKRUN.GFF", dir);
             a = engine_arena_create(64 * 1024 * 1024);
             assert(a);
@@ -136,6 +138,8 @@ int main(void)
             }
             w = gpl_world_create(a, 112, 112);
             assert(w);
+            main_index = ds1_party_main_index(f);
+            assert(main_index >= 0);
             n = ds1_party_load(f, w);
             assert(n > 0);
             assert(n == w->nparty);
@@ -154,7 +158,8 @@ int main(void)
                 assert(placed == 1);
                 mainp = gpl_world_main(w);
                 assert(mainp != NULL);
-                assert(mainp->object == w->party[0].object);
+                /* SAVE/45 selects the main character's party slot */
+                assert(mainp->object == DS1_PARTY_HANDLE_BASE - main_index);
                 assert(mainp->name[0] != '\0');
                 assert(gpl_world_find_object(w, mainp->object) != NULL);
                 /* combat gives every member a position */

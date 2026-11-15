@@ -23,6 +23,12 @@
 #define DS1_PARTY_HANDLE_BASE (-32000)
 #define DS1_NAME_LEN 18
 
+/* SAVE/45 holds the party-screen selection: a u16 index of the main
+ * character (the only member placed on the map outside combat). Verified by
+ * switching the leader Gerakis (0) -> Cilla (3): 0 -> 3 in DARKRUN.GFF and
+ * the new save slot while older slots stay 0. */
+#define DS1_MAIN_CHUNK_ID 45
+
 typedef struct ds1_party_record {
     int32_t id;   /* GPL object handle (-32000 - char_index) */
     int char_index;
@@ -35,10 +41,15 @@ typedef struct ds1_party_record {
  * record is an NPC/empty slot, -1 on bad arguments or a short buffer. */
 int ds1_party_parse(const uint8_t *rec, size_t len, ds1_party_record *out);
 
+/* The main character's party slot from SAVE/45, or -1 when the save has no
+ * such block or the value is out of range (older saves). */
+int ds1_party_main_index(gff_file *darkrun);
+
 /* Load the active party from a DARKRUN.GFF into `w` (as world objects plus
- * party members). Returns the number of members added, 0 when the file has no
- * SAVE/5 block (the placeholder written before the first save), -1 on bad
- * arguments. */
+ * party members). Only the main character (SAVE/45) gets a map object;
+ * combat placement is gpl_world_combat_place. Returns the number of members
+ * added, 0 when the file has no SAVE/5 block (the placeholder written before
+ * the first save), -1 on bad arguments. */
 int ds1_party_load(gff_file *darkrun, gpl_world *w);
 
 #endif
