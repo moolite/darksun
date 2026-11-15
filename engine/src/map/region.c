@@ -76,6 +76,36 @@ static void blit(uint8_t *frame, int fw, int fh, const res_bitmap *bm,
     }
 }
 
+/* Decode a bitmap once and reuse it: tiles, walls and sprites are redrawn
+ * every frame, and decoding per frame allocates a bitmap into the arena each
+ * time until it runs out (the window then degrades to a blank frame). */
+static int bitmap_cached(const dsun_region_view *v, gff_file *f,
+                         const gff_chunk *c, int bottom_up, res_bitmap *out)
+{
+    dsun_region_view *mv = (dsun_region_view *)v; /* the cache is logically mutable */
+    int i;
+
+    for (i = 0; i < mv->ncache; i++) {
+        if (mv->cache[i].file == f && mv->cache[i].location == c->location &&
+            mv->cache[i].bottom_up == bottom_up) {
+            *out = mv->cache[i].bm;
+            return 0;
+        }
+    }
+    if (mv->ncache < DSUN_BITMAP_CACHE) {
+        dsun_bitmap_entry *e = &mv->cache[mv->ncache];
+        if (res_bitmap_decode_ex(f, c, &e->bm, bottom_up) != 0)
+            return -1;
+        e->file = f;
+        e->location = c->location;
+        e->bottom_up = bottom_up;
+        mv->ncache++;
+        *out = e->bm;
+        return 0;
+    }
+    return res_bitmap_decode_ex(f, c, out, bottom_up);
+}
+
 /* GMAP is a 112x112 byte grid (0x3100 bytes, wiki/formats/gff.md), which is
  * smaller than the RMAP tile grid; the world grid follows GMAP. */
 #define REGION_GMAP_W 112
@@ -84,7 +114,6 @@ static void blit(uint8_t *frame, int fw, int fh, const res_bitmap *bm,
 int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
 {
     const uint8_t *g;
-    uint32_t k;
     int x, y, added = 0, gw, gh;
 
     if (!v || !w || !v->rgn || !v->gmap)
@@ -110,29 +139,46 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
         }
     }
 
-    /* ETAB entities: x/y are tile pixel coordinates, the handle is signed
-     * (negative handles are the GPL party convention). */
-    if (v->etab) {
-        const uint8_t *e = gff_file_bytes(v->rgn) + v->etab_off;
-        for (k = 0; k < v->etab_len / 8; k++) {
-            int32_t ex = rd_s16(e + k * 8);
-            int32_t ey = rd_s16(e + k * 8 + 2);
-            int32_t oid = rd_s16(e + k * 8 + 6);
-            gpl_object *o;
-            int tx = ex / TILE, ty = ey / TILE;
-            if (tx < 0 || ty < 0 || tx >= w->width || ty >= w->height)
-                continue; /* entity outside the world grid */
-            if (gpl_world_find_object(w, oid))
-                continue; /* the same handle can appear twice */
-            o = gpl_world_add_object(w, oid, tx, ty, 0);
-            if (!o)
-                break;
-            added++;
-            /* Party members are not seeded here: the active party comes from
-             * DARKRUN.GFF (engine/save.h, ds1_party_load). */
-        }
-    }
+    /* ETAB is the region's event table (id, map index, event type, heap byte,
+     * region constant), not an object list, so it must not seed world objects.
+     * The real object source is still being recovered. Party members come from
+     * DARKRUN.GFF (engine/save.h, ds1_party_load). */
     return added;
+}
+
+int region_view_find_spawn(const dsun_region_view *v, const gpl_world *w,
+                           int *x, int *y)
+{
+    int tx, ty, cx, cy, bx = 0, by = 0;
+    long best = -1;
+
+    if (!v || !w || !x || !y || !v->rmap)
+        return 0;
+    cx = w->width / 2;
+    cy = w->height / 2;
+    for (ty = 0; ty < w->height; ty++)
+        for (tx = 0; tx < w->width; tx++) {
+            uint8_t rec;
+            long d;
+            if (tx >= MAP_W || ty >= MAP_H)
+                continue;
+            rec = gff_file_bytes(v->rgn)[v->rmap->location + ty * MAP_W + tx];
+            if (rec >= (uint32_t)v->heap.count)
+                continue; /* no floor record there */
+            if (!gpl_world_walkable(w, tx, ty))
+                continue;
+            d = (long)(tx - cx) * (tx - cx) + (long)(ty - cy) * (ty - cy);
+            if (best < 0 || d < best) {
+                best = d;
+                bx = tx;
+                by = ty;
+            }
+        }
+    if (best < 0)
+        return 0;
+    *x = bx;
+    *y = by;
+    return 1;
 }
 
 /* Fill `out` from a 768-byte VGA palette chunk (6-bit components). */
@@ -205,7 +251,9 @@ int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
     bc = gff_find(v->obj, "BMP ", bmp_id);
     if (!bc)
         return -1;
-    return res_bitmap_decode(v->obj, bc, &out->bm) == 0 ? 0 : -1;
+    /* BMP sprites are stored top-down, unlike TILE/WALL (bottom-up); decoding
+     * them with the tile row order draws characters upside-down. */
+    return bitmap_cached(v, v->obj, bc, 0, &out->bm);
 }
 
 void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
@@ -249,7 +297,6 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
                         int fw, int fh, int vx, int vy)
 {
     int tx, ty;
-    uint32_t k;
 
     memset(frame, 0, (size_t)fw * (size_t)fh);
 
@@ -268,7 +315,7 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
             tmp.location = v->heap.entries[rec].off;
             tmp.length = v->heap.entries[rec].size;
             memcpy(tmp.kind, "TILE", 5);
-            if (res_bitmap_decode(v->rgn, &tmp, &bm) != 0)
+            if (bitmap_cached(v, v->rgn, &tmp, 1, &bm) != 0)
                 continue;
             blit(frame, fw, fh, &bm, tx * TILE, ty * TILE, 0);
         }
@@ -294,7 +341,7 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
                 wc = gff_find(v->gpl, "WALL", wall_id);
                 if (!wc)
                     continue;
-                if (res_bitmap_decode(v->gpl, wc, &bm) != 0)
+                if (bitmap_cached(v, v->gpl, wc, 1, &bm) != 0)
                     continue;
                 sx = tx * TILE + 8 - bm.w / 2;
                 sy = ty * TILE + TILE - bm.h;
@@ -303,20 +350,7 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
         }
     }
 
-    /* 3. ETAB entities: record -> |ojff_id| -> OJFF anchor -> BMP sprite */
-    if (v->etab) {
-        const uint8_t *e = gff_file_bytes(v->rgn) + v->etab_off;
-        for (k = 0; k < v->etab_len / 8; k++) {
-            int32_t ex = rd_s16(e + k * 8);
-            int32_t ey = rd_s16(e + k * 8 + 2);
-            int32_t zoff = (int8_t)e[k * 8 + 4];
-            int mirror = (e[k * 8 + 5] & 0x80) != 0;
-            int32_t oid = rd_s16(e + k * 8 + 6);
-            dsun_sprite sp;
-            if (region_view_sprite(v, oid, &sp) != 0)
-                continue;
-            blit(frame, fw, fh, &sp.bm, ex - sp.xoff - vx * TILE,
-                 ey - sp.yoff - zoff - vy * TILE, mirror);
-        }
-    }
+    /* ETAB is the region's event table (wiki/formats/events.md), not a sprite
+     * list: drawing its records as OJFF objects showed event ids as random
+     * scenery. The real object source is still being recovered. */
 }

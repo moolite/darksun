@@ -45,8 +45,9 @@ int main(void)
     w = gpl_world_create(arena, 112, 112); /* GMAP grid, not the RMAP size */
     assert(w);
     nobjects = region_view_world_fill(view, w);
-    assert(nobjects >= 0);
-    assert(w->nobjects == nobjects);
+    /* ETAB is the event table, not an object list: the fill seeds no objects */
+    assert(nobjects == 0);
+    assert(w->nobjects == 0);
 
     /* the GMAP grid mirrors wall presence as blocked cells */
     blocked = 0;
@@ -64,17 +65,20 @@ int main(void)
     assert(gpl_world_gmap(w, -1, 0) == 0);
     assert(gpl_world_gmap(w, w->width, 0) == 0);
 
-    /* every ETAB entity is an object at its tile; the region seeds no party */
-    assert(w->nobjects > 0);
-    for (int i = 0; i < w->nobjects; i++) {
-        assert(w->objects[i].x >= 0 && w->objects[i].x < w->width);
-        assert(w->objects[i].y >= 0 && w->objects[i].y < w->height);
-    }
+    /* the region seeds no party, and the spawn tile is walkable floor */
     assert(w->nparty == 0);
+    {
+        int sx = -1, sy = -1;
+        assert(region_view_find_spawn(view, w, &sx, &sy) == 1);
+        assert(gpl_world_walkable(w, sx, sy));
+        assert(region_view_find_spawn(NULL, w, &sx, &sy) == 0);
+        assert(region_view_find_spawn(view, NULL, &sx, &sy) == 0);
+        assert(region_view_find_spawn(view, w, NULL, &sy) == 0);
+    }
 
     /* a second fill adds nothing (handles are de-duplicated) */
     assert(region_view_world_fill(view, w) == 0);
-    assert(w->nobjects == nobjects);
+    assert(w->nobjects == 0);
     assert(w->nparty <= GPL_WORLD_MAX_PARTY);
 
     /* bad input is rejected */
@@ -99,7 +103,6 @@ int main(void)
         printf("  MAS/%d: %d triggers\n", view->region_number, n);
     }
 
-    printf("test_world: OK (%d objects, %d blocked, %d flagged)\n", nobjects,
-           blocked, walls);
+    printf("test_world: OK (%d blocked, %d flagged tiles)\n", blocked, walls);
     return 0;
 }

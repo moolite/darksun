@@ -240,6 +240,19 @@ int main(int argc, char **argv)
         }
     }
 
+    /* The save does not (yet) record the party's map position: start on a
+     * walkable floor tile near the map centre instead of the corner. */
+    if (view && world) {
+        gpl_party_member *mp = gpl_world_main(world);
+        gpl_object *mo = mp ? gpl_world_find_object(world, mp->object) : NULL;
+        int sx, sy;
+        if (mo && region_view_find_spawn(view, world, &sx, &sy)) {
+            mo->x = sx;
+            mo->y = sy;
+            fprintf(stderr, "dsun: party spawn: (%d,%d)\n", sx, sy);
+        }
+    }
+
     /* the app starts in exploration until a script pushes another context */
     dsun_context_init(&ctx);
     dsun_context_enter(&ctx, DSUN_CTX_EXPLORATION, -1, 0);

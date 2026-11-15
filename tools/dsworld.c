@@ -139,6 +139,13 @@ int main(int argc, char **argv)
 
     mainp = gpl_world_main(world);
     mainobj = mainp ? gpl_world_find_object(world, mainp->object) : NULL;
+    if (mainobj && !have_place) {
+        int sx, sy;
+        if (region_view_find_spawn(view, world, &sx, &sy)) {
+            mainobj->x = sx;
+            mainobj->y = sy;
+        }
+    }
     if (mainobj && have_place) {
         mainobj->x = px;
         mainobj->y = py;

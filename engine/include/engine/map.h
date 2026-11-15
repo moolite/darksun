@@ -10,6 +10,18 @@
 #define REGION_VIEW_W 320
 #define REGION_VIEW_H 200
 
+/* Decoded bitmap cache: the renderer redraws tiles, walls and sprites every
+ * frame, and re-decoding them each time allocates a bitmap into the arena
+ * until it is exhausted (the window degrades to a blank frame). */
+#define DSUN_BITMAP_CACHE 1024
+
+typedef struct dsun_bitmap_entry {
+    const gff_file *file;
+    uint32_t location;
+    int bottom_up;
+    res_bitmap bm;
+} dsun_bitmap_entry;
+
 typedef struct dsun_region_view {
     gff_file *rgn, *res, *gpl, *obj;
     res_heap heap;
@@ -18,6 +30,8 @@ typedef struct dsun_region_view {
     const gff_chunk *etab;
     uint32_t etab_off, etab_len;
     const gff_chunk *mas; /* GPLDATA master script for this region */
+    dsun_bitmap_entry cache[DSUN_BITMAP_CACHE];
+    int ncache;
 } dsun_region_view;
 
 /* Load the four files and resolve region chunks. region_path is used to
@@ -49,6 +63,12 @@ int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
  * applies. Returns 0 on success. */
 int region_view_palette(const dsun_region_view *v, int cp_id,
                         engine_palette *out);
+
+/* Find a walkable tile with map geometry near the centre of the map, for
+ * placing the party when its saved position is unknown. Returns 1 and fills
+ * (x, y), or 0 when no such tile exists. */
+int region_view_find_spawn(const dsun_region_view *v, const gpl_world *w,
+                           int *x, int *y);
 
 /* Register the region's MAS master script triggers on `vm` (the trigger
  * table lives in GPLDATA as MAS/<region number>). Returns the number of

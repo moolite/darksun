@@ -51,11 +51,8 @@ int main(void)
     w = gpl_world_create(arena, 112, 112);
     assert(w);
 
-    /* an entity from the event table, placed at a known tile */
-    {
-        const uint8_t *e = gff_file_bytes(view->rgn) + view->etab_off;
-        oid = (int16_t)((uint16_t)e[6] | ((uint16_t)e[7] << 8));
-    }
+    /* a party sprite (OJFF 32002, third slot), placed at a known tile */
+    oid = 32002;
     assert(region_view_sprite(view, oid, &sp) == 0);
 
     region_view_render(view, plain, FW, FH, 0, 0);

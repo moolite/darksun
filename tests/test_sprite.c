@@ -35,16 +35,13 @@ int main(void)
     }
     assert(view->etab && view->etab_len >= 8);
 
-    /* a region entity from the event table resolves to a real bitmap */
+    /* party sprites are OJFF[32000 + slot]; a signed handle works too */
     {
-        const uint8_t *e = gff_file_bytes(view->rgn) + view->etab_off;
-        int32_t oid = (int16_t)((uint16_t)e[6] | ((uint16_t)e[7] << 8));
         memset(&sp, 0, sizeof(sp));
-        assert(region_view_sprite(view, oid, &sp) == 0);
+        assert(region_view_sprite(view, 32000, &sp) == 0);
         assert(sp.bm.w > 0 && sp.bm.h > 0);
         assert(sp.bm.px != NULL);
-        /* the signed ETAB handle resolves the same way */
-        assert(region_view_sprite(view, -oid, &sp) == 0);
+        assert(region_view_sprite(view, -32000, &sp) == 0);
         assert(sp.bm.w > 0);
     }
 
