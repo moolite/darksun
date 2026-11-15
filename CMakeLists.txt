@@ -50,6 +50,9 @@ target_link_libraries(dstrig PRIVATE darksun)
 add_executable(dsfield tools/dsfield.c)
 target_link_libraries(dsfield PRIVATE darksun)
 
+add_executable(dsscene tools/dsscene.c)
+target_link_libraries(dsscene PRIVATE darksun)
+
 add_executable(test_render tests/test_render.c)
 target_link_libraries(test_render PRIVATE darksun)
 add_test(NAME render COMMAND test_render)
@@ -97,6 +100,11 @@ add_test(NAME field COMMAND test_field)
 add_executable(test_party tests/test_party.c)
 target_link_libraries(test_party PRIVATE darksun)
 add_test(NAME party COMMAND test_party)
+
+# end-to-end: the static scene renderer (floors/walls, whole map)
+add_test(NAME scene_tool
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_scene_tool.sh
+                 $<TARGET_FILE:dsscene>)
 
 # end-to-end: the field resolver CLI reads RDFF records
 add_test(NAME field_tool

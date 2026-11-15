@@ -79,6 +79,25 @@ static void blit(uint8_t *frame, int fw, int fh, const res_bitmap *bm,
     }
 }
 
+/* The heap directory's record size can be a few bytes short of the bitmap
+ * record's own u32 size field (RGN02: 364 vs 367), which truncates the frame
+ * and fails the decode. Trust the larger of the two, bounded by the file. */
+static uint32_t heap_record_len(const dsun_region_view *v, int i)
+{
+    const gff_header *h = gff_get_header(v->rgn);
+    const uint8_t *base = gff_file_bytes(v->rgn);
+    uint32_t off = v->heap.entries[i].off;
+    uint32_t len = v->heap.entries[i].size;
+    uint32_t own;
+
+    if (!h || off + 4 > h->file_size)
+        return len;
+    own = rd_u32(base + off);
+    if (own > len && own <= h->file_size - off)
+        len = own;
+    return len;
+}
+
 /* Decode every texture the region can draw: each heap tile record, this
  * region's GMAP walls and all OJFF/BMP sprites of the object file. Called once
  * at load time; the draw paths only look the results up. */
@@ -117,7 +136,7 @@ int region_view_preload(dsun_region_view *v)
             gff_chunk tmp;
             memset(&tmp, 0, sizeof(tmp));
             tmp.location = v->heap.entries[i].off;
-            tmp.length = v->heap.entries[i].size;
+            tmp.length = heap_record_len(v, i);
             memcpy(tmp.kind, "TILE", 5);
             if (res_bitmap_decode_ex(v->rgn, &tmp, &v->tiles[i], 1) == 0) {
                 v->tile_ok[i] = 1;
@@ -361,15 +380,15 @@ void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
     }
 }
 
-void region_view_render(const dsun_region_view *v, uint8_t *frame,
-                        int fw, int fh, int vx, int vy)
+void region_view_render_layers(const dsun_region_view *v, uint8_t *frame,
+                               int fw, int fh, int vx, int vy, int layers)
 {
     int tx, ty;
 
     memset(frame, 0, (size_t)fw * (size_t)fh);
 
     /* 1. floors: RMAP -> TILE heap */
-    for (ty = 0; ty * TILE < fh; ty++) {
+    for (ty = 0; (layers & REGION_RENDER_FLOORS) && ty * TILE < fh; ty++) {
         for (tx = 0; tx * TILE < fw; tx++) {
             uint32_t mx = (uint32_t)(vx + tx), my = (uint32_t)(vy + ty);
             uint8_t rec;
@@ -383,7 +402,7 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
     }
 
     /* 2. walls: GMAP wall index -> WALL[region*100+w-1] (GPLDATA) */
-    if (v->gmap && v->region_number > 0) {
+    if ((layers & REGION_RENDER_WALLS) && v->gmap && v->region_number > 0) {
         for (ty = 0; ty * TILE < fh; ty++) {
             for (tx = 0; tx * TILE < fw; tx++) {
                 uint32_t mx = (uint32_t)(vx + tx), my = (uint32_t)(vy + ty);
@@ -405,4 +424,10 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
     /* ETAB is the region's event table (wiki/formats/events.md), not a sprite
      * list: drawing its records as OJFF objects showed event ids as random
      * scenery. The real object source is still being recovered. */
+}
+
+void region_view_render(const dsun_region_view *v, uint8_t *frame,
+                        int fw, int fh, int vx, int vy)
+{
+    region_view_render_layers(v, frame, fw, fh, vx, vy, REGION_RENDER_ALL);
 }

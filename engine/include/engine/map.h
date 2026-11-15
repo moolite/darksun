@@ -93,6 +93,19 @@ int region_view_find_spawn(const dsun_region_view *v, const gpl_world *w,
  * triggers, 0 when the region has no MAS block, -1 on bad arguments. */
 int region_view_triggers(const dsun_region_view *v, gpl_vm *vm);
 
+/* Scene layers for region_view_render_layers. */
+enum {
+    REGION_RENDER_FLOORS = 1,
+    REGION_RENDER_WALLS = 2,
+    REGION_RENDER_ALL = REGION_RENDER_FLOORS | REGION_RENDER_WALLS
+};
+
+/* Render the selected scene layers into an fw x fh frame with the viewport
+ * origin at tile (vx, vy). No objects, no party, no camera logic: this is the
+ * static scene, for validating tile and wall placement. */
+void region_view_render_layers(const dsun_region_view *v, uint8_t *frame,
+                               int fw, int fh, int vx, int vy, int layers);
+
 /* Draw the world's objects (actors, NPCs) over the region frame, with the
  * viewport origin at tile (vx, vy). Objects are drawn by their sprite id in
  * painter's order; sprite-less and off-screen objects are skipped. */
