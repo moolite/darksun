@@ -209,9 +209,13 @@ int main(int argc, char **argv)
         APP_WORLD = world;
         vm = gpl_vm_create(game, view->gpl);
         if (vm) {
+            int ntrig;
             gpl_vm_set_host(vm, &host);
             /* a runaway script must not hang the frame loop */
             gpl_vm_set_step_limit(vm, 200000);
+            ntrig = region_view_triggers(view, vm);
+            fprintf(stderr, "dsun: triggers: %d\n",
+                    ntrig < 0 ? 0 : ntrig);
             /* console across the bottom third; panels stack above it */
             ui_push(&ui_ctx, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3,
                     FRAME_W, FRAME_H / 3, "CONSOLE");

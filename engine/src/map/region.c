@@ -44,6 +44,8 @@ int region_view_init(dsun_region_view *v, engine_arena *arena,
     v->rmap = gff_find(v->rgn, "RMAP", v->region_number);
     v->gmap = gff_find(v->rgn, "GMAP", v->region_number);
     v->etab = gff_find(v->rgn, "ETAB", v->region_number);
+    /* the master script lives in GPLDATA as MAS/<region number> */
+    v->mas = gff_find(v->gpl, "MAS ", v->region_number);
     if (!v->rmap)
         return -1;
     if (v->etab) {
@@ -131,6 +133,17 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
         }
     }
     return added;
+}
+
+int region_view_triggers(const dsun_region_view *v, gpl_vm *vm)
+{
+    if (!v || !vm)
+        return -1;
+    if (!v->mas || !v->gpl)
+        return 0;
+    return gpl_vm_register_triggers(
+        vm, gff_file_bytes(v->gpl) + v->mas->location, v->mas->length,
+        v->region_number);
 }
 
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)

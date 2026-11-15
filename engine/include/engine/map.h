@@ -3,6 +3,7 @@
 #define ENGINE_MAP_H
 
 #include "engine/engine.h"
+#include "engine/gplvm.h"
 #include "engine/gplworld.h"
 #include "engine/res.h"
 
@@ -16,6 +17,7 @@ typedef struct dsun_region_view {
     const gff_chunk *rmap, *gmap;
     const gff_chunk *etab;
     uint32_t etab_off, etab_len;
+    const gff_chunk *mas; /* GPLDATA master script for this region */
 } dsun_region_view;
 
 /* Load the four files and resolve region chunks. region_path is used to
@@ -40,6 +42,11 @@ typedef struct dsun_sprite {
  * ETAB handle (the sign is dropped) and party members their combat-record
  * icon. Returns 0 on success, -1 when the object or its bitmap is missing. */
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out);
+
+/* Register the region's MAS master script triggers on `vm` (the trigger
+ * table lives in GPLDATA as MAS/<region number>). Returns the number of
+ * triggers, 0 when the region has no MAS block, -1 on bad arguments. */
+int region_view_triggers(const dsun_region_view *v, gpl_vm *vm);
 
 /* Draw the world's objects (actors, NPCs) over the region frame, with the
  * viewport origin at tile (vx, vy). Objects are drawn by their sprite id in

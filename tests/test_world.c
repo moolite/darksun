@@ -81,6 +81,24 @@ int main(void)
     assert(region_view_world_fill(NULL, w) == -1);
     assert(region_view_world_fill(view, NULL) == -1);
 
+    /* the region's MAS master script registers triggers on the VM */
+    {
+        gpl_vm *vm = gpl_vm_create(arena, view->gpl);
+        int n;
+        assert(vm);
+        n = region_view_triggers(view, vm);
+        assert(n > 0);
+        assert(gpl_vm_trigger_count(vm) == n);
+        assert(region_view_triggers(NULL, vm) == -1);
+        assert(region_view_triggers(view, NULL) == -1);
+        {
+            dsun_region_view bare = *view;
+            bare.mas = NULL;
+            assert(region_view_triggers(&bare, vm) == 0);
+        }
+        printf("  MAS/%d: %d triggers\n", view->region_number, n);
+    }
+
     printf("test_world: OK (%d objects, %d blocked, %d flagged)\n", nobjects,
            blocked, walls);
     return 0;
