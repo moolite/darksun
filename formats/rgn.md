@@ -48,6 +48,16 @@ byte we called `param` (mostly 0x1e) is the RLE length code for a 16-pixel
 literal run. Verified by rendering RGN02 through both the C engine and an
 independent python implementation — byte-identical PPMs, coherent textures.
 
+### Heap record sizes (verified 2026-11-15)
+
+The heap directory's record size can be a few bytes **short** of the record
+itself: a `TILE` bitmap starts with its own `u32 size` (e.g. 367) while the
+heap entry says 364. Decoding with the heap size truncates the frame and the
+RLE decode fails, leaving those cells empty — on RGN02 that silently dropped
+48% of the floor. Use the larger of the two (bounded by the file size): with
+that, all 253 RGN02 records decode and the scene covers the whole map. The
+static scene renderer (`dsscene --stats`) reports this as `N missing` tiles.
+
 ### RMAP / GMAP (confirmed by rendering)
 
 - `RMAP`: **128×98 u8**, each cell = heap record index. Rendering the map as
