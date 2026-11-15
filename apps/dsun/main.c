@@ -244,11 +244,8 @@ int main(int argc, char **argv)
     dsun_context_init(&ctx);
     dsun_context_enter(&ctx, DSUN_CTX_EXPLORATION, -1, 0);
 
-    /* palette: region PAL (DS2) else RESOURCE CPAL[pal_id] (DS1) */
-    if (view && res_palette_load_id(view->rgn, view->res, "CPAL", pal_id,
-                                    &pal) == 0)
-        have_region = 1;
-    else if (view && res_palette_load(view->rgn, view->res, &pal) == 0)
+    /* palette: region PAL, GPLDATA PAL/<region>, then CPAL[pal_id] */
+    if (view && region_view_palette(view, pal_id, &pal) == 0)
         have_region = 1;
 
     if (plat->video_init(plat, FRAME_W, FRAME_H, have_region ? &pal : NULL) != 0) {

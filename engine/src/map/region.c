@@ -135,6 +135,45 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
     return added;
 }
 
+/* Fill `out` from a 768-byte VGA palette chunk (6-bit components). */
+static int fill_palette(const gff_file *f, const gff_chunk *c, engine_palette *out)
+{
+    const uint8_t *d;
+    int i;
+    if (!f || !c || !out || c->length < 768)
+        return -1;
+    d = gff_file_bytes(f) + c->location;
+    for (i = 0; i < 256; i++) {
+        out->r[i] = (uint8_t)(d[i * 3 + 0] << 2);
+        out->g[i] = (uint8_t)(d[i * 3 + 1] << 2);
+        out->b[i] = (uint8_t)(d[i * 3 + 2] << 2);
+    }
+    return 0;
+}
+
+int region_view_palette(const dsun_region_view *v, int cp_id,
+                        engine_palette *out)
+{
+    const gff_chunk *c;
+
+    if (!v || !out)
+        return -1;
+    /* the region's own palette (DS2/WoTR carry one per region) */
+    c = gff_find(v->rgn, "PAL", 0);
+    if (c && fill_palette(v->rgn, c, out) == 0)
+        return 0;
+    /* SL keeps one palette per region in GPLDATA: PAL/<region number> */
+    if (v->gpl && v->region_number > 0) {
+        c = gff_find(v->gpl, "PAL", v->region_number);
+        if (c && fill_palette(v->gpl, c, out) == 0)
+            return 0;
+    }
+    /* the shared CPAL table in RESOURCE */
+    if (res_palette_load_id(v->rgn, v->res, "CPAL", cp_id, out) == 0)
+        return 0;
+    return res_palette_load(v->rgn, v->res, out);
+}
+
 int region_view_triggers(const dsun_region_view *v, gpl_vm *vm)
 {
     if (!v || !vm)

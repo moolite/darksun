@@ -43,6 +43,13 @@ typedef struct dsun_sprite {
  * icon. Returns 0 on success, -1 when the object or its bitmap is missing. */
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out);
 
+/* The region's palette: the region's own PAL block when present (DS2/WoTR),
+ * otherwise GPLDATA's per-region PAL/<region number>, otherwise the shared
+ * CPAL table (`cp_id`, e.g. 200/300), otherwise whatever palette loader
+ * applies. Returns 0 on success. */
+int region_view_palette(const dsun_region_view *v, int cp_id,
+                        engine_palette *out);
+
 /* Register the region's MAS master script triggers on `vm` (the trigger
  * table lives in GPLDATA as MAS/<region number>). Returns the number of
  * triggers, 0 when the region has no MAS block, -1 on bad arguments. */

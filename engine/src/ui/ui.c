@@ -744,6 +744,12 @@ void ui_render(ui *u)
     int i, y;
     if (!p)
         return;
+    /* an empty console is not drawn, so the world stays visible until a
+     * script prints something */
+    if (p->kind == UI_PANEL_CONSOLE && p->nlines == 0) {
+        render_signal(u);
+        return;
+    }
     ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
     ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
     if (p->title[0])

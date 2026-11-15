@@ -114,8 +114,7 @@ int main(int argc, char **argv)
                 datadir);
         return 2;
     }
-    if (res_palette_load_id(view->rgn, view->res, "CPAL", pal_id, &pal) == 0 ||
-        res_palette_load(view->rgn, view->res, &pal) == 0)
+    if (region_view_palette(view, pal_id, &pal) == 0)
         have_pal = 1;
 
     world = gpl_world_create(arena, 112, 112);
