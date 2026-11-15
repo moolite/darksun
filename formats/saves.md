@@ -66,17 +66,19 @@ records**, **SAVE/6 = character records**. `SAVE/5` is a flat array of
 | 34 | 6 | `u8 stats[6]` str, dex, con, int, wis, cha |
 | 40 | 18 | `char name[18]`, NUL-terminated |
 
-### Main character (party-screen flag) — not yet decoded
+### Main character (party-screen selection) — verified 2026-11-15
 
 Outside combat only the **main character** is on the map and acts; the
 party's positions are a combat concept, so the other members exist as party
-data without map objects until combat starts. The main character is picked
-with a flag next to each character in the party screen, but the byte is not
-identified yet: in the live saves the only single-set bytes in the SAVE/6
-character record (+48 and +54) are set for K'ratchek, while the leader is
-Gerakis, and the three save slots all carry the same leader — so neither is
-the flag. The engine defaults to slot 0 (the game's usual default) until a
-save with a switched leader identifies it.
+data without map objects until combat starts. The selection is **SAVE/45**,
+a u16 holding the main character's party slot (0..3), not a per-character
+flag: the SAVE/5 and SAVE/6 records do not change when the leader changes.
+
+Verified with a controlled switch on the live save: with Gerakis selected,
+SAVE/45 = 0; after switching the main character to Cilla in the party screen
+and saving to a new slot, SAVE/45 = 3 in both `DARKRUN.GFF` and
+`SAVE04.SAV`, while the older slots stayed 0. (Candidate bytes +48/+54 in
+SAVE/6 were a red herring — set for K'ratchek, who was never the leader.)
 
 Cross-checks on the live save: the character block's `base_hp` (+8 = 54)
 and `base_psp` (+12 = 39) match the documented Gerakis maxima and the
