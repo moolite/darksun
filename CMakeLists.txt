@@ -72,6 +72,10 @@ add_executable(test_world tests/test_world.c)
 target_link_libraries(test_world PRIVATE darksun)
 add_test(NAME world COMMAND test_world)
 
+add_executable(test_sprite tests/test_sprite.c)
+target_link_libraries(test_sprite PRIVATE darksun)
+add_test(NAME sprite COMMAND test_sprite)
+
 add_executable(test_party tests/test_party.c)
 target_link_libraries(test_party PRIVATE darksun)
 add_test(NAME party COMMAND test_party)

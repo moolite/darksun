@@ -133,6 +133,29 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
     return added;
 }
 
+int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
+{
+    const gff_chunk *oc, *bc;
+    const uint8_t *ob;
+    int32_t bmp_id;
+
+    if (!v || !v->obj || !out)
+        return -1;
+    if (oid < 0)
+        oid = -oid; /* ETAB stores the handle signed */
+    oc = gff_find(v->obj, "OJFF", oid);
+    if (!oc || oc->length < 0x0E)
+        return -1;
+    ob = gff_file_bytes(v->obj) + oc->location;
+    out->xoff = rd_s16(ob + 0x02);
+    out->yoff = rd_s16(ob + 0x04);
+    bmp_id = (int32_t)rd_u32(ob + 0x0C) & 0xFFFF;
+    bc = gff_find(v->obj, "BMP ", bmp_id);
+    if (!bc)
+        return -1;
+    return res_bitmap_decode(v->obj, bc, &out->bm) == 0 ? 0 : -1;
+}
+
 void region_view_render(const dsun_region_view *v, uint8_t *frame,
                         int fw, int fh, int vx, int vy)
 {
@@ -200,26 +223,11 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
             int32_t zoff = (int8_t)e[k * 8 + 4];
             int mirror = (e[k * 8 + 5] & 0x80) != 0;
             int32_t oid = rd_s16(e + k * 8 + 6);
-            const gff_chunk *oc, *bc;
-            const uint8_t *ob;
-            int32_t bmp_id, xoff, yoff;
-            res_bitmap bm;
-            if (oid < 0)
-                oid = -oid;
-            oc = gff_find(v->obj, "OJFF", oid);
-            if (!oc || oc->length < 0x0E)
+            dsun_sprite sp;
+            if (region_view_sprite(v, oid, &sp) != 0)
                 continue;
-            ob = gff_file_bytes(v->obj) + oc->location;
-            xoff = rd_s16(ob + 0x02);
-            yoff = rd_s16(ob + 0x04);
-            bmp_id = (int32_t)rd_u32(ob + 0x0C) & 0xFFFF;
-            bc = gff_find(v->obj, "BMP ", bmp_id);
-            if (!bc)
-                continue;
-            if (res_bitmap_decode(v->obj, bc, &bm) != 0)
-                continue;
-            blit(frame, fw, fh, &bm,
-                 ex - xoff - vx * TILE, ey - yoff - zoff - vy * TILE, mirror);
+            blit(frame, fw, fh, &sp.bm, ex - sp.xoff - vx * TILE,
+                 ey - sp.yoff - zoff - vy * TILE, mirror);
         }
     }
 }

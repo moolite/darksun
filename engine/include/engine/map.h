@@ -29,6 +29,18 @@ int region_view_init(dsun_region_view *v, engine_arena *arena,
 void region_view_render(const dsun_region_view *v, uint8_t *frame,
                         int fw, int fh, int vx, int vy);
 
+/* An object sprite resolved from SEGOBJEX: the decoded frame plus the hotspot
+ * offsets the OJFF record anchors it with. */
+typedef struct dsun_sprite {
+    res_bitmap bm;
+    int xoff, yoff;
+} dsun_sprite;
+
+/* Resolve an object's sprite. `oid` is an OJFF id: region entities pass their
+ * ETAB handle (the sign is dropped) and party members their combat-record
+ * icon. Returns 0 on success, -1 when the object or its bitmap is missing. */
+int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out);
+
 /* Populate a gpl_world from the loaded region: the GMAP grid becomes the
  * world obstacle map (blocked bit 0x40 where the tile carries a wall, 0x80
  * forwarded) and every ETAB entity becomes an object at its tile. The active
