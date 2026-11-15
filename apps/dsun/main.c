@@ -10,6 +10,7 @@
  * context is stepped on the script's result. */
 #include "context.h"
 #include "engine/engine.h"
+#include "engine/field.h"
 #include "engine/gplui.h"
 #include "engine/gplvm.h"
 #include "engine/map.h"
@@ -42,6 +43,16 @@ static long app_request(void *ud, int code, int32_t object, long a2, long a3)
         gpl_ui_request_show_code(APP_UI, game, code, object, a2, a3);
     }
     return APP_ORIG_REQUEST ? APP_ORIG_REQUEST(ud, code, object, a2, a3) : 0;
+}
+
+/* Field reads are counted so the resolver's use is observable in a run. */
+static long field_reads;
+
+static long app_field(void *ud, unsigned object, const uint8_t *fields,
+                      int depth, long pc)
+{
+    field_reads++;
+    return dsun_field_resolve(ud, object, fields, depth, pc);
 }
 
 /* Start a triggered script in a dialogue context; the main loop runs it. */
@@ -118,6 +129,7 @@ int main(int argc, char **argv)
     gpl_vm *vm = NULL;
     gpl_ui gui;
     ui ui_ctx;
+    dsun_fields field_ctx;
     int have_vm = 0;
     long active_script = -1;
     size_t active_entry = 0;
@@ -265,6 +277,8 @@ int main(int argc, char **argv)
             gpl_vm_set_host(vm, &host);
             /* a runaway script must not hang the frame loop */
             gpl_vm_set_step_limit(vm, 200000);
+            field_ctx.obj = view->obj;
+            gpl_vm_set_fields(vm, &field_ctx, app_field);
             ntrig = region_view_triggers(view, vm);
             fprintf(stderr, "dsun: triggers: %d\n",
                     ntrig < 0 ? 0 : ntrig);
@@ -427,6 +441,8 @@ int main(int argc, char **argv)
     }
 
     plat->shutdown(plat);
+    if (have_vm)
+        fprintf(stderr, "dsun: field reads: %ld\n", field_reads);
     printf("game arena highwater: %zu bytes\n", engine_arena_highwater(game));
     engine_arena_destroy(scratch);
     engine_arena_destroy(game);
