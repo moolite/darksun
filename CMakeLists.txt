@@ -40,6 +40,9 @@ target_link_libraries(gffi PRIVATE darksun)
 add_executable(dsrender tools/dsrender.c)
 target_link_libraries(dsrender PRIVATE darksun platform_null)
 
+add_executable(dsworld tools/dsworld.c)
+target_link_libraries(dsworld PRIVATE darksun)
+
 add_executable(test_render tests/test_render.c)
 target_link_libraries(test_render PRIVATE darksun)
 add_test(NAME render COMMAND test_render)
@@ -83,6 +86,11 @@ add_test(NAME actors COMMAND test_actors)
 add_executable(test_party tests/test_party.c)
 target_link_libraries(test_party PRIVATE darksun)
 add_test(NAME party COMMAND test_party)
+
+# end-to-end: the world renderer draws the region and its actors
+add_test(NAME world_tool
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_world_tool.sh
+                 $<TARGET_FILE:dsworld>)
 
 # end-to-end: the app runs a GPL chunk headlessly (skips without game data)
 add_test(NAME app_script
