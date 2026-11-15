@@ -110,6 +110,17 @@ int main(void)
         assert(!differs(plain, far));
     }
 
+    /* drawing never allocates: the assets were all decoded at preload */
+    {
+        size_t before = engine_arena_highwater(arena);
+        int i;
+        for (i = 0; i < 50; i++) {
+            region_view_render(view, drawn, FW, FH, 0, 0);
+            region_view_render_objects(view, w, drawn, FW, FH, 0, 0);
+        }
+        assert(engine_arena_highwater(arena) == before);
+    }
+
     /* bad arguments are ignored, not crashed on */
     region_view_render_objects(NULL, w, drawn, FW, FH, 0, 0);
     region_view_render_objects(view, NULL, drawn, FW, FH, 0, 0);

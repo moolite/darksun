@@ -209,7 +209,7 @@ int main(int argc, char **argv)
     /* world: region -> gpl_world (GMAP grid, ETAB objects, party) */
     if (view) {
         int nobjects;
-        world = gpl_world_create(game, 112, 112); /* GMAP grid */
+        world = gpl_world_create(game, MAP_W, MAP_H); /* 128x98 map */
         nobjects = world ? region_view_world_fill(view, world) : -1;
         if (nobjects < 0) {
             fprintf(stderr, "world fill failed\n");
@@ -217,6 +217,8 @@ int main(int argc, char **argv)
         } else {
             fprintf(stderr, "dsun: region %d: %d objects\n",
                     view->region_number, nobjects);
+            fprintf(stderr, "dsun: assets: %d tiles, %d walls, %d sprites\n",
+                    view->ntile, view->nwall, view->nsprites);
         }
     }
 

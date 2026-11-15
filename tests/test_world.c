@@ -42,7 +42,7 @@ int main(void)
     }
     assert(view->region_number == 2);
 
-    w = gpl_world_create(arena, 112, 112); /* GMAP grid, not the RMAP size */
+    w = gpl_world_create(arena, MAP_W, MAP_H);
     assert(w);
     nobjects = region_view_world_fill(view, w);
     /* ETAB is the event table, not an object list: the fill seeds no objects */

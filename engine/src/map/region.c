@@ -52,7 +52,10 @@ int region_view_init(dsun_region_view *v, engine_arena *arena,
         v->etab_off = v->etab->location;
         v->etab_len = v->etab->length;
     }
-    return res_heap_parse(v->rgn, &v->heap);
+    if (res_heap_parse(v->rgn, &v->heap) != 0)
+        return -1;
+    region_view_preload(v);
+    return 0;
 }
 
 static void blit(uint8_t *frame, int fw, int fh, const res_bitmap *bm,
@@ -76,40 +79,111 @@ static void blit(uint8_t *frame, int fw, int fh, const res_bitmap *bm,
     }
 }
 
-/* Decode a bitmap once and reuse it: tiles, walls and sprites are redrawn
- * every frame, and decoding per frame allocates a bitmap into the arena each
- * time until it runs out (the window then degrades to a blank frame). */
-static int bitmap_cached(const dsun_region_view *v, gff_file *f,
-                         const gff_chunk *c, int bottom_up, res_bitmap *out)
+/* Decode every texture the region can draw: each heap tile record, this
+ * region's GMAP walls and all OJFF/BMP sprites of the object file. Called once
+ * at load time; the draw paths only look the results up. */
+int region_view_preload(dsun_region_view *v)
 {
-    dsun_region_view *mv = (dsun_region_view *)v; /* the cache is logically mutable */
-    int i;
+    engine_arena *arena;
+    int i, n, nchunks, total = 0;
+    int32_t max_ojff = 0, max_bmp = 0;
 
-    for (i = 0; i < mv->ncache; i++) {
-        if (mv->cache[i].file == f && mv->cache[i].location == c->location &&
-            mv->cache[i].bottom_up == bottom_up) {
-            *out = mv->cache[i].bm;
-            return 0;
+    if (!v || !v->rgn || !v->obj)
+        return -1;
+    arena = gff_arena(v->rgn);
+
+    /* the object file's id ranges size the direct-index asset tables */
+    nchunks = gff_chunk_count(v->obj);
+    for (i = 0; i < nchunks; i++) {
+        const gff_chunk *c = gff_chunk_at(v->obj, i);
+        if (!c)
+            continue;
+        if (strncmp(c->kind, "OJFF", 4) == 0 && c->id > max_ojff)
+            max_ojff = c->id;
+        else if (strncmp(c->kind, "BMP ", 4) == 0 && c->id > max_bmp)
+            max_bmp = c->id;
+    }
+
+    /* heap tiles: bottom-up like all TILE/WALL bitmaps */
+    if (v->heap.count > 0) {
+        v->tiles = (res_bitmap *)engine_arena_alloc(
+            arena, sizeof(res_bitmap) * (size_t)v->heap.count, 8);
+        v->tile_ok = (uint8_t *)engine_arena_alloc(
+            arena, (size_t)v->heap.count, 1);
+        if (!v->tiles || !v->tile_ok)
+            return -1;
+        memset(v->tile_ok, 0, (size_t)v->heap.count);
+        for (i = 0; i < v->heap.count; i++) {
+            gff_chunk tmp;
+            memset(&tmp, 0, sizeof(tmp));
+            tmp.location = v->heap.entries[i].off;
+            tmp.length = v->heap.entries[i].size;
+            memcpy(tmp.kind, "TILE", 5);
+            if (res_bitmap_decode_ex(v->rgn, &tmp, &v->tiles[i], 1) == 0) {
+                v->tile_ok[i] = 1;
+                v->ntile++;
+            }
+        }
+        total += v->ntile;
+    }
+
+    /* this region's wall set: WALL[region*100 + widx - 1] */
+    if (v->gpl && v->region_number > 0) {
+        for (i = 1; i < DSUN_WALL_ASSETS; i++) {
+            int32_t id = v->region_number * 100 + i - 1;
+            const gff_chunk *wc = gff_find(v->gpl, "WALL", id);
+            if (!wc)
+                continue;
+            if (res_bitmap_decode_ex(v->gpl, wc, &v->walls[i], 1) == 0) {
+                v->wall_ok[i] = 1;
+                v->nwall++;
+            }
+        }
+        total += v->nwall;
+    }
+
+    /* sprites: decode each BMP once (sprites are top-down, unlike tiles) and
+     * record the OJFF anchors */
+    v->bmps = (dsun_bmp_asset *)engine_arena_alloc(
+        arena, sizeof(dsun_bmp_asset) * (size_t)(max_bmp + 1), 8);
+    v->sprites = (dsun_sprite_asset *)engine_arena_alloc(
+        arena, sizeof(dsun_sprite_asset) * (size_t)(max_ojff + 1), 8);
+    if (!v->bmps || !v->sprites)
+        return -1;
+    memset(v->bmps, 0, sizeof(dsun_bmp_asset) * (size_t)(max_bmp + 1));
+    memset(v->sprites, 0, sizeof(dsun_sprite_asset) * (size_t)(max_ojff + 1));
+    v->max_sprite = max_ojff;
+    for (i = 0; i < nchunks; i++) {
+        const gff_chunk *c = gff_chunk_at(v->obj, i);
+        if (!c || strncmp(c->kind, "BMP ", 4) != 0 || c->id < 0 ||
+            c->id > max_bmp)
+            continue;
+        if (res_bitmap_decode_ex(v->obj, c, &v->bmps[c->id].bm, 0) == 0) {
+            v->bmps[c->id].ok = 1;
+            v->nbmp++;
         }
     }
-    if (mv->ncache < DSUN_BITMAP_CACHE) {
-        dsun_bitmap_entry *e = &mv->cache[mv->ncache];
-        if (res_bitmap_decode_ex(f, c, &e->bm, bottom_up) != 0)
-            return -1;
-        e->file = f;
-        e->location = c->location;
-        e->bottom_up = bottom_up;
-        mv->ncache++;
-        *out = e->bm;
-        return 0;
+    for (i = 0; i < nchunks; i++) {
+        const gff_chunk *c = gff_chunk_at(v->obj, i);
+        const uint8_t *ob;
+        int32_t bmp;
+        if (!c || strncmp(c->kind, "OJFF", 4) != 0 || c->length < 0x0E)
+            continue;
+        if (c->id < 0 || c->id > max_ojff)
+            continue;
+        ob = gff_file_bytes(v->obj) + c->location;
+        bmp = (int32_t)rd_u32(ob + 0x0C) & 0xFFFF;
+        v->sprites[c->id].bmp = bmp;
+        v->sprites[c->id].xoff = rd_s16(ob + 0x02);
+        v->sprites[c->id].yoff = rd_s16(ob + 0x04);
+        if (bmp >= 0 && bmp <= max_bmp && v->bmps[bmp].ok) {
+            v->sprites[c->id].ok = 1;
+            v->nsprites++;
+        }
     }
-    return res_bitmap_decode_ex(f, c, out, bottom_up);
+    total += v->nsprites;
+    return total;
 }
-
-/* GMAP is a 112x112 byte grid (0x3100 bytes, wiki/formats/gff.md), which is
- * smaller than the RMAP tile grid; the world grid follows GMAP. */
-#define REGION_GMAP_W 112
-#define REGION_GMAP_H 112
 
 int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
 {
@@ -118,8 +192,10 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
 
     if (!v || !w || !v->rgn || !v->gmap)
         return -1;
-    gw = w->width < REGION_GMAP_W ? w->width : REGION_GMAP_W;
-    gh = w->height < REGION_GMAP_H ? w->height : REGION_GMAP_H;
+    /* RMAP and GMAP are 128x98 byte grids (12,544 bytes): vertical coherence
+     * at that stride is far better than at 112x112, so the world follows it. */
+    gw = w->width < MAP_W ? w->width : MAP_W;
+    gh = w->height < MAP_H ? w->height : MAP_H;
 
     /* The region GMAP byte and the world obstacle byte do not share a
      * meaning (wiki/formats/rgn.md still lists GMAP value semantics as
@@ -130,7 +206,7 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
     for (y = 0; y < gh; y++) {
         for (x = 0; x < gw; x++) {
             uint8_t src, dst = 0;
-            src = g[(size_t)y * REGION_GMAP_W + (size_t)x];
+            src = g[(size_t)y * MAP_W + (size_t)x];
             if (GMAP_WALL_INDEX(src) != 0)
                 dst |= 0x40;
             if (src & 0x80)
@@ -233,27 +309,19 @@ int region_view_triggers(const dsun_region_view *v, gpl_vm *vm)
 
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
 {
-    const gff_chunk *oc, *bc;
-    const uint8_t *ob;
-    int32_t bmp_id;
+    const dsun_sprite_asset *a;
 
-    if (!v || !v->obj || !out)
+    if (!v || !out || !v->sprites)
         return -1;
     if (oid < 0)
-        oid = -oid; /* ETAB stores the handle signed */
-    oc = gff_find(v->obj, "OJFF", oid);
-    if (!oc || oc->length < 0x0E)
+        oid = -oid; /* objects may be referenced by their signed handle */
+    if (oid > v->max_sprite || !v->sprites[oid].ok)
         return -1;
-    ob = gff_file_bytes(v->obj) + oc->location;
-    out->xoff = rd_s16(ob + 0x02);
-    out->yoff = rd_s16(ob + 0x04);
-    bmp_id = (int32_t)rd_u32(ob + 0x0C) & 0xFFFF;
-    bc = gff_find(v->obj, "BMP ", bmp_id);
-    if (!bc)
-        return -1;
-    /* BMP sprites are stored top-down, unlike TILE/WALL (bottom-up); decoding
-     * them with the tile row order draws characters upside-down. */
-    return bitmap_cached(v, v->obj, bc, 0, &out->bm);
+    a = &v->sprites[oid];
+    out->xoff = a->xoff;
+    out->yoff = a->yoff;
+    out->bm = v->bmps[a->bmp].bm;
+    return 0;
 }
 
 void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
@@ -305,19 +373,12 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
         for (tx = 0; tx * TILE < fw; tx++) {
             uint32_t mx = (uint32_t)(vx + tx), my = (uint32_t)(vy + ty);
             uint8_t rec;
-            gff_chunk tmp;
-            res_bitmap bm;
             if (mx >= MAP_W || my >= MAP_H)
                 continue;
             rec = gff_file_bytes(v->rgn)[v->rmap->location + my * MAP_W + mx];
-            if (rec >= (uint32_t)v->heap.count)
+            if (rec >= (uint32_t)v->heap.count || !v->tile_ok[rec])
                 continue;
-            tmp.location = v->heap.entries[rec].off;
-            tmp.length = v->heap.entries[rec].size;
-            memcpy(tmp.kind, "TILE", 5);
-            if (bitmap_cached(v, v->rgn, &tmp, 1, &bm) != 0)
-                continue;
-            blit(frame, fw, fh, &bm, tx * TILE, ty * TILE, 0);
+            blit(frame, fw, fh, &v->tiles[rec], tx * TILE, ty * TILE, 0);
         }
     }
 
@@ -327,25 +388,16 @@ void region_view_render(const dsun_region_view *v, uint8_t *frame,
             for (tx = 0; tx * TILE < fw; tx++) {
                 uint32_t mx = (uint32_t)(vx + tx), my = (uint32_t)(vy + ty);
                 uint8_t g, widx;
-                int32_t wall_id;
-                const gff_chunk *wc;
-                res_bitmap bm;
                 int sx, sy;
                 if (mx >= MAP_W || my >= MAP_H)
                     continue;
                 g = gff_file_bytes(v->rgn)[v->gmap->location + my * MAP_W + mx];
                 widx = GMAP_WALL_INDEX(g);
-                if (widx == 0)
+                if (widx == 0 || !v->wall_ok[widx])
                     continue;
-                wall_id = v->region_number * 100 + (int32_t)widx - 1;
-                wc = gff_find(v->gpl, "WALL", wall_id);
-                if (!wc)
-                    continue;
-                if (bitmap_cached(v, v->gpl, wc, 1, &bm) != 0)
-                    continue;
-                sx = tx * TILE + 8 - bm.w / 2;
-                sy = ty * TILE + TILE - bm.h;
-                blit(frame, fw, fh, &bm, sx, sy, 0);
+                sx = tx * TILE + 8 - v->walls[widx].w / 2;
+                sy = ty * TILE + TILE - v->walls[widx].h;
+                blit(frame, fw, fh, &v->walls[widx], sx, sy, 0);
             }
         }
     }

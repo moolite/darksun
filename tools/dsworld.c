@@ -117,7 +117,7 @@ int main(int argc, char **argv)
     if (region_view_palette(view, pal_id, &pal) == 0)
         have_pal = 1;
 
-    world = gpl_world_create(arena, 112, 112);
+    world = gpl_world_create(arena, MAP_W, MAP_H);
     if (!world)
         return 2;
     nobjects = region_view_world_fill(view, world);
@@ -125,6 +125,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "dsworld: world fill failed\n");
         return 2;
     }
+    fprintf(stderr, "dsworld: assets: %d tiles, %d walls, %d sprites\n",
+            view->ntile, view->nwall, view->nsprites);
 
     if (savedir) {
         gff_file *save;

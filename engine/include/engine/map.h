@@ -10,17 +10,21 @@
 #define REGION_VIEW_W 320
 #define REGION_VIEW_H 200
 
-/* Decoded bitmap cache: the renderer redraws tiles, walls and sprites every
- * frame, and re-decoding them each time allocates a bitmap into the arena
- * until it is exhausted (the window degrades to a blank frame). */
-#define DSUN_BITMAP_CACHE 1024
+/* Assets are decoded once when the region loads and are then only read: the
+ * heap tiles, this region's GMAP walls and the object file's BMP sprites all
+ * stay in memory, so drawing never allocates or decodes. */
+#define DSUN_WALL_ASSETS 32 /* the GMAP wall index is 5 bits */
 
-typedef struct dsun_bitmap_entry {
-    const gff_file *file;
-    uint32_t location;
-    int bottom_up;
+typedef struct dsun_bmp_asset {
     res_bitmap bm;
-} dsun_bitmap_entry;
+    int ok;
+} dsun_bmp_asset;
+
+typedef struct dsun_sprite_asset {
+    int32_t bmp; /* index into the BMP asset table */
+    int xoff, yoff;
+    int ok;
+} dsun_sprite_asset;
 
 typedef struct dsun_region_view {
     gff_file *rgn, *res, *gpl, *obj;
@@ -30,9 +34,23 @@ typedef struct dsun_region_view {
     const gff_chunk *etab;
     uint32_t etab_off, etab_len;
     const gff_chunk *mas; /* GPLDATA master script for this region */
-    dsun_bitmap_entry cache[DSUN_BITMAP_CACHE];
-    int ncache;
+    /* preloaded at init, read-only while drawing */
+    res_bitmap *tiles; /* [heap.count] */
+    uint8_t *tile_ok;
+    int ntile;
+    res_bitmap walls[DSUN_WALL_ASSETS];
+    uint8_t wall_ok[DSUN_WALL_ASSETS];
+    int nwall;
+    dsun_bmp_asset *bmps; /* [highest BMP id + 1] */
+    int nbmp;
+    dsun_sprite_asset *sprites; /* [highest OJFF id + 1] */
+    int32_t max_sprite;
+    int nsprites;
 } dsun_region_view;
+
+/* Decode the region's tiles, walls and object sprites once (called by
+ * region_view_init). Returns the number of assets decoded, -1 on bad input. */
+int region_view_preload(dsun_region_view *v);
 
 /* Load the four files and resolve region chunks. region_path is used to
  * derive the region number (RGN02.GFF -> 2). Returns 0 on success. */
