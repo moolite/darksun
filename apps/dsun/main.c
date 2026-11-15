@@ -245,8 +245,15 @@ int main(int argc, char **argv)
     dsun_context_enter(&ctx, DSUN_CTX_EXPLORATION, -1, 0);
 
     /* palette: region PAL, GPLDATA PAL/<region>, then CPAL[pal_id] */
-    if (view && region_view_palette(view, pal_id, &pal) == 0)
+    if (view && region_view_palette(view, pal_id, &pal) == 0) {
+        const char *src = "CPAL";
+        if (gff_find(view->rgn, "PAL", 0))
+            src = "region PAL";
+        else if (view->gpl && gff_find(view->gpl, "PAL", view->region_number))
+            src = "GPLDATA PAL/<region>";
         have_region = 1;
+        fprintf(stderr, "dsun: palette: %s\n", src);
+    }
 
     if (plat->video_init(plat, FRAME_W, FRAME_H, have_region ? &pal : NULL) != 0) {
         fprintf(stderr, "video init failed\n");
