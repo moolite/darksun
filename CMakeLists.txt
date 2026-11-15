@@ -47,6 +47,9 @@ target_link_libraries(dsworld PRIVATE darksun)
 add_executable(dstrig tools/dstrig.c)
 target_link_libraries(dstrig PRIVATE darksun)
 
+add_executable(dsfield tools/dsfield.c)
+target_link_libraries(dsfield PRIVATE darksun)
+
 add_executable(test_render tests/test_render.c)
 target_link_libraries(test_render PRIVATE darksun)
 add_test(NAME render COMMAND test_render)
@@ -87,9 +90,18 @@ add_executable(test_actors tests/test_actors.c)
 target_link_libraries(test_actors PRIVATE darksun)
 add_test(NAME actors COMMAND test_actors)
 
+add_executable(test_field tests/test_field.c)
+target_link_libraries(test_field PRIVATE darksun)
+add_test(NAME field COMMAND test_field)
+
 add_executable(test_party tests/test_party.c)
 target_link_libraries(test_party PRIVATE darksun)
 add_test(NAME party COMMAND test_party)
+
+# end-to-end: the field resolver CLI reads RDFF records
+add_test(NAME field_tool
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_field_tool.sh
+                 $<TARGET_FILE:dsfield>)
 
 # end-to-end: the trigger lister/dispatcher reports MAS triggers
 add_test(NAME trig_tool
