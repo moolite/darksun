@@ -34,6 +34,8 @@ gpl_object *gpl_world_add_object(gpl_world *w, int32_t id, int x, int y,
     o->x = x;
     o->y = y;
     o->type = type;
+    /* region entities and party members both resolve as OJFF[abs(handle)] */
+    o->sprite = id < 0 ? -id : id;
     return o;
 }
 

@@ -41,6 +41,13 @@ typedef struct dsun_sprite {
  * icon. Returns 0 on success, -1 when the object or its bitmap is missing. */
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out);
 
+/* Draw the world's objects (actors, NPCs) over the region frame, with the
+ * viewport origin at tile (vx, vy). Objects are drawn by their sprite id in
+ * painter's order; sprite-less and off-screen objects are skipped. */
+void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
+                                uint8_t *frame, int fw, int fh, int vx,
+                                int vy);
+
 /* Populate a gpl_world from the loaded region: the GMAP grid becomes the
  * world obstacle map (blocked bit 0x40 where the tile carries a wall, 0x80
  * forwarded) and every ETAB entity becomes an object at its tile. The active

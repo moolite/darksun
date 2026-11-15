@@ -27,6 +27,7 @@ typedef struct gpl_object {
     uint8_t state;
     uint8_t byte;
     uint8_t order;
+    int32_t sprite; /* OJFF id for rendering (abs(handle) by default) */
 } gpl_object;
 
 /* Movement orders (GPL hunt/fetch/follow/go/goxy/flee). */

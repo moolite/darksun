@@ -156,6 +156,43 @@ int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
     return res_bitmap_decode(v->obj, bc, &out->bm) == 0 ? 0 : -1;
 }
 
+void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
+                                uint8_t *frame, int fw, int fh, int vx,
+                                int vy)
+{
+    int order[GPL_WORLD_MAX_OBJECTS];
+    int n = 0, i, k;
+
+    if (!v || !w || !frame)
+        return;
+    for (i = 0; i < w->nobjects; i++)
+        if (w->objects[i].sprite != 0)
+            order[n++] = i;
+    /* painter's order: objects lower on the map draw last */
+    for (i = 1; i < n; i++) {
+        int key = order[i];
+        k = i - 1;
+        while (k >= 0 && w->objects[order[k]].y > w->objects[key].y) {
+            order[k + 1] = order[k];
+            k--;
+        }
+        order[k + 1] = key;
+    }
+    for (i = 0; i < n; i++) {
+        const gpl_object *o = &w->objects[order[i]];
+        dsun_sprite sp;
+        int sx, sy;
+        if (region_view_sprite(v, o->sprite, &sp) != 0)
+            continue;
+        /* anchor at the tile's bottom-centre, like the ETAB records */
+        sx = o->x * TILE + TILE / 2 - sp.xoff - vx * TILE;
+        sy = o->y * TILE + TILE - sp.yoff - vy * TILE;
+        if (sx + sp.bm.w <= 0 || sy + sp.bm.h <= 0 || sx >= fw || sy >= fh)
+            continue;
+        blit(frame, fw, fh, &sp.bm, sx, sy, 0);
+    }
+}
+
 void region_view_render(const dsun_region_view *v, uint8_t *frame,
                         int fw, int fh, int vx, int vy)
 {

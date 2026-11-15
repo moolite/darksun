@@ -250,14 +250,22 @@ int main(int argc, char **argv)
             if (key)
                 consumed = dsun_context_input(&ctx, have_vm ? &gui : NULL, key);
             if (!consumed) {
-                if (input.buttons & ENGINE_BTN_LEFT)
-                    vx = vx > SCROLL_STEP ? vx - SCROLL_STEP : 0;
-                if (input.buttons & ENGINE_BTN_UP)
-                    vy = vy > SCROLL_STEP ? vy - SCROLL_STEP : 0;
-                if (input.buttons & ENGINE_BTN_RIGHT)
-                    vx += SCROLL_STEP;
-                if (input.buttons & ENGINE_BTN_DOWN)
-                    vy += SCROLL_STEP;
+                /* the camera follows the main character; arrows scroll only
+                 * while there is nobody to follow */
+                gpl_party_member *mainp = world ? gpl_world_main(world) : NULL;
+                gpl_object *mainobj =
+                    mainp ? gpl_world_find_object(world, mainp->object)
+                          : NULL;
+                if (!mainobj) {
+                    if (input.buttons & ENGINE_BTN_LEFT)
+                        vx = vx > SCROLL_STEP ? vx - SCROLL_STEP : 0;
+                    if (input.buttons & ENGINE_BTN_UP)
+                        vy = vy > SCROLL_STEP ? vy - SCROLL_STEP : 0;
+                    if (input.buttons & ENGINE_BTN_RIGHT)
+                        vx += SCROLL_STEP;
+                    if (input.buttons & ENGINE_BTN_DOWN)
+                        vy += SCROLL_STEP;
+                }
             }
         }
 
@@ -298,6 +306,16 @@ int main(int argc, char **argv)
                 gpl_ui_transition_tick(&gui);
         }
         dsun_context_tick(&ctx, world);
+        /* camera follow: centre the view on the main character */
+        if (world) {
+            gpl_party_member *mainp = gpl_world_main(world);
+            gpl_object *mainobj =
+                mainp ? gpl_world_find_object(world, mainp->object) : NULL;
+            if (mainobj) {
+                vx = mainobj->x - (FRAME_W / TILE) / 2;
+                vy = mainobj->y - (FRAME_H / TILE) / 2;
+            }
+        }
         if (vx > MAP_W - FRAME_W / TILE)
             vx = MAP_W - FRAME_W / TILE;
         if (vy > MAP_H - FRAME_H / TILE)
@@ -307,9 +325,12 @@ int main(int argc, char **argv)
         if (vy < 0)
             vy = 0;
 
-        if (have_region)
+        if (have_region) {
             region_view_render(view, frame, FRAME_W, FRAME_H, vx, vy);
-        else
+            if (world) /* actors and NPCs over the region */
+                region_view_render_objects(view, world, frame, FRAME_W,
+                                           FRAME_H, vx, vy);
+        } else
             frame_pattern(frame, FRAME_W);
         if (have_vm) /* panels overlay the region */
             ui_render(&ui_ctx);

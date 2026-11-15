@@ -1,0 +1,123 @@
+/* test_actors.c — world objects drawn over the region, camera-independent.
+ * Skips when the game data is not available (DARKSUN_SL). */
+#include "engine/gplworld.h"
+#include "engine/map.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define FW 320
+#define FH 200
+
+static int differs(const uint8_t *a, const uint8_t *b)
+{
+    int i;
+    for (i = 0; i < FW * FH; i++)
+        if (a[i] != b[i])
+            return 1;
+    return 0;
+}
+
+int main(void)
+{
+    const char *dir = getenv("DARKSUN_SL");
+    char rgn[512], res[512], gpl[512], obj[512];
+    engine_arena *arena;
+    dsun_region_view *view;
+    gpl_world *w;
+    static uint8_t plain[FW * FH], drawn[FW * FH];
+    dsun_sprite sp;
+    int32_t oid;
+
+    if (!dir) {
+        printf("test_actors: SKIP (DARKSUN_SL unset)\n");
+        return 0;
+    }
+    snprintf(rgn, sizeof(rgn), "%s/RGN02.GFF", dir);
+    snprintf(res, sizeof(res), "%s/RESOURCE.GFF", dir);
+    snprintf(gpl, sizeof(gpl), "%s/GPLDATA.GFF", dir);
+    snprintf(obj, sizeof(obj), "%s/SEGOBJEX.GFF", dir);
+
+    arena = engine_arena_create(128 * 1024 * 1024);
+    assert(arena);
+    view = (dsun_region_view *)engine_arena_alloc(arena, sizeof(*view), 8);
+    assert(view);
+    if (region_view_init(view, arena, rgn, res, gpl, obj) != 0) {
+        printf("test_actors: SKIP (region data unreadable)\n");
+        return 0;
+    }
+    w = gpl_world_create(arena, 112, 112);
+    assert(w);
+
+    /* an entity from the event table, placed at a known tile */
+    {
+        const uint8_t *e = gff_file_bytes(view->rgn) + view->etab_off;
+        oid = (int16_t)((uint16_t)e[6] | ((uint16_t)e[7] << 8));
+    }
+    assert(region_view_sprite(view, oid, &sp) == 0);
+
+    region_view_render(view, plain, FW, FH, 0, 0);
+    region_view_render_objects(view, w, plain, FW, FH, 0, 0);
+    assert(!differs(plain, plain)); /* no-op sanity */
+
+    {
+        gpl_object *o = gpl_world_add_object(w, oid, 10, 10, 0);
+        int sx, sy, x, y, found = 0;
+        assert(o);
+        assert(o->sprite == (oid < 0 ? -oid : oid));
+        /* the object's sprite is what the renderer resolves */
+        assert(region_view_sprite(view, o->sprite, &sp) == 0);
+
+        memset(drawn, 0, sizeof(drawn));
+        region_view_render(view, drawn, FW, FH, 0, 0);
+        region_view_render_objects(view, w, drawn, FW, FH, 0, 0);
+        assert(differs(plain, drawn));
+
+        /* a pixel inside the anchored sprite box changed */
+        sx = 10 * TILE + TILE / 2 - sp.xoff;
+        sy = 10 * TILE + TILE - sp.yoff;
+        for (y = sy; y < sy + sp.bm.h && y < FH && !found; y++)
+            for (x = sx; x < sx + sp.bm.w && x < FW; x++)
+                if (x >= 0 && y >= 0 && drawn[y * FW + x] != plain[y * FW + x]) {
+                    found = 1;
+                    break;
+                }
+        assert(found);
+    }
+
+    /* a sprite-less object draws nothing */
+    {
+        gpl_world *w2 = gpl_world_create(arena, 112, 112);
+        static uint8_t empty[FW * FH];
+        gpl_object *o;
+        assert(w2);
+        o = gpl_world_add_object(w2, 0, 20, 20, 0);
+        assert(o && o->sprite == 0);
+        memset(empty, 0, sizeof(empty));
+        region_view_render(view, empty, FW, FH, 0, 0);
+        region_view_render_objects(view, w2, empty, FW, FH, 0, 0);
+        assert(!differs(plain, empty));
+    }
+
+    /* off-screen objects are skipped */
+    {
+        gpl_world *w3 = gpl_world_create(arena, 112, 112);
+        static uint8_t far[FW * FH];
+        assert(w3);
+        assert(gpl_world_add_object(w3, oid, 200, 200, 0));
+        memset(far, 0, sizeof(far));
+        region_view_render(view, far, FW, FH, 0, 0);
+        region_view_render_objects(view, w3, far, FW, FH, 0, 0);
+        assert(!differs(plain, far));
+    }
+
+    /* bad arguments are ignored, not crashed on */
+    region_view_render_objects(NULL, w, drawn, FW, FH, 0, 0);
+    region_view_render_objects(view, NULL, drawn, FW, FH, 0, 0);
+    region_view_render_objects(view, w, NULL, FW, FH, 0, 0);
+
+    printf("test_actors: OK (oid %d, %dx%d)\n", (int)oid, sp.bm.w, sp.bm.h);
+    return 0;
+}
