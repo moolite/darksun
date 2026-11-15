@@ -140,6 +140,55 @@ int main(void)
     assert(h.request(h.ud, 7, -2059, 30, 31) == 1);
     assert(w->nobjects == 3);
 
+    /* --- walkability, player steps, go orders --- */
+    {
+        gpl_world *w3 = gpl_world_create(a, 16, 16);
+        gpl_object *o;
+        int i;
+        assert(w3);
+        o = gpl_world_add_object(w3, -32000, 5, 5, 0);
+        assert(o);
+
+        assert(gpl_world_walkable(w3, 5, 5));
+        assert(!gpl_world_walkable(w3, -1, 0));
+        assert(!gpl_world_walkable(w3, 16, 0));
+        assert(!gpl_world_walkable(NULL, 0, 0));
+
+        /* a blocked tile stops the step, the object stays put */
+        w3->gmap[5 * 16 + 6] = 0x40;
+        assert(gpl_world_move_step(w3, -32000, 1, 0) == 0);
+        assert(o->x == 5 && o->y == 5);
+        assert(gpl_world_move_step(w3, -32000, 0, 1) == 1);
+        assert(o->x == 5 && o->y == 6);
+
+        /* a diagonal may not cut a corner */
+        w3->gmap[6 * 16 + 6] = 0x40; /* blocks (6,6) */
+        w3->gmap[7 * 16 + 7] = 0;    /* (7,7) stays open */
+        assert(gpl_world_move_step(w3, -32000, 1, 1) == 0);
+        assert(o->x == 5 && o->y == 6);
+        w3->gmap[6 * 16 + 6] = 0;
+        assert(gpl_world_move_step(w3, -32000, 1, 1) == 1);
+        assert(o->x == 6 && o->y == 7);
+
+        /* steps clamp to one tile and reject no-ops/unknown objects */
+        assert(gpl_world_move_step(w3, -32000, 0, 0) == 0);
+        assert(gpl_world_move_step(w3, -32000, 5, 0) == 1);
+        assert(o->x == 7 && o->y == 7);
+        assert(gpl_world_move_step(w3, 12345, 1, 0) == 0);
+        assert(gpl_world_move_step(NULL, -32000, 1, 0) == 0);
+
+        /* orders walk one tile per tick and clear on arrival */
+        assert(gpl_world_order_go(w3, -32000, 3, 3) == 1);
+        assert(o->order == GPL_ORDER_GO);
+        for (i = 0; i < 16 && o->order != GPL_ORDER_NONE; i++)
+            gpl_world_tick(w3);
+        assert(o->x == 3 && o->y == 3);
+        assert(o->order == GPL_ORDER_NONE);
+        assert(gpl_world_order_go(w3, -32000, 99, 99) == 0); /* outside */
+        assert(gpl_world_order_go(w3, 12345, 1, 1) == 0);
+        assert(gpl_world_order_go(NULL, -32000, 1, 1) == 0);
+    }
+
     /* --- main character + combat placement --- */
     {
         gpl_world *w2 = gpl_world_create(a, 32, 32);

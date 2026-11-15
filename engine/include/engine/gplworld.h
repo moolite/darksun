@@ -119,4 +119,17 @@ uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
  * moved. Orders clear when the destination/target is reached. */
 int gpl_world_tick(gpl_world *w);
 
+/* Can an object stand on tile (x, y)? GMAP bit 0x40 means blocked. */
+int gpl_world_walkable(const gpl_world *w, int x, int y);
+
+/* One 8-way step for the player-controlled object: dx/dy are clamped to
+ * -1..0..1, the destination must be walkable, and a diagonal step must not
+ * cut a wall corner. Clears the object's order (input overrides orders).
+ * Returns 1 when the object moved. */
+int gpl_world_move_step(gpl_world *w, int32_t object, int dx, int dy);
+
+/* Order an object to walk to tile (x, y); gpl_world_tick advances it one
+ * step at a time. Returns 1 when the order was accepted. */
+int gpl_world_order_go(gpl_world *w, int32_t object, int x, int y);
+
 #endif

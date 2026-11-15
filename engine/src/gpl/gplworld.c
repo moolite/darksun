@@ -54,6 +54,55 @@ gpl_party_member *gpl_world_add_party(gpl_world *w, int32_t object,
     return m;
 }
 
+int gpl_world_move_step(gpl_world *w, int32_t object, int dx, int dy)
+{
+    gpl_object *o;
+    int nx, ny;
+
+    if (!w)
+        return 0;
+    o = find_obj(w, object);
+    if (!o)
+        return 0;
+    if (dx < -1)
+        dx = -1;
+    if (dx > 1)
+        dx = 1;
+    if (dy < -1)
+        dy = -1;
+    if (dy > 1)
+        dy = 1;
+    if (!dx && !dy)
+        return 0;
+    nx = o->x + dx;
+    ny = o->y + dy;
+    if (!gpl_world_walkable(w, nx, ny))
+        return 0;
+    /* no corner cutting: a diagonal needs both orthogonal neighbours open */
+    if (dx && dy && (!gpl_world_walkable(w, o->x + dx, o->y) ||
+                     !gpl_world_walkable(w, o->x, o->y + dy)))
+        return 0;
+    o->x = nx;
+    o->y = ny;
+    o->order = GPL_ORDER_NONE; /* player input overrides orders */
+    return 1;
+}
+
+int gpl_world_order_go(gpl_world *w, int32_t object, int x, int y)
+{
+    gpl_object *o;
+
+    if (!w || x < 0 || y < 0 || x >= w->width || y >= w->height)
+        return 0;
+    o = find_obj(w, object);
+    if (!o)
+        return 0;
+    o->order = GPL_ORDER_GO;
+    o->dest_x = x;
+    o->dest_y = y;
+    return 1;
+}
+
 uint8_t gpl_world_gmap(const gpl_world *w, int x, int y)
 {
     if (x < 0 || y < 0 || x >= w->width || y >= w->height)
@@ -117,8 +166,10 @@ long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item)
     return 0;
 }
 
-static int walkable(const gpl_world *w, int x, int y)
+int gpl_world_walkable(const gpl_world *w, int x, int y)
 {
+    if (!w)
+        return 0;
     return x >= 0 && y >= 0 && x < w->width && y < w->height &&
            !(w->gmap[y * w->width + x] & 0x40);
 }
@@ -129,11 +180,11 @@ static int step_toward(gpl_world *w, gpl_object *o, int tx, int ty)
 {
     int dx = (tx > o->x) - (tx < o->x);
     int dy = (ty > o->y) - (ty < o->y);
-    if (dx && walkable(w, o->x + dx, o->y)) {
+    if (dx && gpl_world_walkable(w, o->x + dx, o->y)) {
         o->x += dx;
         return 1;
     }
-    if (dy && walkable(w, o->x, o->y + dy)) {
+    if (dy && gpl_world_walkable(w, o->x, o->y + dy)) {
         o->y += dy;
         return 1;
     }
@@ -555,7 +606,7 @@ static long w_get_los(void *ud, long object, long x, long y)
     /* Probable: blocked tiles interrupt line of sight; the endpoints and
      * every traversed cell must be walkable. */
     for (;;) {
-        if (!walkable(w, x0, y0))
+        if (!gpl_world_walkable(w, x0, y0))
             return 0;
         if (x0 == x1 && y0 == y1)
             return 1;

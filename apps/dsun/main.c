@@ -256,7 +256,21 @@ int main(int argc, char **argv)
                 gpl_object *mainobj =
                     mainp ? gpl_world_find_object(world, mainp->object)
                           : NULL;
-                if (!mainobj) {
+                if (mainobj) {
+                    /* 8-way movement: any combination of the arrows */
+                    int dx = 0, dy = 0;
+                    if (input.buttons & ENGINE_BTN_RIGHT)
+                        dx++;
+                    if (input.buttons & ENGINE_BTN_LEFT)
+                        dx--;
+                    if (input.buttons & ENGINE_BTN_DOWN)
+                        dy++;
+                    if (input.buttons & ENGINE_BTN_UP)
+                        dy--;
+                    if ((dx || dy) &&
+                        dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION)
+                        gpl_world_move_step(world, mainobj->id, dx, dy);
+                } else {
                     if (input.buttons & ENGINE_BTN_LEFT)
                         vx = vx > SCROLL_STEP ? vx - SCROLL_STEP : 0;
                     if (input.buttons & ENGINE_BTN_UP)
