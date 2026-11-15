@@ -3,6 +3,7 @@
  * `move boxtrigger 26, 90, 5, 2, 1689, 268, 0`. */
 #include "engine/gplvm.h"
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,6 +59,50 @@ int main(void)
         fprintf(stderr, "test_mas: FAIL: no triggers registered\n");
         return 1;
     }
+    /* entity triggers match by kind + object */
+    {
+        const gpl_trigger *t = gpl_vm_find_object_trigger(v57, 0x6E, -322);
+        assert(t != NULL && t->kind == 0x6E && t->object == -322);
+        assert(gpl_vm_find_object_trigger(v57, 0x6D, -322) == NULL);
+        assert(gpl_vm_find_object_trigger(v57, 0x6E, 99999) == NULL);
+        assert(gpl_vm_find_object_trigger(NULL, 0x6E, -322) == NULL);
+    }
+
+    /* area triggers match by kind + tile/box */
+    {
+        const gpl_trigger *area = NULL;
+        int k;
+        for (k = 0; k < n2; k++) {
+            const gpl_trigger *t = gpl_vm_trigger_at(v57, k);
+            if (t->kind == 0x68 || t->kind == 0x69 || t->kind == 0x6A ||
+                t->kind == 0x6B) {
+                area = t;
+                break;
+            }
+        }
+        if (area) {
+            assert(gpl_vm_find_area_trigger(v57, area->kind, area->x,
+                                            area->y) == area);
+            if (area->kind == 0x6A || area->kind == 0x6B) {
+                assert(gpl_vm_find_area_trigger(v57, area->kind,
+                                                area->x + area->w - 1,
+                                                area->y + area->h - 1) == area);
+                assert(gpl_vm_find_area_trigger(v57, area->kind,
+                                                area->x + area->w,
+                                                area->y) != area);
+            } else {
+                assert(gpl_vm_find_area_trigger(v57, area->kind, area->x + 1,
+                                                area->y) != area);
+            }
+            assert(gpl_vm_find_area_trigger(NULL, area->kind, area->x,
+                                            area->y) == NULL);
+            printf("  area matcher: kind %02x at (%d,%d) %dx%d\n", area->kind,
+                   area->x, area->y, area->w, area->h);
+        } else {
+            printf("  (no area trigger in MAS 2; matcher not exercised)\n");
+        }
+    }
+
     printf("test_mas: OK\n");
     return 0;
 }

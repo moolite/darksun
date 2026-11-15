@@ -1599,6 +1599,42 @@ const gpl_trigger *gpl_vm_trigger_at(const gpl_vm *v, int i)
     return &v->triggers[i];
 }
 
+const gpl_trigger *gpl_vm_find_object_trigger(const gpl_vm *v, unsigned kind,
+                                              int32_t object)
+{
+    int i;
+    if (!v)
+        return NULL;
+    for (i = 0; i < v->ntriggers; i++) {
+        const gpl_trigger *t = &v->triggers[i];
+        if (t->kind == kind && t->object == object && t->object != -1)
+            return t;
+    }
+    return NULL;
+}
+
+const gpl_trigger *gpl_vm_find_area_trigger(const gpl_vm *v, unsigned kind,
+                                            int x, int y)
+{
+    int i;
+    if (!v)
+        return NULL;
+    for (i = 0; i < v->ntriggers; i++) {
+        const gpl_trigger *t = &v->triggers[i];
+        if (t->kind != kind)
+            continue;
+        if (kind == 0x68 || kind == 0x69) {
+            if (t->x == x && t->y == y)
+                return t;
+        } else if (kind == 0x6A || kind == 0x6B) {
+            if (x >= t->x && x < t->x + t->w && y >= t->y &&
+                y < t->y + t->h)
+                return t;
+        }
+    }
+    return NULL;
+}
+
 const gpl_trigger *gpl_vm_find_tile_trigger(const gpl_vm *v, int x, int y)
 {
     int i;

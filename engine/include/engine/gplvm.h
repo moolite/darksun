@@ -154,4 +154,15 @@ const gpl_trigger *gpl_vm_trigger_at(const gpl_vm *v, int i);
  * trigger or NULL. */
 const gpl_trigger *gpl_vm_find_tile_trigger(const gpl_vm *v, int x, int y);
 
+/* Find the trigger for an entity event on `object`: kind is the event opcode
+ * (0x65 attack, 0x66 look, 0x6C pickup, 0x6D use, 0x6E talkto, 0x6F noorders,
+ * 0x70 usewith). Returns NULL when nothing is registered. */
+const gpl_trigger *gpl_vm_find_object_trigger(const gpl_vm *v, unsigned kind,
+                                              int32_t object);
+
+/* Find an area trigger of one kind covering tile (x, y): 0x68 move tile,
+ * 0x69 door tile, 0x6A move box, 0x6B door box. Returns NULL otherwise. */
+const gpl_trigger *gpl_vm_find_area_trigger(const gpl_vm *v, unsigned kind,
+                                            int x, int y);
+
 #endif

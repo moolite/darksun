@@ -132,4 +132,7 @@ int gpl_world_move_step(gpl_world *w, int32_t object, int dx, int dy);
  * step at a time. Returns 1 when the order was accepted. */
 int gpl_world_order_go(gpl_world *w, int32_t object, int x, int y);
 
+/* Handle of the first object on tile (x, y) other than `exclude`, or 0. */
+int32_t gpl_world_object_at(const gpl_world *w, int x, int y, int32_t exclude);
+
 #endif

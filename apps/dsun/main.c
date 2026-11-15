@@ -44,6 +44,56 @@ static long app_request(void *ud, int code, int32_t object, long a2, long a3)
     return APP_ORIG_REQUEST ? APP_ORIG_REQUEST(ud, code, object, a2, a3) : 0;
 }
 
+/* Start a triggered script in a dialogue context; the main loop runs it. */
+static void trigger_start(dsun_context_stack *ctx, long chunk, size_t entry,
+                          const char *what)
+{
+    if (dsun_context_enter(ctx, DSUN_CTX_DIALOGUE, chunk, entry) == 0)
+        fprintf(stderr, "dsun: context stack full, %s dropped\n", what);
+    else
+        fprintf(stderr, "dsun: %s -> chunk %ld entry %zu\n", what, chunk,
+                entry);
+}
+
+/* Area triggers on the tile the main character just entered: move
+ * (0x68/0x6A) and door (0x69/0x6B) variants. */
+static void dispatch_area(dsun_context_stack *ctx, gpl_vm *vm, int x, int y)
+{
+    static const unsigned kinds[] = {0x68, 0x69, 0x6A, 0x6B};
+    size_t i;
+    for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+        const gpl_trigger *t = gpl_vm_find_area_trigger(vm, kinds[i], x, y);
+        if (t) {
+            trigger_start(ctx, t->chunk, t->entry, "area trigger");
+            return;
+        }
+    }
+}
+
+/* Entity triggers on the object under the main character, tried in the order
+ * talk, use, pickup, look. */
+static int dispatch_entity(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
+                           const gpl_object *mainobj)
+{
+    static const unsigned kinds[] = {0x6E, 0x6D, 0x6C, 0x66};
+    static const char *const names[] = {"talk", "use", "pickup", "look"};
+    int32_t target;
+    size_t i;
+    if (!mainobj || !vm || !w)
+        return 0;
+    target = gpl_world_object_at(w, mainobj->x, mainobj->y, mainobj->id);
+    if (target == 0)
+        return 0;
+    for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
+        const gpl_trigger *t = gpl_vm_find_object_trigger(vm, kinds[i], target);
+        if (t) {
+            trigger_start(ctx, t->chunk, t->entry, names[i]);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 extern engine_platform *engine_platform_null(void);
 #ifdef WITH_SDL3
 extern engine_platform *engine_platform_sdl3(void);
@@ -69,7 +119,9 @@ int main(int argc, char **argv)
     gpl_ui gui;
     ui ui_ctx;
     int have_vm = 0;
-    int script_active = 0, script_suspended = 0;
+    long active_script = -1;
+    size_t active_entry = 0;
+    int script_suspended = 0;
     int script_chunk = -1, script_entry = 1;
     engine_palette pal;
     uint8_t *frame;
@@ -226,7 +278,6 @@ int main(int argc, char **argv)
     if (have_vm && script_chunk >= 0) {
         dsun_context_enter(&ctx, DSUN_CTX_DIALOGUE, script_chunk,
                            (size_t)script_entry);
-        script_active = 1;
         fprintf(stderr, "dsun: script %d entry %d queued\n", script_chunk,
                 script_entry);
     }
@@ -272,8 +323,11 @@ int main(int argc, char **argv)
                     if (input.buttons & ENGINE_BTN_UP)
                         dy--;
                     if ((dx || dy) &&
-                        dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION)
-                        gpl_world_move_step(world, mainobj->id, dx, dy);
+                        dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION) {
+                        if (gpl_world_move_step(world, mainobj->id, dx, dy) &&
+                            have_vm)
+                            dispatch_area(&ctx, vm, mainobj->x, mainobj->y);
+                    }
                 } else {
                     if (input.buttons & ENGINE_BTN_LEFT)
                         vx = vx > SCROLL_STEP ? vx - SCROLL_STEP : 0;
@@ -284,17 +338,26 @@ int main(int argc, char **argv)
                     if (input.buttons & ENGINE_BTN_DOWN)
                         vy += SCROLL_STEP;
                 }
+                if ((input.buttons & ENGINE_BTN_CONFIRM) &&
+                    dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION &&
+                    have_vm)
+                    dispatch_entity(&ctx, vm, world, mainobj);
             }
         }
 
-        /* run the context's script and step the context on its result */
+        /* run the top context's script; step the context on its result */
         if (have_vm) {
-            if (script_active && !script_suspended) {
-                long script = dsun_context_script(&ctx);
-                size_t entry = dsun_context_top(&ctx)->entry;
-                int rc = script >= 0 ? gpl_vm_run(vm, (int32_t)script, entry)
-                                     : 0;
-                long steps = gpl_vm_steps(vm);
+            long script = dsun_context_script(&ctx);
+            const dsun_context_frame *top = dsun_context_top_const(&ctx);
+            size_t entry = top ? top->entry : 0;
+            if (script >= 0 && !script_suspended &&
+                (script != active_script || entry != active_entry)) {
+                int rc;
+                long steps;
+                active_script = script;
+                active_entry = entry;
+                rc = gpl_vm_run(vm, (int32_t)script, entry);
+                steps = gpl_vm_steps(vm);
                 if (rc == 1) {
                     script_suspended = 1;
                     fprintf(stderr, "dsun: script %ld suspended on input\n",
@@ -308,14 +371,16 @@ int main(int argc, char **argv)
                                     : (steps >= 200000 ? "hit the step guard"
                                                        : "failed"),
                             steps, ui_signal_count(&ui_ctx));
-                    script_active = 0;
+                    active_script = -1;
+                    active_entry = 0;
                     dsun_context_leave(&ctx);
                 }
             } else if (script_suspended && !gpl_vm_suspended(vm)) {
                 /* the answer resumed and finished the run */
                 fprintf(stderr, "dsun: script resumed and finished\n");
-                script_active = 0;
                 script_suspended = 0;
+                active_script = -1;
+                active_entry = 0;
                 dsun_context_leave(&ctx);
             }
             if (gpl_ui_wait_pending(&gui))

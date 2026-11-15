@@ -189,6 +189,19 @@ int main(void)
         assert(gpl_world_order_go(NULL, -32000, 1, 1) == 0);
     }
 
+    /* --- object lookup at a tile --- */
+    {
+        gpl_world *w4 = gpl_world_create(a, 8, 8);
+        assert(w4);
+        assert(gpl_world_add_object(w4, -10, 2, 3, 0));
+        assert(gpl_world_add_object(w4, -11, 2, 3, 0));
+        assert(gpl_world_object_at(w4, 2, 3, 0) == -10);
+        assert(gpl_world_object_at(w4, 2, 3, -10) == -11);
+        assert(gpl_world_object_at(w4, 2, 3, -11) == -10);
+        assert(gpl_world_object_at(w4, 5, 5, 0) == 0);
+        assert(gpl_world_object_at(NULL, 2, 3, 0) == 0);
+    }
+
     /* --- main character + combat placement --- */
     {
         gpl_world *w2 = gpl_world_create(a, 32, 32);

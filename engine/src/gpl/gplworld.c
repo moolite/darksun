@@ -88,6 +88,18 @@ int gpl_world_move_step(gpl_world *w, int32_t object, int dx, int dy)
     return 1;
 }
 
+int32_t gpl_world_object_at(const gpl_world *w, int x, int y, int32_t exclude)
+{
+    int i;
+    if (!w)
+        return 0;
+    for (i = 0; i < w->nobjects; i++)
+        if (w->objects[i].x == x && w->objects[i].y == y &&
+            w->objects[i].id != exclude)
+            return w->objects[i].id;
+    return 0;
+}
+
 int gpl_world_order_go(gpl_world *w, int32_t object, int x, int y)
 {
     gpl_object *o;
