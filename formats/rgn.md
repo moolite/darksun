@@ -14,8 +14,8 @@ struct table at end of file:
 | order | block | content |
 |---|---|---|
 | 1 | heap ("TILE" field) | variable-length **records** (127–366 B, ~253 in RGN02, 60 in RGN1C) |
-| 2 | `RMAP` | 12,544 B = **112×112 u8** — floor tile indices into heap records (values seen 1,2,3…) |
-| 3 | `GMAP` | 12,544 B — second layer, values 0x40 / 0xc0 (empty/wall markers?) |
+| 2 | `RMAP` | 12,544 B = **128×98 u8** — floor tile indices into heap records (values seen 1,2,3…) |
+| 3 | `GMAP` | 12,544 B = **128×98 u8** — second layer, values 0x40 / 0xc0 (empty/wall markers?) |
 | 4 | `ETAB` | event table, 8-byte records — see [Events](events.md) |
 | 5 | `GFFI` | **directory** of the heap |
 
@@ -50,11 +50,18 @@ independent python implementation — byte-identical PPMs, coherent textures.
 
 ### RMAP / GMAP (confirmed by rendering)
 
-- `RMAP`: 112×112 **u8**, each cell = heap record index. Rendering the map as
+- `RMAP`: **128×98 u8**, each cell = heap record index. Rendering the map as
   characters produces coherent rooms/walls; consecutive indices (N, N+1, …)
   appear in runs — wall facings/variants are stored in adjacent heap records.
-- `GMAP`: 112×112, values 0x40 (empty, ~50%), 0x00 (~43%), 0xc0, small values —
-  second layer (walls/overlays), semantics TBD.
+- `GMAP`: **128×98 u8**, values 0x40 (empty, ~50%), 0x00 (~43%), 0xc0, small
+  values — second layer (walls/overlays), semantics TBD.
+
+**Stride (verified 2026-11-15):** both grids are 12,544 bytes, which factorises
+as 112×112 *or* 128×98. The stride is **128×98**: the mean absolute difference
+between vertically adjacent cells is 19.3 at a 128-byte stride versus 48.8 at
+112 (RMAP), and 13.2 versus 34.2 (GMAP) — rows only line up at 128. An earlier
+reading of this page said 112×112; the renderer and the world grid now use
+128×98.
 
 ## ETAB refs point into the heap
 
