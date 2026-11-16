@@ -337,6 +337,20 @@ int main(void)
             ui_render(&u);
             assert(frame[con->y * 320 + con->x] == 7);   /* box art */
             assert(frame[box->y * 320 + box->x] == 9);   /* portrait frame */
+
+            /* the picture itself is blitted inside the frame's hole (+8,+8) */
+            {
+                uint8_t face[4 * 4];
+                res_bitmap fm;
+                memset(face, 11, sizeof(face));
+                fm.w = fm.h = 4;
+                fm.px = face;
+                pic.art = &fm;
+                ui_clear(&u, 0);
+                ui_render(&u);
+                assert(frame[(box->y + 8) * 320 + box->x + 8] == 11);
+                pic.art = NULL;
+            }
             ui_set_chrome(&u, NULL);
         }
 

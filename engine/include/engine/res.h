@@ -38,6 +38,12 @@ int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out);
 int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
                          int bottom_up);
 
+/* DS1 portraits: GPLDATA.GFF `PORT` chunks, 32x32, stored top-down (unlike
+ * TILE/WALL/BMP). A script's `showpic <id>` names `PORT <id>` directly — the
+ * arena intro asks for 118 and 119 and those chunks are the speakers' faces.
+ * Returns 0 on success. */
+int res_portrait_load(gff_file *f, int32_t id, res_bitmap *out);
+
 /* Region heap directory from the GFFI chunk:
  * { u32 count, u32 base, (count-1) x { u32 off, u32 size } }. */
 typedef struct res_heap_entry {

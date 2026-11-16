@@ -48,6 +48,21 @@ int main(void)
     printf("test_uiart: ICON 100 = %dx%d, %d frame(s)\n", sp->bm.w, sp->bm.h,
            sp->frames);
 
+    /* DS1 portraits are GPLDATA PORT chunks, and a script's showpic id names
+     * one directly; decode is top-down (unlike the tile bitmaps) */
+    {
+        char gplpath[512];
+        gff_file *gpl;
+        res_bitmap face;
+        snprintf(gplpath, sizeof(gplpath), "%s/GPLDATA.GFF", dir);
+        gpl = gff_open(arena, gplpath);
+        assert(gpl);
+        assert(res_portrait_load(gpl, 118, &face) == 0);
+        assert(face.w == 32 && face.h == 32 && face.px);
+        printf("test_uiart: PORT 118 = %dx%d\n", face.w, face.h);
+        assert(res_portrait_load(gpl, 99999, &face) != 0);
+    }
+
     /* unknown and out-of-range ids are misses, not garbage */
     assert(uiart_get(&art, UIART_BMP, 1) == NULL);
     assert(uiart_get(&art, UIART_ICON, -1) == NULL);

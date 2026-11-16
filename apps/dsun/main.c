@@ -1086,6 +1086,20 @@ int main(int argc, char **argv)
                                            FRAME_H, vx, vy);
         } else
             frame_pattern(frame, FRAME_W);
+        /* the speaker's portrait: a script's `showpic <id>` names GPLDATA
+         * PORT <id> — 32x32, stored top-down. Decode it once per id and hand
+         * it to the picture panel, which draws it inside the frame. */
+        if (have_vm && view && gui.picture.open) {
+            static res_bitmap portrait;
+            static int portrait_id = -1;
+            if (gui.picture.id != portrait_id) {
+                portrait_id = gui.picture.id;
+                gui.picture.art =
+                    res_portrait_load(view->gpl, gui.picture.id, &portrait) == 0
+                        ? &portrait
+                        : NULL;
+            }
+        }
         if (have_vm) /* panels overlay the region */
             ui_render(&ui_ctx);
         {

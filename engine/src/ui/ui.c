@@ -992,9 +992,13 @@ void ui_picture_render(ui *u, const ui_picture *p)
     if (!panel || panel->kind != UI_PANEL_PICTURE || !p || p->id < 0)
         return;
     if (u->chrome && u->chrome->portrait) {
-        /* the recorded portrait frame; the speaker's bitmap id is still not
-         * resolved, so the frame is drawn empty with its id inside */
+        /* the recorded portrait frame with the picture inside it (the frame's
+         * hole starts 8 px in, so a 32x32 portrait sits at +8,+8) */
         uiart_blit(u, u->chrome->portrait, panel->x, panel->y, -1);
+        if (p->art) {
+            uiart_blit(u, p->art, panel->x + 8, panel->y + 8, -1);
+            return;
+        }
         snprintf(label, sizeof(label), "%d", p->id);
         ui_text(u, panel->x + 8, panel->y + panel->h / 2 - 3, label, u->fg);
         return;

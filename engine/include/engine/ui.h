@@ -135,6 +135,7 @@ typedef struct ui_chrome {
 typedef struct ui_picture {
     int id;   /* card id, -1 when nothing is shown */
     char caption[UI_MENU_ITEM_LEN];
+    const res_bitmap *art; /* the picture itself, drawn inside the frame */
     int open;
 } ui_picture;
 

@@ -132,6 +132,20 @@ int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
     return 0;
 }
 
+int res_portrait_load(gff_file *f, int32_t id, res_bitmap *out)
+{
+    const gff_chunk *c;
+    if (!f || !out)
+        return -1;
+    if (gff_index_chunks(f) < 0)
+        return -1;
+    c = gff_find(f, "PORT", id);
+    if (!c)
+        return -1;
+    /* portraits are stored top-down, the opposite of the tile bitmaps */
+    return res_bitmap_decode_ex(f, c, out, 0);
+}
+
 int res_heap_parse(gff_file *f, res_heap *out)
 {
     const gff_chunk *c = gff_find(f, "GFFI", 0);
