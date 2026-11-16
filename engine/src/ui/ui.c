@@ -1167,6 +1167,10 @@ static void render_console(ui *u, ui_panel *p)
     int i, y, tx = 3, ty = 2;
     if (!p)
         return;
+    /* an empty box with no picture is not part of the game's screen: the band
+     * only appears while someone is speaking */
+    if (p->nlines == 0 && !(u->picture && u->picture->open))
+        return;
     if (u->chrome && u->chrome->box) {
         /* the recorded text box art draws the panel and the text sits inside
          * it; no primitives, no border of our own */

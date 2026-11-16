@@ -8,8 +8,15 @@
 static void flush_line(gpl_ui *b)
 {
     b->line[b->len] = '\0';
-    if (b->console)
+    if (b->console) {
         ui_console_add_styled(b->console, b->line, (unsigned)b->style);
+        if (b->page_break) {
+            /* a new speech starts on a fresh page: the box shows it from its
+             * first line, while earlier text stays reachable by paging back */
+            b->console->page = b->console->nlines > 0 ? b->console->nlines - 1 : 0;
+            b->page_break = 0;
+        }
+    }
     b->len = 0;
     b->line[0] = '\0';
     b->style = 0;
@@ -388,6 +395,10 @@ static void picture_cb(void *ud, int32_t picture, long pc)
     b->picture.id = -1;
     b->picture.open = 0;
     ui_picture_open(b->u, &b->picture, (int)picture, "");
+    /* the speaker changed: finish the pending line and begin a new page */
+    if (b->len)
+        gpl_ui_newline(b);
+    b->page_break = 1;
     ui_signal_add(b->u, UI_SIGNAL_PICTURE, (int)picture, (long)picture, 0, 0,
                   pc, "showpic");
 }

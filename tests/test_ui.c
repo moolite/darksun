@@ -351,6 +351,18 @@ int main(void)
                 assert(frame[(box->y + 8) * 320 + box->x + 8] == 11);
                 pic.art = NULL;
             }
+
+            /* an empty box with no picture is not drawn at all */
+            {
+                int lit = 0, k;
+                ui_console_clear(con);
+                ui_picture_close(&u, &pic);
+                ui_clear(&u, 0);
+                ui_render(&u);
+                for (k = 0; k < 320 * 200; k++)
+                    lit += frame[k] != 0;
+                assert(lit == 0);
+            }
             ui_set_chrome(&u, NULL);
         }
 

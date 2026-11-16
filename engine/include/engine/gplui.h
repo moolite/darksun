@@ -22,6 +22,7 @@ typedef struct gpl_ui {
     char line[UI_CONSOLE_MAX_COLS + 1];
     size_t len;
     long style; /* print style of the current line (0 when the script gave none) */
+    int page_break; /* the next flushed line starts a new console page */
     int installed;
     /* menu (0x48): opened by the VM callback, driven by the app */
     ui_menu menu;
