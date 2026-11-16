@@ -1,0 +1,95 @@
+---
+title: GPL Field Resolver
+---
+
+# GPL field resolver (complex operands, ids 0x00–0x5F)
+
+**Decoded 2026-11-16** — statically, from `DSUN.EXE`, after the runtime hunt
+pinned the anchors. The `obj[name].field` numbering is **not** in the game
+data: it is an engine-side, per-entity-type table built at runtime.
+
+## The call chain
+
+| step | address (linked / file) | role |
+|---|---|---|
+| complex-operand evaluator | `0xC7A0`-ish fn, file `0xc7a0..0xc876` | id < `0x8000` → record path; id ≥ `0x8000` → 6-entry special-id table (reads VM globals at `0x3781:0x35F..0x369`) |
+| id → entity slot scan | `0x1A0A:0234`+ callers, file `0x1fdc2` | scans up to `0x140` slots, matching each entity's **field `0x48`** against the object id |
+| **field getter** | `0x826:0009`, file `0xd669` | `get_field(slot, field_id)` — everything below |
+| offset lookup | `0x1A0A:0234`, file `0x1f6d4` | `offset = word[0x4CB4 + type*0xC6 + field_id*2]` (`0xFFFF` = invalid) |
+
+## `get_field(slot, field_id)` (file `0xd669`)
+
+```
+type    = byte [ctx:0xC36 + slot*3]        ; ctx = linked 0x3972 (runtime 0x4196)
+record  = far[0x53DD + type*4]             ; per-type record pool base
+        + word[0x53F5 + type*2]            ; per-type record size (scale)
+        * word[ctx:0xC37 + slot*3]         ; the slot's sub-index
+offset  = word[0x4CB4 + type*0xC6 + field_id*2]
+tcode   = byte[0x537A + field_id]          ; per-field type code
+value   = load(record + offset) sized by class = byte[0x1C2 + tcode]
+          class 2 = signed word, class 4 = dword, else = signed byte;
+          tcode >= 0x80 → dword (a far POINTER, e.g. the name)
+if tcode < 0x10: value = convert(value, tcode)   ; call at file 0xda28
+```
+
+All `0x…` offsets are **DGROUP** (linked `0x4356`, runtime `0x4B7A`).
+`0x1C2` (size classes) is initialised in the EXE; `0x4CB4` (offsets,
+`type*0xC6` stride ≈ 99 field ids per type) and `0x537A` (type codes) are
+**BSS — runtime-built**, presumably from the GFF struct table (the schema's
+page clusters `1010..1652`, `2000..2646` reappear as offsets in type rows
+9–11). Extract them live: `MEMDUMPBIN 4b7a:4c00 0C00` / `4b7a:5300 0100`.
+
+## Field type codes (`0x537A`, live)
+
+| id | code | meaning |
+|---:|---:|---|
+| `0x01` | 0x16 | ? |
+| `0x13` | **0x90** | **name — dword pointer** (≥0x80 class) |
+| `0x29`/`0x2a` | 0x14 | dword |
+| `0x47`/`0x4c`… | 0x13 | signed word |
+| `0x48` | 0x04 | word — **the object-id field** (entity scan matches on it) |
+| `0x10`,`0x49`… | 0x10 | byte |
+| `0x5e` | 0x99 | special (≥0x80) |
+
+## Entity types (live, `ctx:0xC36`)
+
+| type | record base (live) | scale | identity |
+|---:|---|---:|---|
+| 1 | `7563:0004` | 0x15 (21) | 14 slots (sub 13, 22–25 …) — arena/scenery entities? |
+| 2 | `77BD:0004` | **0x3A (58)** | **party combat records** (slots 0–3 = the party) |
+| 3 | `78E7:0004` | 0x19 (25) | — |
+| 4 | `7771:0004` | 0x47 (71) | — |
+| 5 | `7856:0004` | 0x14 (20) | — |
+
+Type-2 offsets vs the verified 58-byte combat record ([saves](../formats/saves.md)):
+field `0x49`→+2 = **psp**, `0x46`→+8 = **ready_item**, `0x4a`→+0xC =
+**pack_index**, `0x4d`→+0xE, `0x4c`→+0x11, `0x5f`→+0x20, `0x06`→+0x14 —
+the engine numbering and the save schema are the same record.
+
+## Cross-checks
+
+- The entity scan (`0x1fdc2`) reads **field `0x48`** of every slot to find an
+  object by id — so `0x48` is whatever per-type offset the id lives at
+  (type 3: +0x10).
+- Corpus hypotheses fit: `0x48` is combatant-compared (with a −119 sentinel
+  == `0x270f`? no — −119 is `0xff89`… recheck), `0x49` rolled against dice
+  (psp-adjacent +2 offset family).
+- Type rows 9–11 carry offsets `0x100..0x3E9` — the GFF struct table's
+  `1010..1652`/`2000..2646` pages, confirming the schema *is* the source the
+  runtime table is built from.
+
+## Open
+
+- [ ] The builder that fills `0x4CB4`/`0x537A` from the GFF struct table
+      (BSS stores elude immediate-search; find the GFF-schema parse call).
+- [ ] Type identification for the arena slots `0x8025+` (type 1? via which
+      name path — type rows 1/2 have no `0x13` entry; the name may resolve
+      through the special-id or positive-id path).
+- [ ] `convert()` at file `0xda28` (tcode < 0x10 post-processing).
+- [ ] Engine adoption: our numeric resolver can use these tables once the
+      world models entity slots/records.
+
+## Address maps
+
+- runtime linear = file + `0x2E40`; linked linear = file − `0x5400`;
+  runtime seg = linked seg + `0x824`; Ghidra linear = file + `0xAC00`.

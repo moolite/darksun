@@ -97,6 +97,12 @@ in the data.
   the executor (`2BC4:000E` / `2A1D:0BF8` / `2BF9:0D53` are the armed
   candidates), then walk to the field resolver. Details:
   [debugging](../exe/debugging.md).
+  **RESOLVED (2026-11-16 night, statically):** the runtime anchors made the
+  Ghidra/file analysis decisive — the field numbering is engine-side
+  per-entity-type tables (`get_field` at file `0xd669`, offsets table at
+  DGROUP `0x4CB4`, type codes at `0x537A`), fully decoded in
+  [GPL field resolver](gpl-field-resolver.md). The remaining runtime work is
+  the table *builder* and the arena-slot typing, not the numbering.
 - **Overlay directory/runtime map**: which overlay loads at which segment;
   payloads are per-boot segments, buffers reused.
 - **Formats**: RGN `ETAB` flag high bits, `RDFF`/`SCMD`/`OJFF`/`BMP`
