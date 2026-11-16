@@ -131,8 +131,12 @@ visible in the signal log) but does not colour by it; `ui_set_style_color`
 stays available for callers that want to.
 
 Paging is one page per key: arriving text never moves the reader's page, and
-`[MORE]` marks that more lines are below. Still missing: the chrome the text
-sits in, and a real page break when a new speech starts.
+the vertical "more" plus down arrow marks that more lines are below. A new
+speaker (`showpic`) flushes the pending line and starts a new page, so
+speeches no longer run together — the arena's "…watch the battle." and
+"Gladiators: Step forward, into the arena!" come out on separate lines. The
+band itself is part of the dialogue: an empty box with no portrait is not
+drawn, so exploration shows the map alone, as the captures do.
 
 ### What the EXE does with the style (investigation state)
 
