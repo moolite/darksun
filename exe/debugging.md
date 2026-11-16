@@ -72,7 +72,39 @@ Control rules found at runtime:
 
 ## Runtime facts established (2026-11-14, save slot 8)
 
-Additional 2026-11-16 (arena intro, save slot 1, same recipe):
+Additional 2026-11-16, second session (resolver hunt — input injected on the
+headless screen only; `/tmp`-style XTEST injector hard-codes it):
+
+- **The GPL interpreter's PC global is a far-pointer pair at `4145:0x000A`**
+  (offset word first, segment second; observed `7530:0030` = chunk 98 entry).
+  `BPM 4145:000A` fires on every script *launch* (Enter on a menu/page that
+  starts a script). Several suspended-context slots hold
+  `754b:0000` — the chunk-2 name operand — i.e. save 1 parks the dialog
+  exactly before `obj[0x8025].13` resolves.
+- **Script driver**: `6140:0x11BC..0x11E9` loops `call 2D55:0965`
+  (= file `0x2B075`) — the scheduler/state machine (states 2=wait/3/6,
+  per-context flags at `ctx+0x9e`, context blocks around `ES=0x4196`).
+  Executor callees seen in its tree: `2FC2:038C`, `2705:139F`, `2BC4:000E`,
+  `2A1D:0BF8`, `2BF9:0D53` (none observed firing yet — the contexts sit in
+  wait-state on every captured frame).
+- **The interpreter never fetched bytecode in any captured window**: across
+  several 100–800 MB CPU logs there are zero reads of the chunk segments
+  (`7530..754F`) and zero of the runtime party records (`0x77b9c..`) — page
+  turns of an already-composed dialog are display flips; the un-suspend that
+  actually runs opcodes is still unpinned. `LOGL` quirks: a state reload
+  in-place kills logging (restart the process instead), and a BPM auto-pause
+  does not flush the log (a manual debugger entry does). There is **no
+  console single-step command** — F10/F11 are UI keys; drive them as pty
+  escape sequences through `mcpc.py console` next time.
+- Relocation verified byte-for-byte: file `0xa9a5..` lives at `0D7E:0005`,
+  the request bridge `lcall` at `0D7E:000A`, stub segment `0x42E0 → 0x4B04`
+  (`+0x824`). The bridge breakpoint never fired during dialog play —
+  showpic/sound are not "requests"; requests are rarer than assumed.
+- The composed-page ASCII buffer, the packed log buffers and the chunk cache
+  move between processes; re-find them by signature each boot
+  (`4f 00 73 b1 <obj> <d> <f>` finds the chunk; `Gerakis` finds the records).
+
+Earlier 2026-11-16 (arena intro, save slot 1, same recipe):
 
 - **The composed dialog page is in RAM as plain ASCII** at three buffers
   (~`0x94700`, `0x97200`, `0x98300`): grepping a dump for a known fragment is

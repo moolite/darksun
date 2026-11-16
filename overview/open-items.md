@@ -87,6 +87,16 @@ in the data.
   **String side closed (2026-11-16):** field `0x13` is the name (RDFF +50);
   the live arena intro verified `obj[0x8025].13` → "Gerakis" — arena slots
   are party-bound at runtime. Numeric ids still open.
+  **Resolver hunt progress (2026-11-16 evening):** the interpreter's PC
+  global is `4145:0x000A` (BPM there catches script launches), the driver is
+  `6140:0x11BC` → scheduler `2D55:0965` (file `0x2B075`), and save 1 parks
+  suspended contexts pointing *at the name operand* (`754b:0`). The missing
+  piece is the un-suspend moment that actually fetches bytecode — no CPU log
+  window has caught a chunk-segment read yet. Next: single-step (pty F11
+  escapes through `mcpc.py console`) from the `6140:0x11C4` BPM pause into
+  the executor (`2BC4:000E` / `2A1D:0BF8` / `2BF9:0D53` are the armed
+  candidates), then walk to the field resolver. Details:
+  [debugging](../exe/debugging.md).
 - **Overlay directory/runtime map**: which overlay loads at which segment;
   payloads are per-boot segments, buffers reused.
 - **Formats**: RGN `ETAB` flag high bits, `RDFF`/`SCMD`/`OJFF`/`BMP`
