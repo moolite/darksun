@@ -18,6 +18,8 @@
 #include "engine/engine.h"
 #include "engine/field.h"
 #include "engine/fonts.h"
+#include "engine/uiart.h"
+#include "engine/uiwidget.h"
 #include "engine/gpl.h"
 #include "engine/gplui.h"
 #include "engine/gplvm.h"
@@ -55,6 +57,18 @@ static gpl_ui *APP_UI;
 static gpl_world *APP_WORLD;
 static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
+static uiart APP_ART;      /* RESOURCE.GFF BMP/ICON art */
+static ui_chrome APP_CHROME; /* recorded dialogue chrome, when resolved */
+
+/* The dialogue band, as the game lays it out: the portrait box at the left of
+ * the top band and the text box beside it (WIND 3007 -> EBOX 4500 -> BMP
+ * 4002, portrait frame BMP 12000). */
+#define BAND_X 4
+#define BAND_Y 4
+#define PORTRAIT_W 48
+#define PORTRAIT_H 47
+#define BAND_GAP 3
+#define BAND_TEXT_X (BAND_X + PORTRAIT_W + BAND_GAP)
 static long (*APP_ORIG_REQUEST)(void *ud, int code, int32_t object, long a2,
                                long a3);
 static long (*APP_ORIG_SERVICE)(void *ud, unsigned opcode,
@@ -793,6 +807,30 @@ int main(int argc, char **argv)
         fprintf(stderr, "dsun: fonts: body %d px, heading %d px\n",
                 APP_BODY.height, APP_TITLE.height);
     }
+    /* the recorded dialogue chrome: window -> text box -> art */
+    if (view && uiart_load(&APP_ART, game, view->res) > 0) {
+        uiwidget wind, ebox;
+        memset(&APP_CHROME, 0, sizeof(APP_CHROME));
+        if (uiwidget_wind(view->res, 3007, &wind) == 0 && wind.box &&
+            uiwidget_ebox(view->res, wind.box, &ebox) == 0 && ebox.art) {
+            const uiart_sprite *s = uiart_get(&APP_ART, UIART_BMP, ebox.art);
+            if (s)
+                APP_CHROME.box = &s->bm;
+        }
+        {
+            const uiart_sprite *p = uiart_get(&APP_ART, UIART_BMP, 12000);
+            if (p)
+                APP_CHROME.portrait = &p->bm;
+        }
+        APP_CHROME.text_x = 3;
+        APP_CHROME.text_y = 2;
+        ui_set_chrome(&ui_ctx, &APP_CHROME);
+        fprintf(stderr, "dsun: chrome: box %dx%d, portrait %dx%d\n",
+                APP_CHROME.box ? APP_CHROME.box->w : 0,
+                APP_CHROME.box ? APP_CHROME.box->h : 0,
+                APP_CHROME.portrait ? APP_CHROME.portrait->w : 0,
+                APP_CHROME.portrait ? APP_CHROME.portrait->h : 0);
+    }
     if (view && world) {
         gpl_world_host_init(&host, world);
         world->game = 1; /* DS1 request numbering for the SL data */
@@ -812,11 +850,15 @@ int main(int argc, char **argv)
             ntrig = region_view_triggers(view, vm);
             fprintf(stderr, "dsun: triggers: %d\n",
                     ntrig < 0 ? 0 : ntrig);
-            /* the dialogue panel across the bottom third; panels stack above
-             * it. No title: engine events go to the debug console's signal
-             * log, so this box carries the game's text only. */
-            ui_push(&ui_ctx, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3,
-                    FRAME_W, FRAME_H / 3, NULL);
+            /* the game's dialogue band: the text box beside the portrait, in
+             * the top band. No title: engine events go to the debug console's
+             * signal log, so this box carries the game's text only. */
+            if (APP_CHROME.box)
+                ui_push(&ui_ctx, UI_PANEL_CONSOLE, BAND_TEXT_X, BAND_Y,
+                        APP_CHROME.box->w, APP_CHROME.box->h, NULL);
+            else
+                ui_push(&ui_ctx, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3,
+                        FRAME_W, FRAME_H / 3, NULL);
             gpl_ui_attach(&gui, &ui_ctx, vm);
             APP_UI = &gui; /* request/service logging is live from here */
             have_vm = 1;

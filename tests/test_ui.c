@@ -294,24 +294,19 @@ int main(void)
     {
         ui_picture pic;
         ui_panel *con, *box;
-        int lit, home_x, home_y, home_w, home_h;
-        con = ui_push(&u, UI_PANEL_CONSOLE, 0, 140, 320, 60, "CONSOLE");
+        int lit;
+        con = ui_push(&u, UI_PANEL_CONSOLE, 54, 4, 243, 47, NULL);
         assert(con);
-        home_x = con->x;
-        home_y = con->y;
-        home_w = con->w;
-        home_h = con->h;
         assert(ui_picture_open(&u, &pic, 42, "CARD") == 1);
         assert(pic.open && pic.id == 42);
         assert(strcmp(pic.caption, "CARD") == 0);
         box = &u.panels[1];
         assert(box->kind == UI_PANEL_PICTURE);
         assert(box->title[0] == '\0'); /* the portrait box carries no title */
-        /* [picture][text...]: the console moves to the portrait's right and
-         * shares its top edge and height */
+        /* the app owns the layout: [picture][text...] is two panels side by
+         * side and opening a picture does not move the console */
         assert(con->x > box->x + box->w);
         assert(con->y == box->y);
-        assert(con->h == box->h);
         assert(con->x + con->w <= 320);
         ui_clear(&u, 0);
         ui_render(&u);
@@ -320,12 +315,34 @@ int main(void)
         for (int k = 0; k < 320 * 200; k++)
             lit += frame[k] != 0;
         assert(lit > 100);
+
+        /* recorded chrome: the text box art is blitted under the panel and the
+         * portrait frame inside the picture panel */
+        {
+            uint8_t boxpx[8 * 8], picpx[8 * 8];
+            res_bitmap bm, pm;
+            ui_chrome c;
+            memset(boxpx, 7, sizeof(boxpx));
+            memset(picpx, 9, sizeof(picpx));
+            bm.w = bm.h = 8;
+            bm.px = boxpx;
+            pm.w = pm.h = 8;
+            pm.px = picpx;
+            c.box = &bm;
+            c.portrait = &pm;
+            c.text_x = 1;
+            c.text_y = 1;
+            ui_set_chrome(&u, &c);
+            ui_clear(&u, 0);
+            ui_render(&u);
+            assert(frame[con->y * 320 + con->x] == 7);   /* box art */
+            assert(frame[box->y * 320 + box->x] == 9);   /* portrait frame */
+            ui_set_chrome(&u, NULL);
+        }
+
         ui_picture_close(&u, &pic);
         assert(!pic.open && pic.id == -1);
         assert(u.picture == NULL);
-        /* the console returns to its own rect */
-        assert(con->x == home_x && con->y == home_y);
-        assert(con->w == home_w && con->h == home_h);
         assert(ui_depth(&u) == 1);
         ui_pop(&u);
         assert(ui_depth(&u) == 0);

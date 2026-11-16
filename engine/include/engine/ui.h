@@ -15,6 +15,7 @@
 #include <stdint.h>
 
 #include "engine/font.h"
+#include "engine/res.h"
 
 #define UI_MAX_PANELS 8
 #define UI_CONSOLE_MAX_LINES 64
@@ -120,6 +121,16 @@ typedef struct ui_input {
     int open;
 } ui_input;
 
+/* Interface chrome: the recorded art a panel is drawn with, instead of the
+ * bordered rectangle. `box` is the text box bitmap (drawn at the panel's own
+ * rect) and `portrait` the picture frame; both may be NULL. text_x/text_y is
+ * the inset the text starts at inside the box. */
+typedef struct ui_chrome {
+    const res_bitmap *box;
+    const res_bitmap *portrait;
+    int text_x, text_y;
+} ui_chrome;
+
 /* Picture card (showpic): the id plus a placeholder art block. */
 typedef struct ui_picture {
     int id;   /* card id, -1 when nothing is shown */
@@ -185,9 +196,7 @@ typedef struct ui {
     int scale_n, scale_d;
     uint8_t text_shade;
     uint8_t text_outline;
-    /* the console panel's own rect, restored when a picture closes */
-    int con_home[4];
-    int con_home_saved;
+    const ui_chrome *chrome; /* recorded interface art, may be NULL */
     /* print style -> text colour, as the scripts' style operands are mapped
      * onto this palette (see ui_set_style_color) */
     struct {
@@ -205,6 +214,10 @@ void ui_init(ui *u, uint8_t *frame, int w, int h, int pitch);
 /* Attach the game's bitmap font (RESOURCE.GFF FONT). The font must outlive
  * the ui. Passing NULL returns to the 3x5 placeholder. */
 void ui_set_font(ui *u, const gpl_font *f);
+
+/* Draw the panels with the recorded interface art (RESOURCE.GFF BMP via
+ * uiart). The chrome must outlive the ui; NULL returns to bordered boxes. */
+void ui_set_chrome(ui *u, const ui_chrome *c);
 
 /* Set the heading font used for panel titles and large labels. It is drawn at
  * 1:1 (the typefaces are designed for it); NULL falls back to the body font. */

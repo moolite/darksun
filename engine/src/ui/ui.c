@@ -6,6 +6,7 @@
  * drawn with primitives — the WIND/BUTN frame art is not wired yet.
  */
 #include "engine/ui.h"
+#include "engine/uiart.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -53,7 +54,7 @@ void ui_init(ui *u, uint8_t *frame, int w, int h, int pitch)
     u->scale_d = 1;
     u->text_shade = 8;
     u->text_outline = UI_TEXT_NO_OUTLINE;
-    u->con_home_saved = 0;
+    u->chrome = NULL;
     /* No style -> colour mapping by default. The scripts' print style operand
      * is recorded with each line, but the original engine does not visibly
      * apply it: two different speakers (styles 98 and 115) render in the same
@@ -99,6 +100,12 @@ void ui_set_font(ui *u, const gpl_font *f)
         return;
     u->font = f;
     update_metrics(u);
+}
+
+void ui_set_chrome(ui *u, const ui_chrome *c)
+{
+    if (u)
+        u->chrome = c;
 }
 
 void ui_set_text_scale(ui *u, int num, int den)
@@ -946,18 +953,9 @@ void ui_wait_render(ui *u, const ui_wait *w)
 #define UI_PICTURE_Y 4
 #define UI_PICTURE_GAP 2
 
-static ui_panel *find_console(ui *u)
-{
-    int i;
-    for (i = 0; i < u->depth; i++)
-        if (u->panels[i].kind == UI_PANEL_CONSOLE)
-            return &u->panels[i];
-    return NULL;
-}
-
 int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
 {
-    ui_panel *panel, *console;
+    ui_panel *panel;
     memset(p, 0, sizeof(*p));
     p->id = id;
     if (caption) {
@@ -970,22 +968,6 @@ int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
                     UI_PICTURE_H, NULL);
     if (!panel)
         return 0;
-    console = find_console(u);
-    if (console) {
-        int tx = UI_PICTURE_X + UI_PICTURE_W + UI_PICTURE_GAP;
-        if (!u->con_home_saved) {
-            u->con_home[0] = console->x;
-            u->con_home[1] = console->y;
-            u->con_home[2] = console->w;
-            u->con_home[3] = console->h;
-            u->con_home_saved = 1;
-        }
-        console->x = tx;
-        console->y = UI_PICTURE_Y;
-        console->w = u->w - tx - 4;
-        console->h = UI_PICTURE_H;
-        console->page = 0;
-    }
     p->open = 1;
     u->picture = p;
     return 1;
@@ -994,21 +976,10 @@ int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
 void ui_picture_close(ui *u, ui_picture *p)
 {
     ui_panel *panel = ui_top(u);
-    ui_panel *console;
     if (u->picture == p)
         u->picture = NULL;
     if (panel && panel->kind == UI_PANEL_PICTURE)
         ui_pop(u);
-    if (u->con_home_saved) {
-        console = find_console(u);
-        if (console) {
-            console->x = u->con_home[0];
-            console->y = u->con_home[1];
-            console->w = u->con_home[2];
-            console->h = u->con_home[3];
-        }
-        u->con_home_saved = 0;
-    }
     p->open = 0;
     p->id = -1;
 }
@@ -1020,6 +991,14 @@ void ui_picture_render(ui *u, const ui_picture *p)
     char label[UI_MENU_ITEM_LEN + 16];
     if (!panel || panel->kind != UI_PANEL_PICTURE || !p || p->id < 0)
         return;
+    if (u->chrome && u->chrome->portrait) {
+        /* the recorded portrait frame; the speaker's bitmap id is still not
+         * resolved, so the frame is drawn empty with its id inside */
+        uiart_blit(u, u->chrome->portrait, panel->x, panel->y, -1);
+        snprintf(label, sizeof(label), "%d", p->id);
+        ui_text(u, panel->x + 8, panel->y + panel->h / 2 - 3, label, u->fg);
+        return;
+    }
     /* placeholder art: the portrait box with a diagonal hatch, and the
      * picture id beneath it (the real bitmap id is not resolved yet) */
     w = panel->w - 4;
@@ -1181,13 +1160,23 @@ void ui_menu_render(ui *u, const ui_menu *m)
 
 static void render_console(ui *u, ui_panel *p)
 {
-    int i, y;
-    if (!p || p->nlines == 0)
+    int i, y, tx = 3, ty = 2;
+    if (!p)
         return;
-    ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
-    ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
+    if (u->chrome && u->chrome->box) {
+        /* the recorded text box art draws the panel and the text sits inside
+         * it; no primitives, no border of our own */
+        uiart_blit(u, u->chrome->box, p->x, p->y, -1);
+        tx = u->chrome->text_x;
+        ty = u->chrome->text_y;
+    } else {
+        ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
+        ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
+    }
+    if (p->nlines == 0)
+        return; /* an empty box still shows its chrome */
     if (p->title[0])
-        ui_text_title(u, p->x + 3, p->y + 2, p->title, u->title_fg);
+        ui_text_title(u, p->x + tx, p->y + ty, p->title, u->title_fg);
     {
         int rows = ui_console_visible_rows(p);
         int start = p->page;
@@ -1195,9 +1184,9 @@ static void render_console(ui *u, ui_panel *p)
             start = p->nlines - rows;
         if (start < 0)
             start = 0;
-        y = p->y + 2 + (p->title[0] ? u->title_lh : 0);
+        y = p->y + ty + (p->title[0] ? u->title_lh : 0);
         for (i = start; i < p->nlines && y + u->lh <= p->y + p->h - 1; i++) {
-            ui_text(u, p->x + 3, y, ui_console_line(p, i),
+            ui_text(u, p->x + tx, y, ui_console_line(p, i),
                     style_color(u, ui_console_style(p, i)));
             y += u->lh;
         }
@@ -1205,11 +1194,10 @@ static void render_console(ui *u, ui_panel *p)
             /* the game marks more text with a vertical "more" plus a down
              * arrow on the right edge of the box */
             int gw = u->lh > 1 ? u->lh - 1 : 3;
-            int mx = p->x + p->w - gw - 3;
-            int my = p->y + 2 + (p->title[0] ? u->title_lh : 0);
+            int mx = p->x + p->w - gw - tx;
+            int my = p->y + ty + (p->title[0] ? u->title_lh : 0);
             ui_text_vertical(u, mx, my, "MORE", u->fg);
-            ui_arrow_down(u, mx + (gw - 5) / 2, p->y + p->h - 5, 5,
-                          u->fg);
+            ui_arrow_down(u, mx + (gw - 5) / 2, p->y + p->h - 5, 5, u->fg);
         }
     }
 }

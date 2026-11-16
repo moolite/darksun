@@ -22,6 +22,7 @@ add_library(darksun
     engine/src/ui/fonts/anvil.c
     engine/src/ui/fonts/bitty.c
     engine/src/ui/uiart.c
+    engine/src/ui/uiwidget.c
     engine/src/ui/gpl_ui.c
     engine/src/save/party.c
     engine/src/combat/combat.c
