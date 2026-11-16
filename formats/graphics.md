@@ -255,31 +255,27 @@ Still placeholder: the speaker's *bitmap*. `showpic` passes 118/119, which are
 neither `BMP` nor `ICON` ids, so the portrait frame is drawn empty with the id
 inside it.
 
-### Hunting the `showpic` picture (search state)
+### How the `showpic` picture was found
 
-The speaker's picture is not in an obvious table. What this pass checked and
-ruled out, so it is not re-derived:
+The ids never resolved against `RESOURCE.GFF`, because the art is not there:
+`GPLDATA.GFF` carries a `PORT` family (112 chunks, 32x32, top-down) that the
+earlier passes never looked at — the searches had all been scoped to
+`RESOURCE`. `showpic 118/119` are `PORT 118/119`.
+
+What was tried first, and why each failed (worth not repeating):
 
 | candidate | what it actually is |
 |---|---|
-| `SPIN` (180 chunks, ids 1–180+) | spell/psionic **descriptions** — "BURNING HANDS: Inflicts…". Its `20047` "art ids" are ASCII `ON` read as a u16. |
-| `MONR` (1218 B) | **29 records of 42 bytes**, with a constant `119` at +6 — not a 6-byte roster, not a picture list. |
-| `VECT` (1024 B = 256 u16) | signed pairs (`74, -244, 80, -243, …`), a delta table, not pictures. |
-| `GSEQ` (23 chunks) | **combat animation** frame lists — its art ids are the 20000-series sprites (48x95, 44x88, …), referenced per animation step. |
-| `ICON` 2090 (48x47, 2 frames) | another **empty frame** like `BMP` 12000, not a portrait. |
-| EXE runs of 200 u16 with many `BMP` ids | code: alternating `2940, 15000, 2934, 15000, …` (immediates stepping by −6). |
+| `SPIN` (180 chunks) | spell/psionic **descriptions**; its "art ids" are ASCII `ON`/`OR` read as u16. |
+| `MONR` (1218 B) | **29 records of 42 bytes**, constant `119` at +6 — not a roster, not pictures. |
+| `VECT` (256 u16) | signed delta pairs, not a picture map. |
+| `GSEQ` (23 chunks) | combat animation frame ids over the 20000-series sprites. |
+| `ICON` 2090 | another empty frame like `BMP` 12000, not a portrait. |
+| EXE runs dense in `BMP` ids | code: immediates stepping by −6. |
+| pixel/luminance match over `RESOURCE` | the portraits weren't in that file; the CINE hit at r=0.58 was a green cutscene panel. |
 
-So no chunk in `RESOURCE`/`GPLDATA` holds a run of art ids, and the ids
-`showpic` uses (118, 119, …) do not index any art chunk directly. Two leads
-remain: the **`showpic` handler in `DSUN.EXE`** (opcode 0x54 — find the
-interpreter's dispatch, then follow the id), or a **character record field**
-(the party's portraits must come from `CHARSAVE`/`DARKRUN`, which would name
-the same table the NPCs use).
-
-A pixel match against the captures failed for a useful reason: the cropped
-portrait's colours do not land on the `GPLDATA PAL 41` entries the text uses,
-so the picture is drawn under a different palette state — another reason to
-find the handler rather than guess.
+`CHARSAVE`/`DARKRUN` carry no art at all (PSIN/PSST/SPST/CHAR/CACT/PREF/TEXT,
+and ETME), so the character records were a dead end too.
 
 **What is not in the data:** the screen layout. No chunk says "screen N opens
 window X at (x,y) with buttons A, B in that order" — `APFM` was the candidate
