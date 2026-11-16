@@ -237,6 +237,24 @@ Id ranges look screen-grouped — `WIND` 3000–3024, 3500, 10500/10501, 11500,
 thousands digit is read as the owning screen (`EBOX` 15400 → screen 15,
 `WIND` 10500 → screen 10). Unproven.
 
+**What the engine draws.** `engine/uiwidget.h` decodes the two record kinds
+that are confirmed, and `apps/dsun` walks the chain for the dialogue band:
+
+```
+WIND 3007 (318x58)  +24 -> EBOX 4500 (239x46)  +58 -> BMP 4002 (243x47)
+                    portrait frame                     BMP 12000 (48x47)
+```
+
+The band is laid out as the game shows it: the portrait frame at (4,4) and the
+text box at (55,4) — 48 + 3 gap + 243 — with the text drawn 3 px in from the
+box art. `ui_chrome` carries the two bitmaps into the renderer, so the console
+and picture panels blit recorded art instead of drawing a bordered rectangle;
+without art they fall back to the primitives.
+
+Still placeholder: the speaker's *bitmap*. `showpic` passes 118/119, which are
+neither `BMP` nor `ICON` ids, so the portrait frame is drawn empty with the id
+inside it.
+
 **What is not in the data:** the screen layout. No chunk says "screen N opens
 window X at (x,y) with buttons A, B in that order" — `APFM` was the candidate
 and references no widget ids. Which widget appears where, in what order, and
