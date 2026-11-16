@@ -255,6 +255,32 @@ Still placeholder: the speaker's *bitmap*. `showpic` passes 118/119, which are
 neither `BMP` nor `ICON` ids, so the portrait frame is drawn empty with the id
 inside it.
 
+### Hunting the `showpic` picture (search state)
+
+The speaker's picture is not in an obvious table. What this pass checked and
+ruled out, so it is not re-derived:
+
+| candidate | what it actually is |
+|---|---|
+| `SPIN` (180 chunks, ids 1–180+) | spell/psionic **descriptions** — "BURNING HANDS: Inflicts…". Its `20047` "art ids" are ASCII `ON` read as a u16. |
+| `MONR` (1218 B) | **29 records of 42 bytes**, with a constant `119` at +6 — not a 6-byte roster, not a picture list. |
+| `VECT` (1024 B = 256 u16) | signed pairs (`74, -244, 80, -243, …`), a delta table, not pictures. |
+| `GSEQ` (23 chunks) | **combat animation** frame lists — its art ids are the 20000-series sprites (48x95, 44x88, …), referenced per animation step. |
+| `ICON` 2090 (48x47, 2 frames) | another **empty frame** like `BMP` 12000, not a portrait. |
+| EXE runs of 200 u16 with many `BMP` ids | code: alternating `2940, 15000, 2934, 15000, …` (immediates stepping by −6). |
+
+So no chunk in `RESOURCE`/`GPLDATA` holds a run of art ids, and the ids
+`showpic` uses (118, 119, …) do not index any art chunk directly. Two leads
+remain: the **`showpic` handler in `DSUN.EXE`** (opcode 0x54 — find the
+interpreter's dispatch, then follow the id), or a **character record field**
+(the party's portraits must come from `CHARSAVE`/`DARKRUN`, which would name
+the same table the NPCs use).
+
+A pixel match against the captures failed for a useful reason: the cropped
+portrait's colours do not land on the `GPLDATA PAL 41` entries the text uses,
+so the picture is drawn under a different palette state — another reason to
+find the handler rather than guess.
+
 **What is not in the data:** the screen layout. No chunk says "screen N opens
 window X at (x,y) with buttons A, B in that order" — `APFM` was the candidate
 and references no widget ids. Which widget appears where, in what order, and
