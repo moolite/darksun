@@ -35,7 +35,8 @@ typedef struct mock {
 
 static mock M;
 
-static int m_text(void *ud, unsigned opcode, const char *text, long pc)
+static int m_text(void *ud, unsigned opcode, long style, const char *text,
+                   long pc)
 {
     (void)ud; (void)text; (void)pc;
     M.text++;

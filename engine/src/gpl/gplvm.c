@@ -23,6 +23,14 @@
 #define HI_OPEN_PAREN 0xE2
 #define HI_CLOSE_PAREN 0xE1
 
+enum {
+    GPL_SUSPEND_NONE = 0,
+    GPL_SUSPEND_YN,
+    GPL_SUSPEND_MENU,
+    GPL_SUSPEND_INPUT,
+    GPL_SUSPEND_WAIT
+};
+
 struct gpl_vm {
     engine_arena *arena;
     gff_file *gpldata;
@@ -63,8 +71,13 @@ struct gpl_vm {
     void *yn_ud;
     gpl_vm_wait_fn wait_fn;
     void *wait_ud;
-    int yn_suspended;      /* stopped on getyn, awaiting gpl_vm_supply_yn */
-    size_t yn_resume_pc;
+    int suspend_kind;      /* GPL_SUSPEND_*: none/yn/menu/input/wait */
+    size_t suspend_pc;     /* resume PC after the suspended instruction */
+    size_t menu_after;     /* return PC for a suspended menu */
+    int menu_n;
+    int menu_target[24];
+    uint8_t menu_enabled[24];
+    long wait_frames;
     /* Deferred input (0x42..0x44): remembered sink, written by
      * gpl_vm_supply_input once the UI has the value. */
     int in_pending;
@@ -83,6 +96,8 @@ struct gpl_vm {
     gpl_trigger triggers[MAX_TRIGGERS];
     int ntriggers;
 };
+
+static int vm_exec(gpl_vm *v, size_t entry);
 
 gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata)
 {
@@ -114,6 +129,11 @@ void gpl_vm_set_step_limit(gpl_vm *v, long max)
 long gpl_vm_steps(const gpl_vm *v)
 {
     return v->steps;
+}
+
+long gpl_vm_pc(const gpl_vm *v)
+{
+    return v ? (long)v->pc : -1;
 }
 
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn)
@@ -601,7 +621,7 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
         if (used > 0)
             *pos += used - 1;
         if (v->text_fn)
-            v->text_fn(v->text_ud, 0x48, title, (long)(*pos - 1));
+            v->text_fn(v->text_ud, 0x48, 0, title, (long)(*pos - 1));
         result = 0;
     } else {
         switch (inner) {
@@ -821,9 +841,22 @@ static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
     for (i = 0; i < n; i++)
         labels[i] = items[i].label;
     if (v->text_fn)
-        v->text_fn(v->text_ud, 0x48, title, (long)pc);
+        v->text_fn(v->text_ud, 0x48, 0, title, (long)pc);
     if (v->menu_fn) {
         pick = v->menu_fn(v->menu_ud, title, labels, n, (long)pc);
+        if (pick == GPL_VM_MENU_SUSPEND) {
+            /* the UI owns the choice: stop here and resume through
+             * gpl_vm_supply_menu once the player picks */
+            v->suspend_kind = GPL_SUSPEND_MENU;
+            v->menu_after = pc + used;
+            v->menu_n = n;
+            for (i = 0; i < n && i < 24; i++) {
+                v->menu_target[i] = items[i].target;
+                v->menu_enabled[i] = (uint8_t)items[i].enabled;
+            }
+            *halt = 2;
+            return used;
+        }
     } else {
         for (i = 0; i < n; i++) {
             if (items[i].enabled) {
@@ -863,7 +896,7 @@ int gpl_vm_input_pending(const gpl_vm *v)
 
 int gpl_vm_supply_input(gpl_vm *v, const char *text)
 {
-    if (!v->in_pending)
+    if (!v || v->suspend_kind != GPL_SUSPEND_INPUT || !v->in_pending)
         return -1;
     if (v->in_string)
         gpl_vm_set_str(v, v->in_slot ? "LSTR" : "GSTR", v->in_id,
@@ -872,7 +905,8 @@ int gpl_vm_supply_input(gpl_vm *v, const char *text)
         gpl_vm_set(v, v->in_kind, v->in_id,
                    text ? strtol(text, NULL, 10) : 0);
     v->in_pending = 0;
-    return 0;
+    v->suspend_kind = GPL_SUSPEND_NONE;
+    return vm_exec(v, v->suspend_pc);
 }
 
 /* Opcodes whose host-service return value becomes the accumulator. */
@@ -1009,7 +1043,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             return 0; /* malformed text operand */
         p += used;
         if (v->text_fn)
-            v->text_fn(v->text_ud, op, tmp, (long)pc);
+            v->text_fn(v->text_ud, op, 0, tmp, (long)pc);
         else if (v->effect)
             v->effect(v->effect_ud, op, "gpl log", pc);
         return p - pc;
@@ -1175,7 +1209,8 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     }
     case 0x42: { /* input string into a string-variable sink */
         gpl_strop s;
-        if (!eval_string_operand(v, b, len, pc + 1, &s)) {
+        size_t u = eval_string_operand(v, b, len, pc + 1, &s);
+        if (!u) {
             *halt = 1;
             break;
         }
@@ -1186,15 +1221,20 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             if (v->input_fn(v->input_ud, op, buf, sizeof(buf), (long)pc))
                 gpl_vm_set_str(v, s.sink_slot ? "LSTR" : "GSTR",
                                s.sink_id, buf);
-            else
+            else {
                 remember_input(v, opc, 1, s.sink_slot, s.sink_id, NULL);
+                v->suspend_kind = GPL_SUSPEND_INPUT;
+                v->suspend_pc = pc + 1 + u;
+                *halt = 2;
+            }
         }
         break;
     }
     case 0x43: /* input number */
     case 0x44: { /* input money */
         gpl_sink s;
-        if (!eval_sink(v, b, len, pc + 1, &s)) {
+        size_t u = eval_sink(v, b, len, pc + 1, &s);
+        if (!u) {
             *halt = 1;
             break;
         }
@@ -1205,9 +1245,13 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             if (v->input_fn(v->input_ud, op, buf, sizeof(buf), (long)pc))
                 gpl_vm_set(v, KIND_NAMES[s.tag - 1], s.id,
                            strtol(buf, NULL, 10));
-            else
+            else {
                 remember_input(v, opc, 0, s.slot, s.id,
                                KIND_NAMES[s.tag - 1]);
+                v->suspend_kind = GPL_SUSPEND_INPUT;
+                v->suspend_pc = pc + 1 + u;
+                *halt = 2;
+            }
         }
         break;
     }
@@ -1226,19 +1270,19 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             break;
         }
         if (v->text_fn)
-            v->text_fn(v->text_ud, op, s.text, (long)pc);
+            v->text_fn(v->text_ud, op, style, s.text, (long)pc);
         break;
     }
     case 0x50: { /* print number: style, value */
         char buf[32];
         snprintf(buf, sizeof(buf), "%ld", vals[1]);
         if (v->text_fn)
-            v->text_fn(v->text_ud, op, buf, (long)pc);
+            v->text_fn(v->text_ud, op, vals[0], buf, (long)pc);
         break;
     }
     case 0x51: /* printnl */
         if (v->text_fn)
-            v->text_fn(v->text_ud, op, "\n", (long)pc);
+            v->text_fn(v->text_ud, op, 0, "\n", (long)pc);
         break;
     case 0x54: /* showpic picture: the card panel shows the id */
         if (v->picture_fn)
@@ -1256,19 +1300,24 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         answer = v->yn_fn(v->yn_ud, (long)pc);
         if (answer < 0) {
             /* modal: stop here; the app answers and resumes the run */
-            v->yn_suspended = 1;
-            v->yn_resume_pc = pc + 1; /* getyn has no operands */
+            v->suspend_kind = GPL_SUSPEND_YN;
+            v->suspend_pc = pc + 1; /* getyn has no operands */
             *halt = 2;
         } else {
             v->accum = answer ? 1 : 0;
         }
         break;
     }
-    case 0x62: /* wait N: report the pause, never block */
-        if (v->wait_fn)
+    case 0x62: /* wait N: suspend until the app's countdown finishes */
+        if (v->wait_fn) {
             v->wait_fn(v->wait_ud, vals[0], (long)pc);
-        else if (v->effect)
+            v->suspend_kind = GPL_SUSPEND_WAIT;
+            v->suspend_pc = p; /* the operand was consumed above */
+            v->wait_frames = vals[0];
+            *halt = 2;
+        } else if (v->effect) {
             v->effect(v->effect_ud, op, "gpl wait", (long)pc);
+        }
         break;
     case 0x5D: /* sound: one id */
     case 0x5F: /* music: one id */
@@ -1444,22 +1493,50 @@ int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
     v->code_len = len;
     v->sp = 0;
     v->steps = 0;
-    v->yn_suspended = 0;
+    v->suspend_kind = GPL_SUSPEND_NONE;
+    v->in_pending = 0;
     return vm_exec(v, entry);
 }
 
 int gpl_vm_suspended(const gpl_vm *v)
 {
-    return v->yn_suspended;
+    return v->suspend_kind != GPL_SUSPEND_NONE;
 }
 
 int gpl_vm_supply_yn(gpl_vm *v, int answer)
 {
-    if (!v->yn_suspended)
+    if (!v || v->suspend_kind != GPL_SUSPEND_YN)
         return -1;
-    v->yn_suspended = 0;
+    v->suspend_kind = GPL_SUSPEND_NONE;
     v->accum = answer ? 1 : 0;
-    return vm_exec(v, v->yn_resume_pc);
+    return vm_exec(v, v->suspend_pc);
+}
+
+int gpl_vm_supply_menu(gpl_vm *v, int pick)
+{
+    size_t target;
+    if (!v || v->suspend_kind != GPL_SUSPEND_MENU)
+        return -1;
+    v->suspend_kind = GPL_SUSPEND_NONE;
+    if (pick >= 0 && pick < v->menu_n && v->menu_enabled[pick]) {
+        if (v->sp >= MAX_STACK)
+            return -1;
+        v->stack[v->sp].chunk = v->chunk;
+        v->stack[v->sp].pc = v->menu_after;
+        v->sp++;
+        target = (size_t)v->menu_target[pick];
+    } else {
+        target = v->menu_after; /* cancel: continue after the menu block */
+    }
+    return vm_exec(v, target);
+}
+
+int gpl_vm_supply_wait(gpl_vm *v)
+{
+    if (!v || v->suspend_kind != GPL_SUSPEND_WAIT)
+        return -1;
+    v->suspend_kind = GPL_SUSPEND_NONE;
+    return vm_exec(v, v->suspend_pc);
 }
 
 int gpl_vm_run(gpl_vm *v, int32_t chunk_id, size_t entry)

@@ -14,7 +14,8 @@ static char last_text[128];
 static unsigned last_op;
 static int effect_count;
 
-static int on_text(void *ud, unsigned opcode, const char *text, long pc)
+static int on_text(void *ud, unsigned opcode, long style, const char *text,
+                    long pc)
 {
     (void)ud;
     (void)pc;
@@ -834,11 +835,14 @@ int main(void)
         assert(gpl_vm_accum(v) == 7);
         assert(gpl_vm_supply_yn(v, 0) == -1); /* nothing suspended */
 
-        /* wait reports the script's operand and keeps running */
+        /* wait reports the operand and suspends until supplied */
         wait_calls = 0;
         wait_frames = -1;
-        assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 0);
+        assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 1);
+        assert(gpl_vm_suspended(v) == 1);
         assert(wait_calls == 1 && wait_frames == 5);
+        assert(gpl_vm_supply_wait(v) == 0);
+        assert(gpl_vm_suspended(v) == 0);
 
         gpl_vm_set_yn(v, NULL, NULL);
         gpl_vm_set_wait(v, NULL, NULL);

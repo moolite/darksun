@@ -26,10 +26,14 @@ typedef struct gpl_vm gpl_vm;
 typedef int (*gpl_vm_effect_fn)(void *ud, unsigned opcode, const char *name,
                                 long pc);
 
-/* Text callback: invoked for LOG (0x2C) with the decoded packed string.
+/* Text callback: invoked for print string (0x4F), print number (0x50),
+ * printnl (0x51), LOG (0x2C) and the menu title (0x48) with the decoded
+ * string. `style` is the print style operand the script supplied (0 for the
+ * opcodes that take none): the scripts use it to tell speakers and formats
+ * apart (the arena intro uses 98 for the narrator and 115 for the announcer).
  * Return 0 to continue. */
-typedef int (*gpl_vm_text_fn)(void *ud, unsigned opcode, const char *text,
-                              long pc);
+typedef int (*gpl_vm_text_fn)(void *ud, unsigned opcode, long style,
+                              const char *text, long pc);
 
 /* Complex-variable field resolver (0xB1/0xBF operands). `fields` points at
  * `depth` field ids; return the field value (0 when unresolved). The
@@ -38,7 +42,9 @@ typedef long (*gpl_vm_field_fn)(void *ud, unsigned obj_name,
                                 const uint8_t *fields, int depth, long pc);
 
 /* Menu (0x48) chooser: labels[0..n) are decoded; return the chosen entry
- * index (0..n-1) or -1 to fall through. */
+ * index (0..n-1), -1 to fall through without a jump, or
+ * GPL_VM_MENU_SUSPEND to stop the run until gpl_vm_supply_menu(). */
+#define GPL_VM_MENU_SUSPEND (-2)
 typedef int (*gpl_vm_menu_fn)(void *ud, const char *title,
                               const char *const *labels, int n, long pc);
 
@@ -105,10 +111,18 @@ void gpl_vm_set_wait(gpl_vm *v, void *ud, gpl_vm_wait_fn fn);
 int gpl_vm_suspended(const gpl_vm *v);
 int gpl_vm_supply_yn(gpl_vm *v, int answer);
 
+/* Resume a run suspended by Menu (0x48). `pick` is the chosen entry index,
+ * or -1 to cancel and continue after the menu block. Returns the run result
+ * (0 exit, 1 suspended again, -1 error). */
+int gpl_vm_supply_menu(gpl_vm *v, int pick);
+
+/* Resume a run suspended by wait (0x62) once its countdown is over. */
+int gpl_vm_supply_wait(gpl_vm *v);
+
 /* Deferred input. When input_fn returns 0 for InputString/Number/Money the
- * VM remembers the destination sink; gpl_vm_supply_input writes it once the
- * UI has the value (event-driven input). Returns 1 when a sink is waiting,
- * and 0 from supply, or -1 when nothing is pending. */
+ * VM stops and remembers the destination sink; gpl_vm_supply_input writes it
+ * once the UI has the value and resumes the run. Returns 1 when a sink is
+ * waiting, and 0 from supply, or -1 when nothing is pending. */
 int gpl_vm_input_pending(const gpl_vm *v);
 int gpl_vm_supply_input(gpl_vm *v, const char *text);
 
@@ -126,6 +140,8 @@ uint32_t gpl_vm_clock(const gpl_vm *v);
  * executed (0 disables the limit). gpl_vm_steps reports the count. */
 void gpl_vm_set_step_limit(gpl_vm *v, long max);
 long gpl_vm_steps(const gpl_vm *v);
+/* Current instruction pointer (0 before the first run). */
+long gpl_vm_pc(const gpl_vm *v);
 
 /* --- triggers (region MAS master script) --- */
 

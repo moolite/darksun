@@ -9,14 +9,57 @@ static void flush_line(gpl_ui *b)
 {
     b->line[b->len] = '\0';
     if (b->console)
-        ui_console_add(b->console, b->line);
+        ui_console_add_styled(b->console, b->line, (unsigned)b->style);
     b->len = 0;
     b->line[0] = '\0';
+    b->style = 0;
 }
 
 void gpl_ui_newline(gpl_ui *b)
 {
     flush_line(b);
+}
+
+/* Wrap to the console's pixel width once the real font is attached: the
+ * dialogue box narrows when a portrait sits beside it, and the text has to
+ * follow. Without a font the 96-column limit is the only wrap. */
+static int width_full(const gpl_ui *b, unsigned char c)
+{
+    char probe[UI_CONSOLE_MAX_COLS + 2];
+    int limit;
+    if (!b->console || !b->u || !b->u->font)
+        return 0;
+    /* keep the vertical "more" marker's column clear on the right edge */
+    limit = b->console->w - 8 - ui_line_height(b->u);
+    if (limit <= 0)
+        return 0;
+    memcpy(probe, b->line, b->len);
+    probe[b->len] = (char)c;
+    probe[b->len + 1] = '\0';
+    return ui_text_measure(b->u, probe) > limit;
+}
+
+/* Break the pending line at its last space, so wrapped dialogue reads as
+ * words rather than split letters. Without a space it is a hard break. */
+static void wrap_at_space(gpl_ui *b)
+{
+    char rest[UI_CONSOLE_MAX_COLS + 1];
+    size_t n = 0;
+    int i = (int)b->len - 1;
+    while (i > 0 && b->line[i] != ' ')
+        i--;
+    if (i > 0) {
+        n = b->len - (size_t)i - 1;
+        memcpy(rest, b->line + i + 1, n);
+        rest[n] = '\0';
+        b->len = (size_t)i;
+    }
+    flush_line(b);
+    if (n) {
+        memcpy(b->line, rest, n);
+        b->len = n;
+        b->line[n] = '\0';
+    }
 }
 
 void gpl_ui_write(gpl_ui *b, const char *text)
@@ -29,7 +72,9 @@ void gpl_ui_write(gpl_ui *b, const char *text)
             flush_line(b);
             continue;
         }
-        if (b->len >= UI_CONSOLE_MAX_COLS)
+        if (width_full(b, c))
+            wrap_at_space(b); /* wrap at a word break */
+        else if (b->len >= UI_CONSOLE_MAX_COLS)
             flush_line(b); /* wrap long text instead of truncating */
         b->line[b->len++] = (char)c;
     }
@@ -54,6 +99,7 @@ void gpl_ui_clear(gpl_ui *b)
 {
     b->len = 0;
     b->line[0] = '\0';
+    b->style = 0;
     if (b->console)
         ui_console_clear(b->console);
 }
@@ -63,16 +109,32 @@ const char *gpl_ui_pending(const gpl_ui *b)
     return b->line;
 }
 
-static int text_cb(void *ud, unsigned opcode, const char *text, long pc)
+int gpl_ui_console_more(const gpl_ui *b)
+{
+    if (!b || !b->console)
+        return 0;
+    return ui_console_more(b->console);
+}
+
+int gpl_ui_console_advance(gpl_ui *b)
+{
+    if (!b || !b->console)
+        return 0;
+    return ui_console_advance(b->console);
+}
+
+static int text_cb(void *ud, unsigned opcode, long style, const char *text,
+                   long pc)
 {
     gpl_ui *b = ud;
     switch (opcode) {
-    case 0x51: /* printnl */
+    case 0x51: /* printnl: the script's own line/paragraph break */
         gpl_ui_newline(b);
         break;
     case 0x50: /* print number */
     case 0x2C: /* log */
     case 0x4F: /* print string */
+        b->style = style; /* the line carries the style of its text */
         write_filtered(b, text);
         break;
     default:
@@ -81,8 +143,8 @@ static int text_cb(void *ud, unsigned opcode, const char *text, long pc)
         break;
     }
     if (b->u)
-        ui_signal_add(b->u, UI_SIGNAL_TEXT, (int)opcode, (long)opcode, 0, 0,
-                      pc, text);
+        ui_signal_add(b->u, UI_SIGNAL_TEXT, (int)opcode, style, 0, 0, pc,
+                      text);
     return 0;
 }
 
@@ -95,9 +157,9 @@ static int menu_cb(void *ud, const char *title, const char *const *labels,
     ui_menu_open(b->u, &b->menu, title, labels, n);
     b->menu_pending = 1;
     ui_signal_add(b->u, UI_SIGNAL_MENU, n, n, 0, 0, pc, title);
-    /* The VM keeps running with its default choice; the app drives the
-     * panel through gpl_ui_menu_key and reads gpl_ui_menu_result. */
-    return -1;
+    /* stop the run: the app drives the panel and resumes the VM with the
+     * chosen index through gpl_vm_supply_menu */
+    return GPL_VM_MENU_SUSPEND;
 }
 
 static int input_cb(void *ud, unsigned opcode, char *out, size_t cap,
@@ -338,13 +400,13 @@ static void media_cb(void *ud, unsigned opcode, const long *params,
     (void)nparams;
     if (!b->u)
         return;
+    /* Media calls are engine events, not dialogue: they belong in the signal
+     * log (the debug console), never in the game's text panel. */
     if (opcode == 0x5D) { /* sound */
         b->sound = (int)params[0];
         snprintf(b->media_status, sizeof(b->media_status), "SOUND %d", b->sound);
         ui_signal_add(b->u, UI_SIGNAL_MEDIA, (int)opcode, params[0], 0, 0, pc,
                       b->media_status);
-        gpl_ui_write(b, b->media_status);
-        gpl_ui_newline(b);
         return;
     }
     if (opcode == 0x5F) { /* music */
@@ -352,8 +414,6 @@ static void media_cb(void *ud, unsigned opcode, const long *params,
         snprintf(b->media_status, sizeof(b->media_status), "MUSIC %d", b->music);
         ui_signal_add(b->u, UI_SIGNAL_MEDIA, (int)opcode, params[0], 0, 0, pc,
                       b->media_status);
-        gpl_ui_write(b, b->media_status);
-        gpl_ui_newline(b);
         return;
     }
     /* 0x5E tport: a transition card instead of a real screen change */
@@ -460,6 +520,9 @@ int gpl_ui_menu_key(gpl_ui *b, int key)
             gpl_ui_write(b, b->menu.items[idx]);
         gpl_ui_newline(b);
     }
+    /* resume the suspended script with the actual choice */
+    if (b->vm && gpl_vm_suspended(b->vm))
+        gpl_vm_supply_menu(b->vm, idx);
     return 1;
 }
 
@@ -479,8 +542,6 @@ static int input_settle(gpl_ui *b)
     int kind = b->input.kind;
     int cancelled = b->input.result < 0;
     b->input_pending = 0;
-    if (b->vm && gpl_vm_input_pending(b->vm))
-        gpl_vm_supply_input(b->vm, cancelled ? "" : text);
     if (b->u) {
         ui_signal_add(b->u, UI_SIGNAL_INPUT, cancelled ? -1 : b->input.len,
                       cancelled ? -1 : b->input.len, 0, 0, 0,
@@ -493,6 +554,9 @@ static int input_settle(gpl_ui *b)
             gpl_ui_newline(b);
         }
     }
+    /* echo first, then resume the suspended script with the value */
+    if (b->vm && gpl_vm_input_pending(b->vm))
+        gpl_vm_supply_input(b->vm, cancelled ? "" : text);
     return 1;
 }
 
@@ -573,6 +637,9 @@ int gpl_ui_wait_tick(gpl_ui *b)
         ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x62, 0, 0, 0, 0, "wait done");
         ui_wait_close(b->u, &b->wait);
     }
+    /* the countdown is over: let the suspended script continue */
+    if (b->vm && gpl_vm_suspended(b->vm))
+        gpl_vm_supply_wait(b->vm);
     return 1;
 }
 

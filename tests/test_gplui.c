@@ -69,6 +69,7 @@ int main(void)
     assert(gpl_vm_run_code(v, code, o, 1) == 0);
     assert(ui_console_lines(p) == 1);
     assert(strcmp(ui_console_line(p, 0), "Hi42") == 0);
+    assert(ui_console_style(p, 0) == 1); /* the print style rides with it */
     assert(gpl_ui_pending(&b)[0] == '\0');
 
     /* LOG writes to the console as well */
@@ -104,6 +105,21 @@ int main(void)
         assert(ui_console_lines(p) == 4 + 2); /* wrapped into two lines */
         assert(strlen(ui_console_line(p, 4)) == UI_CONSOLE_MAX_COLS);
         assert(strlen(ui_console_line(p, 5)) == 7);
+    }
+
+    /* printnl is the script's paragraph break: an empty printnl keeps the
+     * blank line that separates two speeches */
+    {
+        int before = ui_console_lines(p);
+        gpl_ui_write(&b, "para");
+        gpl_ui_newline(&b);
+        gpl_ui_newline(&b); /* blank line between paragraphs */
+        gpl_ui_write(&b, "next");
+        gpl_ui_newline(&b);
+        assert(ui_console_lines(p) == before + 3);
+        assert(strcmp(ui_console_line(p, before), "para") == 0);
+        assert(strcmp(ui_console_line(p, before + 1), "") == 0);
+        assert(strcmp(ui_console_line(p, before + 2), "next") == 0);
     }
 
     /* the console renders */
@@ -172,7 +188,8 @@ int main(void)
 
         console_before = ui_console_lines(p);
         sig_before = ui_signal_count(&u);
-        assert(gpl_vm_run_code(v, code, mo, 1) == 0);
+        assert(gpl_vm_run_code(v, code, mo, 1) == 1); /* suspended on menu */
+        assert(gpl_vm_suspended(v) == 1);
         assert(gpl_ui_menu_pending(&b) == 1);
         assert(b.menu.count == 2);
         assert(strcmp(b.menu.items[0], "A") == 0);
@@ -182,27 +199,28 @@ int main(void)
         assert(ui_signal_at(&u, sig_before)->code == 0x48);
         assert(ui_signal_at(&u, sig_before + 1)->kind == UI_SIGNAL_MENU);
 
-        /* The bridge returned -1, so the VM takes no jump: it falls through
-         * to the code after the menu and the app supplies the choice later.
-         * (The default-choice fallback in exec_menu only applies when no
-         * menu callback is installed.) */
+        /* the run is stopped: no choice has been taken yet */
         assert(gpl_vm_accum(v) == 0);
 
-        /* app drives the panel: move down, choose, result + console echo */
+        /* app drives the panel: move down, choose; the VM resumes at B's
+         * target (accum 9) and the console echoes the label */
         assert(gpl_ui_menu_key(&b, UI_KEY_DOWN) == 0);
         assert(gpl_ui_menu_key(&b, UI_KEY_ENTER) == 1);
         assert(gpl_ui_menu_pending(&b) == 0);
         assert(gpl_ui_menu_result(&b) == 1);
+        assert(gpl_vm_suspended(v) == 0);
+        assert(gpl_vm_accum(v) == 9);
         assert(ui_console_lines(p) == console_before + 1);
         assert(strcmp(ui_console_line(p, console_before), "B") == 0);
 
-        /* a cancelled menu reports -1 and echoes nothing */
-        assert(gpl_vm_run_code(v, code, mo, 1) == 0);
+        /* a cancelled menu resumes after the menu block (no jump) */
+        assert(gpl_vm_run_code(v, code, mo, 1) == 1);
         assert(gpl_ui_menu_pending(&b) == 1);
         assert(gpl_ui_menu_key(&b, UI_KEY_ESC) == 1);
         assert(gpl_ui_menu_result(&b) == -1);
+        assert(gpl_vm_suspended(v) == 0);
         console_before = ui_console_lines(p);
-        assert(gpl_vm_run_code(v, code, mo, 1) == 0);
+        assert(gpl_vm_run_code(v, code, mo, 1) == 1);
         gpl_ui_detach(&b);
         assert(gpl_ui_menu_pending(&b) == 0);
         assert(ui_console_lines(p) == console_before); /* detach closes it */
@@ -218,7 +236,8 @@ int main(void)
         /* the menu block detached the bridge; re-attach */
         assert(gpl_ui_attach(&b, &u, v) == p);
 
-        assert(gpl_vm_run_code(v, str, sizeof(str), 1) == 0);
+        assert(gpl_vm_run_code(v, str, sizeof(str), 1) == 1); /* suspended */
+        assert(gpl_vm_suspended(v) == 1);
         assert(gpl_ui_input_pending(&b) == 1);
         assert(b.input.kind == UI_INPUT_STRING);
         assert(ui_top(&u)->kind == UI_PANEL_INPUT);
@@ -233,13 +252,14 @@ int main(void)
         console_before = ui_console_lines(p);
         assert(gpl_ui_input_key(&b, UI_KEY_ENTER) == 1);
         assert(gpl_ui_input_pending(&b) == 0);
+        assert(gpl_vm_suspended(v) == 0);
         assert(strcmp(gpl_vm_get_str(v, "GSTR", 3), "Bob") == 0);
         assert(gpl_vm_input_pending(v) == 0);
         assert(ui_console_lines(p) == console_before + 1);
         assert(strcmp(ui_console_line(p, console_before), "Bob") == 0);
 
         /* a number sink is filled through the same path */
-        assert(gpl_vm_run_code(v, num, sizeof(num), 1) == 0);
+        assert(gpl_vm_run_code(v, num, sizeof(num), 1) == 1);
         assert(b.input.kind == UI_INPUT_NUMBER);
         assert(gpl_ui_input_char(&b, 'x') == 0); /* filtered */
         assert(gpl_ui_input_char(&b, '4') == 0);
@@ -248,7 +268,7 @@ int main(void)
         assert(gpl_vm_get(v, "GNUM", 4) == 42);
 
         /* money echoes with a currency marker */
-        assert(gpl_vm_run_code(v, mon, sizeof(mon), 1) == 0);
+        assert(gpl_vm_run_code(v, mon, sizeof(mon), 1) == 1);
         assert(b.input.kind == UI_INPUT_MONEY);
         console_before = ui_console_lines(p);
         assert(gpl_ui_input_submit(&b, "7") == 1);
@@ -257,7 +277,7 @@ int main(void)
 
         /* cancelling supplies an empty value and logs it */
         sig_before = ui_signal_count(&u);
-        assert(gpl_vm_run_code(v, str, sizeof(str), 1) == 0);
+        assert(gpl_vm_run_code(v, str, sizeof(str), 1) == 1);
         assert(gpl_ui_input_key(&b, UI_KEY_ESC) == 1);
         assert(gpl_vm_get_str(v, "GSTR", 3)[0] == '\0');
         assert(ui_signal_count(&u) == sig_before + 2);
@@ -274,6 +294,12 @@ int main(void)
         if (!b.installed)
             assert(gpl_ui_attach(&b, &u, v) == p);
 
+        /* pin the accumulator: the preceding menus left it at 9 */
+        {
+            uint8_t zero[] = {0x19, 0x18, 0x8f, 0x00, 0x31};
+            assert(gpl_vm_run_code(v, zero, sizeof(zero), 1) == 0);
+            assert(gpl_vm_accum(v) == 0);
+        }
         assert(gpl_vm_run_code(v, yn, sizeof(yn), 1) == 1); /* suspended */
         assert(gpl_vm_suspended(v) == 1);
         assert(gpl_ui_yn_pending(&b) == 1);
@@ -295,8 +321,10 @@ int main(void)
         assert(gpl_ui_yn_answer(&b) == 0);
         assert(gpl_vm_accum(v) == 9);
 
-        /* wait uses the operand for its countdown (5 frames, not 30) */
-        assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 0);
+        /* wait uses the operand for its countdown (5 frames, not 30) and
+         * suspends the script until the countdown finishes */
+        assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 1);
+        assert(gpl_vm_suspended(v) == 1);
         assert(gpl_ui_wait_pending(&b) == 1);
         assert(b.wait.total == 5 && b.wait.frames == 5);
         assert(ui_top(&u)->kind == UI_PANEL_STATUS);
@@ -308,6 +336,7 @@ int main(void)
         }
         assert(gpl_ui_wait_pending(&b) == 0);
         assert(u.wait == NULL);
+        assert(gpl_vm_suspended(v) == 0);
     }
 
     /* showpic opens a card with its id; clearpic closes it */
@@ -359,8 +388,9 @@ int main(void)
         assert(gpl_vm_run_code(v, snd, sizeof(snd), 1) == 0);
         assert(gpl_ui_media_sound(&b) == 10);
         assert(strcmp(gpl_ui_media_status(&b), "SOUND 10") == 0);
-        assert(ui_console_lines(p) == console_before + 1);
-        assert(strcmp(ui_console_line(p, console_before), "SOUND 10") == 0);
+        /* media is an engine event: logged, but not written into the
+         * game's text panel */
+        assert(ui_console_lines(p) == console_before);
         assert(ui_signal_at(&u, sig_before)->kind == UI_SIGNAL_MEDIA);
         assert(ui_signal_at(&u, sig_before)->code == 0x5d);
 

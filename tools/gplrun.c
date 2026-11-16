@@ -27,7 +27,8 @@ static int on_effect(void *ud, unsigned opcode, const char *name, long pc)
     return 0;
 }
 
-static int on_text(void *ud, unsigned opcode, const char *text, long pc)
+static int on_text(void *ud, unsigned opcode, long style, const char *text,
+                    long pc)
 {
     (void)ud;
     fprintf(stderr, "  %06lx text[%02x]: %s\n", (long)pc, opcode, text);

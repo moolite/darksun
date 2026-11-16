@@ -2,7 +2,10 @@
  *
  * The GPL text surface is split between LOG (0x2C) and print string (0x4F),
  * which append without a newline, print number (0x50), and printnl (0x51),
- * which terminates the line. The bridge accumulates them into whole console
+ * which terminates the line. The scripts split a speech into ~60-byte
+ * fragments, so the engine joins them and wraps to the panel width; printnl
+ * is the script's own paragraph break (an empty one keeps a blank line), and
+ * print string carries a style operand that colours the line. The bridge accumulates them into whole console
  * lines, wraps at the panel width, and mirrors every call into the signal
  * log so nothing is dropped silently.
  */
@@ -18,6 +21,7 @@ typedef struct gpl_ui {
     ui_panel *console; /* panel receiving the text, may be shared */
     char line[UI_CONSOLE_MAX_COLS + 1];
     size_t len;
+    long style; /* print style of the current line (0 when the script gave none) */
     int installed;
     /* menu (0x48): opened by the VM callback, driven by the app */
     ui_menu menu;
@@ -55,6 +59,11 @@ void gpl_ui_clear(gpl_ui *b);
 
 /* Partial line not yet terminated by printnl. */
 const char *gpl_ui_pending(const gpl_ui *b);
+
+/* Text paging for the dialogue console: more reports lines below the
+ * visible page; advance scrolls one page and returns 1 when it moved. */
+int gpl_ui_console_more(const gpl_ui *b);
+int gpl_ui_console_advance(gpl_ui *b);
 
 /* Menu panel. The VM callback opens the panel and returns -1 (the VM keeps
  * running with its default choice); the app drives selection and reads the
