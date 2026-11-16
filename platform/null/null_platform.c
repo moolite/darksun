@@ -10,11 +10,76 @@ typedef struct null_state {
     FILE *out;
     int frames;
     int dump_nth; /* write every nth frame (default: only the last) */
+    uint32_t ticks; /* deterministic 16 ms per query */
     uint8_t *last;
     int last_size;
     engine_palette pal;
     int have_pal;
+    /* scripted input: each step holds a button mask for N polls */
+    struct {
+        unsigned buttons;
+        int frames;
+    } *steps;
+    int nsteps, step, left, grace;
 } null_state;
+
+static unsigned button_mask(const char *name)
+{
+    if (strcmp(name, "UP") == 0)
+        return ENGINE_BTN_UP;
+    if (strcmp(name, "DOWN") == 0)
+        return ENGINE_BTN_DOWN;
+    if (strcmp(name, "LEFT") == 0)
+        return ENGINE_BTN_LEFT;
+    if (strcmp(name, "RIGHT") == 0)
+        return ENGINE_BTN_RIGHT;
+    if (strcmp(name, "CONFIRM") == 0)
+        return ENGINE_BTN_CONFIRM;
+    if (strcmp(name, "CANCEL") == 0)
+        return ENGINE_BTN_CANCEL;
+    if (strcmp(name, "QUIT") == 0)
+        return ENGINE_BTN_QUIT;
+    if (strcmp(name, "DEBUG") == 0)
+        return ENGINE_BTN_DEBUG;
+    return 0; /* NONE / unknown */
+}
+
+static void null_load_script(null_state *s)
+{
+    const char *path = getenv("ENGINE_NULL_INPUT");
+    FILE *f;
+    char line[256];
+    if (!path)
+        return;
+    f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "null: cannot open input script %s\n", path);
+        return;
+    }
+    while (fgets(line, sizeof(line), f)) {
+        char names[128], *hash, *tok;
+        int frames, i;
+        unsigned buttons = 0;
+        hash = strchr(line, '#');
+        if (hash)
+            *hash = '\0';
+        for (i = 0; line[i]; i++)
+            if (line[i] == ':')
+                line[i] = ' ';
+        if (sscanf(line, "%127s %d", names, &frames) != 2 || frames <= 0)
+            continue;
+        for (tok = strtok(names, "+,"); tok; tok = strtok(NULL, "+,"))
+            buttons |= button_mask(tok);
+        s->steps = (void *)realloc(s->steps,
+                                   sizeof(*s->steps) * (size_t)(s->nsteps + 1));
+        if (!s->steps)
+            break;
+        s->steps[s->nsteps].buttons = buttons;
+        s->steps[s->nsteps].frames = frames;
+        s->nsteps++;
+    }
+    fclose(f);
+}
 
 static int null_video_init(engine_platform *p, int w, int h,
                            const engine_palette *pal)
@@ -27,6 +92,7 @@ static int null_video_init(engine_platform *p, int w, int h,
     s->dump_nth = 1;
     out = getenv("ENGINE_NULL_OUT");
     s->out = out ? fopen(out, "wb") : NULL;
+    null_load_script(s);
     p->priv = s;
     p->frame_w = w;
     p->frame_h = h;
@@ -72,14 +138,34 @@ static void null_poll(engine_platform *p, engine_input *out)
 {
     null_state *s = (null_state *)p->priv;
     memset(out, 0, sizeof(*out));
-    if (s && s->frames >= 5) /* scripted run: quit after N frames */
+    if (!s)
+        return;
+    if (s->nsteps > 0) {
+        /* scripted input: hold each step's buttons for N polls */
+        if (s->step < s->nsteps) {
+            if (s->left <= 0)
+                s->left = s->steps[s->step].frames;
+            out->buttons = s->steps[s->step].buttons;
+            if (--s->left <= 0)
+                s->step++;
+        } else {
+            s->grace++;
+            if (s->grace > 5)
+                out->buttons |= ENGINE_BTN_QUIT;
+        }
+        return;
+    }
+    if (s->frames >= 5) /* no script: quit after a few frames */
         out->buttons |= ENGINE_BTN_QUIT;
 }
 
 static uint32_t null_ticks(engine_platform *p)
 {
-    (void)p;
-    return 0;
+    null_state *s = (null_state *)p->priv;
+    if (!s)
+        return 0;
+    s->ticks += 16; /* headless time: deterministic, never wall-clock */
+    return s->ticks;
 }
 
 static void null_shutdown(engine_platform *p)
@@ -91,6 +177,8 @@ static void null_shutdown(engine_platform *p)
         fclose(s->out);
     }
     free(s ? s->last : NULL);
+    if (s)
+        free(s->steps);
     free(s);
     p->priv = NULL;
 }

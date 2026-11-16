@@ -8,6 +8,7 @@
  * driver and DISPLAY exists. The renderer itself also falls back to
  * software explicitly before giving up. */
 #include "engine/platform.h"
+#include "nuklear_debug.h"
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -20,13 +21,35 @@ typedef struct sdl3_state {
     SDL_Texture *tex;      /* ARGB8888, palette-expanded each present */
     uint32_t *argb;        /* conversion buffer */
     engine_palette pal;
+    sdl3_debug *debug;     /* Nuklear overlay, NULL when unavailable */
+    int shot_frame;        /* ENGINE_SDL_SCREENSHOT frame counter */
 } sdl3_state;
 
 static int sdl3_window_init(engine_platform *p, int w, int h)
 {
     sdl3_state *s = (sdl3_state *)p->priv;
-    s->win = SDL_CreateWindow("DarkSun", w * 3, h * 3,
-                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    const SDL_DisplayMode *mode;
+    const char *scale_mode;
+    int win_w = w * 4, win_h = h * 4; /* 1280x800 default */
+
+    /* Pick a high-resolution window that fits the display. The game stays a
+     * 320x200 texture scaled into it; the debug UI uses native pixels. */
+    mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+    if (mode) {
+        int max_w = mode->w * 9 / 10;
+        int max_h = mode->h * 9 / 10;
+        if (win_w > max_w || win_h > max_h) {
+            int scale = 2;
+            while (scale < 6 && w * (scale + 1) <= max_w &&
+                   h * (scale + 1) <= max_h)
+                scale++;
+            win_w = w * scale;
+            win_h = h * scale;
+        }
+    }
+    s->win = SDL_CreateWindow("DarkSun", win_w, win_h,
+                              SDL_WINDOW_RESIZABLE |
+                                  SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!s->win)
         return -1;
     /* auto renderer, then explicit software (Wayland w/o EGL case) */
@@ -37,15 +60,24 @@ static int sdl3_window_init(engine_platform *p, int w, int h)
     }
     if (!s->ren)
         return -1;
-    SDL_SetRenderLogicalPresentation(s->ren, w, h,
-                                     SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    /* No logical presentation: that would scale the debug font and blur it.
+     * The game texture is drawn into an integer-scaled, centred rectangle;
+     * Nuklear draws in the window's native output pixels. */
     s->tex = SDL_CreateTexture(s->ren, SDL_PIXELFORMAT_XRGB8888,
                                SDL_TEXTUREACCESS_STREAMING, w, h);
     if (!s->tex)
         return -1;
+    scale_mode = getenv("ENGINE_GAME_SCALE");
+    SDL_SetTextureScaleMode(s->tex,
+                            (scale_mode && strcmp(scale_mode, "linear") == 0)
+                                ? SDL_SCALEMODE_LINEAR
+                                : SDL_SCALEMODE_NEAREST);
     s->argb = (uint32_t *)malloc((size_t)w * (size_t)h * 4);
     if (!s->argb)
         return -1;
+    s->debug = sdl3_debug_create(s->ren, win_w, win_h);
+    if (!s->debug)
+        fprintf(stderr, "sdl3: debug overlay unavailable (Nuklear)\n");
     return 0;
 }
 
@@ -54,6 +86,10 @@ static void sdl3_window_teardown(engine_platform *p)
     sdl3_state *s = (sdl3_state *)p->priv;
     if (!s)
         return;
+    if (s->debug) {
+        sdl3_debug_destroy(s->debug);
+        s->debug = NULL;
+    }
     free(s->argb);
     if (s->tex)
         SDL_DestroyTexture(s->tex);
@@ -137,6 +173,8 @@ static void sdl3_present(engine_platform *p, const uint8_t *frame8, int pitch)
 {
     sdl3_state *s = (sdl3_state *)p->priv;
     int x, y, w = p->frame_w, h = p->frame_h;
+    int out_w = w, out_h = h, scale, dst_w, dst_h;
+    SDL_FRect dst;
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++) {
             uint8_t idx = frame8[y * pitch + x];
@@ -145,8 +183,42 @@ static void sdl3_present(engine_platform *p, const uint8_t *frame8, int pitch)
                 ((uint32_t)s->pal.g[idx] << 8) | (uint32_t)s->pal.b[idx];
         }
     SDL_UpdateTexture(s->tex, NULL, s->argb, (int)(sizeof(uint32_t) * (size_t)w));
+    SDL_GetRenderOutputSize(s->ren, &out_w, &out_h);
+    if (out_w <= 0)
+        out_w = w;
+    if (out_h <= 0)
+        out_h = h;
+    /* integer nearest scaling keeps the 320x200 game crisp; the remaining
+     * area stays black (letterbox) */
+    scale = out_w / w;
+    if (out_h / h < scale)
+        scale = out_h / h;
+    if (scale < 1)
+        scale = 1;
+    dst_w = w * scale;
+    dst_h = h * scale;
+    dst.x = (float)(out_w - dst_w) / 2.0f;
+    dst.y = (float)(out_h - dst_h) / 2.0f;
+    dst.w = (float)dst_w;
+    dst.h = (float)dst_h;
+    SDL_SetRenderDrawColor(s->ren, 0, 0, 0, 255);
     SDL_RenderClear(s->ren);
-    SDL_RenderTexture(s->ren, s->tex, NULL, NULL);
+    SDL_RenderTexture(s->ren, s->tex, NULL, &dst);
+    if (p->debug && p->debug->open && s->debug)
+        sdl3_debug_draw(s->debug, p->debug, out_w, out_h);
+    {
+        /* development aid: ENGINE_SDL_SCREENSHOT=out.bmp saves one frame
+         * (after the game and the debug overlay are drawn) */
+        const char *shot = getenv("ENGINE_SDL_SCREENSHOT");
+        if (shot && s->shot_frame == 3) {
+            SDL_Surface *surf = SDL_RenderReadPixels(s->ren, NULL);
+            if (surf) {
+                SDL_SaveBMP(surf, shot);
+                SDL_DestroySurface(surf);
+            }
+        }
+        s->shot_frame++;
+    }
     SDL_RenderPresent(s->ren);
 }
 
@@ -171,6 +243,8 @@ static void sdl3_poll(engine_platform *p, engine_input *out)
                 b |= ENGINE_BTN_FLIP;
             else if (ev.key.key == SDLK_P)
                 b |= ENGINE_BTN_PAL;
+            else if (ev.key.key == SDLK_F1 || ev.key.key == SDLK_GRAVE)
+                b |= ENGINE_BTN_DEBUG;
         }
     }
     out->buttons_prev = out->buttons;
@@ -188,6 +262,10 @@ static void sdl3_shutdown(engine_platform *p)
     sdl3_state *s = (sdl3_state *)p->priv;
     if (!s)
         return;
+    if (s->debug) {
+        sdl3_debug_destroy(s->debug);
+        s->debug = NULL;
+    }
     free(s->argb);
     if (s->tex)
         SDL_DestroyTexture(s->tex);
