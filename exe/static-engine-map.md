@@ -117,7 +117,7 @@ static strings, not confirmed structure layouts.
 | Region maps/tiles | `formats/rgn.md` | RMAP/GMAP/TILE rendering confirmed |
 | Saves, party records | `formats/saves.md` | SAVE/CHAR records verified |
 | GPL/MAS | `exe/subsystems.md`, `exe/gpl-host-api.md` | VM and handlers tested |
-| Event table | `formats/events.md` | 8-byte records and some fields; semantics partial |
+| Entity placements | `formats/events.md` | 8-byte x/y/z/flags/OJFF-id records; loader implemented |
 | Palettes | `formats/palettes.md` | PAL/CPAL locations partial |
 
 ## Static confirmation pass (payload sizes)
@@ -205,17 +205,23 @@ Specific gaps:
   but no field layout is confirmed.
 - `CSEQ`, `GSEQ`, `LSEQ`, `PSEQ`, `ACF`, `BMA`: sequence/animation blocks;
   no confirmed semantics or order.
-- `EBOX`, `WIND`, `BUTN`, `APFM`, `ICON`, `BMP `: UI/widget/graphics blocks;
-  the UI immediate-mode/render model is **unresolved**.
+- `EBOX`, `WIND`, `BUTN`, `APFM`, `ICON`, `BMP `: UI/widget/graphics blocks.
+  `BMP `/`ICON` are decoded bitmaps and `FONT` is a decoded bitmap font
+  (see [Graphics](../formats/graphics.md)); `WIND`/`BUTN` carry frame
+  geometry plus the `ICON`/`BMP `/`EBOX`/`APFM` ids they draw, and `APFM`
+  references no widget ids at all. The screen layout — which widget appears
+  where — is therefore **EXE-side, not in the data**; the immediate-mode
+  render model stays unresolved.
 - `TEXT`: used as a generic text block; the text encoding and record
   boundaries are not documented for all files.
 
-### 2. Region and event layer
+### 2. Region and entity layer
 
-- `ETAB` high byte (`+7`) remains unexplained; current candidates are a flag
-  layer or a tileset/state selector.
-- The event-type table is incomplete; SL values seen include `0x08–0x0e` and
-  `0x88–0x8d`. WoTR may have a different opcode set.
+- `ETAB` is the entity-placement table (x/y pixels, z, flags, signed OJFF id).
+  The old high-byte/event-opcode reading was wrong: those bytes are the flags
+  field and the low byte of a negative object id. Draw priority (flags bits
+  0-2) still needs capture confirmation.
+- MAS trigger opcodes seen: `0x65–0x70`, `0x1B/0x1C`; the set is stable in SL.
 - `GMAP` value semantics (`0x00`, `0x40`, `0xc0`, small values) are still
   unresolved; only its second-layer role is known.
 - WoTR's `MAP ` block replaces `RMAP` but has not been proven byte-identical in
