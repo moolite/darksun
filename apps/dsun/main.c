@@ -108,6 +108,25 @@ static long app_field(void *ud, unsigned object, const uint8_t *fields,
     return dsun_field_resolve(ud, object, fields, depth, pc);
 }
 
+/* String fields. Field 0x13 is the object's name. The arena's combatant
+ * objects are RDFF templates 37.. ("Templar", "Click-tunk!", ...) that the
+ * party binds to at the intro — the original game prints the bound party
+ * member there (verified live: obj 0x8025 in the arena intro prints the main
+ * character's name, not the template's). Anything unbound falls back to the
+ * template name in the record. */
+static const char *app_strfield(void *ud, unsigned object,
+                                const uint8_t *fields, int depth, long pc)
+{
+    if (depth == 1 && fields[0] == 0x13 && APP_WORLD) {
+        unsigned slot = object & 0x7fffu;
+        int i;
+        for (i = 0; i < APP_WORLD->nparty; i++)
+            if (slot == 37u + (unsigned)i && APP_WORLD->party[i].name[0])
+                return APP_WORLD->party[i].name;
+    }
+    return dsun_field_resolve_str(ud, object, fields, depth, pc);
+}
+
 /* Start a triggered script in a dialogue context; the main loop runs it. */
 static void trigger_start(dsun_context_stack *ctx, long chunk, size_t entry,
                           const char *what)
@@ -847,6 +866,7 @@ int main(int argc, char **argv)
             gpl_vm_set_step_limit(vm, 200000);
             field_ctx.obj = view->obj;
             gpl_vm_set_fields(vm, &field_ctx, app_field);
+            gpl_vm_set_strfields(vm, &field_ctx, app_strfield);
             ntrig = region_view_triggers(view, vm);
             fprintf(stderr, "dsun: triggers: %d\n",
                     ntrig < 0 ? 0 : ntrig);

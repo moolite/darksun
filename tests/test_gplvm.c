@@ -44,6 +44,16 @@ static long on_field(void *ud, unsigned obj_name, const uint8_t *fields,
     return 0;
 }
 
+static const char *on_strfield(void *ud, unsigned obj_name,
+                               const uint8_t *fields, int depth, long pc)
+{
+    (void)ud;
+    (void)pc;
+    if (obj_name == 0x8025 && depth == 1 && fields[0] == 0x13)
+        return "Templar";
+    return "";
+}
+
 static int pick_second(void *ud, const char *title, const char *const *labels,
                        int n, long pc)
 {
@@ -721,6 +731,34 @@ int main(void)
         assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
         assert(gpl_vm_accum(v) == 123);
         gpl_vm_set_fields(v, NULL, NULL);
+    }
+
+    /* --- complex string fields: a B1..BF operand in a print fragment --- */
+    {
+        static const uint8_t name_operand[] = {0xb1, 0x80, 0x25, 0x01, 0x13};
+        uint8_t code[2 + 6 + sizeof(name_operand) + 1];
+        size_t o = 0;
+
+        code[o++] = 0x19;
+        code[o++] = 0x4f;
+        code[o++] = 0x00;
+        code[o++] = 0x73;
+        memcpy(code + o, name_operand, sizeof(name_operand));
+        o += sizeof(name_operand);
+        code[o++] = 0x00;
+
+        /* without a resolver the fragment is empty but consumed */
+        gpl_vm_set_text(v, NULL, on_text);
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(last_op == 0x4f && last_text[0] == '\0');
+
+        /* with the string resolver the name becomes the fragment; the
+         * trailing 0x00 (end marker) is still consumed correctly */
+        gpl_vm_set_strfields(v, NULL, on_strfield);
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
+        assert(last_op == 0x4f && !strcmp(last_text, "Templar"));
+        gpl_vm_set_strfields(v, NULL, NULL);
+        gpl_vm_set_text(v, NULL, NULL);
     }
 
     /* --- menu: choose first enabled by default, callback can override --- */

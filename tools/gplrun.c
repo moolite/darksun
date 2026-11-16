@@ -11,6 +11,7 @@
  * scripts safe.
  */
 #include "engine/engine.h"
+#include "engine/field.h"
 #include "engine/gff.h"
 #include "engine/gpl.h"
 #include "engine/gplvm.h"
@@ -114,6 +115,25 @@ static long on_field(void *ud, unsigned object, const uint8_t *fields,
     return 0;
 }
 
+/* Complex string access: field 0x13 is the name (RDFF offset 50); print it
+ * so string-operand traces show the resolved text next to the numeric log. */
+static const char *on_strfield(void *ud, unsigned object,
+                               const uint8_t *fields, int depth, long pc)
+{
+    struct field_ctx *ctx = (struct field_ctx *)ud;
+    dsun_fields res;
+    const char *name;
+
+    if (!ctx || !ctx->objects)
+        return "";
+    res.obj = ctx->objects;
+    name = dsun_field_resolve_str(&res, object, fields, depth, pc);
+    if (depth == 1 && fields[0] == 0x13)
+        fprintf(stderr, "  name  pc=%06lx obj=0x%04x -> \"%s\"\n", (long)pc,
+                object, name);
+    return name;
+}
+
 int main(int argc, char **argv)
 {
     engine_arena *a;
@@ -173,6 +193,7 @@ int main(int argc, char **argv)
     }
     gpl_vm_set_step_limit(v, limit);
     gpl_vm_set_fields(v, &fctx, on_field);
+    gpl_vm_set_strfields(v, &fctx, on_strfield);
     rc = gpl_vm_run(v, (int32_t)id, (size_t)entry);
     printf("GPL %ld entry %ld: %s after %ld steps\n", id, entry,
            rc == 0 ? "stopped" : "VM error/step limit", gpl_vm_steps(v));

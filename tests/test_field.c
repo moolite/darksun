@@ -76,6 +76,26 @@ int main(void)
     /* an unknown object resolves to 0 */
     assert(dsun_field_resolve(&ctx, 999999, one, 1, 0) == 0);
 
+    /* string fields: field 0x13 is the name in the 16-byte area at +50.
+     * RDFF 5 is "Wyvern Master"; 0x8028/40 is "Cheee-smak-tunk!" — sixteen
+     * characters that fill the area with no terminator; an empty name (770
+     * records) and a missing record resolve to "". */
+    {
+        uint8_t name_field[1] = {0x13};
+        assert(strcmp(dsun_field_resolve_str(&ctx, 5, name_field, 1, 0),
+                      "Wyvern Master") == 0);
+        assert(strcmp(dsun_field_resolve_str(&ctx, 0x8028, name_field, 1, 0),
+                      "Cheee-smak-tunk!") == 0);
+        assert(dsun_field_resolve_str(&ctx, 999999, name_field, 1, 0)[0]
+               == '\0');
+        /* RDFF 301 is a shipped record with an empty name slot */
+        assert(dsun_field_resolve_str(&ctx, 301, name_field, 1, 0)[0]
+               == '\0');
+        /* other field ids / chains are not decoded as strings yet */
+        assert(dsun_field_resolve_str(&ctx, 5, one, 1, 0)[0] == '\0');
+        assert(dsun_field_resolve_str(NULL, 5, name_field, 1, 0)[0] == '\0');
+    }
+
     printf("test_field: OK (RDFF 5 len %u, first word %ld)\n", r->length,
            dsun_field_resolve(&ctx, 5, one, 1, 0));
     return 0;

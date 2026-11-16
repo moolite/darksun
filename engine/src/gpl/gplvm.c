@@ -59,6 +59,8 @@ struct gpl_vm {
     void *text_ud;
     gpl_vm_field_fn field_fn;
     void *field_ud;
+    gpl_vm_strfield_fn strfield_fn;
+    void *strfield_ud;
     gpl_vm_menu_fn menu_fn;
     void *menu_ud;
     gpl_vm_input_fn input_fn;
@@ -152,6 +154,12 @@ void gpl_vm_set_fields(gpl_vm *v, void *ud, gpl_vm_field_fn fn)
 {
     v->field_fn = fn;
     v->field_ud = ud;
+}
+
+void gpl_vm_set_strfields(gpl_vm *v, void *ud, gpl_vm_strfield_fn fn)
+{
+    v->strfield_fn = fn;
+    v->strfield_ud = ud;
 }
 
 void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn)
@@ -498,6 +506,28 @@ static size_t eval_string_operand(gpl_vm *v, const uint8_t *b, size_t len,
                                       v, tag == 1 ? "LSTR" : "GSTR", id));
             return used;
         }
+    }
+    if (c >= 0xB1 && c <= 0xBF) {
+        /* Complex access in a string context: the operand parses exactly as
+         * the numeric evaluator reads it (u16 object, u8 depth, depth field
+         * ids) so both paths consume it identically; the string resolver
+         * turns the field ids into text. Unresolved fields yield "" rather
+         * than garbage — a wrong name in dialogue is worse than a blank. */
+        unsigned depth, obj;
+        if (pos + 4 > len)
+            return 0;
+        obj = ((unsigned)b[pos + 1] << 8) | b[pos + 2];
+        depth = b[pos + 3];
+        if ((uint64_t)pos + 4 + depth > len)
+            return 0;
+        if (v->strfield_fn) {
+            const char *text =
+                v->strfield_fn(v->strfield_ud, obj, b + pos + 4, (int)depth,
+                               (long)v->pc);
+            if (text && text[0])
+                out->text = vm_dup(v, text);
+        }
+        return 4 + depth;
     }
     {
         long val;

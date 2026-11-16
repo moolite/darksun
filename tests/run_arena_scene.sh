@@ -40,6 +40,9 @@ check "dsun: scene arena entry: (31,20)"
 # the opening beat is registered as an idle trigger and runs by itself
 check "dsun: idle trigger -> chunk 2 entry 1"
 check "dsun: script 2 exited"
+# the intro's name operand (obj 0x8025 = arena slot 37, bound to the main
+# party member) is asserted by replay_arena's golden: "Do not worry,
+# Gerakis." matches the original game's live output.
 
 echo "arena_scene: OK"
 exit 0

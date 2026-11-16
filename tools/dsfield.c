@@ -1,10 +1,11 @@
 /* dsfield.c — resolve object fields against SEGOBJEX/OBJEX (RDFF).
  *
- * Usage: dsfield DATADIR --object N [--fields A[:B[:C]]] [--record]
+ * Usage: dsfield DATADIR --object N [--fields A[:B[:C]]] [--record|--string]
  *
  * Resolves the field chain the way the VM's B1-BF operand resolver does
  * (object & 0x7fff names the RDFF record, the last id selects the offset) and
- * prints the value. --record dumps the RDFF record's length and hex bytes.
+ * prints the value. --record dumps the RDFF record's length and hex bytes;
+ * --string prints the field-0x13 name (the 16-byte area at offset 50).
  */
 #include "engine/engine.h"
 #include "engine/field.h"
@@ -18,7 +19,7 @@ int main(int argc, char **argv)
 {
     const char *datadir = NULL;
     const char *spec = "0";
-    int have_object = 0, dump = 0, i;
+    int have_object = 0, dump = 0, strmode = 0, i;
     long object = 0;
     uint8_t fields[16];
     int depth = 0;
@@ -37,6 +38,8 @@ int main(int argc, char **argv)
             spec = argv[++i];
         else if (strcmp(argv[i], "--record") == 0)
             dump = 1;
+        else if (strcmp(argv[i], "--string") == 0)
+            strmode = 1;
         else if (argv[i][0] != '-')
             datadir = argv[i];
         else {
@@ -46,7 +49,7 @@ int main(int argc, char **argv)
     }
     if (!datadir || !have_object) {
         fprintf(stderr, "usage: dsfield DATADIR --object N "
-                        "[--fields A[:B[:C]]] [--record]\n");
+                        "[--fields A[:B[:C]]] [--record|--string]\n");
         return 2;
     }
 
@@ -97,6 +100,14 @@ int main(int argc, char **argv)
         for (i = 0; i < (int)r->length; i++)
             printf("%s%02x", i && i % 16 == 0 ? "\n" : (i ? " " : ""), b[i]);
         printf("\n");
+        return 0;
+    }
+
+    if (strmode) {
+        uint8_t name_field[1] = {0x13};
+        const char *name = dsun_field_resolve_str(&ctx, (unsigned)object,
+                                                  name_field, 1, 0);
+        printf("object %ld name: \"%s\"\n", object, name);
         return 0;
     }
 

@@ -32,6 +32,15 @@ rec=$("$tool" "$dir" --object 5 --record 2>&1) || fail "record" "$rec"
 printf '%s\n' "$rec" | grep -q "^record 5: len=[0-9][0-9]*$" ||
     fail "record header" "$rec"
 
+name=$("$tool" "$dir" --object 5 --string 2>&1) || fail "string" "$name"
+printf '%s\n' "$name" | grep -q '^object 5 name: "Wyvern Master"$' ||
+    fail "string name" "$name"
+name16=$("$tool" "$dir" --object 40 --string 2>&1) ||
+    fail "string16" "$name16"
+printf '%s\n' "$name16" |
+    grep -q '^object 40 name: "Cheee-smak-tunk!"$' ||
+    fail "16-char name (no terminator)" "$name16"
+
 missing=$("$tool" "$dir" --object 999999 --fields 0 2>&1) ||
     fail "missing" "$missing"
 printf '%s\n' "$missing" | grep -q "^object 999999: unresolved" ||

@@ -41,6 +41,13 @@ typedef int (*gpl_vm_text_fn)(void *ud, unsigned opcode, long style,
 typedef long (*gpl_vm_field_fn)(void *ud, unsigned obj_name,
                                 const uint8_t *fields, int depth, long pc);
 
+/* String-field counterpart used when a complex operand appears where text is
+ * expected (print fragments, string copies): return the field's text, or ""
+ * when unresolved. Field 0x13 is the object name. */
+typedef const char *(*gpl_vm_strfield_fn)(void *ud, unsigned obj_name,
+                                          const uint8_t *fields, int depth,
+                                          long pc);
+
 /* Menu (0x48) chooser: labels[0..n) are decoded; return the chosen entry
  * index (0..n-1), -1 to fall through without a jump, or
  * GPL_VM_MENU_SUSPEND to stop the run until gpl_vm_supply_menu(). */
@@ -97,6 +104,7 @@ void gpl_vm_set_str(gpl_vm *v, const char *kind, unsigned id,
 void gpl_vm_set_effects(gpl_vm *v, void *ud, gpl_vm_effect_fn fn);
 void gpl_vm_set_text(gpl_vm *v, void *ud, gpl_vm_text_fn fn);
 void gpl_vm_set_fields(gpl_vm *v, void *ud, gpl_vm_field_fn fn);
+void gpl_vm_set_strfields(gpl_vm *v, void *ud, gpl_vm_strfield_fn fn);
 void gpl_vm_set_menu(gpl_vm *v, void *ud, gpl_vm_menu_fn fn);
 void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn);
 void gpl_vm_set_picture(gpl_vm *v, void *ud, gpl_vm_picture_fn fn);

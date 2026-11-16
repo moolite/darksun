@@ -22,4 +22,12 @@ typedef struct dsun_fields {
 long dsun_field_resolve(void *ud, unsigned object, const uint8_t *fields,
                         int depth, long pc);
 
+/* String counterpart for complex string operands: field 0x13 (depth 1) is the
+ * object's name, stored in a fixed 16-byte area at RDFF offset 50 (the area
+ * holds the NUL-terminated name first; a 16-character name fills it with no
+ * terminator). Returns "" when unresolved — a dialogue must not print garbage
+ * for a name it cannot find. */
+const char *dsun_field_resolve_str(void *ud, unsigned object,
+                                   const uint8_t *fields, int depth, long pc);
+
 #endif

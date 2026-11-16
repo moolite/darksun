@@ -30,6 +30,8 @@ HOME=$PWD/scratch XDG_CONFIG_HOME=$PWD/scratch/.config ghidra-analyzeHeadless ..
 | script | purpose |
 |---|---|
 | `DumpAt.java ARGS...` | decompile the function at each address, creating one if Ghidra did not find it |
+| `DisasmAt.java SEG:OFF[+N]` | raw disassembly of N instructions from an address (overlay bytes disassemble fine from the file with `objdump -b binary -m i8086` too) |
+| `BytesAt.java SEG:OFF[+N]` | hex+ascii dump of N raw bytes at an address (how the `INT 3Fh` overlay-thunk tables were identified) |
 | `FindScalar.java HEX...` | every instruction using one of the given immediates, with its function |
 | `FindBytes.java HEX` | byte-pattern search over initialised memory, reporting the containing function |
 | `FindStyle.java` | uses of the GPL print-style operands (`0x62`, `0x73`) |
