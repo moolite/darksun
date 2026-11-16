@@ -362,6 +362,12 @@ static uint8_t sl_region_palette_id(int region)
         return 42;
     if (region == 0x1C)
         return 41;
+    /* 0x2A (the arena): the dialogue band's ink, shade and panel match PAL 41
+     * entries 45 (255,166,0), 17 (32,32,56), 26 (125,125,150) and 25
+     * (113,113,138) exactly. The table happens to agree here, but it is the
+     * hint that is wrong for 0x1A, so the verified id is pinned. */
+    if (region == 0x2A)
+        return 41;
     if (region <= 0 || region >= (int)sizeof(ids))
         return SL_DEFAULT_PALETTE_ID;
     /* A 0 means the game leaves the palette alone, i.e. keeps the one it
