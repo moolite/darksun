@@ -136,24 +136,38 @@ int res_heap_parse(gff_file *f, res_heap *out)
 {
     const gff_chunk *c = gff_find(f, "GFFI", 0);
     const uint8_t *b;
-    uint32_t count;
+    uint32_t count, base, prev_end;
     int i;
     if (!c || c->length < 8)
         return -1;
     b = gff_file_bytes(f) + c->location;
     count = rd_u32(b);
+    base = rd_u32(b + 4);
     if (count == 0 || count > 1024)
         return -1;
-    out->count = (int)count - 1;
+    /* The directory is a list of *end* offsets: entry i is
+     * { u32 size, u32 end } for record i, whose start is the previous entry's
+     * end (record 0 starts at `base`). Only count-1 pairs are stored — the
+     * last record's size is the trailing word. Verified on RGN1C: base 0x1c +
+     * 127 = 0x9b (entry 0's end), and the final end + trailing size lands
+     * exactly on RMAP. Reading {size, start} instead shifts every record by
+     * one and loses the last, which is what this used to do. */
+    if (c->length < 8 + (uint32_t)(count - 1) * 8 + 4)
+        return -1;
+    out->count = (int)count;
     out->entries = (res_heap_entry *)engine_arena_alloc(
         gff_arena(f), (size_t)out->count * sizeof(res_heap_entry), 8);
     if (!out->entries)
         return -1;
-    for (i = 0; i < out->count; i++) {
+    prev_end = base;
+    for (i = 0; i < (int)count - 1; i++) {
         const uint8_t *e = b + 8 + (uint32_t)i * 8;
         out->entries[i].size = rd_u32(e);
-        out->entries[i].off = rd_u32(e + 4);
+        out->entries[i].off = prev_end;
+        prev_end = rd_u32(e + 4);
     }
+    out->entries[count - 1].off = prev_end;
+    out->entries[count - 1].size = rd_u32(b + 8 + (uint32_t)(count - 1) * 8);
     return 0;
 }
 
@@ -173,9 +187,9 @@ int res_palette_load_id(gff_file *region, gff_file *res, const char *kind,
     {
         const uint8_t *d = gff_file_bytes(gff_find(region, kind, id) ? region : res) + c->location;
         for (i = 0; i < 256; i++) {
-            out->r[i] = (uint8_t)(d[i * 3 + 0] << 2);
-            out->g[i] = (uint8_t)(d[i * 3 + 1] << 2);
-            out->b[i] = (uint8_t)(d[i * 3 + 2] << 2);
+            out->r[i] = res_dac8(d[i * 3 + 0]);
+            out->g[i] = res_dac8(d[i * 3 + 1]);
+            out->b[i] = res_dac8(d[i * 3 + 2]);
         }
     }
     return 0;
@@ -204,9 +218,9 @@ int res_palette_load(gff_file *region, gff_file *res, engine_palette *out)
     {
         const uint8_t *d = gff_file_bytes(region ? region : res) + c->location;
         for (i = 0; i < 256; i++) {
-            out->r[i] = (uint8_t)(d[i * 3 + 0] << 2);
-            out->g[i] = (uint8_t)(d[i * 3 + 1] << 2);
-            out->b[i] = (uint8_t)(d[i * 3 + 2] << 2);
+            out->r[i] = res_dac8(d[i * 3 + 0]);
+            out->g[i] = res_dac8(d[i * 3 + 1]);
+            out->b[i] = res_dac8(d[i * 3 + 2]);
         }
     }
     n = 0; (void)n;

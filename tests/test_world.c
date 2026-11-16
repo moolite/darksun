@@ -45,9 +45,12 @@ int main(void)
     w = gpl_world_create(arena, MAP_W, MAP_H);
     assert(w);
     nobjects = region_view_world_fill(view, w);
-    /* ETAB is the event table, not an object list: the fill seeds no objects */
-    assert(nobjects == 0);
-    assert(w->nobjects == 0);
+    /* ETAB is the entity-placement table: every on-grid record becomes an
+     * object; duplicate OJFF ids get synthetic handles. RGN02 has 558
+     * records, 93 of them off-grid staging placements. */
+    assert(nobjects > 0);
+    assert(w->nobjects == nobjects);
+    assert(gpl_world_find_object(w, -248) != NULL); /* a trigger target */
 
     /* the GMAP grid mirrors wall presence as blocked cells */
     blocked = 0;
@@ -76,9 +79,9 @@ int main(void)
         assert(region_view_find_spawn(view, w, NULL, &sy) == 0);
     }
 
-    /* a second fill adds nothing (handles are de-duplicated) */
+    /* a second fill adds nothing (the world records that it was seeded) */
     assert(region_view_world_fill(view, w) == 0);
-    assert(w->nobjects == 0);
+    assert(w->nobjects == nobjects);
     assert(w->nparty <= GPL_WORLD_MAX_PARTY);
 
     /* bad input is rejected */

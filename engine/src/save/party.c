@@ -36,6 +36,7 @@ int ds1_party_parse(const uint8_t *rec, size_t len, ds1_party_record *out)
     out->char_index = char_index;
     out->hp = hp;
     out->psp = psp;
+    out->ac = rec[26];
     memcpy(out->stats, rec + 34, sizeof(out->stats));
     for (i = 0; i < DS1_NAME_LEN - 1 && rec[40 + i]; i++) {
         unsigned char c = rec[40 + i];
@@ -96,6 +97,8 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
         if (!m)
             break;
         snprintf(m->name, sizeof(m->name), "%s", r.name);
+        m->ac = r.ac;
+        memcpy(m->stats, r.stats, sizeof(m->stats));
         m->main = is_main ? 1 : 0;
         added++;
     }
@@ -109,4 +112,44 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
         gpl_world_set_main(w, m->object);
     }
     return added;
+}
+
+int ds1_party_fixture(gpl_world *w)
+{
+    static const struct {
+        const char *name;
+        int hp, ac;
+        uint8_t stats[6];
+    } members[] = {
+        {"Gerakis", 54, 10, {18, 15, 22, 13, 15, 14}},
+        {"K'ratchek", 18, 9, {17, 16, 15, 10, 12, 8}},
+        {"Cermak", 45, 11, {16, 14, 17, 11, 13, 9}},
+        {"Cilla", 7, 8, {12, 18, 9, 16, 15, 17}},
+    };
+    size_t i;
+    int n = (int)(sizeof(members) / sizeof(members[0]));
+
+    if (!w)
+        return -1;
+    for (i = 0; i < (size_t)n; i++) {
+        gpl_party_member *m =
+            gpl_world_add_party(w, DS1_PARTY_HANDLE_BASE - (int32_t)i, 0, 0,
+                                members[i].hp);
+        if (!m)
+            break;
+        snprintf(m->name, sizeof(m->name), "%s", members[i].name);
+        m->ac = members[i].ac;
+        memcpy(m->stats, members[i].stats, sizeof(m->stats));
+        m->main = i == 0 ? 1 : 0;
+    }
+    if (w->nparty > 0) {
+        gpl_party_member *m = gpl_world_main(w);
+        if (!m) {
+            m = &w->party[0];
+            gpl_world_set_main(w, m->object);
+        }
+        if (gpl_world_find_object(w, m->object) == NULL)
+            gpl_world_add_object(w, m->object, 0, 0, m->type);
+    }
+    return w->nparty;
 }

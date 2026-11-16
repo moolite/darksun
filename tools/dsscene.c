@@ -61,8 +61,8 @@ static void scene_stats(const dsun_region_view *v, int vx, int vy, int vw,
 
     for (y = vy; y < vy + vh && y < MAP_H; y++)
         for (x = vx; x < vx + vw && x < MAP_W; x++) {
-            unsigned rec = rmap[y * MAP_W + x];
-            if (rec < (unsigned)v->heap.count) {
+            int rec = RES_RMAP_RECORD(rmap[y * MAP_W + x]);
+            if (rec >= 0 && rec < v->heap.count) {
                 floors++;
                 if (rec < sizeof(seen_tile) / sizeof(seen_tile[0]))
                     seen_tile[rec] = 1;

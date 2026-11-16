@@ -12,7 +12,7 @@
 #include "engine/arena.h"
 #include "engine/gplhost.h"
 
-#define GPL_WORLD_MAX_OBJECTS 256
+#define GPL_WORLD_MAX_OBJECTS 1024
 #define GPL_WORLD_MAX_PARTY 16
 #define GPL_WORLD_MAX_INV 128
 #define GPL_WORLD_MAX_CHUNK_FLAGS 256
@@ -22,6 +22,7 @@ typedef struct gpl_object {
     int32_t x, y;
     int32_t dest_x, dest_y; /* go/goxy destination */
     int32_t target; /* movement-order target */
+    int16_t zpos;   /* vertical nudge from the ETAB placement */
     uint8_t type;
     uint8_t flags;
     uint8_t state;
@@ -48,7 +49,9 @@ typedef struct gpl_party_member {
     uint8_t type;
     uint8_t flags;
     int hp;
-    uint8_t main; /* the character shown and driven outside combat */
+    int ac;
+    uint8_t stats[6]; /* str, dex, con, int, wis, cha */
+    uint8_t main;     /* the character shown and driven outside combat */
     char name[GPL_WORLD_NAME_LEN];
 } gpl_party_member;
 
@@ -68,6 +71,7 @@ typedef struct gpl_world {
 
     gpl_object objects[GPL_WORLD_MAX_OBJECTS];
     int nobjects;
+    int map_filled; /* region_view_world_fill already seeded this world */
     gpl_party_member party[GPL_WORLD_MAX_PARTY];
     int nparty;
     gpl_inv_slot inv[GPL_WORLD_MAX_INV];

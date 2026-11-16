@@ -123,7 +123,9 @@ int region_view_preload(dsun_region_view *v)
             max_bmp = c->id;
     }
 
-    /* heap tiles: bottom-up like all TILE/WALL bitmaps */
+    /* heap tiles: unlike the WALL/BMP resources these are stored top-down —
+     * decoding them bottom-up draws every floor tile upside down (verified
+     * against a game screen: RGN1C matches at 2155 windows only top-down) */
     if (v->heap.count > 0) {
         v->tiles = (res_bitmap *)engine_arena_alloc(
             arena, sizeof(res_bitmap) * (size_t)v->heap.count, 8);
@@ -138,7 +140,7 @@ int region_view_preload(dsun_region_view *v)
             tmp.location = v->heap.entries[i].off;
             tmp.length = heap_record_len(v, i);
             memcpy(tmp.kind, "TILE", 5);
-            if (res_bitmap_decode_ex(v->rgn, &tmp, &v->tiles[i], 1) == 0) {
+            if (res_bitmap_decode_ex(v->rgn, &tmp, &v->tiles[i], 0) == 0) {
                 v->tile_ok[i] = 1;
                 v->ntile++;
             }
@@ -211,6 +213,8 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
 
     if (!v || !w || !v->rgn || !v->gmap)
         return -1;
+    if (w->map_filled)
+        return 0;
     /* RMAP and GMAP are 128x98 byte grids (12,544 bytes): vertical coherence
      * at that stride is far better than at 112x112, so the world follows it. */
     gw = w->width < MAP_W ? w->width : MAP_W;
@@ -234,10 +238,43 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
         }
     }
 
-    /* ETAB is the region's event table (id, map index, event type, heap byte,
-     * region constant), not an object list, so it must not seed world objects.
-     * The real object source is still being recovered. Party members come from
-     * DARKRUN.GFF (engine/save.h, ds1_party_load). */
+    /* ETAB is the region's entity-placement table (OpenDS region-formats):
+     * 8-byte records {s16 x px, s16 y px, s8 z offset, u8 flags, s16 object
+     * id}. DS1 object ids are negative; abs(id) is the OJFF sprite record.
+     * Several placements may share one OJFF id (arena spectators), so the
+     * first instance keeps the ETAB id as its GPL handle (triggers bind to
+     * it) and duplicates get a synthetic handle. Placements outside the
+     * 128x98 grid are off-grid staging entries and are skipped (DS1 RGN02
+     * carries 93 of them). */
+    if (v->etab && v->etab_len >= 8) {
+        const uint8_t *e = gff_file_bytes(v->rgn) + v->etab_off;
+        uint32_t n = v->etab_len / 8, k;
+        for (k = 0; k < n; k++) {
+            const uint8_t *r = e + (size_t)k * 8;
+            int32_t px = rd_s16(r);
+            int32_t py = rd_s16(r + 2);
+            int32_t template_id = rd_s16(r + 6);
+            int32_t handle = template_id;
+            int tx, ty;
+            gpl_object *o;
+            if (template_id == 0 || px < 0 || py < 0)
+                continue;
+            tx = px / TILE;
+            ty = py / TILE;
+            if (tx >= gw || ty >= gh)
+                continue;
+            while (gpl_world_find_object(w, handle))
+                handle = (int32_t)(0x40000000u + k);
+            o = gpl_world_add_object(w, handle, tx, ty, 0);
+            if (!o)
+                break;
+            o->sprite = template_id < 0 ? -template_id : template_id;
+            o->flags = r[5];
+            o->zpos = (int8_t)r[4];
+            added++;
+        }
+    }
+    w->map_filled = 1;
     return added;
 }
 
@@ -253,12 +290,13 @@ int region_view_find_spawn(const dsun_region_view *v, const gpl_world *w,
     cy = w->height / 2;
     for (ty = 0; ty < w->height; ty++)
         for (tx = 0; tx < w->width; tx++) {
-            uint8_t rec;
+            int rec;
             long d;
             if (tx >= MAP_W || ty >= MAP_H)
                 continue;
-            rec = gff_file_bytes(v->rgn)[v->rmap->location + ty * MAP_W + tx];
-            if (rec >= (uint32_t)v->heap.count)
+            rec = RES_RMAP_RECORD(
+                gff_file_bytes(v->rgn)[v->rmap->location + ty * MAP_W + tx]);
+            if (rec < 0 || rec >= v->heap.count)
                 continue; /* no floor record there */
             if (!gpl_world_walkable(w, tx, ty))
                 continue;
@@ -285,11 +323,54 @@ static int fill_palette(const gff_file *f, const gff_chunk *c, engine_palette *o
         return -1;
     d = gff_file_bytes(f) + c->location;
     for (i = 0; i < 256; i++) {
-        out->r[i] = (uint8_t)(d[i * 3 + 0] << 2);
-        out->g[i] = (uint8_t)(d[i * 3 + 1] << 2);
-        out->b[i] = (uint8_t)(d[i * 3 + 2] << 2);
+        out->r[i] = res_dac8(d[i * 3 + 0]);
+        out->g[i] = res_dac8(d[i * 3 + 1]);
+        out->b[i] = res_dac8(d[i * 3 + 2]);
     }
     return 0;
+}
+
+/* Which GPLDATA `PAL ` chunk each region draws with.
+ *
+ * Verified against screen captures (exact palette-entry correspondence, not
+ * eyeballing), because the selector itself is still unknown:
+ *
+ *   0x1C prison  — floor ramp 101..105 equals PAL 41, uniquely among the 45
+ *                  GPLDATA blocks and the RESOURCE CPAL/PAL tables
+ *   0x1A outside — sand ramp 105..111 equals PAL 42, uniquely
+ *
+ * The palettes are per-area variants of the same art, so each area needs its
+ * own entry; add one whenever a capture of a new area turns up.
+ *
+ * The fallback below is the 46-byte table at DSUN.EXE 0x4ca20 (index = region
+ * number, value = PAL id, 0 = "keep the palette"), used only as a hint: it is
+ * right for 0x1C (41) but wrong for 0x1A (says 2, which renders the desert
+ * bright yellow), so it is a lead, not an answer. */
+#define SL_DEFAULT_PALETTE_ID 39
+
+static uint8_t sl_region_palette_id(int region)
+{
+    static const uint8_t ids[46] = {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 19, 2,
+        2, 4, 5, 6, 8, 8, 8, 20, 21, 5, 19,
+        14, 22, 5, 17, 2, 30, 41, 44, 40, 40, 40,
+        40, 40, 41, 44, 40, 40, 40, 5, 5, 41, 23,
+        23, 14,
+    };
+    /* verified against captures — these win over the table */
+    if (region == 0x1A)
+        return 42;
+    if (region == 0x1C)
+        return 41;
+    if (region <= 0 || region >= (int)sizeof(ids))
+        return SL_DEFAULT_PALETTE_ID;
+    /* A 0 means the game leaves the palette alone, i.e. keeps the one it
+     * started with — PAL 39, which renders the early outdoor regions (2, 3, 5)
+     * sand. Falling through to PAL/<region number> instead (what this used to
+     * do) gave the arena a lavender background. */
+    if (ids[region] == 0)
+        return SL_DEFAULT_PALETTE_ID;
+    return ids[region];
 }
 
 int region_view_palette(const dsun_region_view *v, int cp_id,
@@ -303,8 +384,15 @@ int region_view_palette(const dsun_region_view *v, int cp_id,
     c = gff_find(v->rgn, "PAL", 0);
     if (c && fill_palette(v->rgn, c, out) == 0)
         return 0;
-    /* SL keeps one palette per region in GPLDATA: PAL/<region number> */
+    /* SL: the area's palette, GPLDATA PAL/<id from the DSUN.EXE area table> */
     if (v->gpl && v->region_number > 0) {
+        int pid = sl_region_palette_id(v->region_number);
+        if (pid > 0) {
+            c = gff_find(v->gpl, "PAL", pid);
+            if (c && fill_palette(v->gpl, c, out) == 0)
+                return 0;
+        }
+        /* fallback: some regions may key the palette by region number */
         c = gff_find(v->gpl, "PAL", v->region_number);
         if (c && fill_palette(v->gpl, c, out) == 0)
             return 0;
@@ -373,10 +461,10 @@ void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
             continue;
         /* anchor at the tile's bottom-centre, like the ETAB records */
         sx = o->x * TILE + TILE / 2 - sp.xoff - vx * TILE;
-        sy = o->y * TILE + TILE - sp.yoff - vy * TILE;
+        sy = o->y * TILE + TILE - sp.yoff - o->zpos - vy * TILE;
         if (sx + sp.bm.w <= 0 || sy + sp.bm.h <= 0 || sx >= fw || sy >= fh)
             continue;
-        blit(frame, fw, fh, &sp.bm, sx, sy, 0);
+        blit(frame, fw, fh, &sp.bm, sx, sy, (o->flags & 0x80) != 0);
     }
 }
 
@@ -391,11 +479,12 @@ void region_view_render_layers(const dsun_region_view *v, uint8_t *frame,
     for (ty = 0; (layers & REGION_RENDER_FLOORS) && ty * TILE < fh; ty++) {
         for (tx = 0; tx * TILE < fw; tx++) {
             uint32_t mx = (uint32_t)(vx + tx), my = (uint32_t)(vy + ty);
-            uint8_t rec;
+            int rec;
             if (mx >= MAP_W || my >= MAP_H)
                 continue;
-            rec = gff_file_bytes(v->rgn)[v->rmap->location + my * MAP_W + mx];
-            if (rec >= (uint32_t)v->heap.count || !v->tile_ok[rec])
+            rec = RES_RMAP_RECORD(
+                gff_file_bytes(v->rgn)[v->rmap->location + my * MAP_W + mx]);
+            if (rec < 0 || rec >= v->heap.count || !v->tile_ok[rec])
                 continue;
             blit(frame, fw, fh, &v->tiles[rec], tx * TILE, ty * TILE, 0);
         }

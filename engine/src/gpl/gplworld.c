@@ -285,8 +285,15 @@ static long w_place(void *ud, int32_t object, long x, long y)
 {
     gpl_world *w = world_of(ud);
     gpl_object *o = find_obj(w, object);
-    if (!o)
-        return 0;
+    if (!o) {
+        /* MVP placement: scripts place save-side actors that the region ETAB
+         * does not carry; create the missing object at the requested tile. */
+        if (object == 0 || x < 0 || y < 0 || x >= w->width || y >= w->height)
+            return 0;
+        o = gpl_world_add_object(w, object, (int)x, (int)y, 0);
+        if (!o)
+            return 0;
+    }
     o->x = (int32_t)x;
     o->y = (int32_t)y;
     return 1;
@@ -334,7 +341,12 @@ static long w_spawn(void *ud, int32_t object, long x, long y)
     int32_t id = 0x1000 + w->nobjects;
     gpl_object *o = gpl_world_add_object(w, id, (int)x, (int)y,
                                          tmpl ? tmpl->type : 0);
-    return o ? 1 : 0;
+    if (!o)
+        return 0;
+    o->sprite = object < 0 ? -object : object; /* template OJFF sprite */
+    if (tmpl)
+        o->flags = tmpl->flags;
+    return 1;
 }
 
 static long w_party_update(void *ud, int32_t object, long mode)
@@ -523,6 +535,33 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
             return 1;
         }
         break;
+    case 0x25: { /* clone template,count,x,y[,flags...] */
+        int32_t template_id;
+        int count, i, x, y;
+        if (n < 1)
+            break;
+        template_id = (int32_t)p[0];
+        count = n >= 2 ? (int)p[1] : 1;
+        x = n >= 3 ? (int)p[2] : 0;
+        y = n >= 4 ? (int)p[3] : 0;
+        if (template_id == 0 || count < 1)
+            break;
+        for (i = 0; i < count; i++) {
+            gpl_object *c = gpl_world_add_object(
+                w, 0x20000000 + w->nobjects, x, y, 0);
+            if (!c)
+                return 0;
+            c->sprite = template_id < 0 ? -template_id : template_id;
+        }
+        return 1;
+    }
+    case 0x1B: /* runtime inlos registration */
+    case 0x1C: /* runtime notinlos registration */
+    case 0x6F: /* runtime noorders registration */
+    case 0x1D: /* clear line of sight */
+        /* accepted and recorded by the app's service log; arming runtime
+         * triggers is left for a later pass */
+        return 1;
     case 0x3D: /* readorders object */
         o = find_obj(w, (int32_t)p[0]);
         return o ? (long)o->order : 0;

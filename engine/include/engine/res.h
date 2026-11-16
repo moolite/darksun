@@ -19,6 +19,15 @@ typedef struct res_bitmap {
     uint8_t *px; /* palette indices, top-down, arena-owned */
 } res_bitmap;
 
+/* VGA 6-bit DAC value -> the 8-bit value the hardware shows. The DAC's 6 bits
+ * become the top 6, with the top 2 bits repeated at the bottom, which is what
+ * the game's screen really looks like (plain `<< 2` is up to 3 levels dark —
+ * verified against a game screen, see wiki/formats/palettes.md). */
+static inline uint8_t res_dac8(uint8_t v)
+{
+    return (uint8_t)((v << 2) | (v >> 4));
+}
+
 /* Decode frame 0 of a TILE/WALL/BMP chunk (bitmap container:
  * { u32 size, u16 frame_count, u32 frame_offsets[], frames } with each
  * frame { u16 w, u16 h, DS1-RLE rows }. Returns 0 on success. */
@@ -39,6 +48,12 @@ typedef struct res_heap {
     int count;
 } res_heap;
 int res_heap_parse(gff_file *f, res_heap *out);
+
+/* RMAP floor cells hold *1-based* record ids (0 never occurs in the shipped
+ * data, and the maximum equals the record count), so the heap index is
+ * value - 1. Verified against a game screen: with the 0-based reading the
+ * prison floor drew record+2 and looked like brick instead of sand. */
+#define RES_RMAP_RECORD(v) ((int)(v) - 1)
 
 /* Palette: region's own PAL chunk (DS2), else RESOURCE.GFF's CPAL 200 /
  * lowest PAL (DS1). res_f may be the region or RESOURCE; pass both when

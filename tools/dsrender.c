@@ -133,8 +133,9 @@ int main(int argc, char **argv)
             res_bitmap bm;
             if (mx >= MAP_W || my >= MAP_H)
                 continue;
-            rec = gff_file_bytes(rgn)[rmap->location + my * MAP_W + mx];
-            if (rec >= (uint32_t)heap.count)
+            rec = RES_RMAP_RECORD(
+                gff_file_bytes(rgn)[rmap->location + my * MAP_W + mx]);
+            if (rec < 0 || rec >= (int)heap.count)
                 continue;
             tmp.location = heap.entries[rec].off;
             tmp.length = heap.entries[rec].size;

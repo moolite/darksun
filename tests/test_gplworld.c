@@ -230,6 +230,38 @@ int main(void)
         assert(gpl_world_combat_place(NULL) == -1);
     }
 
+    /* --- scene actions: place creates, spawn carries a sprite, clone, and
+     * runtime trigger registration is accepted --- */
+    assert(h.request(h.ud, 17, -8302, 14, 65) == 1);
+    {
+        gpl_object *p = gpl_world_find_object(w, -8302);
+        assert(p && p->x == 14 && p->y == 65 && p->sprite == 8302);
+    }
+    {
+        int before = w->nobjects, i, found = 0;
+        assert(h.request(h.ud, 7, -2039, 59, 15) == 1);
+        assert(w->nobjects == before + 1);
+        for (i = 0; i < w->nobjects; i++)
+            if (w->objects[i].sprite == 2039 && w->objects[i].x == 59 &&
+                w->objects[i].y == 15)
+                found = 1;
+        assert(found);
+    }
+    {
+        int before = w->nobjects;
+        vals[0] = -1269;
+        vals[1] = 2;
+        vals[2] = 0;
+        vals[3] = 2;
+        assert(h.service(h.ud, 0x25, vals, 4) == 1);
+        assert(w->nobjects == before + 2);
+        assert(w->objects[w->nobjects - 1].sprite == 1269);
+    }
+    vals[0] = 6598;
+    vals[1] = 5;
+    vals[2] = 0;
+    assert(h.service(h.ud, 0x6F, vals, 3) == 1);
+
     engine_arena_destroy(a);
     printf("test_gplworld: OK\n");
     return 0;

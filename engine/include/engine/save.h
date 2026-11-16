@@ -33,6 +33,7 @@ typedef struct ds1_party_record {
     int32_t id;   /* GPL object handle (-32000 - char_index) */
     int char_index;
     int hp, psp;
+    int ac;
     uint8_t stats[6]; /* str, dex, con, int, wis, cha */
     char name[DS1_NAME_LEN]; /* NUL-terminated within the 18 bytes */
 } ds1_party_record;
@@ -51,5 +52,11 @@ int ds1_party_main_index(gff_file *darkrun);
  * added, 0 when the file has no SAVE/5 block (the placeholder written before
  * the first save), -1 on bad arguments. */
 int ds1_party_load(gff_file *darkrun, gpl_world *w);
+
+/* Seed a deterministic four-member party when no save exists (the shipped
+ * DARKRUN.GFF is a placeholder before the first save). The records follow
+ * the live-save values documented in wiki/formats/saves.md. Returns the
+ * number of members added, -1 on bad arguments. */
+int ds1_party_fixture(gpl_world *w);
 
 #endif

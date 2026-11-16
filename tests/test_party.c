@@ -93,6 +93,28 @@ int main(void)
     assert(ds1_party_load(NULL, NULL) == -1);
     assert(ds1_party_main_index(NULL) == -1);
 
+    /* the no-save fixture seeds four members and places the main character */
+    {
+        engine_arena *a = engine_arena_create(8 * 1024 * 1024);
+        gpl_world *w;
+        int n;
+        assert(a);
+        w = gpl_world_create(a, 16, 16);
+        assert(w);
+        n = ds1_party_fixture(w);
+        assert(n == 4 && w->nparty == 4);
+        assert(strcmp(w->party[0].name, "Gerakis") == 0);
+        assert(w->party[0].object == DS1_PARTY_HANDLE_BASE);
+        assert(w->party[3].object == DS1_PARTY_HANDLE_BASE - 3);
+        {
+            gpl_party_member *mainp = gpl_world_main(w);
+            assert(mainp == &w->party[0]);
+            assert(gpl_world_find_object(w, mainp->object) != NULL);
+        }
+        assert(ds1_party_fixture(NULL) == -1);
+        engine_arena_destroy(a);
+    }
+
     /* the placeholder DARKRUN.GFF (no SAVE/5) yields no party */
     {
         const char *sl = getenv("DARKSUN_SL");
