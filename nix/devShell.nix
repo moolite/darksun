@@ -18,6 +18,10 @@ pkgs: {
     sdl3.dev
     xvfb
 
+    # reverse engineering of DSUN.EXE: ghidra-analyzeHeadless plus the
+    # scripts in tools/ghidra/ (see tools/ghidra/README.md)
+    ghidra
+
     # DOSBox-X (SDL2) built with the internal debugger + heavy debug.
     # Correct configure switch is --enable-debug[=heavy] (NOT --enable-debugger).
     # This also compiles the upstream debugger MCP control server
