@@ -78,16 +78,60 @@ the engine numbering and the save schema are the same record.
   `1010..1652`/`2000..2646` pages, confirming the schema *is* the source the
   runtime table is built from.
 
+## The bytecode fetch (found statically — file `0xc5d7..0xc656`)
+
+The interpreter's operand readers, in the evaluator's own module:
+
+| addr (file) | role |
+|---|---|
+| `0xc619` | `fetch_byte()`: `byte[far[VM:0x255] + word[VM:0x295 + word[VM:0x192]*2] + word[VM:0x193]]` |
+| `0xc5f8` | `pop_byte()` = fetch + advance (`0xbe38` bumps the pc) |
+| `0xc5d7` | `pop_u16()` = two pops, **big-endian** (`shl 8; add`) — matches our engine |
+
+VM = linked `0x3781` / runtime `0x3FA5`. Live values (intro save): chunk
+pool `0x72F1:0004`, globals at `+0x35F..0x369` = `(521, 0, 3, 3, 47, 0)` —
+the special-id cases return these (e.g. `47` = entity slot 47, a type-1
+slot). This is why CPU logs never caught chunk-segment reads with the
+operands `0x753x`: the pool pointer lives in the VM block and the fetch is
+`es:(bx)` off that.
+
+## Live verification (party record, save slot 1)
+
+`get_field` on the party (type 2, slots 0–3, records at `0x77BD4+0x3A*sub`):
+
+| field | offset | live value | saves.md |
+|---:|---:|---|---|
+| `0x49` | +2 | **27** | psp (Gerakis PSP 27) ✓ |
+| `0x46` | +8 | 518 | ready/weapon index ✓ |
+| `0x4a` | +0xC | **9999** | pack = none ✓ |
+| `0x5f` | +0x20 | 7 | — |
+| `0x06` | +0x14 | 0 | — |
+
+Type-3 records (pool `0x78E74`, 25 B) are **items with inline names**:
+`"Sling\0te\NAMEIX\*.oda"`, `"Staff Sling"`, `"Bow"`, `"Great Axe"` —
+name first, sprite path after.
+
+The party *name* sits inline at type-2 record **+0x28** (Gerakis at
+`0x77BD4+0x28 = 0x77BFC`), but the offset table has **no `0x13` row for
+type 2** — so the `.13` name read for special ids does *not* go through
+`get_field`; it has its own handler (open below).
+
 ## Open
 
-- [ ] The builder that fills `0x4CB4`/`0x537A` from the GFF struct table
-      (BSS stores elude immediate-search; find the GFF-schema parse call).
-- [ ] Type identification for the arena slots `0x8025+` (type 1? via which
-      name path — type rows 1/2 have no `0x13` entry; the name may resolve
-      through the special-id or positive-id path).
-- [ ] `convert()` at file `0xda28` (tcode < 0x10 post-processing).
-- [ ] Engine adoption: our numeric resolver can use these tables once the
-      world models entity slots/records.
+- [ ] The special-id table (CS-relative `0x30A6` in the evaluator's module,
+      6 ids + 6-word jump table) is **BSS with relocated jump offsets** —
+      not in the file, and the runtime segment base of the evaluator's
+      module is still unknown (Ghidra force-created `173a:0000`; its real
+      segment boundary is elsewhere). Find via a runtime search for the
+      six ascending jump words near the module, or by walking callers.
+- [ ] The `.13` (name) path for special ids / party records (inline name at
+      type-2 +0x28; separate handler suspected).
+- [ ] The builder that fills `0x4CB4`/`0x537A` from the GFF struct table.
+- [ ] `0xda28` = entity-slot **allocator** (sets `ctx:0xC36/0xC37` from the
+      global next-slot counter at `0x5378`) — not a value converter; the
+      tcode<0x10 post-processing in the getter's tail still unidentified.
+- [ ] Engine adoption: numeric fields for the fight scripts via the type-2
+      map (party combat records — our fixture already carries the data).
 
 ## Address maps
 
