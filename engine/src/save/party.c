@@ -9,6 +9,12 @@ static int32_t rd_s16(const uint8_t *b)
     return (int16_t)((uint32_t)b[0] | ((uint32_t)b[1] << 8));
 }
 
+static void wr16(uint8_t *b, int v)
+{
+    b[0] = (uint8_t)(v & 0xff);
+    b[1] = (uint8_t)((unsigned)v >> 8);
+}
+
 int ds1_party_parse(const uint8_t *rec, size_t len, ds1_party_record *out)
 {
     int32_t hp, psp, char_index, id;
@@ -99,6 +105,10 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
         snprintf(m->name, sizeof(m->name), "%s", r.name);
         m->ac = r.ac;
         memcpy(m->stats, r.stats, sizeof(m->stats));
+        /* keep the raw record: complex operands read party fields through it
+         * (engine's field type 2, wiki/exe/gpl-field-resolver.md) */
+        memcpy(m->combat, b + i * DS1_COMBAT_RECORD_SIZE,
+               DS1_COMBAT_RECORD_SIZE);
         m->main = is_main ? 1 : 0;
         added++;
     }
@@ -120,11 +130,12 @@ int ds1_party_fixture(gpl_world *w)
         const char *name;
         int hp, ac;
         uint8_t stats[6];
+        int psp; /* 0 = not recorded in the wiki's save decode */
     } members[] = {
-        {"Gerakis", 54, 10, {18, 15, 22, 13, 15, 14}},
-        {"K'ratchek", 18, 9, {17, 16, 15, 10, 12, 8}},
-        {"Cermak", 45, 11, {16, 14, 17, 11, 13, 9}},
-        {"Cilla", 7, 8, {12, 18, 9, 16, 15, 17}},
+        {"Gerakis", 54, 10, {18, 15, 22, 13, 15, 14}, 27},
+        {"K'ratchek", 18, 9, {17, 16, 15, 10, 12, 8}, 0},
+        {"Cermak", 45, 11, {16, 14, 17, 11, 13, 9}, 0},
+        {"Cilla", 7, 8, {12, 18, 9, 16, 15, 17}, 0},
     };
     size_t i;
     int n = (int)(sizeof(members) / sizeof(members[0]));
@@ -140,6 +151,23 @@ int ds1_party_fixture(gpl_world *w)
         snprintf(m->name, sizeof(m->name), "%s", members[i].name);
         m->ac = members[i].ac;
         memcpy(m->stats, members[i].stats, sizeof(m->stats));
+        /* synthesize the 58-byte combat record at the save-schema offsets so
+         * party field reads resolve (names/docs: wiki/formats/saves.md; the
+         * PSP is the one verified live: Gerakis 27) */
+        {
+            uint8_t *r = m->combat;
+            memset(r, 0, GPL_COMBAT_RECORD_LEN);
+            wr16(r + 0, members[i].hp);
+            wr16(r + 2, members[i].psp);
+            wr16(r + 4, (int)i);
+            wr16(r + 6, DS1_PARTY_HANDLE_BASE - (int)i);
+            wr16(r + 8, 9999);  /* ready item: none */
+            wr16(r + 10, 9999); /* weapon: none */
+            wr16(r + 12, 9999); /* pack: none */
+            r[26] = (uint8_t)members[i].ac;
+            memcpy(r + 34, members[i].stats, 6);
+            strncpy((char *)r + 40, members[i].name, DS1_NAME_LEN - 1);
+        }
         m->main = i == 0 ? 1 : 0;
     }
     if (w->nparty > 0) {

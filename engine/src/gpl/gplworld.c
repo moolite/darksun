@@ -153,6 +153,21 @@ gpl_party_member *gpl_world_main(gpl_world *w)
     return NULL;
 }
 
+gpl_party_member *gpl_world_party_for_object(gpl_world *w, unsigned object)
+{
+    unsigned slot = object & 0x7fffu;
+    int i;
+    if (!w)
+        return NULL;
+    for (i = 0; i < w->nparty; i++) {
+        if (slot == 37u + (unsigned)i)
+            return &w->party[i];
+        if ((int16_t)object == -32000 - i)
+            return &w->party[i];
+    }
+    return NULL;
+}
+
 int gpl_world_combat_place(gpl_world *w)
 {
     int i, placed = 0;

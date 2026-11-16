@@ -217,6 +217,16 @@ int main(void)
         assert(gpl_world_main(w2) == &w2->party[0]);
         assert(w2->party[1].main == 0); /* exactly one main */
 
+        /* complex-operand objects resolve to party members: arena slots
+         * 0x8025+i (scripts) and save handles 0x8300+i (u16 of -32000-i) */
+        assert(gpl_world_party_for_object(w2, 0x8025) == &w2->party[0]);
+        assert(gpl_world_party_for_object(w2, 0x8026) == &w2->party[1]);
+        assert(gpl_world_party_for_object(w2, 0x8300) == &w2->party[0]);
+        assert(gpl_world_party_for_object(w2, 0x82ff) == &w2->party[1]);
+        assert(gpl_world_party_for_object(w2, 0x8000) == NULL);
+        assert(gpl_world_party_for_object(w2, 0x8027) == NULL);
+        assert(gpl_world_party_for_object(NULL, 0x8025) == NULL);
+
         /* outside combat the party has no positions; combat places all */
         assert(gpl_world_find_object(w2, -32000) == NULL);
         assert(gpl_world_find_object(w2, -32001) == NULL);

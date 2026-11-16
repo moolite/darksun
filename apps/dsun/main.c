@@ -17,6 +17,7 @@
 #include "engine/debug.h"
 #include "engine/engine.h"
 #include "engine/field.h"
+#include "engine/fieldmap.h"
 #include "engine/fonts.h"
 #include "engine/uiart.h"
 #include "engine/uiwidget.h"
@@ -101,10 +102,19 @@ static long app_service(void *ud, unsigned opcode, const long *params,
 /* Field reads are counted so the resolver's use is observable in a run. */
 static long field_reads;
 
+/* Numeric fields. Party-bound objects read the decoded type-2 field map off
+ * their 58-byte combat record (wiki/exe/gpl-field-resolver.md); everything
+ * else keeps the RDFF candidate resolver. */
 static long app_field(void *ud, unsigned object, const uint8_t *fields,
                       int depth, long pc)
 {
+    gpl_party_member *m;
     field_reads++;
+    m = depth == 1 ? gpl_world_party_for_object(APP_WORLD, object)
+                    : NULL;
+    if (m)
+        return dsun_field_read(m->combat, GPL_COMBAT_RECORD_LEN,
+                               DSUN_FIELD_TYPE_COMBAT, fields[0]);
     return dsun_field_resolve(ud, object, fields, depth, pc);
 }
 
@@ -117,13 +127,10 @@ static long app_field(void *ud, unsigned object, const uint8_t *fields,
 static const char *app_strfield(void *ud, unsigned object,
                                 const uint8_t *fields, int depth, long pc)
 {
-    if (depth == 1 && fields[0] == 0x13 && APP_WORLD) {
-        unsigned slot = object & 0x7fffu;
-        int i;
-        for (i = 0; i < APP_WORLD->nparty; i++)
-            if (slot == 37u + (unsigned)i && APP_WORLD->party[i].name[0])
-                return APP_WORLD->party[i].name;
-    }
+    gpl_party_member *m =
+        depth == 1 ? gpl_world_party_for_object(APP_WORLD, object) : NULL;
+    if (m && fields[0] == 0x13 && m->name[0])
+        return m->name;
     return dsun_field_resolve_str(ud, object, fields, depth, pc);
 }
 

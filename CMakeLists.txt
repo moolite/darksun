@@ -17,6 +17,7 @@ add_library(darksun
     engine/src/gpl/gplhost.c
     engine/src/gpl/gplworld.c
     engine/src/gpl/fieldres.c
+    engine/src/gpl/fieldmap.c
     engine/src/ui/ui.c
     engine/src/ui/font.c
     engine/src/ui/fonts/anvil.c
@@ -116,6 +117,10 @@ add_test(NAME actors COMMAND test_actors)
 add_executable(test_field tests/test_field.c)
 target_link_libraries(test_field PRIVATE darksun)
 add_test(NAME field COMMAND test_field)
+
+add_executable(test_fieldmap tests/test_fieldmap.c)
+target_link_libraries(test_fieldmap PRIVATE darksun)
+add_test(NAME fieldmap COMMAND test_fieldmap)
 
 add_executable(test_party tests/test_party.c)
 target_link_libraries(test_party PRIVATE darksun)

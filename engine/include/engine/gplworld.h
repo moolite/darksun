@@ -44,6 +44,12 @@ enum {
 
 #define GPL_WORLD_NAME_LEN 18
 
+/* The party's 58-byte combat record (the engine's field type 2; the same
+ * bytes as SAVE/5, wiki/formats/saves.md). Complex operands read party
+ * fields through this record via the decoded field tables
+ * (wiki/exe/gpl-field-resolver.md). */
+#define GPL_COMBAT_RECORD_LEN 58
+
 typedef struct gpl_party_member {
     int32_t object;
     uint8_t type;
@@ -53,6 +59,7 @@ typedef struct gpl_party_member {
     uint8_t stats[6]; /* str, dex, con, int, wis, cha */
     uint8_t main;     /* the character shown and driven outside combat */
     char name[GPL_WORLD_NAME_LEN];
+    uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */
 } gpl_party_member;
 
 typedef struct gpl_inv_slot {
@@ -112,6 +119,13 @@ gpl_party_member *gpl_world_add_party(gpl_world *w, int32_t object,
  * Returns NULL when unset. */
 gpl_party_member *gpl_world_set_main(gpl_world *w, int32_t object);
 gpl_party_member *gpl_world_main(gpl_world *w);
+
+/* Resolve a GPL object operand to a party member. Two spellings reach the
+ * same member: the arena combatant slots the intro scripts use
+ * (0x8025 + i, RDFF templates 37 + i that the party binds to — verified
+ * live) and the save-side handles -32000 - i (0x8300 + i as the scripts'
+ * u16). Returns NULL for objects that are not party members. */
+gpl_party_member *gpl_world_party_for_object(gpl_world *w, unsigned object);
 
 /* Combat placement: give every party member a map object (they only have
  * positions during combat). Returns the number of objects created, or -1 on

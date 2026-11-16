@@ -105,6 +105,19 @@ int main(void)
         assert(n == 4 && w->nparty == 4);
         assert(strcmp(w->party[0].name, "Gerakis") == 0);
         assert(w->party[0].object == DS1_PARTY_HANDLE_BASE);
+        /* the synthesized 58-byte combat record: fields the scripts read
+         * resolve through the decoded type-2 map (dsun_field_read) */
+        {
+            const uint8_t *r = w->party[0].combat;
+            assert((r[0] | (r[1] << 8)) == 54);        /* hp */
+            assert((r[2] | (r[3] << 8)) == 27);        /* psp (verified) */
+            assert((int16_t)(r[6] | (r[7] << 8)) == -32000); /* handle */
+            assert((r[8] | (r[9] << 8)) == 9999);      /* ready: none */
+            assert((r[12] | (r[13] << 8)) == 9999);    /* pack: none */
+            assert(r[26] == 10);                       /* ac */
+            assert(memcmp(r + 34, w->party[0].stats, 6) == 0);
+            assert(strcmp((const char *)r + 40, "Gerakis") == 0);
+        }
         assert(w->party[3].object == DS1_PARTY_HANDLE_BASE - 3);
         {
             gpl_party_member *mainp = gpl_world_main(w);

@@ -19,7 +19,7 @@
 #include "engine/gff.h"
 #include "engine/gplworld.h"
 
-#define DS1_COMBAT_RECORD_SIZE 58
+#define DS1_COMBAT_RECORD_SIZE GPL_COMBAT_RECORD_LEN
 #define DS1_PARTY_HANDLE_BASE (-32000)
 #define DS1_NAME_LEN 18
 
