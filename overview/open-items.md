@@ -60,7 +60,9 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 30/30):
 Still open: the arena encounter's original start trigger (the MVP starts the
 fight when the party steps into y<=12 after the intro); `noorders` semantics
 (fired once at scene start); runtime trigger registrations are accepted and
-logged but not armed; the party-name field read is blank; the 0x2A palette
+logged but not armed; the party-name field read is blank because object-field
+*string* operands are unresolved (the `RDFF` field numbering is undecoded —
+see [Objects](../formats/objects.md)); the 0x2A palette
 is still on the default; combat formulas are placeholders; the interface's
 `WIND`/`BUTN`/`EBOX` frame art is decoded but not yet drawn (panels are still
 primitives) and the screen layout that places those widgets is EXE-side, not

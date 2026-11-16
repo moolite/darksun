@@ -55,6 +55,7 @@ showed. That is much stricter than comparing dominant colours.
 |---|---|---:|---|
 | `0x1C` | prison | **41** | floor ramp 101..105 agrees, uniquely among all 45 blocks + RESOURCE `CPAL 200/300`, `PAL 1000/1001` |
 | `0x1A` | outside | **42** | sand ramp 105..111 `(190,130,109)…(255,227,203)` agrees, uniquely |
+| `0x2A` | arena | **41** | the dialogue band: ink `(255,166,0)`, shade `(32,32,56)`, panel face `(125,125,150)` and shadow `(113,113,138)` are exactly PAL 41 entries 45, 17, 26 and 25 |
 | `0x02`..`0x08` | early outdoor | **39** (default) | renders sand `(154,138,121)`; every other candidate is orange, lavender or magenta |
 
 `engine/src/map/region.c` holds the verified entries in
