@@ -50,7 +50,7 @@ cases — look like `{label:4s, type:u32, count:u32, off:u32, size:u32}` where
 | `TILE` | tail parse ambiguous | presumably off `0x1c` (payload start), size ~`0x163cc` |
 
 So a region file = `TILE` (map tiles) + `RMAP` + `GMAP` (two map layers? 12,544
-bytes each = ?) + `ETAB` (event/table?) + `GFFI` (region metadata), described by
+bytes each = ?) + `ETAB` (entity placements) + `GFFI` (region metadata), described by
 a field directory at the end.
 
 ### CHARSAVE (SL) — ambiguous, key test case

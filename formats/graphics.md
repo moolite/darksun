@@ -4,10 +4,250 @@ title: Graphics
 
 # Graphics
 
-- `*.FLI` (WoTR) — Autodesk FLI/FLIC animations for cutscenes/intros.
-- Sprite/tile data is embedded in `RESOURCE.GFF` / `GPLDATA.GFF` (format TBD).
+The game's art is chunk data, not an engine-side table: tiles, walls, object
+sprites and the whole interface live in `RESOURCE.GFF`, `GPLDATA.GFF` and
+`SEGOBJEX.GFF` as GFF chunks. `*.FLI` (WoTR only) holds cutscene animations.
+
+## What the data carries
+
+`RESOURCE.GFF` (SL) holds every interface resource:
+
+| kind | SL count | what it holds |
+|---|---:|---|
+| `FONT` | 1 (id 100) | the bitmap font, 8299 B |
+| `BMP ` | 105 (ids 3007–20165) | interface frames/pictures, multi-frame capable |
+| `ICON` | 292 (ids 100–21137) | small widget icons, mostly ~350 B |
+| `WIND` | 27 | window/frame geometry records, 291–2931 B |
+| `BUTN` | 139 | button geometry records, 110–163 B |
+| `EBOX` | 6 | fixed 168-byte records |
+| `APFM` | 97 | fixed 116-byte records |
+
+WoTR's `RESOURCE.GFF` carries the same families with larger counts
+(`ICON` 400, `BMP ` 247, `WIND` 28, `EBOX` 7).
+
+## Bitmap container (`BMP `, `ICON`)
+
+Both kinds — and every `TILE`/`WALL` in the region files — use one container:
+
+```
++0  u32 size
++4  u16 frame_count
++6  u32 frame_offsets[frame_count]   (relative to the chunk start)
+    frame: u16 w, u16 h, then DS1-RLE rows
+```
+
+The row codec is the same one `engine/src/res/res.c` decodes: a row number
+byte (`0xFF` ends the image), then spans `{ u8 x, u8 flags, u8 unused,
+u8 length }` and a span body of literal/repeat pairs; `flags & 0x80` ends the
+row, `flags & 0x01` adds 256 to the start column. Rows are stored
+**bottom-up**, as for `TILE`/`WALL`/object `BMP ` in the region files (the
+RESOURCE.GFF instances are decoded with the same flag; not yet checked
+against a live screen).
+
+Decoded examples (verified with `tools/dsui --decode`, `tests/test_uiart.c`):
+
+```
+build/dsui ~/Games/DOS/DarkSun/SL/data --decode bmp:14000   # 146x67, 1 frame
+build/dsui ~/Games/DOS/DarkSun/SL/data --decode icon:100    #   6x8, 2 frames
+build/dsui ~/Games/DOS/DarkSun/SL/data --decode bmp:3007    # 320x200, 1 frame
+```
+
+Engine side: `engine/uiart.h` decodes all `BMP `/`ICON` chunks once into a
+sparse by-id table (`uiart_load`), looked up with `uiart_get` and drawn with
+`uiart_blit`.
+
+## UI typefaces (baked, not data)
+
+The modern engine's interface is drawn with two 8x8 bitmap typefaces from
+[DamienG's ZX Origins collection](https://damieng.com/zx-origins), compiled
+into the engine rather than loaded from the game data:
+
+| font | role | metrics |
+|---|---|---|
+| Anvil | headings, panel titles, large labels | 8x8 cell, heavy letterforms |
+| Bitty | body text (dialogue, menus, prompts) | 8x8 cell, ~4x6 letterforms, ~6 px advance |
+
+`tools/fontbake.py FONT.bdf NAME OUT.c` converts a BDF into the engine's
+`gpl_font` byte layout — the same layout as the `FONT` chunk below — so the
+baked fonts go through the same measure, draw, scale and outline path as the
+game's own font. The generated tables live in `engine/src/ui/fonts/`
+(`anvil.c`, `bitty.c`) and are attached with `gpl_font_bind`
+(`engine/fonts.h` declares them).
+
+Glyphs are trimmed to their ink extent plus one pixel of spacing, which is
+what gives Bitty its ~6 px advance and the dialogue its game-like density.
+
+**Licence.** ZX Origins fonts may be used in a game, commercial or not; the
+author asks for a credit ("Anvil/Bitty font by DamienG
+https://damieng.com/zx-origins") if the project has a credits section, and
+prohibits re-hosting them as font files. The header of each generated table
+carries the same note.
+
+## Game font (`FONT` id 100)
+
+Header, 256-byte char map (identity in the shipped data), 256 `u16` glyph
+offsets, then glyphs of `{ u8 width, u8 leading, width*9 palette indices }`.
+Glyphs are 6x9 on average; `0xFE` is the ink, `0x14` the shading tone, `0x00`
+transparent. Layout is documented in `engine/font.h`; `tools/dsfont` prints a
+glyph, and the app loads the chunk into the UI on start-up.
+
+```text
+header: 00 01 09 00 00 00 00 00   (u16 256, 9, 0, 0)
+charmap: identity
+glyph 'A': width 6, 6x9 pixels
+```
+
+## Dialogue text: fragments, paragraphs, pages
+
+The scripts do **not** send finished lines. `gpldis GPLDATA.GFF 2` (the arena
+intro) shows one speech arriving as several calls:
+
+```
+041c  print string  115, "Citizens of Draj!"
+0431  printnl
+0432  print string  115, "Before you is a handful of gladiators. Watch and be entertained "
+0470  print string  115, "as they fight to the death with the denizens of our land. "
+04a9  print string  115, GSTR[2]
+```
+
+So the split happens script-side: the compiler chopped each line into ~60-byte
+fragments, which can end mid-phrase; `printnl` (0x51) is the script's own
+line/paragraph break, and `GSTR[n]` substitutes a runtime string. The engine
+joins the fragments, wraps at the box width on word boundaries, paginates, and
+carries the style operand.
+
+The style operand (first operand of `print string` / `print number`) is a
+small integer: the arena chunks use only **98** (0x62, the narrator) and
+**115** (0x73, the announcer). **It does not appear to change the rendering.**
+Two captured conversations with different speakers — `capture/dsun_011.png` and
+`capture/dsun_012.png`, which use styles 115 and 98 respectively — draw their
+text in exactly the same ink `(255,166,0)` and shade `(32,32,56)`, i.e.
+palette entries 45 and 17 of the `GPLDATA` palettes. Every static route to a
+style→colour mapping is dead (below), so the likely reading is that SL carries
+the operand for the script tooling and ignores it when drawing.
+
+The modern engine therefore *records* the style with each console line (it is
+visible in the signal log) but does not colour by it; `ui_set_style_color`
+stays available for callers that want to.
+
+Paging is one page per key: arriving text never moves the reader's page, and
+`[MORE]` marks that more lines are below. Still missing: the chrome the text
+sits in, and a real page break when a new speech starts.
+
+### What the EXE does with the style (investigation state)
+
+The glyphs themselves carry palette indices: `0xFE` is the ink, `0x14` the
+shade, so the engine either remaps those two entries at draw time or maps
+pixels through a table. Measured off a live screen (`capture/dsun_007.png`,
+announcer speech), the rendered dialogue is ink `(255,166,0)`, shade
+`(32,32,56)`, panel `(125,125,150)`.
+
+**The colours are palette entries, but not at the style's value.** Measured
+against all 57 `PAL`/`CPAL` chunks in the install, the captured ink
+`(255,166,0)` and shade `(32,32,56)` are *exact* matches for entries **45**
+and **17** of the `GPLDATA.GFF` palettes (distance 0 for both). Nothing
+shipped has entry 98 or 115 equal to them, so the style is not used directly
+as a palette index — something maps 98/115 onto 45/17.
+
+That mapping is not a style-indexed table in the EXE either: a scan of every
+offset/stride (1–16 bytes per style) for an entry pair `(45,17)` at index 115
+with a plausible pair at 98 yields only coincidences — the best candidate, file
+`0x477C5` with stride 2, has neighbouring entries `(63,204), (9,0), (205,63),
+(36,10), (0,205)…`, i.e. unrelated data. So the arithmetic or lookup happens
+in code, most likely inside the glyph blitter.
+
+The dialogue renders through the **region palette**, not an engine default:
+`RESOURCE.GFF`'s `CPAL` 200/300 have nothing text-like at 45/17
+(`(97,40,40)`/`(40,40,48)` and `(16,24,24)`/`(16,8,16)`), while the
+`GPLDATA.GFF` palettes hold the game's orange there. The arena (region `0x2A`)
+resolves to `GPLDATA PAL 41`, whose entries the captured screens map to
+exactly:
+
+| role | entry | colour |
+|---|---:|---|
+| dialogue ink | 45 | (255,166,0) |
+| ink shade / outline | 17 | (32,32,56) |
+| text panel face | 26 | (125,125,150) |
+| text panel shadow | 25 | (113,113,138) |
+
+`apps/dsun` uses those four entries for the UI colours (and the outline)
+whenever a region palette is loaded, which is what makes the dialogue match
+the captured screens; the entries mean nothing under a different palette, so
+the assignment is guarded.
+
+Other routes checked and closed:
+
+- no `CMP AL,0xFE` instruction exists anywhere in the code, so the glyph byte
+  is never compared at draw time; the pixel values must be translated another
+  way (pre-translated buffer, `XLAT`, or used as palette indices directly).
+- no `INT 10h AX=1010h`/`1012h` (set DAC register) calls: the palette is only
+  ever written through port `0x3C8`.
+- if the style mapped onto the colours arithmetically (`ink = style-70`,
+  `shade = style-98`, which fits the single measured pair), the routine would
+  contain `0x46` and `0x62`/`0x1C` close together — no such cluster exists.
+
+Still open: the blitter itself. Glyph height is a *variable* (the chunk's
+`u16` at +2, 9 for the shipped font), so multiply-by-9 is not a usable
+signature — searching `imul ax,ax,9` / `mov cx,9` landed on sprite animation
+records (`FUN_2df3_07a4` scales a 9-byte per-frame struct), not text. The next
+pass should find the routine that indexes the chunk's 256-entry `u16` glyph
+offset table by character code and walks `width × height` bytes. A second
+measured style (a capture of a style-98 line, e.g. "The crowd throws money
+down to you.") would pin the mapping with two data points and is cheaper than
+more static hunting.
+
+Landmarks confirmed in `DSUN.EXE` for the next pass:
+
+- the DAC plumbing: `FUN_32f8_0514` writes a palette range from memory
+  (`out 0x3C8` + RGB triples), `FUN_32f8_0544` reads one back, and
+  `FUN_32f8_047c` is the per-frame palette-effect scheduler that fades a range
+  and calls the writer. Other palette-port sites: `FUN_1980_2a8c`,
+  `FUN_1980_58ad`. Only two callers of the writer exist, and neither sets the
+  glyph entries — so the text colours are most likely applied per pixel at
+  draw time, not by remapping palette entries `0xFE`/`0x14`.
+- `FUN_242f_0426` uses `0xFE` as a *colour* for map cells, not text — a
+  reminder that `0xFE`/`0x14` hits in code are not automatically the font.
+- the 256-entry table at file `0x94F60` is not an opcode dispatch table (its
+  entries are sorted, `0x9a5, 0x996, 0x983, …`).
+
+The Ghidra project for `DSUN.EXE` at `tmp/ghidra-project` works headless:
+`HOME=<scratch> XDG_CONFIG_HOME=<scratch>  /nix/store/471gifbdvs4yhqlwkz8ygcn607b3a9a0-ghidra-12.2/bin/ghidra-analyzeHeadless  <project> dsun -process -noanalysis -scriptPath <scripts> -postScript DumpAt.java <seg:off>`
+decompiles a function; `FindScalar.java` / `FindStyle.java` search immediates.
+Next: find the interpreter's `0x4F` handler and follow the style argument, or
+break on the palette writes with a dialogue on screen and read the live palette
+(entries `0xFE`/`0x14`) — that gives the real colours without the style table.
+
+## Widget records (`WIND`, `BUTN`, `EBOX`, `APFM`)
+
+These are geometry, not art: each carries extents and, for some kinds, the ids
+of the art it draws. They share the 12-byte chunk prefix
+`kind[4] + u32 length + u32 id`, then a field block whose interpretation is
+still provisional.
+
+| kind | observed fields | references |
+|---|---|---|
+| `WIND` | `u16` extents per window (e.g. 319x199, 320x200 for id 3000) | `EBOX` 15400/4500, `APFM` 11264, `BMP ` 3007/3009/3020/14000 |
+| `BUTN` | `u16` extents per button (59x18, 100x116, 64x6, …) | `ICON` 18100, 11100, 11106, 11111, 2093, 13006, 16104/16105 |
+| `EBOX` | own id repeated in-record, two `u16` extents | — |
+| `APFM` | `u16` extents (320x200 or small), one further id | **none** — no `WIND`/`BUTN`/`EBOX` id appears in any record, as u32 or u16 |
+
+Id ranges look screen-grouped — `WIND` 3000–3024, 3500, 10500/10501, 11500,
+13500/13501, 14000–14002, 15500/15502/15503, 16500, 17500–17502; `BUTN` 2000+;
+`EBOX` 4001–4004, 4500, 15400; `APFM` 1000–1072, 10201+ — which is why a
+thousands digit is read as the owning screen (`EBOX` 15400 → screen 15,
+`WIND` 10500 → screen 10). Unproven.
+
+**What is not in the data:** the screen layout. No chunk says "screen N opens
+window X at (x,y) with buttons A, B in that order" — `APFM` was the candidate
+and references no widget ids. Which widget appears where, in what order, and
+with what text is in `DSUN.EXE`. Panels are therefore positioned by the
+modern engine and dressed with the data's art.
 
 ## TODO
 
-- [ ] Palette handling (VGA 6-bit, likely per-region).
-- [ ] Sprite encoding (RLE? planar?).
+- [ ] `WIND`/`BUTN`/`EBOX`/`APFM` field semantics beyond extents and ids.
+- [ ] Row order of the `RESOURCE.GFF` bitmaps: confirm against a live screen.
+- [ ] Multi-frame `ICON`/`BMP ` (frame 1 is the pressed/alternate state?)
+  — only frame 0 is decoded today.
+- [ ] Palette for interface art: the `CPAL` chunks (768 B) are the candidate.
+- [ ] Which engine screen uses which `WIND`/`BUTN` ids (EXE-side table).

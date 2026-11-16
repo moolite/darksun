@@ -1,39 +1,49 @@
 ---
-title: Event Tables (ETAB)
+title: Entity placements (ETAB)
 ---
 
-# Event Tables (ETAB)
+# Entity placements (ETAB)
 
-There is **no Gold-Box-style ECL/ELOBLF bytecode** in DarkSun: no `ECL`/`ELOBLF`
-magic anywhere in either install, no script-VM strings in the exes (exes are
-packed/overlaid — see [DSUN.EXE](../exe/dsun.md), strings need unpacking or
-DOSBox debugging to confirm).
+The region `ETAB` chunk is the **entity placement table**, not an
+event/door table. Layout verified against OpenDS `docs/region-formats.md`
+and the shipped data (RGN2A: 103 records; RGN02: 558, of which 93 are
+off-grid staging placements):
 
-Instead, regions carry an `ETAB` block (see [RGN](rgn.md)) that is an **event
-table** of fixed 8-byte records (RGN02.GFF, SL, 558 records = 0x1170/8):
+| off | type | field |
+|---:|---|---|
+| 0 | s16 | x position in pixels (0..2047) |
+| 2 | s16 | y position in pixels (0..1567) |
+| 4 | s8 | z offset (subtracted from y when drawing) |
+| 5 | u8 | flags: bits 0-2 draw priority, bit 3 OBJECT_EXISTS (set on every DS1 record), bit 7 x-mirror |
+| 6 | s16 | object id: negative in DS1, positive in DS2; abs(id) = OJFF/RDFF id |
 
-| off | type | observation (RGN02, SL) |
-|----:|------|-------------|
-| +0 | u16 | id / parameter (e.g. 0x073a, 0x05a5 …) |
-| +2 | u16 | ascending: tile index or coordinate on the map (0x0c, 0x19, 0x1a, 0x21, 0x47 … 0xb6) |
-| +4 | u8 | 0x00 |
-| +5 | u8 | event type / opcode — SL values seen: 0x08–0x0e **and 0x88–0x8d** (RGN1C) |
-| +6 | u8 | parameter (low byte of the old "ref") |
-| +7 | u8 | varies per region (0xd9, 0xda, 0xdc, 0xf7, 0xfb, 0xff…): meaning unknown |
+- Tile = `x / 16`, `y / 16` on the 128x98 grid. Records outside the grid are
+  staging/off-map data and are skipped.
+- Several records may share one OJFF id (arena spectators, gargoyles). The
+  first instance keeps the ETAB id as its GPL handle — which triggers bind
+  to — and duplicate instances get synthetic handles.
+- Resolution: `abs(id)` → OJFF (`xoffset`, `yoffset`, `bmp_id` at 0x0C,
+  `script_id` at 0x0E) → BMP sprite / SCMD animation. Draw position is
+  `(x - xoffset, y - yoffset - z)`.
+- Triggers (in the region's MAS chunk) reference these ids. Objects may also
+  be script-spawned (`request 7 spawn`, `clone` 0x25) or moved
+  (`request 17 place`).
 
- Corrections to earlier guesses:
+The engine loads the placements in `region_view_world_fill`
+(`engine/src/map/region.c`), which seeds the world objects on scene load.
+RGN2A yields 103 objects and RGN02 465 on-grid objects; the scene's trigger
+targets (`-1203` Announcer, `-2059` Door, `-318` Prisoner, `-1202`
+Ragged-looking Man, `-2600` Staff Sling) all resolve.
 
-- There is no second descending table. The old "descending ref" reading was
-  byte-order confusion; byte 7 is a per-event/region constant-ish value, and
-  byte 6 indexes the **tileset heap** (see [RGN](rgn.md)) — i.e. events are
-  bound to a graphic record, consistent with door/wall state changes.
-- +2 (ascending across the file) is a map position: max values fit a
-  112×112 = 12,544-cell map.
-- +0 (`id`) ranges 0x24–0x7dd, 482 unique of 558 in RGN02 — event instance ids.
+## Correction
 
-## TODO
+The old “event table” reading on this page was wrong: the “opcode” byte was
+the flags field, the ascending tile value was the y pixel coordinate, and
+the last byte was the low byte of a **negative object id**. There is no
+separate event payload table in `ETAB`; events are the MAS trigger
+registrations.
 
-- [ ] Confirm +2 is a tile index against the TILE array dimensions.
-- [ ] Decode the second (payload) table layout.
-- [ ] Event-type table (0x08–0x0e so far); WoTR regions likely have more.
-- [ ] Check whether WoTR ETAB records have the same 8-byte stride.
+## Open
+
+- [ ] Confirm the draw-priority semantics (flags bits 0-2) against captures.
+- [ ] Run the same loader over WoTR regions (OpenDS reports the same layout).
