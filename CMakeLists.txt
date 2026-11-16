@@ -18,8 +18,13 @@ add_library(darksun
     engine/src/gpl/gplworld.c
     engine/src/gpl/fieldres.c
     engine/src/ui/ui.c
+    engine/src/ui/font.c
+    engine/src/ui/fonts/anvil.c
+    engine/src/ui/fonts/bitty.c
+    engine/src/ui/uiart.c
     engine/src/ui/gpl_ui.c
     engine/src/save/party.c
+    engine/src/combat/combat.c
 )
 target_include_directories(darksun PUBLIC engine/include)
 
@@ -37,6 +42,12 @@ add_test(NAME gff COMMAND test_gff)
 
 add_executable(gffi tools/gffi.c)
 target_link_libraries(gffi PRIVATE darksun)
+
+add_executable(dsui tools/dsui.c)
+target_link_libraries(dsui PRIVATE darksun)
+
+add_executable(dsfont tools/dsfont.c)
+target_link_libraries(dsfont PRIVATE darksun)
 
 add_executable(dsrender tools/dsrender.c)
 target_link_libraries(dsrender PRIVATE darksun platform_null)
@@ -73,9 +84,17 @@ add_executable(test_gplworld tests/test_gplworld.c)
 target_link_libraries(test_gplworld PRIVATE darksun)
 add_test(NAME gplworld COMMAND test_gplworld)
 
+add_executable(test_combat tests/test_combat.c)
+target_link_libraries(test_combat PRIVATE darksun)
+add_test(NAME combat COMMAND test_combat)
+
 add_executable(test_ui tests/test_ui.c)
 target_link_libraries(test_ui PRIVATE darksun)
 add_test(NAME ui COMMAND test_ui)
+
+add_executable(test_uiart tests/test_uiart.c)
+target_link_libraries(test_uiart PRIVATE darksun)
+add_test(NAME uiart COMMAND test_uiart)
 
 add_executable(test_gplui tests/test_gplui.c)
 target_link_libraries(test_gplui PRIVATE darksun)
@@ -126,6 +145,37 @@ add_test(NAME app_script
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_app_script.sh
                  $<TARGET_FILE:dsun>)
 
+# end-to-end: the arena scene loads, seeds placements, places the party and
+# runs the opening idle trigger
+add_test(NAME arena_scene
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_arena_scene.sh
+                 $<TARGET_FILE:dsun>)
+
+# deterministic replay: console text + signal log against a golden transcript
+add_test(NAME replay_arena
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_replay_arena.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/arena.txt
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/arena.golden)
+
+# the arena-master dialogue takes the selected menu branch
+add_test(NAME replay_branch
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_replay_branch.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/branch_first.txt
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/branch_second.txt)
+
+# the arena encounter starts and resolves headlessly
+add_test(NAME fight_scene
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_fight_scene.sh
+                 $<TARGET_FILE:dsun>)
+
+# the debug console snapshot reports scene/context/script/UI state
+add_test(NAME debug_snapshot
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_debug_snapshot.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/suspended.txt)
+
 add_executable(test_context tests/test_context.c apps/dsun/context.c)
 target_link_libraries(test_context PRIVATE darksun)
 target_include_directories(test_context PRIVATE apps/dsun)
@@ -166,8 +216,12 @@ target_link_libraries(dsun PRIVATE darksun platform_null)
 option(WITH_SDL3 "Build the SDL3 platform backend" ON)
 if(WITH_SDL3)
     find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
-    add_library(platform_sdl3 OBJECT platform/sdl3/sdl3_platform.c)
-    target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3)
+    add_library(platform_sdl3 OBJECT
+        platform/sdl3/sdl3_platform.c
+        platform/sdl3/nuklear_debug.c)
+    target_include_directories(platform_sdl3 PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nuklear)
+    target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3 m)
     target_compile_definitions(dsun PRIVATE WITH_SDL3)
     target_link_libraries(dsun PRIVATE platform_sdl3)
 endif()

@@ -2,3 +2,10 @@
 # wiki worktree (orphan branch wiki)
 wiki/
 build/
+
+# runtime artifacts, not sources (anchored: engine/src/save is real code)
+/Testing/
+/capture/
+/save/
+/*.ppm
+/*.BIN
