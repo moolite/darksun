@@ -116,6 +116,30 @@ The party *name* sits inline at type-2 record **+0x28** (Gerakis at
 type 2** — so the `.13` name read for special ids does *not* go through
 `get_field`; it has its own handler (open below).
 
+## Engine adoption (2026-11-16)
+
+The engine now implements the decoded map for the party family:
+
+- `engine/include/engine/fieldmap.h`, `engine/src/gpl/fieldmap.c` carry the
+  field type codes (original `0x537A`), the size-class dispatch (`0x1C2`:
+  2 = signed word, 4 = dword, 0x80+ codes = dword far pointers, everything
+  else = **signed byte**) and the verified type-2 offset row, reproduced
+  from the live extraction. `dsun_field_offset/width/read` mirror
+  `get_field`'s value part exactly.
+- `gpl_party_member` keeps the member's raw 58-byte combat record; the save
+  loader copies it and the no-save fixture synthesizes it at the save-schema
+  offsets (Gerakis PSP 27 — the live-verified value; others unrecorded = 0).
+- `gpl_world_party_for_object()` maps complex-operand objects to members:
+  arena slots `0x8025 + i` and save handles `0x8300, 0x82FF, 0x82FE, 0x82FD`
+  (the u16 of `-32000 - i`; note they descend).
+- `apps/dsun` reads party fields through `dsun_field_read` (numeric) and the
+  member name (string); everything else keeps the RDFF candidate resolver.
+
+Caveat mirrored from the original: byte-class fields (`0x10`/`0x11` codes,
+e.g. `0x46`, `0x49`, `0x4a`) load a **signed byte** — item indices above 255
+truncate (`9999` reads as `0x0F`). That is the original's behaviour, pinned
+by the table dump, not an engine bug.
+
 ## Open
 
 - [ ] The special-id table (CS-relative `0x30A6` in the evaluator's module,
@@ -130,8 +154,10 @@ type 2** — so the `.13` name read for special ids does *not* go through
 - [ ] `0xda28` = entity-slot **allocator** (sets `ctx:0xC36/0xC37` from the
       global next-slot counter at `0x5378`) — not a value converter; the
       tcode<0x10 post-processing in the getter's tail still unidentified.
-- [ ] Engine adoption: numeric fields for the fight scripts via the type-2
-      map (party combat records — our fixture already carries the data).
+- [x] Engine adoption: type-2 (party) numeric fields — `fieldmap` module,
+      party combat records, world binding, tests.
+- [ ] Fight scripts still run in the native combat sim; wire the script
+      fight (chunks 94–99) to exercise the field reads live.
 
 ## Address maps
 
