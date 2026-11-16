@@ -1,0 +1,4 @@
+# first menu entry
+NONE 3
+CONFIRM 2
+NONE 30

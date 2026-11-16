@@ -111,6 +111,10 @@ int dsun_context_input(dsun_context_stack *s, gpl_ui *ui, int key)
         gpl_ui_request_pending(ui)) {
         return 1; /* placeholder screens swallow keys until dismissed */
     }
+    /* a dialogue page waiting below the console window: Enter advances it
+     * before exploration input sees the key */
+    if (key == UI_KEY_ENTER && gpl_ui_console_advance(ui))
+        return 1;
     /* exploration leaves movement/scroll keys to the app */
     return 0;
 }

@@ -1,0 +1,2 @@
+# no input: leave the arena-master menu open for the debug snapshot
+NONE 20

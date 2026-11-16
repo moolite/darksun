@@ -1,0 +1,2 @@
+# wait for the opening announcement, then quit
+NONE 20
