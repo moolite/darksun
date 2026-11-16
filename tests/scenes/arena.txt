@@ -1,2 +1,9 @@
-# wait for the opening announcement, then quit
+# wait for the opening announcement, then page through it and quit.
+# CONFIRM is Enter/Space: in a dialogue context it turns a text page.
 NONE 20
+CONFIRM 3
+NONE 6
+CONFIRM 3
+NONE 6
+CONFIRM 3
+NONE 6
