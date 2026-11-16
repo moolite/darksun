@@ -25,6 +25,12 @@ typedef struct null_state {
 
 static unsigned button_mask(const char *name)
 {
+    /* aliases so a script can say what a player would press */
+    if (strcmp(name, "ENTER") == 0 || strcmp(name, "SPACE") == 0 ||
+        strcmp(name, "RETURN") == 0)
+        return ENGINE_BTN_CONFIRM;
+    if (strcmp(name, "ESC") == 0)
+        return ENGINE_BTN_CANCEL;
     if (strcmp(name, "UP") == 0)
         return ENGINE_BTN_UP;
     if (strcmp(name, "DOWN") == 0)

@@ -238,7 +238,19 @@ static void sdl3_poll(engine_platform *p, engine_input *out)
             b |= ENGINE_BTN_QUIT;
         else if (ev.type == SDL_EVENT_KEY_DOWN) {
             if (ev.key.key == SDLK_ESCAPE)
-                b |= ENGINE_BTN_QUIT;
+                b |= ENGINE_BTN_CANCEL; /* window close is the quit path */
+            else if (ev.key.key == SDLK_UP)
+                b |= ENGINE_BTN_UP;
+            else if (ev.key.key == SDLK_DOWN)
+                b |= ENGINE_BTN_DOWN;
+            else if (ev.key.key == SDLK_LEFT)
+                b |= ENGINE_BTN_LEFT;
+            else if (ev.key.key == SDLK_RIGHT)
+                b |= ENGINE_BTN_RIGHT;
+            else if (ev.key.key == SDLK_RETURN ||
+                     ev.key.key == SDLK_KP_ENTER ||
+                     ev.key.key == SDLK_SPACE)
+                b |= ENGINE_BTN_CONFIRM;
             else if (ev.key.key == SDLK_F)
                 b |= ENGINE_BTN_FLIP;
             else if (ev.key.key == SDLK_P)
