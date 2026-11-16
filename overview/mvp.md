@@ -1,0 +1,257 @@
+---
+title: MVP — the arena scene, start to finish
+---
+
+# MVP — the arena scene, start to finish
+
+**Goal.** Play *Shattered Lands*' opening scene end to end from the shipped
+data: the arena intro script runs on scene entry, the player can walk the
+arena and talk to its people, the dialogue menus actually branch on the
+player's choice, the first arena fight is played out with a minimal but real
+combat loop, and the scene resolves on victory or defeat. Character creation,
+saving and everything past the first fight are **not** part of this
+milestone.
+
+## The scene, identified in the data
+
+The opening is the arena, **region `0x2A`**, driven by its MAS master script
+(`MAS 42`, 25 triggers). Evidence is reproducible with the existing tools:
+
+```
+build/dstrig ~/Games/DOS/DarkSun/SL/data -r 2A --list
+build/gplrun ~/Games/DOS/DarkSun/SL/data/GPLDATA.GFF 2 1
+build/gplrun ~/Games/DOS/DarkSun/SL/data/GPLDATA.GFF 4 1
+```
+
+| trigger | target | script | what it is |
+|---|---|---|---|
+| `0x6F` noorders | object `-2059` | `GPL 2` entry 1 | the announcer's opening speech |
+| `0x6E` talk | object `-1203` | `GPL 4` entry 1 | "What do you have to say for yourself, gladiator?" |
+| `0x65` attack | `-2600`, `-1203`, `-318`, `-1202`, `-229`, `-87` | `GPL 3`, `GPL 5` | the fight and its guard reactions |
+| `0x70` usewith | `-319`, `-318`, `-1202` | `GPL 5` | use-object reactions |
+| `0x66` look | `-2600`, `-1258` | `GPL 5` | look descriptions |
+| `0x68`/`0x6A` area | six tiles/lines | `GPL 3`, `GPL 5` | doors and arena exits |
+
+`GPL 2` in the VM already produces the whole opening announcement:
+
+> This day the mage Celgor will battle a fearsome rampager.
+> Watch and enjoy!
+> Do not worry, *&lt;name&gt;*. Your turn will come soon. Stand back and watch
+> the battle.
+> … Gladiators: Step forward, into the arena!
+
+`-2059` is the arena **Door** placement (tile 31,21), not the party leader.
+The idle trigger is registered on that door, so the MVP fires idle triggers
+once when the scene starts. The announcement's name comes from a field read
+in `GPL 2` (PC `0x2599`); the current resolver leaves it blank.
+
+## Status (2026-11-15)
+
+The slice is implemented and covered by headless tests (28/28 in `ctest`):
+
+```
+build/dsun -p null --scene arena                     # scene + opening intro
+build/dsun -p null --scene arena --fight             # 4-vs-2 combat, auto-run
+build/dsun -p null --scene arena -x 4,1 \
+    --replay tests/scenes/branch_first.txt --transcript out.txt
+```
+
+- `arena_scene`: region 0x2A, 103 entity placements, fixture party, entry
+  (31,20), idle intro `GPL 2` runs.
+- `replay_arena`: the console + signal transcript
+  (`tests/scenes/arena.golden`) is byte-identical on repeat runs.
+- `replay_branch`: first vs second menu answer gives different transcripts
+  ("You can't buy and sell me." vs "I won't work on Tectuktitlay's sandcastle.").
+- `fight_scene`: `--fight` resolves the 4-vs-2 encounter in a deterministic
+  victory; `test_combat` also covers a forced defeat.
+- **Debug console**: `F1`/backquote or `--debug` opens a Nuklear overlay with
+  the scene, context stack, active script chunk/entry/PC/steps/suspended, top
+  UI panel and pending panels, world/party/combat and the last signals. The
+  window is high-resolution: the game texture is integer-scaled while the
+  debug UI renders at native pixels; `debug_snapshot` checks the headless
+  `DEBUG` transcript.
+- Units: `test_combat`, `test_ui` (combat card + paging), `test_gplworld`
+  (place/spawn/clone), `test_party` (fixture + AC/stats).
+
+## Scene boundary
+
+- **Start:** load region `0x2A`, place the party at the arena entry tile,
+  arm the MAS triggers, and let the idle trigger fire once → `GPL 2`.
+- **Finish:** the arena fight resolves. The scene spawns its opponents, the
+  app pushes a `COMBAT` context, the player fights with the minimal loop
+  below, and on victory or a party wipe the combat context pops, the result
+  is recorded, and the run stops. What the original game does after the fight
+  (the escape chapter) is the next milestone.
+
+## In scope
+
+1. **World.** Region 0x2A grid, party of four, the scene's actors with
+   positions/sprites, object lookup by the ids the scripts use, camera follow.
+2. **World ticking.** A fixed-step, deterministic tick that advances movement
+   orders, the game clock/passtime and idle (`noorders`) evaluation. Nothing
+   runs per frame; dialog/combat contexts hold the world.
+3. **Scripts.** The bytecode VM runs the scene's chunks (`GPL 2`, `4`, `3`,
+   `5`) and can genuinely **suspend** on a menu, prompt, yes/no or wait and
+   **resume with the player's answer**. No default answers.
+4. **Events.** Trigger registration (already done) plus dispatch for what this
+   scene uses: `0x6F` idle, `0x6E` talk, `0x66` look, `0x65` attack, `0x70`
+   usewith, `0x68/0x69/0x6A/0x6B` area. One-shot/cooldown rules; no trigger
+   re-entry while a modal context is open.
+5. **Actions.** `place`/`spawn`/`clone` (movement *and creation*), `tport`,
+   `showpic`/`clearpic`, `sound`/`music`, `setrecord`, `getparty`,
+   `get range`, `clear los`, map-flag requests, and the combat start/result.
+   Every call is recorded in the signal log; nothing is silently dropped.
+6. **Dialogue UI.** Wrapped text with page advance, a selectable menu list, an
+   input prompt and a yes/no panel, on the existing placeholder font. Keys
+   route to the modal panel first; the exploration input path is untouched.
+7. **Combat (minimal).** A real, deterministic loop for the arena fight:
+   combatants on the map grid, initiative order, one move + one attack per
+   turn, AC-based to-hit and HP damage, death, and victory when all opponents
+   fall / defeat on a party wipe. Melee only; no spells, ranged weapons,
+   tactics or XP. Combat owns its own context and blocks exploration.
+8. **Replay harness.** A headless, deterministic run of the whole scene from a
+   recorded input script, with a golden transcript, plus a branch test and a
+   fight test (win and lose).
+
+### Minimal combat rules (approximation)
+
+The MVP needs a real fight, not the original game's full ruleset. This is the
+smallest loop that makes the arena encounter a game:
+
+- **Combatants.** The four party members plus the opponents the scene spawns;
+  HP comes from the party records (`SAVE/5`), AC and stats from the object
+  records (`OJFF`). Fall back to fixed values for missing fields.
+- **Initiative.** `d10 + dex modifier`, descending, rerolled each round; ties
+  broken by dexterity then id. Party turns are player-driven; opponents act in
+  the same order.
+- **A turn.** Move up to 3 tiles (8-way, blocked by walls and occupied tiles)
+  and make one melee attack against an adjacent enemy, or wait.
+- **Attack.** `d20 + level/2` vs AC; on a hit, `1d6 + strength modifier`
+  damage (minimum 1). These formulas are placeholders until the original
+  combat tables are recovered; they are isolated behind one function.
+- **Death and result.** HP ≤ 0 removes a combatant. Victory when every
+  opponent is down; defeat when every party member is down. The result is
+  reported to the scene and the combat context pops.
+- **Determinism.** The combat RNG is the world's LCG with a fixed seed, and
+  the loop is driven by the same fixed-step tick as exploration, so a replay
+  reproduces every roll.
+
+## Out of scope
+
+- Combat beyond the arena fight: spells, ranged attacks, monster AI beyond
+  "move to nearest and attack", morale, XP/level-up, combat inventory.
+- New game / character creation, save and load.
+- Inventory, shop, rest, party-management screens.
+- Real `FONT`/`BUTN`/`WIND`/`EBOX`/`ICON` art, picture decoding, music/sound
+  playback. The placeholders stay.
+- WoTR, pathfinding, inlos/notinlos and timer triggers unless the scene needs
+  them (region 0x2A does not).
+
+## Definition of done
+
+Status: met in the headless slice. D1 is covered by three focused replays
+(intro, dialogue branch, fight) rather than one continuous script, and D5
+still needs a manual SDL walk-through.
+
+D1. **Headless scene run.** The opening loads 0x2A and runs the intro
+    (`replay_arena`), branches on two dialogue choices (`replay_branch`) and
+    resolves the fight (`fight_scene`). A single continuous walk+talk+fight
+    script is a remaining test gap.
+
+D2. **Golden transcript.** The run emits an ordered log of text, menu
+    prompts/answers, requests, context changes, combat events and the final
+    result that matches `tests/scenes/arena.golden`. Re-running gives
+    byte-identical output (deterministic RNG, fixed tick step, no wall clock).
+
+D3. **Choices branch.** Two replays that pick different menu entries produce
+    different transcripts and different follow-up text; no run takes the
+    default answer while the panel is open.
+
+D4. **No silent drops.** Every VM call in the exercised paths is implemented
+    or lands in the signal log; the arena chunks (`GPL 2/3/4/5`) execute with
+    no unknown opcode on the exercised paths.
+
+D5. **Interactive parity.** The SDL build plays the same scene: text pages
+    advance, menus are selectable with the keyboard, the camera follows, and
+    the same input sequence reaches the same result.
+
+D6. **The fight is real.** Combat has initiative, movement, to-hit and damage
+    rolls, HP loss, death, and victory/defeat; both outcomes are reachable in
+    the headless tests and the result is deterministic for a fixed seed.
+
+D7. **Combat UI.** A combat cursor selects a combatant and a tile, offers
+    move/attack/end-turn, shows the active combatant and HP, and reports
+    victory or defeat before the context pops.
+
+D8. **Regression.** `ctest` is green, including the scene, branch and combat
+    tests.
+
+## Work items (implemented)
+
+**W1 — Scene bootstrap.** Done: `--scene arena` loads RGN2A, enters at
+(31,20), and uses `ds1_party_fixture()` (four members with the live-save
+names/stats, handles -32000..-32003) when DARKRUN has no SAVE/5 party. The
+main character is -32000; `-2059` is a door, not the party.
+
+**W2 — Object instances.** Done: `region_view_world_fill` decodes `ETAB` as
+the entity-placement table (x/y pixels, z, flags, signed OJFF id), skips
+off-grid staging records, keeps the first instance of a duplicate OJFF id as
+the GPL handle and gives duplicates synthetic handles. RGN2A loads 103
+objects, RGN02 465 on-grid. `w_place` creates missing script actors.
+
+**W3 — Fixed-step tick + events.** Done: 100 ms fixed tick in exploration;
+idle triggers fire once at scene start; area, entity (talk/use/pickup/
+usewith/look) and bump-attack dispatch; no re-entry while a modal context
+runs. Runtime trigger registrations are accepted/logged but not armed.
+
+**W4 — VM suspend/resume.** Done: `Menu`, `InputString/Number/Money`,
+`getyn` and `wait` stop the run with a resume PC; `gpl_vm_supply_menu/input/
+yn/wait` continue at the chosen target/value. Input resumes after the
+instruction's operands, not at `pc+1`.
+
+**W5 — Dialogue UI.** Done: console pages with `[MORE]` and Enter paging; a
+compact menu above the console; prompt/yes-no above it; picture cards leave
+the bottom third free; `ui_render` draws the console under modal panels.
+
+**W6 — Scene actions.** Done: showpic/clearpic, sound/music, tport, place
+(find-or-create), spawn (template sprite), clone, getxy/goxy/get range, map
+flags, set-state; requests and services are logged through the app (`APP_UI`
+is installed). `request 14` is native apply; 19/0x35 start combat. Runtime
+inlos/notinlos/noorders registration is accepted but not armed.
+
+**W7 — Minimal combat model.** Done: `engine/src/combat` with initiative,
+3-tile movement, d20-vs-AC melee, damage, death, victory/defeat, a combat log
+and a deterministic LCG. Party AC/stats come from SAVE/5 (fixture values
+when absent). Formulas remain placeholders.
+
+**W8 — Encounter + combat UI.** Done: the encounter starts when the party
+moves into the arena (y <= 12) after the intro, or immediately with
+`--fight`; a COMBAT status card shows round/actor/HP/AC/controls/result;
+arrows move, Enter attacks the nearest adjacent foe, Esc ends the turn and
+runs the enemies; the combat log streams to the console.
+
+**W9 — Replay harness and tests.** Done: the null backend reads
+`ENGINE_NULL_INPUT` scripts (`BUTTON N`, `+` combinations), `--replay` wires
+them, `--transcript` writes console + signal lines. Golden/branch/fight tests
+are registered in CMake.
+
+**W10 — Docs.** Done: this page, `open-items.md`, and the corrected
+`formats/events.md` (`ETAB` is entity placements).
+
+## Known gaps and risks
+
+- **Object instance source: closed.** `ETAB` is the entity-placement table and
+  the world loads it; off-grid staging records are skipped.
+- **`noorders` (0x6F) semantics are approximated.** The MVP fires idle
+  triggers once at scene start instead of on an idle schedule.
+- **Runtime triggers are not armed.** `notinlostrigger`, `noorderstrigger`
+  and `inlostrigger` are accepted and logged, but only MAS triggers run.
+- **The arena encounter start is chosen, not recovered.** The fight starts
+  when the party enters y <= 12 after the intro; the original fight trigger
+  is still unpinned.
+- **Party-name field read is blank.** `GPL 2` reads `obj[0x8025].13` for the
+  announcement; the resolver has no value for it yet.
+- **Palette for 0x2A** is still the default (39); the arena's sand colours
+  are unverified.
+- **Combat formulas are placeholders** (`d20 + level/2`, `d6 + str mod`); the
+  original tables are still open.

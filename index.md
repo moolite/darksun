@@ -18,6 +18,8 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 2. [Methodology](overview/methodology.md) — how we reverse: tools, workflow, evidence standards.
 3. [Open items and runtime status](overview/open-items.md) — what is runtime-verified, what is still static inference, and the next probes.
 4. [Engine architecture and next features](overview/engine-architecture.md) — call-surface coverage, UI placeholders, and the roadmap.
+5. [MVP — the arena scene](overview/mvp.md) — the first playable slice: scene, scope, acceptance tests and work items.
+6. [Debug console](overview/debug-console.md) — live scene/script/UI/world snapshot (Nuklear overlay).
 
 ## Part II — Data Formats
 
@@ -28,7 +30,7 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 5. [Save games](formats/saves.md) — DARKRUN (active party) + CHARSAVE (pool), RDFF schemas verified.
 6. [Graphics](formats/graphics.md) — FLI animations (`*.FLI`), tileset heap.
 7. [Audio](formats/audio.md) — `GM1/GM2.BNK`, `CINE.GFF`, MIDI/DIGPAK notes.
-5. [Event tables](formats/events.md) — region scripting (no ECL VM; ETAB records).
+5. [Entity placements](formats/events.md) — the ETAB entity table (x/y/z, flags, signed OJFF id).
 
 ## Part III — Executable
 

@@ -31,6 +31,41 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 - DS2: 1, 2, 3, 6, 7, 15, 19, 20, 26, 27, 29/30, 33, 36, 38, 44, 46, 47, 48, 51.
 - Query arms 2/3/5 (typed hooks exist, original routines unconfirmed).
 
+## Modern engine status (2026-11-15)
+
+The arena MVP is implemented and covered by headless tests (`ctest`, 30/30):
+
+- **Entity placements**: `ETAB` is the entity table (OpenDS layout); the
+  engine seeds world objects from it (RGN2A 103, RGN02 465 on-grid). The old
+  "event table" reading was wrong; see
+  [Entity placements](../formats/events.md).
+- **Scene**: `dsun --scene arena` loads RGN2A, uses a four-member fixture
+  party when DARKRUN has no save, enters at (31,20), and runs the opening
+  idle script (`GPL 2`) automatically.
+- **Scripts/events**: fixed 100 ms tick; area/entity/attack/idle dispatch;
+  menu/input/getyn/wait genuinely suspend and resume the VM.
+- **Dialogue UI**: wrapped console pages + `[MORE]`, compact menu, prompt,
+  yes/no, panel layout that keeps text visible; text is drawn with the game's
+  own bitmap font (`RESOURCE.GFF` `FONT` 100, 6x9 glyphs).
+- **UI art**: `engine/uiart.h` decodes every `RESOURCE.GFF` `BMP `/`ICON`
+  chunk into a by-id table (frame 0 + frame count), drawn through
+  `uiart_blit`; `tools/dsui --decode bmp:14000` prints one by eye. See
+  [Graphics](../formats/graphics.md).
+- **Combat**: deterministic initiative/move/melee/HP/death/victory/defeat;
+  COMBAT status card; player arrows/Enter/Esc; `--fight` auto-run.
+- **Replay**: `--replay` scripts the null backend and `--transcript` writes
+  the console + signal transcript; `replay_arena`, `replay_branch`,
+  `fight_scene` and `test_combat` cover the slice.
+
+Still open: the arena encounter's original start trigger (the MVP starts the
+fight when the party steps into y<=12 after the intro); `noorders` semantics
+(fired once at scene start); runtime trigger registrations are accepted and
+logged but not armed; the party-name field read is blank; the 0x2A palette
+is still on the default; combat formulas are placeholders; the interface's
+`WIND`/`BUTN`/`EBOX` frame art is decoded but not yet drawn (panels are still
+primitives) and the screen layout that places those widgets is EXE-side, not
+in the data.
+
 ## Unresolved
 
 - **Live request arguments (`P0..P3`)**: request 16 is **live-confirmed** —
@@ -48,8 +83,9 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
   `obj=0x118 depth=1 value=8` from chunk 2 at `0x109`.)
 - **Overlay directory/runtime map**: which overlay loads at which segment;
   payloads are per-boot segments, buffers reused.
-- **Formats**: RGN `param`/ETAB high byte, event payload table, `RDFF`/`SCMD`/
-  `OJFF`/`BMP` schemas, CINE chunk payloads, save ancillary kinds.
+- **Formats**: RGN `ETAB` flag high bits, `RDFF`/`SCMD`/`OJFF`/`BMP`
+  schemas, CINE chunk payloads, save ancillary kinds. (`ETAB` itself is
+  decoded: it is the entity-placement table, not an event table.)
 - **Engine slice**: 8-directional/wall-follow movement, combat rounds, trigger
   dispatch.
 
@@ -62,3 +98,5 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
    and the parser.
 3. DS2 corpus: run `gplrun` with `OBJEX.GFF` to find a live `B1–BF` access for
    the RDFF proof.
+4. Arena encounter + idle triggers: trace the original fight trigger and the
+   `noorders` schedule, and arm runtime `0x1B/0x1C/0x6F` registrations.
