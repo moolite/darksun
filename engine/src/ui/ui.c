@@ -1,7 +1,9 @@
 /* engine/src/ui/ui.c — placeholder UI: panels, text, console buffer.
  *
- * The font is a 3x5 placeholder (4 px advance, 6 px line). Replace it with
- * the game's bitmap font once the RESOURCE font chunk is wired.
+ * Text is drawn with the game's bitmap font once ui_set_font has been handed
+ * a gpl_font decoded from RESOURCE.GFF; until then a built-in 3x5 placeholder
+ * (4 px advance, 6 px line) keeps the panels readable. Panel chrome is still
+ * drawn with primitives — the WIND/BUTN frame art is not wired yet.
  */
 #include "engine/ui.h"
 
@@ -45,6 +47,80 @@ void ui_init(ui *u, uint8_t *frame, int w, int h, int pitch)
     u->bg = 0;
     u->border = 7;
     u->title_fg = 14;
+    u->font = NULL;
+    u->lh = UI_TEXT_HEIGHT;
+    u->scale_n = 1;
+    u->scale_d = 1;
+    u->text_shade = 8;
+    u->text_outline = UI_TEXT_NO_OUTLINE;
+    u->con_home_saved = 0;
+    /* No style -> colour mapping by default. The scripts' print style operand
+     * is recorded with each line, but the original engine does not visibly
+     * apply it: two different speakers (styles 98 and 115) render in the same
+     * colour on captured screens. ui_set_style_color is there for callers that
+     * do want to colour a style. */
+}
+
+/* Line height follows the font and its scale: the scaled glyph height plus one
+ * row of leading, or the placeholder height without a font. */
+static void update_metrics(ui *u)
+{
+    if (u->font && u->font->height > 0) {
+        int h = (u->font->height * u->scale_n + u->scale_d - 1) / u->scale_d;
+        u->lh = h + 1;
+    } else {
+        u->lh = UI_TEXT_HEIGHT;
+    }
+    /* headings are drawn at 1:1: the retro typefaces are designed for it */
+    if (u->title_font && u->title_font->height > 0)
+        u->title_lh = u->title_font->height + 1;
+    else
+        u->title_lh = u->lh;
+}
+
+void ui_set_title_font(ui *u, const gpl_font *f)
+{
+    if (!u)
+        return;
+    u->title_font = f;
+    update_metrics(u);
+}
+
+int ui_title_height(const ui *u)
+{
+    if (!u)
+        return UI_TEXT_HEIGHT;
+    return u->title_lh > 0 ? u->title_lh : ui_line_height(u);
+}
+
+void ui_set_font(ui *u, const gpl_font *f)
+{
+    if (!u)
+        return;
+    u->font = f;
+    update_metrics(u);
+}
+
+void ui_set_text_scale(ui *u, int num, int den)
+{
+    if (!u || num <= 0 || den <= 0)
+        return;
+    u->scale_n = num;
+    u->scale_d = den;
+    update_metrics(u);
+}
+
+void ui_set_text_outline(ui *u, uint8_t outline, uint8_t shade)
+{
+    if (!u)
+        return;
+    u->text_outline = outline;
+    u->text_shade = shade;
+}
+
+int ui_line_height(const ui *u)
+{
+    return u && u->lh > 0 ? u->lh : UI_TEXT_HEIGHT;
 }
 
 void ui_clear(ui *u, uint8_t color)
@@ -91,8 +167,131 @@ int ui_text_width(const char *s)
     return (int)strlen(s) * UI_TEXT_ADVANCE;
 }
 
+/* Width of one glyph once the text scale is applied. */
+static int glyph_advance(const ui *u, int w)
+{
+    int sw = (w * u->scale_n + u->scale_d - 1) / u->scale_d;
+    return sw + 1;
+}
+
+int ui_text_measure(const ui *u, const char *s)
+{
+    int total = 0, w;
+    const uint8_t *px;
+    if (!s)
+        return 0;
+    if (u && u->font) {
+        for (; *s; s++) {
+            if (gpl_font_glyph(u->font, (unsigned char)*s, &w, &px) != 0)
+                w = 4;
+            total += glyph_advance(u, w);
+        }
+        return total > 0 ? total - 1 : 0; /* no trailing inter-glyph gap */
+    }
+    return (int)strlen(s) * UI_TEXT_ADVANCE;
+}
+
+#define GLYPH_CELL 32 /* font glyphs are at most 6 wide x 9 high */
+
+/* One glyph of the game font at the current text scale, clipped to the frame.
+ * 0xFE is the ink, 0x14 the glyph's shade tone, 0x00 transparent; any other
+ * index is kept as a palette index. With an outline set, every ink pixel gets
+ * its ring painted in the outline colour first, which is what makes the game's
+ * text readable over the artwork. */
+static void put_glyph(ui *u, int x, int y, int w, const uint8_t *px, int h,
+                      uint8_t fg)
+{
+    uint8_t src[GLYPH_CELL][GLYPH_CELL];
+    int sw, sh, gx, gy;
+    if (w <= 0 || h <= 0 || w > GLYPH_CELL || h > GLYPH_CELL)
+        return;
+    sw = (w * u->scale_n + u->scale_d - 1) / u->scale_d;
+    sh = (h * u->scale_n + u->scale_d - 1) / u->scale_d;
+    if (sw > GLYPH_CELL || sh > GLYPH_CELL)
+        return;
+    for (gy = 0; gy < sh; gy++) {
+        int sy = gy * u->scale_d / u->scale_n;
+        if (sy >= h)
+            sy = h - 1;
+        for (gx = 0; gx < sw; gx++) {
+            int sx = gx * u->scale_d / u->scale_n;
+            if (sx >= w)
+                sx = w - 1;
+            src[gy][gx] = px[sy * w + sx];
+        }
+    }
+    if (u->text_outline != UI_TEXT_NO_OUTLINE) {
+        static const int ox[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
+        static const int oy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
+        for (gy = 0; gy < sh; gy++)
+            for (gx = 0; gx < sw; gx++) {
+                int k;
+                if (src[gy][gx] == 0x00)
+                    continue;
+                for (k = 0; k < 8; k++)
+                    put_px(u, x + gx + ox[k], y + gy + oy[k], u->text_outline);
+            }
+    }
+    for (gy = 0; gy < sh; gy++)
+        for (gx = 0; gx < sw; gx++) {
+            uint8_t v = src[gy][gx];
+            if (v == 0x00)
+                continue;
+            put_px(u, x + gx, y + gy,
+                   v == 0xFE ? fg : v == 0x14 ? u->text_shade : v);
+        }
+}
+
+/* Draw one line with an explicit font at 1:1 — used for headings. */
+static void text_with(ui *u, const gpl_font *f, int x, int y, const char *s,
+                      uint8_t fg)
+{
+    int saved_n = u->scale_n, saved_d = u->scale_d;
+    if (!f)
+        return;
+    u->scale_n = u->scale_d = 1;
+    for (; s && *s; s++) {
+        const uint8_t *px;
+        int w;
+        if (gpl_font_glyph(f, (unsigned char)*s, &w, &px) != 0) {
+            x += 4;
+            continue;
+        }
+        put_glyph(u, x, y, w, px, f->height, fg);
+        x += w + 1;
+    }
+    u->scale_n = saved_n;
+    u->scale_d = saved_d;
+}
+
+void ui_text_title(ui *u, int x, int y, const char *s, uint8_t fg)
+{
+    if (!u)
+        return;
+    text_with(u, u->title_font ? u->title_font : u->font, x, y, s, fg);
+}
+
 void ui_text(ui *u, int x, int y, const char *s, uint8_t fg)
 {
+    if (u && u->font) {
+        const int x0 = x;
+        for (; s && *s; s++) {
+            const uint8_t *px;
+            int w;
+            if (*s == '\n') {
+                x = x0;
+                y += u->lh;
+                continue;
+            }
+            if (gpl_font_glyph(u->font, (unsigned char)*s, &w, &px) != 0) {
+                x += glyph_advance(u, 4);
+                continue;
+            }
+            put_glyph(u, x, y, w, px, u->font->height, fg);
+            x += glyph_advance(u, w);
+        }
+        return;
+    }
     for (; s && *s; s++) {
         unsigned ch = (unsigned char)*s;
         const uint8_t *g;
@@ -108,6 +307,50 @@ void ui_text(ui *u, int x, int y, const char *s, uint8_t fg)
                     put_px(u, x + c, y + r, fg);
         x += UI_TEXT_ADVANCE;
     }
+}
+
+void ui_text_vertical(ui *u, int x, int y, const char *s, uint8_t fg)
+{
+    int cy = y;
+    if (!u || !u->font || !s)
+        return;
+    for (; *s; s++) {
+        const uint8_t *px;
+        int w = 0, h, sw, sh, dx, dy;
+        if (gpl_font_glyph(u->font, (unsigned char)*s, &w, &px) != 0 || w <= 0)
+            continue;
+        h = u->font->height;
+        sw = (w * u->scale_n + u->scale_d - 1) / u->scale_d; /* glyph width */
+        sh = (h * u->scale_n + u->scale_d - 1) / u->scale_d; /* glyph height */
+        /* rotated 90 degrees clockwise: the destination is sh wide, sw tall */
+        for (dy = 0; dy < sw; dy++) {
+            int sy = dy * h / sw;
+            for (dx = 0; dx < sh; dx++) {
+                int sx = (sh - 1 - dx) * w / sh;
+                uint8_t v;
+                if (sx >= w || sy >= h)
+                    continue;
+                v = px[sy * w + sx];
+                if (v == 0x00)
+                    continue;
+                put_px(u, x + dx, cy + dy,
+                       v == 0xFE ? fg : v == 0x14 ? u->text_shade : v);
+            }
+        }
+        cy += sw + 1;
+    }
+}
+
+void ui_arrow_down(ui *u, int x, int y, int w, uint8_t color)
+{
+    int r, h;
+    if (w < 3)
+        w = 3;
+    if ((w & 1) == 0)
+        w--;
+    h = w / 2 + 1;
+    for (r = 0; r < h; r++)
+        ui_rect(u, x + r, y + r, w - 2 * r, 1, color);
 }
 
 ui_panel *ui_top(ui *u)
@@ -133,6 +376,8 @@ ui_panel *ui_push(ui *u, ui_panel_kind kind, int x, int y, int w, int h,
     p->y = y;
     p->w = w;
     p->h = h;
+    p->lh = ui_line_height(u);
+    p->tlh = ui_title_height(u);
     if (title) {
         strncpy(p->title, title, sizeof(p->title) - 1);
         p->title[sizeof(p->title) - 1] = '\0';
@@ -150,9 +395,11 @@ void ui_console_clear(ui_panel *p)
 {
     p->nlines = 0;
     p->head = 0;
+    p->page = 0;
+    memset(p->styles, 0, sizeof(p->styles));
 }
 
-void ui_console_add(ui_panel *p, const char *line)
+void ui_console_add_styled(ui_panel *p, const char *line, unsigned style)
 {
     int idx;
     if (!line)
@@ -166,6 +413,86 @@ void ui_console_add(ui_panel *p, const char *line)
     }
     strncpy(p->lines[idx], line, UI_CONSOLE_MAX_COLS);
     p->lines[idx][UI_CONSOLE_MAX_COLS] = '\0';
+    p->styles[idx] = (uint16_t)(style & 0xFFFF);
+    if (p->nlines == 1)
+        p->page = 0; /* a fresh console starts on its first page */
+}
+
+void ui_console_add(ui_panel *p, const char *line)
+{
+    ui_console_add_styled(p, line, 0);
+}
+
+unsigned ui_console_style(const ui_panel *p, int i)
+{
+    if (!p || i < 0 || i >= p->nlines)
+        return 0;
+    return p->styles[(p->head + i) % UI_CONSOLE_MAX_LINES];
+}
+
+void ui_set_style_color(ui *u, unsigned style, uint8_t color)
+{
+    int i;
+    if (!u)
+        return;
+    for (i = 0; i < u->nstyle_color; i++) {
+        if (u->style_color[i].style == style) {
+            u->style_color[i].color = color;
+            return;
+        }
+    }
+    if (u->nstyle_color >= (int)(sizeof(u->style_color) /
+                                sizeof(u->style_color[0])))
+        return;
+    u->style_color[u->nstyle_color].style = style;
+    u->style_color[u->nstyle_color].color = color;
+    u->nstyle_color++;
+}
+
+/* Colour for a console line's print style (the normal text colour for styles
+ * the caller has not mapped). */
+static uint8_t style_color(const ui *u, unsigned style)
+{
+    int i;
+    if (!u)
+        return 15;
+    for (i = 0; i < u->nstyle_color; i++)
+        if (u->style_color[i].style == style)
+            return u->style_color[i].color;
+    return u->fg;
+}
+
+int ui_console_visible_rows(const ui_panel *p)
+{
+    int lh, rows;
+    if (!p)
+        return 0;
+    lh = p->lh > 0 ? p->lh : UI_TEXT_HEIGHT;
+    rows = (p->h - 4) / lh;
+    if (p->title[0]) /* the heading sits above the text */
+        rows -= (p->tlh > 0 ? (p->tlh + lh - 1) / lh : 1);
+    return rows > 0 ? rows : 1;
+}
+
+int ui_console_more(const ui_panel *p)
+{
+    int rows = ui_console_visible_rows(p);
+    if (!p)
+        return 0;
+    return p->page + rows < p->nlines;
+}
+
+int ui_console_advance(ui_panel *p)
+{
+    int rows = ui_console_visible_rows(p);
+    if (!p || !ui_console_more(p))
+        return 0;
+    p->page += rows;
+    if (p->page > p->nlines - rows)
+        p->page = p->nlines - rows;
+    if (p->page < 0)
+        p->page = 0;
+    return 1;
 }
 
 int ui_console_lines(const ui_panel *p)
@@ -240,12 +567,12 @@ static void render_signal(ui *u)
     ui_rect(u, x, y, w, h, u->bg);
     ui_rect_frame(u, x, y, w, h, 10);
     ui_text(u, x + 3, y + 2, "SIGNALS", u->title_fg);
-    rows = (h - 12) / UI_TEXT_HEIGHT;
+    rows = (h - 12) / u->lh;
     start = u->log.count > rows ? u->log.count - rows : 0;
     yy = y + 10;
-    for (i = start; i < u->log.count && yy + 5 < y + h; i++) {
+    for (i = start; i < u->log.count && yy + u->lh <= y + h; i++) {
         ui_text(u, x + 3, yy, ui_signal_at(u, i)->text, u->fg);
-        yy += UI_TEXT_HEIGHT;
+        yy += u->lh;
     }
 }
 
@@ -268,6 +595,7 @@ static int input_accepts(const ui_input *in, int ch)
 int ui_input_open(ui *u, ui_input *in, ui_input_kind kind, const char *prompt)
 {
     ui_panel *p;
+    int bottom = u->h / 3; /* the app's console occupies the bottom third */
     memset(in, 0, sizeof(*in));
     in->kind = kind;
     in->result = 0;
@@ -275,7 +603,8 @@ int ui_input_open(ui *u, ui_input *in, ui_input_kind kind, const char *prompt)
         strncpy(in->prompt, prompt, sizeof(in->prompt) - 1);
         in->prompt[sizeof(in->prompt) - 1] = '\0';
     }
-    p = ui_push(u, UI_PANEL_INPUT, 8, u->h - 48, u->w - 16, 40,
+    p = ui_push(u, UI_PANEL_INPUT, 8, u->h - bottom - (14 + 2 * ui_line_height(u)),
+                u->w - 16, 14 + 2 * ui_line_height(u),
                 kind == UI_INPUT_YESNO ? "CONFIRM" : "INPUT");
     if (!p)
         return 0;
@@ -414,9 +743,9 @@ void ui_request_render(ui *u, const ui_request *r)
     if (!panel || panel->kind != UI_PANEL_REQUEST || !r)
         return;
     y = panel->y + 10;
-    for (i = 0; i < r->nlines && y + 5 < panel->y + panel->h; i++) {
+    for (i = 0; i < r->nlines && y + u->lh <= panel->y + panel->h; i++) {
         ui_text(u, panel->x + 3, y, r->lines[i], u->fg);
-        y += UI_TEXT_HEIGHT;
+        y += u->lh;
     }
 }
 
@@ -483,7 +812,7 @@ void ui_transition_render(ui *u, const ui_transition *t)
     for (i = 0; i < n; i++)
         bar[i] = i < filled ? '=' : '-';
     bar[n > 0 ? n : 0] = '\0';
-    ui_text(u, panel->x + 3, panel->y + 12, bar, u->border);
+    ui_text(u, panel->x + 3, panel->y + 2 + u->lh, bar, u->border);
 }
 
 int ui_wait_open(ui *u, ui_wait *w, const char *prompt, int frames)
@@ -527,6 +856,63 @@ int ui_wait_tick(ui_wait *w)
     return w->frames == 0;
 }
 
+int ui_combat_open(ui *u, ui_combat *c, const char *title)
+{
+    ui_panel *p;
+    if (!u || !c)
+        return 0;
+    memset(c, 0, sizeof(*c));
+    p = ui_push(u, UI_PANEL_STATUS, 8, 8, u->w - 16, 44,
+                title ? title : "COMBAT");
+    if (!p)
+        return 0;
+    c->open = 1;
+    u->combat = c;
+    return 1;
+}
+
+void ui_combat_set(ui_combat *c, const char *line1, const char *line2,
+                   const char *line3)
+{
+    if (!c)
+        return;
+    if (line1)
+        snprintf(c->line1, sizeof(c->line1), "%s", line1);
+    else
+        c->line1[0] = '\0';
+    if (line2)
+        snprintf(c->line2, sizeof(c->line2), "%s", line2);
+    else
+        c->line2[0] = '\0';
+    if (line3)
+        snprintf(c->line3, sizeof(c->line3), "%s", line3);
+    else
+        c->line3[0] = '\0';
+}
+
+void ui_combat_close(ui *u, ui_combat *c)
+{
+    ui_panel *p;
+    if (!c)
+        return;
+    p = u ? ui_top(u) : NULL;
+    if (u && u->combat == c)
+        u->combat = NULL;
+    if (p && p->kind == UI_PANEL_STATUS && c->open)
+        ui_pop(u);
+    c->open = 0;
+}
+
+void ui_combat_render(ui *u, const ui_combat *c)
+{
+    ui_panel *p = ui_top(u);
+    if (!p || p->kind != UI_PANEL_STATUS || !c)
+        return;
+    ui_text(u, p->x + 3, p->y + 8, c->line1, u->fg);
+    ui_text(u, p->x + 3, p->y + 8 + u->lh, c->line2, u->fg);
+    ui_text(u, p->x + 3, p->y + 8 + 2 * u->lh, c->line3, u->border);
+}
+
 int ui_wait_done(const ui_wait *w)
 {
     return !w->open || w->frames == 0;
@@ -547,12 +933,31 @@ void ui_wait_render(ui *u, const ui_wait *w)
     for (i = 0; i < n; i++)
         bar[i] = i < filled ? '#' : '-';
     bar[n > 0 ? n : 0] = '\0';
-    ui_text(u, p->x + 3, p->y + 10, bar, u->border);
+    ui_text(u, p->x + 3, p->y + 2 + u->lh, bar, u->border);
+}
+
+/* The dialogue band: the game shows a portrait in a box at the top left and
+ * the speaker's text immediately to its right, both inside one frame. The
+ * engine keeps the console as its own panel, so opening a picture moves the
+ * console beside it and closing restores the console's own rect. */
+#define UI_PICTURE_W 48
+#define UI_PICTURE_H 48
+#define UI_PICTURE_X 4
+#define UI_PICTURE_Y 4
+#define UI_PICTURE_GAP 2
+
+static ui_panel *find_console(ui *u)
+{
+    int i;
+    for (i = 0; i < u->depth; i++)
+        if (u->panels[i].kind == UI_PANEL_CONSOLE)
+            return &u->panels[i];
+    return NULL;
 }
 
 int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
 {
-    ui_panel *panel;
+    ui_panel *panel, *console;
     memset(p, 0, sizeof(*p));
     p->id = id;
     if (caption) {
@@ -561,10 +966,26 @@ int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
     }
     if (id < 0)
         return 0; /* clear: nothing to show */
-    panel = ui_push(u, UI_PANEL_PICTURE, 8, 8, u->w - 16, u->h - 16,
-                    "PICTURE");
+    panel = ui_push(u, UI_PANEL_PICTURE, UI_PICTURE_X, UI_PICTURE_Y, UI_PICTURE_W,
+                    UI_PICTURE_H, NULL);
     if (!panel)
         return 0;
+    console = find_console(u);
+    if (console) {
+        int tx = UI_PICTURE_X + UI_PICTURE_W + UI_PICTURE_GAP;
+        if (!u->con_home_saved) {
+            u->con_home[0] = console->x;
+            u->con_home[1] = console->y;
+            u->con_home[2] = console->w;
+            u->con_home[3] = console->h;
+            u->con_home_saved = 1;
+        }
+        console->x = tx;
+        console->y = UI_PICTURE_Y;
+        console->w = u->w - tx - 4;
+        console->h = UI_PICTURE_H;
+        console->page = 0;
+    }
     p->open = 1;
     u->picture = p;
     return 1;
@@ -573,10 +994,21 @@ int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
 void ui_picture_close(ui *u, ui_picture *p)
 {
     ui_panel *panel = ui_top(u);
+    ui_panel *console;
     if (u->picture == p)
         u->picture = NULL;
     if (panel && panel->kind == UI_PANEL_PICTURE)
         ui_pop(u);
+    if (u->con_home_saved) {
+        console = find_console(u);
+        if (console) {
+            console->x = u->con_home[0];
+            console->y = u->con_home[1];
+            console->w = u->con_home[2];
+            console->h = u->con_home[3];
+        }
+        u->con_home_saved = 0;
+    }
     p->open = 0;
     p->id = -1;
 }
@@ -588,27 +1020,26 @@ void ui_picture_render(ui *u, const ui_picture *p)
     char label[UI_MENU_ITEM_LEN + 16];
     if (!panel || panel->kind != UI_PANEL_PICTURE || !p || p->id < 0)
         return;
-    /* placeholder art: a filled block with a diagonal hatch */
-    w = panel->w - 12;
-    h = panel->h - 34;
-    if (h > 96)
-        h = 96;
-    x = panel->x + 6;
-    y = panel->y + 10;
+    /* placeholder art: the portrait box with a diagonal hatch, and the
+     * picture id beneath it (the real bitmap id is not resolved yet) */
+    w = panel->w - 4;
+    h = panel->h - 4 - ui_line_height(u);
+    x = panel->x + 2;
+    y = panel->y + 2;
     if (w > 0 && h > 0) {
         ui_rect_frame(u, x, y, w, h, u->border);
         for (j = 0; j < h; j += 4)
             for (i = 0; i < w; i += 4)
                 ui_rect(u, x + i + (j / 4) % 4, y + j, 2, 2, u->border);
     }
-    snprintf(label, sizeof(label), "#%d%s%s", p->id,
-             p->caption[0] ? " " : "", p->caption);
-    ui_text(u, x, y + h + 4, label, u->fg);
+    snprintf(label, sizeof(label), "%d", p->id);
+    ui_text(u, x + 2, y + h + 1, label, u->fg);
 }
 
 static int menu_rows(const ui_panel *p)
 {
-    int rows = (p->h - 12) / 8; /* 5 px glyph + 3 px gap */
+    int lh = p->lh > 0 ? p->lh : UI_TEXT_HEIGHT;
+    int rows = (p->h - 12) / lh;
     return rows > 0 ? rows : 1;
 }
 
@@ -646,8 +1077,18 @@ int ui_menu_open(ui *u, ui_menu *m, const char *title, const char *const *labels
     }
     m->count = n;
     m->sel = 0;
-    p = ui_push(u, UI_PANEL_MENU, 8, 8, u->w - 16, u->h - 16,
-                m->title[0] ? m->title : "MENU");
+    {
+        /* a compact list above the dialogue console, so the question stays
+         * readable while the player picks */
+        int bottom = u->h / 3;
+        int rows = n > 6 ? 6 : n;
+        int h = 14 + rows * u->lh + 4;
+        int y = u->h - bottom - h;
+        if (y < 8)
+            y = 8;
+        p = ui_push(u, UI_PANEL_MENU, 8, y, u->w - 16, h,
+                    m->title[0] ? m->title : "MENU");
+    }
     if (!p)
         return 0;
     m->open = 1;
@@ -729,27 +1170,54 @@ void ui_menu_render(ui *u, const ui_menu *m)
     y = p->y + 10;
     for (i = m->top; i < m->count && i < m->top + rows; i++) {
         if (i == m->sel) {
-            ui_rect(u, p->x + 2, y - 1, p->w - 4, 7, u->border);
+            ui_rect(u, p->x + 2, y - 1, p->w - 4, u->lh - 1, u->border);
             ui_text(u, p->x + 4, y, m->items[i], u->bg);
         } else {
             ui_text(u, p->x + 4, y, m->items[i], u->fg);
         }
-        y += 8;
+        y += u->lh;
     }
 }
 
-void ui_render(ui *u)
+static void render_console(ui *u, ui_panel *p)
 {
-    ui_panel *p = ui_top(u);
     int i, y;
+    if (!p || p->nlines == 0)
+        return;
+    ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
+    ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
+    if (p->title[0])
+        ui_text_title(u, p->x + 3, p->y + 2, p->title, u->title_fg);
+    {
+        int rows = ui_console_visible_rows(p);
+        int start = p->page;
+        if (start > p->nlines - rows)
+            start = p->nlines - rows;
+        if (start < 0)
+            start = 0;
+        y = p->y + 2 + (p->title[0] ? u->title_lh : 0);
+        for (i = start; i < p->nlines && y + u->lh <= p->y + p->h - 1; i++) {
+            ui_text(u, p->x + 3, y, ui_console_line(p, i),
+                    style_color(u, ui_console_style(p, i)));
+            y += u->lh;
+        }
+        if (start + rows < p->nlines) {
+            /* the game marks more text with a vertical "more" plus a down
+             * arrow on the right edge of the box */
+            int gw = u->lh > 1 ? u->lh - 1 : 3;
+            int mx = p->x + p->w - gw - 3;
+            int my = p->y + 2 + (p->title[0] ? u->title_lh : 0);
+            ui_text_vertical(u, mx, my, "MORE", u->fg);
+            ui_arrow_down(u, mx + (gw - 5) / 2, p->y + p->h - 5, 5,
+                          u->fg);
+        }
+    }
+}
+
+static void render_top(ui *u, ui_panel *p)
+{
     if (!p)
         return;
-    /* an empty console is not drawn, so the world stays visible until a
-     * script prints something */
-    if (p->kind == UI_PANEL_CONSOLE && p->nlines == 0) {
-        render_signal(u);
-        return;
-    }
     ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
     ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
     if (p->title[0])
@@ -759,29 +1227,40 @@ void ui_render(ui *u)
     } else if (p->kind == UI_PANEL_INPUT && u->input) {
         ui_text(u, p->x + 3, p->y + 8, u->input->prompt, u->fg);
         if (u->input->kind == UI_INPUT_YESNO) {
-            ui_text(u, p->x + 3, p->y + 16,
+            ui_text(u, p->x + 3, p->y + 8 + u->lh,
                     u->input->answer ? "  NO  [YES]" : "[NO]  YES  ", u->fg);
         } else {
-            ui_text(u, p->x + 3, p->y + 16, u->input->text, u->fg);
-            ui_text(u, p->x + 4 + ui_text_width(u->input->text), p->y + 16,
-                    "_", u->border);
+            int caret = p->x + 4 + ui_text_measure(u, u->input->text);
+            ui_text(u, p->x + 3, p->y + 8 + u->lh, u->input->text, u->fg);
+            ui_text(u, caret, p->y + 8 + u->lh, "_", u->border);
         }
     } else if (p->kind == UI_PANEL_PICTURE && u->picture) {
         ui_picture_render(u, u->picture);
     } else if (p->kind == UI_PANEL_REQUEST && u->request) {
         ui_request_render(u, u->request);
+    } else if (p->kind == UI_PANEL_STATUS && u->combat) {
+        ui_combat_render(u, u->combat);
     } else if (p->kind == UI_PANEL_STATUS && u->wait) {
         ui_wait_render(u, u->wait);
     } else if (p->kind == UI_PANEL_STATUS && u->transition) {
         ui_transition_render(u, u->transition);
-    } else if (p->kind == UI_PANEL_CONSOLE || p->kind == UI_PANEL_SIGNAL) {
-        int rows = (p->h - 12) / UI_TEXT_HEIGHT;
-        int start = p->nlines > rows ? p->nlines - rows : 0;
-        y = p->y + 10;
-        for (i = start; i < p->nlines && y + 5 < p->y + p->h; i++) {
-            ui_text(u, p->x + 3, y, ui_console_line(p, i), u->fg);
-            y += UI_TEXT_HEIGHT;
-        }
     }
+}
+
+void ui_render(ui *u)
+{
+    ui_panel *top = ui_top(u);
+    int i;
+    if (!top)
+        return;
+    /* the dialogue console is the persistent page: draw it under any modal
+     * panel so text stays readable while a menu/prompt is open */
+    for (i = 0; i < u->depth; i++)
+        if (u->panels[i].kind == UI_PANEL_CONSOLE)
+            render_console(u, &u->panels[i]);
+    if (top->kind == UI_PANEL_SIGNAL)
+        render_console(u, top);
+    else if (top->kind != UI_PANEL_CONSOLE)
+        render_top(u, top);
     render_signal(u);
 }

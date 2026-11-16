@@ -61,6 +61,56 @@ int main(void)
     assert(strcmp(ui_console_line(p, UI_CONSOLE_MAX_LINES - 1), "line 68") == 0);
     assert(strcmp(ui_console_line(p, 0), "line 5") == 0);
 
+    /* text paging: one page at a time, then the end */
+    assert(ui_console_visible_rows(p) == 31);
+    assert(ui_console_more(p) == 1);
+    assert(ui_console_advance(p) == 1);
+    assert(p->page == 31);
+    assert(ui_console_advance(p) == 1);
+    assert(p->page == 33);
+    assert(ui_console_more(p) == 0);
+    assert(ui_console_advance(p) == 0);
+    ui_console_clear(p);
+    assert(p->page == 0);
+
+    /* styled lines: the script's print style rides with its console line */
+    ui_console_add_styled(p, "narrator", 98);
+    ui_console_add_styled(p, "announcer", 115);
+    assert(ui_console_style(p, 0) == 98);
+    assert(ui_console_style(p, 1) == 115);
+    assert(ui_console_style(p, 2) == 0);  /* past the end */
+    assert(ui_console_style(p, -1) == 0);
+    assert(ui_console_style(NULL, 0) == 0);
+    ui_set_style_color(&u, 115, 14);
+    ui_clear(&u, 0);
+    ui_render(&u); /* styled lines draw */
+    ui_console_clear(p);
+    assert(ui_console_style(p, 0) == 0); /* clearing resets the styles */
+
+    /* page at a time: text arriving does not move the reader's page (the
+     * player advances with a key, as in the game); advance reveals one page */
+    {
+        ui_panel *small = ui_push(&u, UI_PANEL_CONSOLE, 0, 0, 320, 20, NULL);
+        int k;
+        assert(small);
+        assert(ui_console_visible_rows(small) == 2);
+        ui_console_clear(small);
+        ui_console_add(small, "a");
+        ui_console_add(small, "b");
+        assert(small->page == 0 && ui_console_more(small) == 0);
+        ui_console_add(small, "c");
+        assert(small->page == 0); /* the view stayed on page 1 */
+        assert(ui_console_more(small) == 1);
+        assert(ui_console_advance(small) == 1);
+        assert(small->page == 1); /* 3 lines, 2 rows: the last page starts at 1 */
+        assert(ui_console_advance(small) == 0); /* already at the end */
+        for (k = 0; k < 6; k++)
+            ui_console_add(small, "more");
+        assert(small->page == 1); /* more arriving text still does not yank */
+        assert(ui_console_more(small) == 1);
+        ui_pop(&u);
+    }
+
     /* signal log: recorded in order, wraps, keeps the newest */
     ui_signal_clear(&u);
     assert(ui_signal_count(&u) == 0);
@@ -240,15 +290,29 @@ int main(void)
         (void)k;
     }
 
-    /* picture card: id + placeholder art, cleared on request */
+    /* picture card: portrait box left, dialogue console beside it right */
     {
         ui_picture pic;
-        int lit;
+        ui_panel *con, *box;
+        int lit, home_x, home_y, home_w, home_h;
+        con = ui_push(&u, UI_PANEL_CONSOLE, 0, 140, 320, 60, "CONSOLE");
+        assert(con);
+        home_x = con->x;
+        home_y = con->y;
+        home_w = con->w;
+        home_h = con->h;
         assert(ui_picture_open(&u, &pic, 42, "CARD") == 1);
         assert(pic.open && pic.id == 42);
         assert(strcmp(pic.caption, "CARD") == 0);
-        assert(ui_top(&u)->kind == UI_PANEL_PICTURE);
-        assert(strcmp(ui_top(&u)->title, "PICTURE") == 0);
+        box = &u.panels[1];
+        assert(box->kind == UI_PANEL_PICTURE);
+        assert(box->title[0] == '\0'); /* the portrait box carries no title */
+        /* [picture][text...]: the console moves to the portrait's right and
+         * shares its top edge and height */
+        assert(con->x > box->x + box->w);
+        assert(con->y == box->y);
+        assert(con->h == box->h);
+        assert(con->x + con->w <= 320);
         ui_clear(&u, 0);
         ui_render(&u);
         /* the placeholder art block is drawn, not just the frame */
@@ -258,7 +322,13 @@ int main(void)
         assert(lit > 100);
         ui_picture_close(&u, &pic);
         assert(!pic.open && pic.id == -1);
-        assert(ui_depth(&u) == 0 && u.picture == NULL);
+        assert(u.picture == NULL);
+        /* the console returns to its own rect */
+        assert(con->x == home_x && con->y == home_y);
+        assert(con->w == home_w && con->h == home_h);
+        assert(ui_depth(&u) == 1);
+        ui_pop(&u);
+        assert(ui_depth(&u) == 0);
         /* a negative id clears instead of opening */
         assert(ui_picture_open(&u, &pic, -1, NULL) == 0);
         assert(!pic.open && ui_depth(&u) == 0);
@@ -319,6 +389,20 @@ int main(void)
             assert(strcmp(ui_top(&u)->title, "SCREEN") == 0);
             ui_request_hide(&u, &r);
         }
+    }
+
+    /* combat status panel: three lines in a STATUS card */
+    {
+        ui_combat cp;
+        assert(ui_combat_open(&u, &cp, "COMBAT") == 1);
+        assert(u.combat == &cp && cp.open);
+        ui_combat_set(&cp, "Round 1 - Gerakis", "HP 54/54  AC 10",
+                      "Arrows move | Enter attack | Esc end turn");
+        assert(strcmp(cp.line1, "Round 1 - Gerakis") == 0);
+        ui_clear(&u, 0);
+        ui_render(&u);
+        ui_combat_close(&u, &cp);
+        assert(u.combat == NULL && !cp.open && ui_depth(&u) == 0);
     }
 
     printf("test_ui: OK\n");

@@ -4,14 +4,17 @@
  * signal log). Panels are placeholders for real game screens: they render a
  * bordered box, a title and text, and leave interaction to the caller.
  *
- * Text uses a built-in 3x5 placeholder font (4 px advance, 6 px line) until
- * the game's bitmap font is loaded.
+ * Text uses the game's bitmap font (RESOURCE.GFF FONT, 6x9 glyphs) once
+ * ui_set_font has been called; until then a built-in 3x5 placeholder font
+ * (4 px advance, 6 px line) keeps the panels readable.
  */
 #ifndef ENGINE_UI_H
 #define ENGINE_UI_H
 
 #include <stddef.h>
 #include <stdint.h>
+
+#include "engine/font.h"
 
 #define UI_MAX_PANELS 8
 #define UI_CONSOLE_MAX_LINES 64
@@ -79,8 +82,12 @@ typedef struct ui_panel {
     int x, y, w, h;
     char title[48];
     char lines[UI_CONSOLE_MAX_LINES][UI_CONSOLE_MAX_COLS + 1];
+    uint16_t styles[UI_CONSOLE_MAX_LINES]; /* print style per line (0 = none) */
     int nlines; /* valid lines */
     int head;   /* oldest line index */
+    int page;   /* console: first visible line (text paging) */
+    int lh;     /* text line height this panel was laid out with */
+    int tlh;    /* title line height (the heading font's) */
 } ui_panel;
 
 /* Selectable list: title + up to UI_MENU_MAX_ITEMS entries. */
@@ -146,10 +153,22 @@ typedef struct ui_wait {
     int open;
 } ui_wait;
 
+/* Combat status panel: three lines (round/actor, HP, controls/result). */
+typedef struct ui_combat {
+    char line1[UI_CONSOLE_MAX_COLS + 1];
+    char line2[UI_CONSOLE_MAX_COLS + 1];
+    char line3[UI_CONSOLE_MAX_COLS + 1];
+    int open;
+} ui_combat;
+
 typedef struct ui {
     uint8_t *frame;
     int w, h, pitch;
     uint8_t fg, bg, border, title_fg;
+    const gpl_font *font; /* body text font, NULL -> 3x5 placeholder */
+    int lh;               /* body line height (font height + 1) */
+    const gpl_font *title_font; /* headings/titles, NULL -> body font */
+    int title_lh;
     ui_panel panels[UI_MAX_PANELS];
     int depth;
     ui_signal_log log;
@@ -157,20 +176,73 @@ typedef struct ui {
     ui_menu *menu;   /* menu panel content drawn by ui_render, may be NULL */
     ui_input *input; /* input prompt panel content, may be NULL */
     ui_wait *wait;   /* countdown panel content, may be NULL */
+    ui_combat *combat; /* combat status panel content, may be NULL */
     ui_picture *picture; /* picture card content, may be NULL */
     ui_transition *transition; /* transition card content, may be NULL */
     ui_request *request;       /* request screen content, may be NULL */
+    /* text rendering: the font at a rational scale, with the glyph's shade
+     * tone and an optional 1 px outline (the game's boxed text look) */
+    int scale_n, scale_d;
+    uint8_t text_shade;
+    uint8_t text_outline;
+    /* the console panel's own rect, restored when a picture closes */
+    int con_home[4];
+    int con_home_saved;
+    /* print style -> text colour, as the scripts' style operands are mapped
+     * onto this palette (see ui_set_style_color) */
+    struct {
+        unsigned style;
+        uint8_t color;
+    } style_color[8];
+    int nstyle_color;
 } ui;
+
+#define UI_TEXT_NO_OUTLINE 0xFF
 
 /* Bind the UI to an 8-bit indexed framebuffer. */
 void ui_init(ui *u, uint8_t *frame, int w, int h, int pitch);
+
+/* Attach the game's bitmap font (RESOURCE.GFF FONT). The font must outlive
+ * the ui. Passing NULL returns to the 3x5 placeholder. */
+void ui_set_font(ui *u, const gpl_font *f);
+
+/* Set the heading font used for panel titles and large labels. It is drawn at
+ * 1:1 (the typefaces are designed for it); NULL falls back to the body font. */
+void ui_set_title_font(ui *u, const gpl_font *f);
+
+/* Height of a heading line, and a heading draw call. */
+int ui_title_height(const ui *u);
+void ui_text_title(ui *u, int x, int y, const char *s, uint8_t fg);
+
+/* Draw the font at num/den of its natural size (e.g. 2/3 for the dialogue
+ * text, which the original engine renders at about 4x6 px). Scale 1/1 is the
+ * default; ui_line_height follows the scale. */
+void ui_set_text_scale(ui *u, int num, int den);
+
+/* Outline colour drawn around every glyph pixel, and the colour the font's
+ * shade tone (source 0x14) maps to. Pass UI_TEXT_NO_OUTLINE to switch the
+ * outline off. */
+void ui_set_text_outline(ui *u, uint8_t outline, uint8_t shade);
+
+/* Text metrics in use: line height (scaled font height + 1) and the pixel
+ * width of a string, both in the font currently attached. */
+int ui_line_height(const ui *u);
+int ui_text_measure(const ui *u, const char *s);
 
 /* Drawing primitives (clipped to the frame). */
 void ui_clear(ui *u, uint8_t color);
 void ui_rect(ui *u, int x, int y, int w, int h, uint8_t color);
 void ui_rect_frame(ui *u, int x, int y, int w, int h, uint8_t color);
 void ui_text(ui *u, int x, int y, const char *s, uint8_t fg);
-int ui_text_width(const char *s);
+int ui_text_width(const char *s); /* placeholder-font width, no ui needed */
+
+/* Text rotated 90 degrees clockwise, one glyph under the next, so the word
+ * reads downward with each glyph's top facing right. This is how the game
+ * marks more dialogue (a vertical "more" on the right edge of the text box). */
+void ui_text_vertical(ui *u, int x, int y, const char *s, uint8_t fg);
+
+/* A small filled downward arrow, `w` px wide (odd), for the same marker. */
+void ui_arrow_down(ui *u, int x, int y, int w, uint8_t color);
 
 /* Panel stack. Returns NULL when full. */
 ui_panel *ui_push(ui *u, ui_panel_kind kind, int x, int y, int w, int h,
@@ -179,11 +251,25 @@ void ui_pop(ui *u);
 ui_panel *ui_top(ui *u);
 int ui_depth(const ui *u);
 
-/* Console content; `ui_console_line` returns 0 = oldest. */
+/* Console content; `ui_console_line` returns 0 = oldest.
+ * `ui_console_add_styled` remembers the script's print style with the line;
+ * `ui_console_style` reads it back (0 when the line carried none). */
 void ui_console_add(ui_panel *p, const char *line);
+void ui_console_add_styled(ui_panel *p, const char *line, unsigned style);
+unsigned ui_console_style(const ui_panel *p, int i);
+
+/* Map a print style onto a palette colour for console text. Styles without a
+ * mapping draw in the normal text colour. */
+void ui_set_style_color(ui *u, unsigned style, uint8_t color);
 void ui_console_clear(ui_panel *p);
 int ui_console_lines(const ui_panel *p);
 const char *ui_console_line(const ui_panel *p, int i);
+
+/* Text paging: rows visible at once, whether lines remain below the window,
+ * and a one-page advance (returns 1 when it moved). */
+int ui_console_visible_rows(const ui_panel *p);
+int ui_console_more(const ui_panel *p);
+int ui_console_advance(ui_panel *p);
 
 /* Signal log: every VM/host call is recorded here (ring buffer).
  * `ui_signal_at` returns 0 = oldest. */
@@ -248,5 +334,12 @@ void ui_wait_close(ui *u, ui_wait *w);
 int ui_wait_tick(ui_wait *w);
 int ui_wait_done(const ui_wait *w);
 void ui_wait_render(ui *u, const ui_wait *w);
+
+/* Combat status panel: three text lines in a STATUS card. */
+int ui_combat_open(ui *u, ui_combat *c, const char *title);
+void ui_combat_set(ui_combat *c, const char *line1, const char *line2,
+                   const char *line3);
+void ui_combat_close(ui *u, ui_combat *c);
+void ui_combat_render(ui *u, const ui_combat *c);
 
 #endif
