@@ -1,0 +1,104 @@
+/* test_combat.c — minimal combat: initiative, actions, death, result. */
+#include "engine/combat.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static gpl_party_member *member(gpl_world *w, int32_t object, int hp, int ac,
+                                int str, int dex)
+{
+    gpl_party_member *m = gpl_world_add_party(w, object, 0, 0, hp);
+    assert(m);
+    m->ac = ac;
+    m->stats[0] = (uint8_t)str;
+    m->stats[1] = (uint8_t)dex;
+    m->stats[2] = 14;
+    snprintf(m->name, sizeof(m->name), "P%d", (int)(-object));
+    return m;
+}
+
+int main(void)
+{
+    engine_arena *a = engine_arena_create(8 * 1024 * 1024);
+    gpl_world *w;
+    gpl_combat *c;
+    int32_t party[4], foes[4];
+    int i;
+
+    assert(a);
+    w = gpl_world_create(a, 32, 32);
+    assert(w);
+
+    /* two strong party members vs two normal arena beasts */
+    member(w, -32000, 30, 15, 18, 15);
+    member(w, -32001, 30, 15, 18, 15);
+    assert(gpl_world_add_object(w, -32000, 5, 5, 0));
+    assert(gpl_world_add_object(w, -32001, 6, 5, 0));
+    assert(gpl_world_add_object(w, -2039, 5, 8, 0));
+    assert(gpl_world_add_object(w, -1269, 7, 8, 0));
+    party[0] = -32000;
+    party[1] = -32001;
+    foes[0] = -2039;
+    foes[1] = -1269;
+
+    c = gpl_combat_create(a, w);
+    assert(c);
+    assert(gpl_combat_begin(c, party, 2, foes, 2) == 1);
+    assert(gpl_combat_active(c));
+    assert(gpl_combat_current(c) != NULL);
+    assert(gpl_combat_log_count(c) > 0);
+    assert(strstr(gpl_combat_log_line(c, 0), "Combat") != NULL);
+
+    for (i = 0; i < 500 && gpl_combat_active(c); i++)
+        gpl_combat_auto_turn(c);
+    assert(!gpl_combat_active(c));
+    assert(gpl_combat_result_of(c) == COMBAT_VICTORY);
+    assert(gpl_combat_log_count(c) > 0);
+    assert(gpl_combat_current(c) == NULL);
+    printf("combat: victory after %d rounds, %d log lines\n",
+           gpl_combat_round(c), gpl_combat_log_count(c));
+
+    /* a single weak member against three beasts is a defeat */
+    {
+        gpl_world *w2 = gpl_world_create(a, 32, 32);
+        gpl_combat *c2;
+        int32_t p1[1], f3[3];
+        assert(w2);
+        member(w2, -32002, 1, 5, 8, 8);
+        assert(gpl_world_add_object(w2, -32002, 5, 5, 0));
+        assert(gpl_world_add_object(w2, -2037, 5, 8, 0));
+        assert(gpl_world_add_object(w2, -2038, 6, 8, 0));
+        assert(gpl_world_add_object(w2, -2036, 7, 8, 0));
+        p1[0] = -32002;
+        f3[0] = -2037;
+        f3[1] = -2038;
+        f3[2] = -2036;
+        c2 = gpl_combat_create(a, w2);
+        assert(c2);
+        assert(gpl_combat_begin(c2, p1, 1, f3, 3) == 1);
+        for (i = 0; i < 500 && gpl_combat_active(c2); i++)
+            gpl_combat_auto_turn(c2);
+        assert(!gpl_combat_active(c2));
+        assert(gpl_combat_result_of(c2) == COMBAT_DEFEAT);
+    }
+
+    /* hp is reported and updated by damage */
+    assert(gpl_combat_actor_hp(c, -32000) >= 0);
+    assert(gpl_combat_actor_hp(c, 1234) == -1);
+    assert(gpl_combat_actor_hp(NULL, -32000) == -1);
+    assert(!gpl_combat_is_party_turn(c)); /* finished */
+
+    /* bad arguments */
+    assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
+    assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
+    assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);
+    assert(gpl_combat_begin(c, party, -1, foes, 2) == -1);
+    assert(gpl_combat_begin(c, party, 2, foes, 0) == 1); /* fresh fight */
+
+    assert(gpl_combat_create(NULL, w) == NULL);
+
+    engine_arena_destroy(a);
+    printf("test_combat: OK\n");
+    return 0;
+}

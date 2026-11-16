@@ -1,0 +1,522 @@
+/* engine/src/combat/combat.c — minimal deterministic combat.
+ *
+ * The arena encounter needs a real fight: initiative, movement, to-hit,
+ * damage, death and victory/defeat. Everything here is native and uses the
+ * world tile grid; the formulas are deliberately isolated (roll_attack,
+ * roll_damage) so verified game tables can replace them later.
+ */
+#include "engine/combat.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#define ENEMY_HP 12
+#define ENEMY_AC 10
+#define ENEMY_STR 14
+#define ENEMY_DEX 12
+#define ENEMY_LEVEL 1
+
+static gpl_party_member *party_of(gpl_world *w, int32_t object)
+{
+    int i;
+    if (!w)
+        return NULL;
+    for (i = 0; i < w->nparty; i++)
+        if (w->party[i].object == object)
+            return &w->party[i];
+    return NULL;
+}
+
+static combatant *actor_of(gpl_combat *c, int32_t object)
+{
+    int i;
+    if (!c)
+        return NULL;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].object == object)
+            return &c->actors[i];
+    return NULL;
+}
+
+static int stat_mod(int stat)
+{
+    return (stat - 10) / 2;
+}
+
+static int sgn(int v)
+{
+    return (v > 0) - (v < 0);
+}
+
+static int roll(gpl_combat *c, int sides)
+{
+    if (sides < 1)
+        sides = 1;
+    c->rng = c->rng * 0x015A4E35u + 1u;
+    return (int)(((c->rng >> 16) & 0x7FFFu) % (uint32_t)sides) + 1;
+}
+
+static void logf(gpl_combat *c, const char *fmt, ...)
+{
+    va_list ap;
+    if (!c || c->nlog >= COMBAT_MAX_LOG)
+        return;
+    va_start(ap, fmt);
+    vsnprintf(c->log[c->nlog], COMBAT_LOG_LEN, fmt, ap);
+    va_end(ap);
+    c->nlog++;
+}
+
+static int is_adjacent(gpl_combat *c, const combatant *a, const combatant *b)
+{
+    gpl_object *oa = gpl_world_find_object(c->world, a->object);
+    gpl_object *ob = gpl_world_find_object(c->world, b->object);
+    int dx, dy;
+    if (!oa || !ob)
+        return 0;
+    dx = oa->x - ob->x;
+    dy = oa->y - ob->y;
+    if (dx < 0)
+        dx = -dx;
+    if (dy < 0)
+        dy = -dy;
+    return dx <= 1 && dy <= 1;
+}
+
+static int tile_occupied(gpl_combat *c, int x, int y, int32_t except)
+{
+    int i;
+    for (i = 0; i < c->nactors; i++) {
+        gpl_object *o;
+        if (!c->actors[i].alive || c->actors[i].object == except)
+            continue;
+        o = gpl_world_find_object(c->world, c->actors[i].object);
+        if (o && o->x == x && o->y == y)
+            return 1;
+    }
+    return 0;
+}
+
+static int side_alive(gpl_combat *c, int side)
+{
+    int i, n = 0;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].side == side && c->actors[i].alive)
+            n++;
+    return n;
+}
+
+static void check_result(gpl_combat *c)
+{
+    if (!c || c->result != COMBAT_ONGOING)
+        return;
+    if (side_alive(c, 1) == 0) {
+        c->result = COMBAT_VICTORY;
+        c->current = -1;
+        logf(c, "Victory! The arena falls silent.");
+    } else if (side_alive(c, 0) == 0) {
+        c->result = COMBAT_DEFEAT;
+        c->current = -1;
+        logf(c, "The party is defeated.");
+    }
+}
+
+static void roll_initiative(gpl_combat *c)
+{
+    int i, j;
+    for (i = 0; i < c->nactors; i++) {
+        c->order[i] = i;
+        c->actors[i].initiative = roll(c, 10) + stat_mod(c->actors[i].dex);
+    }
+    /* insertion sort: initiative desc, then dex desc, then actor index */
+    for (i = 1; i < c->nactors; i++) {
+        int key = c->order[i];
+        j = i - 1;
+        while (j >= 0 &&
+               (c->actors[c->order[j]].initiative <
+                    c->actors[key].initiative ||
+                (c->actors[c->order[j]].initiative ==
+                     c->actors[key].initiative &&
+                 c->actors[c->order[j]].dex < c->actors[key].dex))) {
+            c->order[j + 1] = c->order[j];
+            j--;
+        }
+        c->order[j + 1] = key;
+    }
+    c->turn_pos = 0;
+    while (c->turn_pos < c->nactors &&
+           !c->actors[c->order[c->turn_pos]].alive)
+        c->turn_pos++;
+    c->current = c->turn_pos < c->nactors ? c->order[c->turn_pos] : -1;
+}
+
+static void new_round(gpl_combat *c)
+{
+    c->round++;
+    roll_initiative(c);
+    logf(c, "Round %d.", c->round);
+    if (c->current >= 0) {
+        c->actors[c->current].moved = 0;
+        c->actors[c->current].attacked = 0;
+    }
+}
+
+void gpl_combat_end_turn(gpl_combat *c)
+{
+    if (!c || c->result != COMBAT_ONGOING)
+        return;
+    do {
+        c->turn_pos++;
+        if (c->turn_pos >= c->nactors) {
+            new_round(c);
+            return;
+        }
+    } while (!c->actors[c->order[c->turn_pos]].alive);
+    c->current = c->order[c->turn_pos];
+    c->actors[c->current].moved = 0;
+    c->actors[c->current].attacked = 0;
+}
+
+static int move_step(gpl_combat *c, combatant *a, int dx, int dy)
+{
+    gpl_object *o;
+    int nx, ny;
+    if (!a || !a->alive || a->moved >= COMBAT_MOVE_ALLOWANCE)
+        return 0;
+    o = gpl_world_find_object(c->world, a->object);
+    if (!o)
+        return 0;
+    nx = o->x + dx;
+    ny = o->y + dy;
+    if (!gpl_world_walkable(c->world, nx, ny))
+        return 0;
+    if (tile_occupied(c, nx, ny, a->object))
+        return 0;
+    if (!gpl_world_move_step(c->world, a->object, dx, dy))
+        return 0;
+    a->moved++;
+    return 1;
+}
+
+int gpl_combat_move_step(gpl_combat *c, int dx, int dy)
+{
+    combatant *a;
+    if (!c || c->result != COMBAT_ONGOING || c->current < 0)
+        return 0;
+    a = &c->actors[c->current];
+    if (dx < -1)
+        dx = -1;
+    if (dx > 1)
+        dx = 1;
+    if (dy < -1)
+        dy = -1;
+    if (dy > 1)
+        dy = 1;
+    if (!dx && !dy)
+        return 0;
+    return move_step(c, a, dx, dy);
+}
+
+static void apply_damage(gpl_combat *c, combatant *target, int damage)
+{
+    gpl_object *o;
+    gpl_party_member *m;
+    if (damage < 1)
+        damage = 1;
+    target->hp -= damage;
+    if (target->hp < 0)
+        target->hp = 0;
+    if (target->side == 0) {
+        m = party_of(c->world, target->object);
+        if (m)
+            m->hp = target->hp;
+    }
+    if (target->hp > 0)
+        return;
+    target->alive = 0;
+    o = gpl_world_find_object(c->world, target->object);
+    if (o)
+        o->sprite = 0; /* remove the corpse from the map */
+    logf(c, "%s falls.", target->name);
+    check_result(c);
+}
+
+static int roll_attack(gpl_combat *c, const combatant *a, const combatant *b)
+{
+    int n = roll(c, 20) + a->level / 2;
+    return n >= b->ac;
+}
+
+static int roll_damage(gpl_combat *c, const combatant *a)
+{
+    int d = roll(c, 6) + stat_mod(a->str);
+    return d > 0 ? d : 1;
+}
+
+int gpl_combat_attack(gpl_combat *c, int32_t target)
+{
+    combatant *a, *b;
+    int hit, damage;
+    if (!c || c->result != COMBAT_ONGOING || c->current < 0)
+        return 0;
+    a = &c->actors[c->current];
+    b = actor_of(c, target);
+    if (!a->alive || !b || !b->alive || b->side == a->side || a->attacked)
+        return 0;
+    if (!is_adjacent(c, a, b))
+        return 0;
+    a->attacked = 1;
+    hit = roll_attack(c, a, b);
+    if (!hit) {
+        logf(c, "%s misses %s.", a->name, b->name);
+        return 1;
+    }
+    damage = roll_damage(c, a);
+    logf(c, "%s hits %s for %d.", a->name, b->name, damage);
+    apply_damage(c, b, damage);
+    return 1;
+}
+
+int gpl_combat_attack_nearest(gpl_combat *c)
+{
+    combatant *a;
+    int i;
+    if (!c || !gpl_combat_is_party_turn(c))
+        return 0;
+    a = gpl_combat_current(c);
+    for (i = 0; i < c->nactors; i++) {
+        combatant *b = &c->actors[i];
+        if (b->alive && b->side != a->side && is_adjacent(c, a, b))
+            return gpl_combat_attack(c, b->object);
+    }
+    return 0;
+}
+
+static combatant *nearest_opponent(gpl_combat *c, combatant *a)
+{
+    gpl_object *oa = gpl_world_find_object(c->world, a->object);
+    combatant *best = NULL;
+    long best_d = 0;
+    int i;
+    if (!oa)
+        return NULL;
+    for (i = 0; i < c->nactors; i++) {
+        combatant *b = &c->actors[i];
+        gpl_object *ob;
+        long d;
+        int dx, dy;
+        if (!b->alive || b->side == a->side)
+            continue;
+        ob = gpl_world_find_object(c->world, b->object);
+        if (!ob)
+            continue;
+        dx = oa->x - ob->x;
+        dy = oa->y - ob->y;
+        if (dx < 0)
+            dx = -dx;
+        if (dy < 0)
+            dy = -dy;
+        d = dx + dy;
+        if (!best || d < best_d) {
+            best = b;
+            best_d = d;
+        }
+    }
+    return best;
+}
+
+static void ai_actor(gpl_combat *c)
+{
+    combatant *a = gpl_combat_current(c);
+    combatant *target;
+    gpl_object *oa, *ob;
+    int step;
+    if (!a || !a->alive)
+        return;
+    target = nearest_opponent(c, a);
+    if (!target)
+        return;
+    if (is_adjacent(c, a, target)) {
+        gpl_combat_attack(c, target->object);
+        return;
+    }
+    oa = gpl_world_find_object(c->world, a->object);
+    ob = gpl_world_find_object(c->world, target->object);
+    if (!oa || !ob)
+        return;
+    for (step = 0; step < COMBAT_MOVE_ALLOWANCE; step++) {
+        int mx = sgn(ob->x - oa->x);
+        int my = sgn(ob->y - oa->y);
+        int moved;
+        if (!mx && !my)
+            break;
+        moved = move_step(c, a, mx, my);
+        if (!moved && mx)
+            moved = move_step(c, a, mx, 0);
+        if (!moved && my)
+            moved = move_step(c, a, 0, my);
+        if (!moved)
+            break;
+        if (is_adjacent(c, a, target)) {
+            gpl_combat_attack(c, target->object);
+            return;
+        }
+    }
+    if (is_adjacent(c, a, target))
+        gpl_combat_attack(c, target->object);
+}
+
+void gpl_combat_run_enemies(gpl_combat *c)
+{
+    if (!c)
+        return;
+    while (c->result == COMBAT_ONGOING && c->current >= 0 &&
+           c->actors[c->current].side != 0) {
+        ai_actor(c);
+        if (c->result != COMBAT_ONGOING)
+            break;
+        gpl_combat_end_turn(c);
+    }
+}
+
+void gpl_combat_auto_turn(gpl_combat *c)
+{
+    if (!c || c->result != COMBAT_ONGOING)
+        return;
+    if (c->current >= 0 && c->actors[c->current].side == 0) {
+        ai_actor(c);
+        if (c->result != COMBAT_ONGOING)
+            return;
+        gpl_combat_end_turn(c);
+    }
+    gpl_combat_run_enemies(c);
+}
+
+int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
+                     const int32_t *foes, int nfoes)
+{
+    int i;
+    if (!c || !c->world || !party || !foes || nparty < 0 || nfoes < 0 ||
+        nparty + nfoes > COMBAT_MAX_ACTORS || nparty + nfoes <= 0)
+        return -1;
+    c->nactors = 0;
+    c->nlog = 0;
+    c->round = 1;
+    c->result = COMBAT_ONGOING;
+    c->current = -1;
+    c->rng = c->world->rng ? c->world->rng : 0x12345678u;
+    for (i = 0; i < nparty; i++) {
+        gpl_party_member *m = party_of(c->world, party[i]);
+        gpl_object *o = gpl_world_find_object(c->world, party[i]);
+        combatant *a;
+        if (!m || !o)
+            return 0;
+        a = &c->actors[c->nactors++];
+        memset(a, 0, sizeof(*a));
+        a->object = party[i];
+        a->side = 0;
+        a->hp = a->max_hp = m->hp;
+        a->ac = m->ac ? m->ac : 10;
+        a->str = m->stats[0] ? m->stats[0] : 12;
+        a->dex = m->stats[1] ? m->stats[1] : 12;
+        a->level = 1;
+        a->alive = a->hp > 0;
+        snprintf(a->name, sizeof(a->name), "%s",
+                 m->name[0] ? m->name : "Party");
+    }
+    for (i = 0; i < nfoes; i++) {
+        gpl_object *o = gpl_world_find_object(c->world, foes[i]);
+        combatant *a;
+        if (!o)
+            return 0;
+        a = &c->actors[c->nactors++];
+        memset(a, 0, sizeof(*a));
+        a->object = foes[i];
+        a->side = 1;
+        a->hp = a->max_hp = ENEMY_HP;
+        a->ac = ENEMY_AC;
+        a->str = ENEMY_STR;
+        a->dex = ENEMY_DEX;
+        a->level = ENEMY_LEVEL;
+        a->alive = 1;
+        snprintf(a->name, sizeof(a->name), "Beast");
+    }
+    logf(c, "Combat! %d party vs %d foes.", nparty, nfoes);
+    roll_initiative(c);
+    if (c->current >= 0) {
+        int k;
+        logf(c, "Round 1 order:");
+        for (k = 0; k < c->nactors; k++)
+            logf(c, "  %s (%d)", c->actors[c->order[k]].name,
+                 c->actors[c->order[k]].initiative);
+    }
+    check_result(c);
+    return 1;
+}
+
+gpl_combat *gpl_combat_create(engine_arena *arena, gpl_world *world)
+{
+    gpl_combat *c;
+    if (!arena || !world)
+        return NULL;
+    c = (gpl_combat *)engine_arena_alloc(arena, sizeof(*c), 8);
+    if (!c)
+        return NULL;
+    memset(c, 0, sizeof(*c));
+    c->arena = arena;
+    c->world = world;
+    c->current = -1;
+    return c;
+}
+
+int gpl_combat_active(const gpl_combat *c)
+{
+    return c && c->result == COMBAT_ONGOING;
+}
+
+combat_result gpl_combat_result_of(const gpl_combat *c)
+{
+    return c ? c->result : COMBAT_ONGOING;
+}
+
+combatant *gpl_combat_current(gpl_combat *c)
+{
+    if (!c || c->result != COMBAT_ONGOING || c->current < 0)
+        return NULL;
+    return &c->actors[c->current];
+}
+
+int gpl_combat_is_party_turn(const gpl_combat *c)
+{
+    return c && c->result == COMBAT_ONGOING && c->current >= 0 &&
+           c->actors[c->current].side == 0;
+}
+
+int gpl_combat_round(const gpl_combat *c)
+{
+    return c ? c->round : 0;
+}
+
+int gpl_combat_log_count(const gpl_combat *c)
+{
+    return c ? c->nlog : 0;
+}
+
+const char *gpl_combat_log_line(const gpl_combat *c, int i)
+{
+    if (!c || i < 0 || i >= c->nlog)
+        return "";
+    return c->log[i];
+}
+
+int gpl_combat_actor_hp(const gpl_combat *c, int32_t object)
+{
+    int i;
+    if (!c)
+        return -1;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].object == object)
+            return c->actors[i].hp;
+    return -1;
+}
