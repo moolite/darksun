@@ -72,6 +72,21 @@ Control rules found at runtime:
 
 ## Runtime facts established (2026-11-14, save slot 8)
 
+Additional 2026-11-16 (arena intro, save slot 1, same recipe):
+
+- **The composed dialog page is in RAM as plain ASCII** at three buffers
+  (~`0x94700`, `0x97200`, `0x98300`): grepping a dump for a known fragment is
+  the fastest way to verify what the original *printed* (this closed the
+  `obj[0x8025].13` → "Gerakis" question). GPL chunk opcode bytes are also in
+  RAM verbatim — search for the operand bytes (`4f 00 73 b1 <obj> <d> <f>`).
+- **Running `DSUN.EXE` directly exits to DOS**; the autoexec must run
+  `darksun` (the BAT) — the working mount is a prepared copy
+  (`tmp/ds1-mcp-data`), not the pristine data dir.
+- `xdotool` is no longer in the store; a ~40-line ctypes XTEST injector over
+  `libXtst`/`libX11` replaces it, plus an explicit `XSetInputFocus` (no WM on
+  Xvfb). `BPM` is a *write* (memory-change) watch only — there are no read
+  watchpoints, so catch writers, not readers.
+
 - MCB chain: `DSUN` PSP `0x0814`; the program owns one 595968-byte block at
   `0x0813`–`0x9994`; `COMMAND` at `0x0701`. Idle registers at a dialog:
   `CS=3419 IP=0034 DS=ES=SS=4B7A`; after F5 the code segment moves (`37E6`).

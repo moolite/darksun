@@ -436,13 +436,22 @@ caveats). Runtime checks against checkpoint 8 so far:
 
 ### Field-number resolution against RDFF
 
-`tools/gplrun GPLDATA.GFF CHUNK [ENTRY] [MAXSTEPS] [OBJECTS.GFF]` now resolves
+`tools/gplrun GPLDATA.GFF CHUNK [ENTRY] [MAXSTEPS] [OBJECTS.GFF]` resolves
 every complex field access: `obj & 0x7fff` selects the RDFF record in the
 supplied GFF, and the tool prints the record length plus candidate byte/word
 values at the field offset. Use it with `SEGOBJEX.GFF` (SL) or `OBJEX.GFF`
 (WoTR) to turn field-id recovery into a data comparison instead of guessing.
-Field ids are still runtime-built by the VM; the RDFF comparison pins them but
-does not yet replace `gpl_vm_set_fields`.
+
+**Decoded (2026-11-16):** field `0x13` (depth 1) is the object's *name* — the
+16-byte string area at RDFF offset 50 (see
+[objects](../formats/objects.md)). 133 print-string uses in the corpus; the
+engine resolves it through `gpl_vm_set_strfields` +
+`dsun_field_resolve_str`, with the app layer binding the arena slots
+(`0x8025..0x8028` = templates 37–40) to the party members — the original
+prints "Do not worry, Gerakis." for `obj[0x8025].13` (verified against a live
+run: the composed dialog page in RAM reads exactly that). The numeric ids
+(`0x47`–`0x4a`, `0x56`, `0x5f`, …) and the nested `0x02.*` string accesses
+remain runtime-built; keep using `gpl_vm_set_fields` for those.
 
 ## 11. Open work
 

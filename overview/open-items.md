@@ -60,9 +60,10 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 30/30):
 Still open: the arena encounter's original start trigger (the MVP starts the
 fight when the party steps into y<=12 after the intro); `noorders` semantics
 (fired once at scene start); runtime trigger registrations are accepted and
-logged but not armed; the party-name field read is blank because object-field
-*string* operands are unresolved (the `RDFF` field numbering is undecoded —
-see [Objects](../formats/objects.md)); the 0x2A palette
+logged but not armed; the numeric `RDFF` field ids (`0x47`–`0x4a`, …) are
+still guesses while the *string* side is decoded (field `0x13` = name at
+record +50, with the arena slots `0x8025+` bound to the party — see
+[Objects](../formats/objects.md)); the 0x2A palette
 is still on the default; combat formulas are placeholders; the interface's
 `WIND`/`BUTN`/`EBOX` frame art is decoded but not yet drawn (panels are still
 primitives) and the screen layout that places those widgets is EXE-side, not
@@ -83,6 +84,9 @@ in the data.
   instructions. SL chunks 1–218 ran without hitting one within 20k steps;
   needs a deeper entry or DS2 data. (`setrecord` does execute live:
   `obj=0x118 depth=1 value=8` from chunk 2 at `0x109`.)
+  **String side closed (2026-11-16):** field `0x13` is the name (RDFF +50);
+  the live arena intro verified `obj[0x8025].13` → "Gerakis" — arena slots
+  are party-bound at runtime. Numeric ids still open.
 - **Overlay directory/runtime map**: which overlay loads at which segment;
   payloads are per-boot segments, buffers reused.
 - **Formats**: RGN `ETAB` flag high bits, `RDFF`/`SCMD`/`OJFF`/`BMP`
