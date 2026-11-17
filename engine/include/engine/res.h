@@ -30,16 +30,19 @@ static inline uint8_t res_dac8(uint8_t v)
 
 /* Decode frame 0 of a TILE/WALL/BMP chunk (bitmap container:
  * { u32 size, u16 frame_count, u32 frame_offsets[], frames } with each
- * frame { u16 w, u16 h, DS1-RLE rows }. Returns 0 on success. */
+ * frame { u16 w, u16 h, DS1-RLE rows, top-down: row_num = y }). Returns 0 on
+ * success. */
 int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out);
 
-/* Same, with explicit row order: bottom_up != 0 flips rows (TILE/WALL/BMP
- * store rows bottom-up; DS1 PORT portraits store them top-down). */
+/* Same, with an explicit row order: bottom_up != 0 reverses the rows. The
+ * DS1 RLE stores rows top-down (row_num is the on-screen y), so decode with
+ * 0 — which is what res_bitmap_decode does. The parameter is kept for
+ * callers that may carry the other order. */
 int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
                          int bottom_up);
 
-/* DS1 portraits: GPLDATA.GFF `PORT` chunks, 32x32, stored top-down (unlike
- * TILE/WALL/BMP). A script's `showpic <id>` names `PORT <id>` directly — the
+/* DS1 portraits: GPLDATA.GFF `PORT` chunks, 32x32, top-down like the other
+ * DS1-RLE bitmaps. A script's `showpic <id>` names `PORT <id>` directly — the
  * arena intro asks for 118 and 119 and those chunks are the speakers' faces.
  * Returns 0 on success. */
 int res_portrait_load(gff_file *f, int32_t id, res_bitmap *out);

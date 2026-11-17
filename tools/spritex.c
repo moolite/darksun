@@ -30,7 +30,7 @@ typedef struct {
     int nids;
     int cur;           /* index into ids */
     int fail;          /* last decode failure */
-    int bottom_up;     /* row order: 1 = bottom-up (TILE/WALL/BMP), 0 = top-down (PORT) */
+    int bottom_up;     /* DS1-RLE bitmaps are all top-down; kept for manual flips */
 } sprite_family;
 
 static gff_file *files[4];
@@ -200,7 +200,7 @@ int main(int argc, char **argv)
             fams[nfam].nids = collect_ids(f, KINDS[i], &fams[nfam].ids);
             fams[nfam].cur = 0;
             fams[nfam].fail = 0;
-            fams[nfam].bottom_up = (i != 3); /* PORT is top-down */
+            fams[nfam].bottom_up = 0; /* every DS1-RLE family is top-down */
             nfam++;
         }
     }

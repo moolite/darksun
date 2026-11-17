@@ -53,11 +53,13 @@ if ! cmp -s "$out" "$out2"; then
     echo "explore_tool: FAIL (export not deterministic)"
     exit 1
 fi
-# sampled pixels under PAL 41: stone face tones (palette 26 / its shade 13)
+# sampled pixels under PAL 41: stone face tones (palette 26 / its shade 13);
+# the (1,1) pin also fixes the row order — the file is top-down, proven by a
+# pixel-exact match of this art against capture/dsun_007 at (58,6)
 hdr=14  # "P6\n243 47\n255\n"
 p1=$(tail -c +$((hdr + (1 * 243 + 1) * 3 + 1)) "$out" | head -c 3 | od -An -tu1 | tr -d ' \n')
 p2=$(tail -c +$((hdr + (3 * 243 + 120) * 3 + 1)) "$out" | head -c 3 | od -An -tu1 | tr -d ' \n')
-check "$p1" "^113113138$"
+check "$p1" "^125125150$"
 check "$p2" "^125125150$"
 
 # a region tile with the region's own palette (the auto arm)

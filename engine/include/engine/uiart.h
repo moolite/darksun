@@ -4,7 +4,7 @@
  * larger frames/sprites and `ICON` the small widget icons, both in the same
  * bitmap container the map renderer already decodes
  * ({ u32 size, u16 frame_count, u32 frame_offsets[], frame { u16 w, u16 h,
- * DS1-RLE rows } }, rows bottom-up).
+ * DS1-RLE rows } }, rows top-down: row_num = y).
  *
  * What is *not* in the data is the screen layout: which window/button sits
  * where, in what order, belongs to the original engine. These records are the

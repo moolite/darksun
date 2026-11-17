@@ -49,7 +49,7 @@ int main(void)
            sp->frames);
 
     /* DS1 portraits are GPLDATA PORT chunks, and a script's showpic id names
-     * one directly; decode is top-down (unlike the tile bitmaps) */
+     * one directly; same top-down DS1-RLE rows as every other bitmap */
     {
         char gplpath[512];
         gff_file *gpl;

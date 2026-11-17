@@ -123,9 +123,9 @@ int region_view_preload(dsun_region_view *v)
             max_bmp = c->id;
     }
 
-    /* heap tiles: unlike the WALL/BMP resources these are stored top-down —
-     * decoding them bottom-up draws every floor tile upside down (verified
-     * against a game screen: RGN1C matches at 2155 windows only top-down) */
+    /* heap tiles are stored top-down (row_num = y); decoding them with the
+     * flip draws every floor tile upside down (verified against a game
+     * screen: RGN1C matches at 2155 windows only top-down) */
     if (v->heap.count > 0) {
         v->tiles = (res_bitmap *)engine_arena_alloc(
             arena, sizeof(res_bitmap) * (size_t)v->heap.count, 8);
@@ -155,7 +155,7 @@ int region_view_preload(dsun_region_view *v)
             const gff_chunk *wc = gff_find(v->gpl, "WALL", id);
             if (!wc)
                 continue;
-            if (res_bitmap_decode_ex(v->gpl, wc, &v->walls[i], 1) == 0) {
+            if (res_bitmap_decode_ex(v->gpl, wc, &v->walls[i], 0) == 0) {
                 v->wall_ok[i] = 1;
                 v->nwall++;
             }
@@ -163,8 +163,8 @@ int region_view_preload(dsun_region_view *v)
         total += v->nwall;
     }
 
-    /* sprites: decode each BMP once (sprites are top-down, unlike tiles) and
-     * record the OJFF anchors */
+    /* sprites: decode each BMP once (same top-down DS1-RLE rows as the
+     * tiles) and record the OJFF anchors */
     v->bmps = (dsun_bmp_asset *)engine_arena_alloc(
         arena, sizeof(dsun_bmp_asset) * (size_t)(max_bmp + 1), 8);
     v->sprites = (dsun_sprite_asset *)engine_arena_alloc(

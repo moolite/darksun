@@ -2,8 +2,8 @@
  *
  * DS1 RLE (per OpenDS image-extract, round-trip proven):
  * bitmap container { u32 size, u16 frame_count, u32 frame_offsets[] },
- * frame { u16 w, u16 h } + rows stored BOTTOM-UP:
- *   row: u8 row_num (0xFF = end; img_y = h - row_num - 1)
+ * frame { u16 w, u16 h } + rows stored TOP-DOWN (row_num = y):
+ *   row: u8 row_num (0xFF = end; img_y = row_num)
  *   span: u8 startx, u8 flags (bit0 startx+=256, bit7 last span),
  *         u8 unused, u8 clen, clen code bytes
  *   codes: even -> code/2+1 literals; odd -> next byte x code/2+1. */
@@ -37,7 +37,7 @@ static const gff_chunk *lowest_chunk(gff_file *f, const char *kind)
 
 int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out)
 {
-    return res_bitmap_decode_ex(f, c, out, 1);
+    return res_bitmap_decode_ex(f, c, out, 0);
 }
 
 int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
@@ -142,7 +142,7 @@ int res_portrait_load(gff_file *f, int32_t id, res_bitmap *out)
     c = gff_find(f, "PORT", id);
     if (!c)
         return -1;
-    /* portraits are stored top-down, the opposite of the tile bitmaps */
+    /* portraits use the same top-down DS1-RLE rows as every other bitmap */
     return res_bitmap_decode_ex(f, c, out, 0);
 }
 
