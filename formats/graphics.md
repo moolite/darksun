@@ -145,15 +145,20 @@ beats. The band itself is part of the dialogue: an empty box with no
 portrait is not drawn, so exploration shows the map alone, as the captures
 do.
 
-Still missing from the band: the carved stone **frame**. The widgets decoded
-so far are the panel face only — `WIND 3007` (318x58) points at `EBOX 4500`
-→ `BMP 4002` (243x47), which is the bare stone texture (verified by
-rendering it through PAL 41), and `BMP 3007` (the same-id full-screen art)
-is a flat fill. The frame the game draws around the band (bevels, corner
-stones, the portrait plaque) is assembled EXE-side; candidates are tiled
-edge pieces (`BMP 4003` is a 96x9 dark bar) plus corner art not yet
-identified. Under the pre-PAL-41 palette the bare face happened to read as
-bordered, which masked this.
+Still missing from the band: nothing structural — the widget decoded
+2026-11-17 from `WIND 3007`'s record (411 B): the window is **318x58** with
+a child list, each child tagged with its place inside the band —
+`EBOX 4002` (the stone face, 243x47) at **(58,6)**, `BUTN 2090` (the
+portrait plaque, ICON 2090 48x47) at **(8,6)**, `BUTN 2093`/`BUTN 2094`
+(the 14px pager arrows, ICON 2093 up / 2094 down) at **(305,4)** /
+**(305,18)**. The face texture tiles across the whole window to a rounded
+dark outline — there is no inner text box; the text sits directly on the
+texture from x=58 to the pager column (~44 chars with the 8px face). The
+engine now renders exactly that: the console panel is the 318x58 window at
+(1,3), the chrome tiles `BMP 4002`, draws the rounded outline, blits the
+pager arrows when a page is above/below, and the picture card (plaque +
+speaker) rides at the plaque's place. The arrows replace the old vertical
+"MORE" scratch (kept as the no-art fallback).
 
 ### What the EXE does with the style (investigation state)
 
