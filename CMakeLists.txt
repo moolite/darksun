@@ -182,6 +182,11 @@ add_test(NAME scriptfight_scene
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_script_fight_scene.sh
                  $<TARGET_FILE:dsun>)
 
+# dsexplore: the standalone resource explorer's catalog/export paths
+add_test(NAME explore_tool
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_explore_tool.sh
+                 $<TARGET_FILE:dsexplore>)
+
 # the debug console snapshot reports scene/context/script/UI state
 add_test(NAME debug_snapshot
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_debug_snapshot.sh
@@ -210,6 +215,15 @@ target_link_libraries(spritex PRIVATE darksun platform_null)
 if(WITH_SDL3)
     target_compile_definitions(spritex PRIVATE WITH_SDL3)
     target_link_libraries(spritex PRIVATE platform_sdl3)
+endif()
+
+# dsexplore: standalone resource explorer (textures + palettes). The
+# interactive browser needs SDL3; the headless catalog/export always builds.
+add_executable(dsexplore tools/dsexplore.c)
+target_link_libraries(dsexplore PRIVATE darksun)
+if(WITH_SDL3)
+    target_compile_definitions(dsexplore PRIVATE WITH_SDL3)
+    target_link_libraries(dsexplore PRIVATE platform_sdl3)
 endif()
 
 add_executable(gpldis tools/gpldis.c)
