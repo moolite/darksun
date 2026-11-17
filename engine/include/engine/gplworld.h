@@ -60,6 +60,7 @@ typedef struct gpl_party_member {
     uint8_t main;     /* the character shown and driven outside combat */
     char name[GPL_WORLD_NAME_LEN];
     uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */
+    long xp;          /* accumulated experience (GPL award, chunk 74) */
 } gpl_party_member;
 
 typedef struct gpl_inv_slot {
@@ -149,6 +150,18 @@ int gpl_world_move_step(gpl_world *w, int32_t object, int dx, int dy);
 /* Order an object to walk to tile (x, y); gpl_world_tick advances it one
  * step at a time. Returns 1 when the order was accepted. */
 int gpl_world_order_go(gpl_world *w, int32_t object, int x, int y);
+
+/* Order an object to hunt a target (the GPL hunt statement). */
+int gpl_world_order_hunt(gpl_world *w, int32_t object, int32_t target);
+
+/* Find a walkable, unoccupied tile near (cx, cy) — expanding square rings,
+ * (0,0) when nothing is open. Scripts stage fighters this way (the arena's
+ * beasts enter from off-grid staging through their tport/hunt orders). */
+int gpl_world_find_open(const gpl_world *w, int cx, int cy, int *x, int *y);
+
+/* Award experience: `object` 32766 (0x7FFE) = every member, else resolves
+ * through gpl_world_party_for_object. Returns the total awarded. */
+long gpl_world_party_award(gpl_world *w, int32_t object, long experience);
 
 /* Handle of the first object on tile (x, y) other than `exclude`, or 0. */
 int32_t gpl_world_object_at(const gpl_world *w, int x, int y, int32_t exclude);

@@ -378,6 +378,12 @@ static long host_get_range(void *ud, long a, long b)
     return b - a;
 }
 
+static void test_fight_cb(void *ud, long pc)
+{
+    (void)pc;
+    (*(int *)ud)++;
+}
+
 int main(void)
 {
     engine_arena *a = engine_arena_create(4 * 1024 * 1024);
@@ -1092,6 +1098,35 @@ int main(void)
         assert(gpl_vm_run_code(v, loop, sizeof(loop), 1) == -1);
         assert(gpl_vm_steps(v) == 10);
         gpl_vm_set_step_limit(v, 0);
+    }
+
+    /* --- fight-flow statements: runtime trigger arming + fight callback ---
+     * The arena mobilization arms `inlostrigger 89, 74, -87, 5` from within
+     * chunk 3, and chunk 74's wrapper hands off through the `fight` opcode.
+     * Operand encodings: 0x8F = signed immediate byte, 0x91 = imm name
+     * (halfword, negated). */
+    {
+        static int fight_calls;
+        uint8_t code[] = {
+            0x19,                                   /* [0] global ret */
+            0x1b, 0x8f, 89, 0x8f, 74,               /* 1: inlostrigger */
+            0x91, 0x00, 0x57, 0x8f, 5,              /*   ...-87, radius 5 */
+            0x41, 0x91, 0x00, 0x57,                 /* 12: setother -87 */
+            0x35,                                   /* 16: fight */
+            0x31,                                   /* 17: exit gpl */
+        };
+        const gpl_trigger *t;
+
+        gpl_vm_set_fight(v, &fight_calls, test_fight_cb);
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
+        assert(fight_calls == 1);
+        assert(gpl_vm_trigger_count(v) == 1);
+        t = gpl_vm_trigger_at(v, 0);
+        assert(t && t->kind == 0x1B && t->object == -87 && t->aux == 5);
+        assert(t->chunk == 74 && t->entry == 89 && t->fired == 0);
+        gpl_vm_trigger_fire(v, 0);
+        assert(gpl_vm_trigger_at(v, 0)->fired == 1);
+        assert(gpl_vm_accum(v) == 1); /* setother's success byte */
     }
 
     engine_arena_destroy(a);

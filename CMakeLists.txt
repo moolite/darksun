@@ -176,6 +176,12 @@ add_test(NAME fight_scene
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_fight_scene.sh
                  $<TARGET_FILE:dsun>)
 
+# the scripted fight: the gladiator sequence runs through the GPL scripts
+# (mobilization fields, inlos-armed wrapper, award names)
+add_test(NAME scriptfight_scene
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_script_fight_scene.sh
+                 $<TARGET_FILE:dsun>)
+
 # the debug console snapshot reports scene/context/script/UI state
 add_test(NAME debug_snapshot
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_debug_snapshot.sh

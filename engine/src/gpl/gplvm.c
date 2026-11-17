@@ -73,6 +73,8 @@ struct gpl_vm {
     void *yn_ud;
     gpl_vm_wait_fn wait_fn;
     void *wait_ud;
+    gpl_vm_fight_fn fight_fn;
+    void *fight_ud;
     int suspend_kind;      /* GPL_SUSPEND_*: none/yn/menu/input/wait */
     size_t suspend_pc;     /* resume PC after the suspended instruction */
     size_t menu_after;     /* return PC for a suspended menu */
@@ -178,6 +180,12 @@ void gpl_vm_set_wait(gpl_vm *v, void *ud, gpl_vm_wait_fn fn)
 {
     v->wait_fn = fn;
     v->wait_ud = ud;
+}
+
+void gpl_vm_set_fight(gpl_vm *v, void *ud, gpl_vm_fight_fn fn)
+{
+    v->fight_fn = fn;
+    v->fight_ud = ud;
 }
 
 void gpl_vm_set_media(gpl_vm *v, void *ud, gpl_vm_media_fn fn)
@@ -289,6 +297,9 @@ static const char *const KIND_NAMES[] = {
 
 /* full evaluator: value { op value }, parens recurse */
 static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos);
+static int host_value_query(gpl_vm *v, unsigned op, const long *p, int n,
+                            long *out);
+static int opcode_value_result(unsigned op);
 
 static size_t exec_setrecord(gpl_vm *v, const uint8_t *b, size_t len,
                              size_t pc);
@@ -654,6 +665,7 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
             v->text_fn(v->text_ud, 0x48, 0, title, (long)(*pos - 1));
         result = 0;
     } else {
+        long typed;
         switch (inner) {
         case 0x18: /* load accum */
             result = pv[0];
@@ -678,12 +690,22 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
             break;
         }
         default:
-            if (v->effect)
+            /* value queries reach the host exactly like their statement
+             * forms (get range in chunk 3's fight flow: retval(80) reads
+             * inline); everything else stays an effect with result 0 */
+            if (host_value_query(v, inner, pv, np, &typed)) {
+                result = typed;
+            } else if (v->host && v->host->service) {
+                result = v->host->service(v->host->ud, inner, pv, np);
+                if (!opcode_value_result(inner))
+                    result = 0;
+            } else if (v->effect) {
                 v->effect(v->effect_ud, inner,
                           gpl_opcode_name(inner) ? gpl_opcode_name(inner)
                                                  : "??",
                           *pos);
-            result = 0;
+                result = 0;
+            }
             break;
         }
     }
@@ -1401,7 +1423,42 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         break;
     case 0x41: /* setother v: OTHER-object register, accum = success */
         v->other_obj = (int32_t)vals[0];
-        v->accum = 1;
+        /* the world keeps its own current-object register for the movement
+         * orders (hunt/flee/go operate on it); route through the host when
+         * one is installed so both stay in step */
+        if (v->host && v->host->service)
+            v->accum = (int32_t)v->host->service(v->host->ud, op, vals, np);
+        else
+            v->accum = 1;
+        break;
+    case 0x35: /* fight: hand control to the combat engine */
+        if (v->fight_fn) {
+            v->fight_fn(v->fight_ud, (long)pc);
+        } else if (v->host && v->host->service) {
+            /* no app callback: record the fight request in the world */
+            v->host->service(v->host->ud, op, vals, np);
+        } else if (v->effect) {
+            v->effect(v->effect_ud, op, "gpl fight", (long)pc);
+        }
+        break;
+    case 0x65: /* attacktrigger handler, chunk, NAME */
+    case 0x66: /* looktrigger */
+    case 0x6C: /* pickup itemtrigger */
+    case 0x6D: /* usetrigger */
+    case 0x6E: /* talktotrigger */
+    case 0x6F: /* noorderstrigger */
+    case 0x70: /* usewithtrigger obj1, obj2, handler, chunk */
+    case 0x1B: /* inlostrigger handler, chunk, NAME, radius */
+    case 0x1C: /* notinlostrigger */
+    case 0x68: /* move tiletrigger x, y, handler, chunk, flag */
+    case 0x69: /* door tiletrigger */
+    case 0x6A: /* move boxtrigger x, y, w, h, handler, chunk, flag */
+    case 0x6B: /* door boxtrigger */
+        /* trigger-defining statements register at runtime: the fight flow
+         * arms its handlers this way (chunk 3's inlostrigger 89, 74, -87, 5
+         * starts the arena fight when the gladiators close in) */
+        if (gpl_vm_trigger_register(v, op, vals) >= 0 && v->effect)
+            v->effect(v->effect_ud, op, "gpl trigger armed", (long)pc);
         break;
     case 0x47: /* lockdoor: set the VM lockdoor flag */
         v->lockdoor = 1;
@@ -1598,6 +1655,57 @@ static struct {
     {0x69, 5, 1}, {0x6A, 7, 1}, {0x6B, 7, 1},
 };
 
+/* Append one runtime trigger from a statement's evaluated operands.
+ * Operand layouts (OpenDS region-formats.md, same as the MAS encodings):
+ * entity 0x65/0x66/0x6C/0x6D/0x6E/0x6F (handler, chunk, NAME),
+ * 0x70 usewith (NAME_obj1, NAME_obj2, handler, chunk),
+ * 0x1B/0x1C inlos/notinlos (handler, chunk, NAME, radius);
+ * area 0x68/0x69 (x, y, handler, chunk, flag),
+ * 0x6A/0x6B (x, y, w, h, handler, chunk, flag). */
+int gpl_vm_trigger_register(gpl_vm *v, unsigned op, const long *vals)
+{
+    gpl_trigger *t;
+    int area = op == 0x68 || op == 0x69 || op == 0x6A || op == 0x6B;
+    if (!v || v->ntriggers >= MAX_TRIGGERS)
+        return -1;
+    t = &v->triggers[v->ntriggers];
+    memset(t, 0, sizeof(*t));
+    t->kind = op;
+    t->object = -1;
+    if (area) {
+        if (op == 0x6A || op == 0x6B) {
+            t->x = (int)vals[0];
+            t->y = (int)vals[1];
+            t->w = (int)vals[2];
+            t->h = (int)vals[3];
+            t->entry = (size_t)vals[4];
+            t->chunk = vals[5];
+            t->aux = vals[6];
+        } else {
+            t->x = (int)vals[0];
+            t->y = (int)vals[1];
+            t->entry = (size_t)vals[2];
+            t->chunk = vals[3];
+            t->aux = vals[4];
+        }
+    } else if (op == 0x70) {
+        t->object = vals[0];
+        t->aux = vals[1];
+        t->entry = (size_t)vals[2];
+        t->chunk = vals[3];
+    } else {
+        t->entry = (size_t)vals[0];
+        t->chunk = vals[1];
+        t->object = vals[2];
+        if (op == 0x1B || op == 0x1C)
+            t->aux = vals[3]; /* the LOS radius */
+    }
+    if (getenv("GPLVM_DEBUG"))
+        fprintf(stderr, "trig: op=%02x vals=[%ld %ld %ld %ld]\n", op, vals[0],
+                vals[1], vals[2], vals[3]);
+    return v->ntriggers++;
+}
+
 int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
                              int region_number)
 {
@@ -1656,40 +1764,8 @@ int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
         }
         if ((int)i != (int)np)
             break;
-        if (v->ntriggers < MAX_TRIGGERS) {
-            gpl_trigger *t = &v->triggers[v->ntriggers++];
-            memset(t, 0, sizeof(*t));
-            t->kind = op;
-            t->object = -1;
-            if (area) {
-                if (op == 0x6A || op == 0x6B) {
-                    t->x = (int)vals[0]; t->y = (int)vals[1];
-                    t->w = (int)vals[2]; t->h = (int)vals[3];
-                    t->entry = (size_t)vals[4];
-                    t->chunk = vals[5];
-                    t->aux = vals[6];
-                } else {
-                    t->x = (int)vals[0]; t->y = (int)vals[1];
-                    t->entry = (size_t)vals[2];
-                    t->chunk = vals[3];
-                    t->aux = vals[4];
-                }
-            } else if (op == 0x70) {
-                /* usewith: (NAME_obj1, NAME_obj2, handler, chunk) */
-                t->object = vals[0];
-                t->aux = vals[1];
-                t->entry = (size_t)vals[2];
-                t->chunk = vals[3];
-            } else {
-                t->entry = (size_t)vals[0];
-                t->chunk = vals[1];
-                t->object = vals[2];
-            }
+        if (gpl_vm_trigger_register(v, op, vals) >= 0)
             registered++;
-            if (getenv("GPLVM_DEBUG"))
-                fprintf(stderr, "trig: op=%02x vals=[%ld %ld %ld %ld]\n", op,
-                        vals[0], vals[1], vals[2], vals[3]);
-        }
     }
     return registered;
 }
@@ -1704,6 +1780,12 @@ const gpl_trigger *gpl_vm_trigger_at(const gpl_vm *v, int i)
     if (i < 0 || i >= v->ntriggers)
         return NULL;
     return &v->triggers[i];
+}
+
+void gpl_vm_trigger_fire(gpl_vm *v, int i)
+{
+    if (i >= 0 && i < v->ntriggers)
+        v->triggers[i].fired = 1;
 }
 
 const gpl_trigger *gpl_vm_find_object_trigger(const gpl_vm *v, unsigned kind,

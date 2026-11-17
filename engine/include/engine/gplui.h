@@ -131,6 +131,8 @@ int gpl_ui_request_show_code(gpl_ui *b, int game, int code, int32_t object,
 int gpl_ui_request_show(gpl_ui *b, const char *kind, int code, long a0,
                         long a1, long a2, long a3);
 void gpl_ui_request_hide(gpl_ui *b);
+/* Dismiss every stacked request screen (headless drivers). */
+void gpl_ui_request_dismiss_all(gpl_ui *b);
 int gpl_ui_request_pending(const gpl_ui *b);
 const char *gpl_ui_request_title(const gpl_ui *b);
 

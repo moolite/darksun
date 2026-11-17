@@ -65,6 +65,13 @@ typedef int (*gpl_vm_input_fn)(void *ud, unsigned opcode, char *out,
  * decoded card id, or -1 to clear the shown picture. */
 typedef void (*gpl_vm_picture_fn)(void *ud, int32_t picture, long pc);
 
+/* Fight (0x35): the script hands control to the combat engine. The callback
+ * runs the fight synchronously (the chunk resumes right after it), e.g. the
+ * app's native combat sim. `a` and `b` are the VM accumulator and the
+ * instruction offset for logging. Without a callback the opcode falls back
+ * to the host service (gpl_world records in_combat). */
+typedef void (*gpl_vm_fight_fn)(void *ud, long pc);
+
 /* getyn (0x38): a yes/no question. Return 1 for yes, 0 for no, or -1 to
  * suspend the run; the answer then arrives through gpl_vm_supply_yn, which
  * writes it to the accumulator and resumes after the instruction. The
@@ -111,6 +118,7 @@ void gpl_vm_set_picture(gpl_vm *v, void *ud, gpl_vm_picture_fn fn);
 void gpl_vm_set_media(gpl_vm *v, void *ud, gpl_vm_media_fn fn);
 void gpl_vm_set_yn(gpl_vm *v, void *ud, gpl_vm_yn_fn fn);
 void gpl_vm_set_wait(gpl_vm *v, void *ud, gpl_vm_wait_fn fn);
+void gpl_vm_set_fight(gpl_vm *v, void *ud, gpl_vm_fight_fn fn);
 
 /* Suspended on getyn? gpl_vm_supply_yn writes the answer to the accumulator
  * and resumes after the getyn; it fails (-1) when nothing is suspended. The
@@ -163,6 +171,7 @@ typedef struct gpl_trigger {
     int32_t chunk;      /* GPL chunk to run */
     size_t entry;       /* handler offset within the chunk */
     int32_t aux;        /* extra operand (flag/radius/second object) */
+    int fired;          /* one-shot latch for inlos/notinlos dispatch */
 } gpl_trigger;
 
 /* Walk a MAS master script and collect trigger registrations.
@@ -173,6 +182,14 @@ int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
 
 int gpl_vm_trigger_count(const gpl_vm *v);
 const gpl_trigger *gpl_vm_trigger_at(const gpl_vm *v, int i);
+/* Mark a trigger as fired (the app's one-shot dispatch latch; triggers are
+ * never removed, so indices stay valid). */
+void gpl_vm_trigger_fire(gpl_vm *v, int i);
+/* Register a trigger at runtime (the trigger-defining statement opcodes
+ * 0x65/0x66/0x6C/0x6D/0x6E/0x6F/0x70/0x1B/0x1C and the area forms). `vals`
+ * holds the evaluated operands in the statement's order. Returns the new
+ * trigger's index, or -1 when the table is full. */
+int gpl_vm_trigger_register(gpl_vm *v, unsigned op, const long *vals);
 
 /* Find an area (tile/box) trigger covering tile (x, y). Returns the
  * trigger or NULL. */

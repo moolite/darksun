@@ -326,6 +326,18 @@ void gpl_ui_request_hide(gpl_ui *b)
     b->request.open = 0;
 }
 
+/* Dismiss every stacked request screen (the headless drivers confirm them
+ * the way a key press would; gpl_ui_request_hide only pops when the open
+ * flag tracks the top panel, which back-to-back screens break). */
+void gpl_ui_request_dismiss_all(gpl_ui *b)
+{
+    if (!b || !b->u)
+        return;
+    while (ui_depth(b->u) > 1 && ui_top(b->u)->kind == UI_PANEL_REQUEST)
+        ui_pop(b->u);
+    b->request.open = 0;
+}
+
 int gpl_ui_request_pending(const gpl_ui *b)
 {
     return b->request.open;

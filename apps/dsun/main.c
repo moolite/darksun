@@ -43,19 +43,24 @@
 
 /* Scripted scenes: the region and the party's entry tile. "arena" is the
  * Shattered Lands opening (RGN2A), entered through its south door at
- * (31,21); the tile in front of that door is open on the GMAP. */
+ * (31,21); the tile in front of that door is open on the GMAP. The beast
+ * handles are the arena's show fighters, the objects chunk 3's fight
+ * mobilization makes hostile ("request 18, -87" / "request 18, -229"),
+ * and chunk 74's fight wrapper runs against them. */
 static const struct {
     const char *name;
     int region;
     int entry_x, entry_y;
+    int32_t beast[2];
 } SCENES[] = {
-    {"arena", 0x2A, 31, 20},
+    {"arena", 0x2A, 31, 20, {-87, -229}},
 };
 
 /* Request screens: the app's request callback shows the routed screen and
  * then runs the native arm. The bridge is a single instance per process. */
 static gpl_ui *APP_UI;
 static gpl_world *APP_WORLD;
+static engine_arena *APP_GAME; /* for arena-owned combat objects */
 static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
 static uiart APP_ART;      /* RESOURCE.GFF BMP/ICON art */
@@ -101,21 +106,52 @@ static long app_service(void *ud, unsigned opcode, const long *params,
 
 /* Field reads are counted so the resolver's use is observable in a run. */
 static long field_reads;
+static gpl_combat *APP_BATTLE; /* the script-fight callback's combat */
+
+/* Engagement target (field 0x48). The scripts read it in object contexts
+ * (hunt/wait/clear-los operands, `== -87` beast comparisons) and the
+ * original engine's own entity scan keys slots on it — it is the object a
+ * combatant is engaging, not a record byte: the decoded type-2 offset row
+ * has no 0x48 entry (wiki/exe/gpl-field-resolver.md). We keep it in the
+ * world's movement-order target column, the same one hunt/follow write. */
+static long app_field_target(gpl_world *w, unsigned object)
+{
+    gpl_party_member *m = gpl_world_party_for_object(w, object);
+    gpl_object *o;
+    if (!m)
+        return 0;
+    o = gpl_world_find_object(w, m->object);
+    return o ? o->target : 0;
+}
 
 /* Numeric fields. Party-bound objects read the decoded type-2 field map off
- * their 58-byte combat record (wiki/exe/gpl-field-resolver.md); everything
- * else keeps the RDFF candidate resolver. */
+ * their 58-byte combat record (wiki/exe/gpl-field-resolver.md); field 0x48
+ * is the engine-side engagement target like the .13 name is engine-side;
+ * everything else keeps the RDFF candidate resolver. */
 static long app_field(void *ud, unsigned object, const uint8_t *fields,
                       int depth, long pc)
 {
     gpl_party_member *m;
+    long v;
     field_reads++;
     m = depth == 1 ? gpl_world_party_for_object(APP_WORLD, object)
                     : NULL;
-    if (m)
-        return dsun_field_read(m->combat, GPL_COMBAT_RECORD_LEN,
-                               DSUN_FIELD_TYPE_COMBAT, fields[0]);
-    return dsun_field_resolve(ud, object, fields, depth, pc);
+    if (m) {
+        if (fields[0] == 0x48)
+            v = app_field_target(APP_WORLD, object);
+        else
+            v = dsun_field_read(m->combat, GPL_COMBAT_RECORD_LEN,
+                                DSUN_FIELD_TYPE_COMBAT, fields[0]);
+        if (getenv("DSUN_FIELD_DEBUG"))
+            fprintf(stderr, "dsun: field obj %u .%02x -> %ld (party)\n",
+                     object, fields[0], v);
+        return v;
+    }
+    v = dsun_field_resolve(ud, object, fields, depth, pc);
+    if (getenv("DSUN_FIELD_DEBUG"))
+        fprintf(stderr, "dsun: field obj %u .%02x -> %ld\n", object,
+                fields[0], v);
+    return v;
 }
 
 /* String fields. Field 0x13 is the object's name. The arena's combatant
@@ -134,7 +170,11 @@ static const char *app_strfield(void *ud, unsigned object,
     return dsun_field_resolve_str(ud, object, fields, depth, pc);
 }
 
-/* Start a triggered script in a dialogue context; the main loop runs it. */
+/* Start a triggered script in a dialogue context; the main loop runs it.
+ * Object triggers run in the owner's context: the world's current-object
+ * register (the one hunt/flee/go act on) follows the trigger's NAME, which
+ * is what the mobilization handler relies on ("hunt -87" hunts from the
+ * attacker's side). */
 static void trigger_start(dsun_context_stack *ctx, long chunk, size_t entry,
                           const char *what)
 {
@@ -143,6 +183,14 @@ static void trigger_start(dsun_context_stack *ctx, long chunk, size_t entry,
     else
         fprintf(stderr, "dsun: %s -> chunk %ld entry %zu\n", what, chunk,
                 entry);
+}
+
+static void trigger_start_object(dsun_context_stack *ctx, gpl_world *w,
+                                 const gpl_trigger *t, const char *what)
+{
+    if (w && t && t->object != -1)
+        w->self = t->object;
+    trigger_start(ctx, t->chunk, t->entry, what);
 }
 
 /* Area triggers on the tile the main character just entered: move
@@ -198,6 +246,45 @@ static void dispatch_idle(dsun_context_stack *ctx, gpl_vm *vm)
         const gpl_trigger *t = gpl_vm_trigger_at(vm, i);
         if (t && t->kind == 0x6F)
             trigger_start(ctx, t->chunk, t->entry, "idle trigger");
+    }
+}
+
+/* In-LOS / not-in-LOS triggers (0x1B/0x1C) fire once when the party closes
+ * to `aux` tiles of their object (the fight flow arms them on mobilization:
+ * "inlostrigger 89, 74, -87, 5" starts the arena fight). Tile distance is
+ * Chebyshev; the original ray-casts, which the world's get_los covers for
+ * the direct queries a script makes itself. */
+static void dispatch_los(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w)
+{
+    int i, n;
+    if (!ctx || !vm || !w)
+        return;
+    n = gpl_vm_trigger_count(vm);
+    for (i = 0; i < n; i++) {
+        const gpl_trigger *t = gpl_vm_trigger_at(vm, i);
+        gpl_object *o, *p;
+        int k, inside = 0;
+        if (!t || t->fired || (t->kind != 0x1B && t->kind != 0x1C))
+            continue;
+        o = gpl_world_find_object(w, t->object);
+        if (!o)
+            continue;
+        for (k = 0; k < w->nparty && !inside; k++) {
+            p = gpl_world_find_object(w, w->party[k].object);
+            if (!p)
+                continue;
+            inside = abs(p->x - o->x) <= t->aux && abs(p->y - o->y) <= t->aux;
+        }
+        if ((t->kind == 0x1B) != (inside != 0))
+            continue; /* 0x1B wants inside, 0x1C wants outside */
+        gpl_vm_trigger_fire(vm, i);
+        w->self = t->object;
+        fprintf(stderr, "dsun: los trigger %s chunk %ld entry %zu\n",
+                t->kind == 0x1B ? "inlos" : "notinlos", (long)t->chunk,
+                t->entry);
+        trigger_start(ctx, t->chunk, t->entry,
+                      t->kind == 0x1B ? "inlos trigger" : "notinlos trigger");
+        return; /* one firing per pass: a re-armed fight starts once */
     }
 }
 
@@ -301,6 +388,39 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
     combat_panel_update(panel, c);
 }
 
+/* Place every party member on walkable tiles around (px, py) — the
+ * gladiators stepping onto the floor. Fills `party` when non-NULL. Returns
+ * the number of members placed. */
+static int place_party_around(gpl_world *world, int px, int py, int32_t *party)
+{
+    int nparty = 0, i;
+    for (i = 0; i < world->nparty; i++) {
+        gpl_object *o = gpl_world_find_object(world, world->party[i].object);
+        if (!o)
+            o = gpl_world_add_object(world, world->party[i].object, px, py, 0);
+        if (!o)
+            continue;
+        if (!world->party[i].main && o->x == px && o->y == py) {
+            static const int dx[] = {-1, 1, 0, 0, -1, 1};
+            static const int dy[] = {0, 0, -1, -1, -1, -1};
+            int k;
+            for (k = 0; k < 6; k++) {
+                int nx = px + dx[k], ny = py + dy[k];
+                if (gpl_world_walkable(world, nx, ny) &&
+                    gpl_world_object_at(world, nx, ny, o->id) == 0) {
+                    o->x = nx;
+                    o->y = ny;
+                    break;
+                }
+            }
+        }
+        if (party)
+            party[nparty] = o->id;
+        nparty++;
+    }
+    return nparty;
+}
+
 /* Start the arena encounter: place every party member, spawn two beasts, roll
  * initiative and push a COMBAT context. Returns the fight or NULL. */
 static gpl_combat *start_arena_combat(engine_arena *game, gpl_world *world,
@@ -322,28 +442,7 @@ static gpl_combat *start_arena_combat(engine_arena *game, gpl_world *world,
         px = mainobj->x;
         py = mainobj->y;
     }
-    for (i = 0; i < world->nparty; i++) {
-        gpl_object *o = gpl_world_find_object(world, world->party[i].object);
-        if (!o)
-            o = gpl_world_add_object(world, world->party[i].object, px, py, 0);
-        if (!o)
-            continue;
-        if (!world->party[i].main && o != mainobj) {
-            static const int dx[] = {-1, 1, 0, 0, -1, 1};
-            static const int dy[] = {0, 0, -1, -1, -1, -1};
-            int k;
-            for (k = 0; k < 6; k++) {
-                int nx = px + dx[k], ny = py + dy[k];
-                if (gpl_world_walkable(world, nx, ny) &&
-                    gpl_world_object_at(world, nx, ny, o->id) == 0) {
-                    o->x = nx;
-                    o->y = ny;
-                    break;
-                }
-            }
-        }
-        party[nparty++] = o->id;
-    }
+    nparty = place_party_around(world, px, py, party);
     for (i = 0; i < 2; i++) {
         int32_t id = -30001 - i;
         int ex = px + (i ? 2 : -2);
@@ -378,6 +477,217 @@ extern engine_platform *engine_platform_null(void);
 #ifdef WITH_SDL3
 extern engine_platform *engine_platform_sdl3(void);
 #endif
+
+/* --- script-driven fight (the gladiator sequence) ---
+ *
+ * The fight the scripts run, not the native sim: chunk 3 @374 is the
+ * attacktrigger mobilization (it reads the combatant fields — the psp gate
+ * `obj[32807].49 > 2`, the engagement targets `obj[..].48` — makes the
+ * beasts hostile and hunts them, then arms `inlostrigger 89, 74, -87, 5`);
+ * chunk 74 @89 is the fight wrapper (`clear los`, `fight`, `wait`);
+ * chunk 74 @135/171 are the award entries, which print party names through
+ * field 0x13 of the bound combatant slots. The driver reproduces the
+ * player-side causes in order: the gladiators step onto the floor, two of
+ * them strike the beasts (their handlers run), the party closes in (the
+ * inlos trigger fires) and the wrapper resolves the fight. */
+typedef struct scriptfight_state {
+    int stage;      /* 0 intro, 1 strike, 2 close, 3 award, 4 done */
+    int32_t beast[2];
+    int strikes;    /* attacktrigger handlers queued */
+    int awards;     /* award entries queued */
+    int fought;
+    unsigned frames;
+} scriptfight_state;
+
+static scriptfight_state SF;
+
+/* The fight statement's app side: the current hostile set against the
+ * party, resolved by the native combat sim synchronously — the chunk
+ * resumes right after the opcode, exactly where the original's engine
+ * returns from its combat overlay. */
+static void app_script_fight(void *ud, long pc)
+{
+    scriptfight_state *sf = ud;
+    gpl_world *w = APP_WORLD;
+    int32_t party[GPL_WORLD_MAX_PARTY], foes[2];
+    int nparty = 0, nfoes = 0, i, seen = 0;
+    gpl_combat *c;
+
+    (void)pc;
+    if (!w || !APP_GAME)
+        return;
+    for (i = 0; i < w->nparty; i++)
+        if (gpl_world_find_object(w, w->party[i].object))
+            party[nparty++] = w->party[i].object;
+    for (i = 0; i < 2; i++)
+        if (gpl_world_find_object(w, sf->beast[i]))
+            foes[nfoes++] = sf->beast[i];
+    if (nparty == 0 || nfoes == 0) {
+        fprintf(stderr, "dsun: scriptfight: fight opcode: no combatants\n");
+        return;
+    }
+    c = gpl_combat_create(APP_GAME, w);
+    if (!c || gpl_combat_begin(c, party, nparty, foes, nfoes) != 1) {
+        fprintf(stderr, "dsun: scriptfight: fight opcode: could not begin\n");
+        return;
+    }
+    fprintf(stderr,
+            "dsun: scriptfight: fight opcode: %d party vs %d foes\n",
+            nparty, nfoes);
+    sf->fought = 1;
+    while (gpl_combat_active(c))
+        gpl_combat_auto_turn(c);
+    combat_log_to_console(APP_UI, c, &seen);
+    print_combat_log(c, &seen);
+    fprintf(stderr, "dsun: scriptfight: combat result: %s after %d rounds\n",
+            gpl_combat_result_of(c) == COMBAT_VICTORY ? "victory" : "defeat",
+            gpl_combat_round(c));
+}
+
+/* Stage 1: the gladiators step onto the floor and all three strike the
+ * same beast, in line order. Each strike runs the chunk 3 attacktrigger
+ * handler with the attacker as the world's current object; the handler's
+ * gate needs the party psionic's psp (field 0x49 > 2) and the two
+ * front-liners engaged on one target (field 0x48 equal), and its branch
+ * keys on the mage's engagement (field 0x48 of the psionic's slot): the
+ * third strike passes everything, prints the credit line (a field 0x13
+ * name read) and mobilizes — the beasts turn hostile, the hunts go out
+ * and the inlos fight triggers arm. */
+static void scriptfight_strike(dsun_context_stack *ctx, gpl_vm *vm,
+                               gpl_world *w)
+{
+    gpl_party_member *mainp = gpl_world_main(w);
+    gpl_object *mainobj = mainp ? gpl_world_find_object(w, mainp->object)
+                                : NULL;
+    int32_t attackers[3];
+    int px = mainobj ? mainobj->x : 31, py = mainobj ? mainobj->y : 20;
+    int psp_off = dsun_field_offset(DSUN_FIELD_TYPE_COMBAT, 0x49);
+    int i, nparty;
+
+    /* the show fighters enter staged: they are not ETAB placements (the
+     * region's table carries no -87/-229; the original stages them off
+     * grid and walks them in, e.g. chunk 74's `tport GNAM[38], 255, 99`),
+     * so the driver materialises them on the arena floor near the camera
+     * pan tiles before the strikes */
+    for (i = 0; i < 2; i++) {
+        gpl_object *o = gpl_world_find_object(w, SF.beast[i]);
+        int bx = 53, by = 21, sx, sy;
+        if (o) {
+            if (o->x >= 0 && o->x < w->width)
+                bx = o->x, by = o->y;
+        } else if (gpl_world_find_open(w, bx, by, &sx, &sy)) {
+            o = gpl_world_add_object(w, SF.beast[i], sx, sy, 0);
+            if (o)
+                /* sprites 2039/1269: the natives the native-fight path
+                 * uses (the raw template ids 87/229 have no OJFF record
+                 * in this region's heap) */
+                o->sprite = i == 0 ? 2039 : 1269;
+        }
+        fprintf(stderr,
+                "dsun: scriptfight: beast %d (%ld) at %ld,%ld\n", i,
+                (long)SF.beast[i], o ? (long)o->x : -1L,
+                o ? (long)o->y : -1L);
+    }
+
+    gpl_world_combat_place(w);
+    nparty = place_party_around(w, px, py, NULL);
+    fprintf(stderr, "dsun: scriptfight: gladiators forward: %d on the floor\n",
+            nparty);
+    /* the sequence gates on the party psionic's psp; the no-save fixture
+     * carries none (only the main member's record is live-verified), so
+     * the third member stands in with a mid value */
+    if (w->nparty > 2 && psp_off >= 0 &&
+        w->party[2].combat[psp_off] == 0 &&
+        w->party[2].combat[psp_off + 1] == 0)
+        w->party[2].combat[psp_off] = 18;
+    attackers[0] = mainp ? mainp->object : 0;
+    attackers[1] = w->nparty > 1 ? w->party[1].object : attackers[0];
+    attackers[2] = w->nparty > 2 ? w->party[2].object : attackers[0];
+    for (i = 0; i < 3; i++) {
+        const gpl_trigger *t =
+            gpl_vm_find_object_trigger(vm, 0x65, SF.beast[0]);
+        gpl_object *a = gpl_world_find_object(w, attackers[i]);
+        if (!t || !a)
+            continue;
+        /* the attacker commits: hunt is the engagement the handler reads
+         * back through field 0x48; all three take the same beast */
+        gpl_world_order_hunt(w, attackers[i], SF.beast[0]);
+        w->self = attackers[i];
+        trigger_start(ctx, t->chunk, t->entry, "scriptfight: strike");
+        SF.strikes++;
+    }
+}
+
+static void scriptfight_award(dsun_context_stack *ctx)
+{
+    trigger_start(ctx, 74, 135, "scriptfight: award all");
+    trigger_start(ctx, 74, 171, "scriptfight: award one");
+    SF.awards = 2;
+}
+
+/* One frame of the fight flow; returns 1 when the sequence is complete. */
+static int scriptfight_step(dsun_context_stack *ctx, gpl_vm *vm,
+                            gpl_world *w, gpl_ui *gui, ui *u,
+                            int intro_done)
+{
+    if (!ctx || !vm || !w)
+        return 0;
+    /* the handlers' placeholder request screens are dismissed the way a
+     * key press would; they would otherwise starve the panel stack the
+     * wait countdown needs */
+    gpl_ui_request_dismiss_all(gui);
+    if (SF.frames < 4000000u)
+        SF.frames++;
+    if (SF.stage == 0) {
+        /* wait for the intro announcement, then charge */
+        if (intro_done && dsun_context_depth(ctx) == 1) {
+            SF.stage = 1;
+            scriptfight_strike(ctx, vm, w);
+        }
+    } else if (SF.stage == 1) {
+        if (dsun_context_depth(ctx) == 1) {
+            SF.stage = 2;
+            fprintf(stderr, "dsun: scriptfight: closing in\n");
+        }
+    } else if (SF.stage == 2) {
+        if (!SF.fought)
+            dispatch_los(ctx, vm, w);
+        if (SF.fought && dsun_context_depth(ctx) == 1) {
+            SF.stage = 3;
+            scriptfight_award(ctx);
+        }
+    } else if (SF.stage == 3) {
+        if (dsun_context_depth(ctx) == 1) {
+            SF.stage = 4;
+            fprintf(stderr,
+                    "dsun: scriptfight: done: %d strikes, fight %s, "
+                    "%d award entries, %ld field reads\n",
+                    SF.strikes, SF.fought ? "resolved" : "missing",
+                    SF.awards, field_reads);
+            return 1;
+        }
+    }
+    if (SF.stage < 4 && SF.frames > 5000u) {
+        fprintf(stderr, "dsun: scriptfight: stalled at stage %d frame %u\n",
+                SF.stage, SF.frames);
+        {
+            gpl_party_member *mainp = gpl_world_main(w);
+            gpl_object *mo = mainp ? gpl_world_find_object(w, mainp->object)
+                                   : NULL;
+            int b;
+            for (b = 0; b < 2; b++) {
+                gpl_object *bo = gpl_world_find_object(w, SF.beast[b]);
+                fprintf(stderr,
+                        "dsun: scriptfight: main %ld,%ld beast %d at %ld,%ld\n",
+                        mo ? (long)mo->x : -1L, mo ? (long)mo->y : -1L, b,
+                        bo ? (long)bo->x : -1L, bo ? (long)bo->y : -1L);
+            }
+        }
+        SF.stage = 4;
+        return 1;
+    }
+    return SF.stage == 4;
+}
 
 static void frame_pattern(uint8_t *frame, int pitch)
 {
@@ -615,6 +925,7 @@ int main(int argc, char **argv)
     int script_suspended = 0;
     int script_chunk = -1, script_entry = 1;
     int fight = 0, arena_intro_done = 0, combat_log_seen = 0;
+    int scriptfight = 0;
     gpl_combat *battle = NULL;
     ui_combat combat_panel;
     engine_debug dbg;
@@ -656,6 +967,8 @@ int main(int argc, char **argv)
             region = SCENES[k].region;
             scene_x = SCENES[k].entry_x;
             scene_y = SCENES[k].entry_y;
+            SF.beast[0] = SCENES[k].beast[0];
+            SF.beast[1] = SCENES[k].beast[1];
         }
         else if (strcmp(argv[i], "--ppm") == 0 && i + 1 < argc)
             setenv("ENGINE_NULL_OUT", argv[++i], 1);
@@ -665,6 +978,8 @@ int main(int argc, char **argv)
             transcript_path = argv[++i];
         else if (strcmp(argv[i], "--fight") == 0)
             fight = 1;
+        else if (strcmp(argv[i], "--scriptfight") == 0)
+            scriptfight = 1;
         else if (strcmp(argv[i], "--debug") == 0)
             debug_open = 1;
         else if (strcmp(argv[i], "-x") == 0 && i + 1 < argc) {
@@ -701,6 +1016,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "arena creation failed\n");
         return 2;
     }
+    APP_GAME = game;
 
     /* region */
     {
@@ -874,6 +1190,9 @@ int main(int argc, char **argv)
             field_ctx.obj = view->obj;
             gpl_vm_set_fields(vm, &field_ctx, app_field);
             gpl_vm_set_strfields(vm, &field_ctx, app_strfield);
+            gpl_vm_set_fight(vm, &SF, app_script_fight);
+            if (getenv("DSUN_TRACE")) /* per-instruction VM trace */
+                gpl_vm_set_trace(vm, 1);
             ntrig = region_view_triggers(view, vm);
             fprintf(stderr, "dsun: triggers: %d\n",
                     ntrig < 0 ? 0 : ntrig);
@@ -921,8 +1240,18 @@ int main(int argc, char **argv)
     while (1) {
         engine_input input;
         plat->input_poll(plat, &input);
-        if (input.buttons & ENGINE_BTN_QUIT)
+        /* the scripted fight holds the headless loop until it completes
+         * (the null backend quits after a few frames otherwise) */
+        if ((input.buttons & ENGINE_BTN_QUIT) && !scriptfight)
             break;
+        /* the scripted fight owns the flow while it runs */
+        if (scriptfight && have_vm) {
+            if (scriptfight_step(&ctx, vm, world, have_vm ? &gui : NULL,
+                                 &ui_ctx, arena_intro_done)) {
+                scriptfight = 0;
+                break;
+            }
+        }
         if ((input.buttons & ENGINE_BTN_DEBUG) &&
             !(input.buttons_prev & ENGINE_BTN_DEBUG))
             debug_open = !debug_open;
@@ -1086,7 +1415,7 @@ int main(int argc, char **argv)
                 tick_acc -= TICK_MS;
             }
         }
-    render:
+        render:
         /* camera follow: centre the view on the main character */
         if (world) {
             gpl_party_member *mainp = gpl_world_main(world);

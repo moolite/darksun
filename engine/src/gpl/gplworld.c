@@ -168,6 +168,70 @@ gpl_party_member *gpl_world_party_for_object(gpl_world *w, unsigned object)
     return NULL;
 }
 
+/* Award experience: `object` 32766 (0x7FFE) means every member, anything
+ * else resolves through gpl_world_party_for_object. Returns the total
+ * awarded (0 for no member). The fight scripts' award entry passes the
+ * whole-party constant with the per-member share in GNUM[16]. */
+long gpl_world_party_award(gpl_world *w, int32_t object, long experience)
+{
+    int i, awarded = 0;
+    if (!w || experience <= 0)
+        return 0;
+    if (object == 32766) {
+        for (i = 0; i < w->nparty; i++) {
+            w->party[i].xp += experience;
+            awarded += (int)experience;
+        }
+        return awarded;
+    }
+    {
+        gpl_party_member *m = gpl_world_party_for_object(w, (unsigned)object);
+        if (!m)
+            return 0;
+        m->xp += experience;
+        return experience > 0 ? experience : 0;
+    }
+}
+
+/* Order an object to hunt a target (the GPL hunt statement's world side;
+ * gpl_world_tick advances it like the other movement orders). */
+int gpl_world_order_hunt(gpl_world *w, int32_t object, int32_t target)
+{
+    gpl_object *o = gpl_world_find_object(w, object);
+    if (!o)
+        return 0;
+    o->order = GPL_ORDER_HUNT;
+    o->target = target;
+    return 1;
+}
+
+int gpl_world_find_open(const gpl_world *w, int cx, int cy, int *x, int *y)
+{
+    int r, dx, dy;
+    if (!w)
+        return 0;
+    for (r = 0; r < 16; r++) {
+        for (dy = -r; dy <= r; dy++) {
+            for (dx = -r; dx <= r; dx++) {
+                int tx = cx + dx, ty = cy + dy;
+                if (dx * dx + dy * dy > r * r + r)
+                    continue;
+                if (tx < 0 || ty < 0 || tx >= w->width || ty >= w->height)
+                    continue;
+                if (gpl_world_walkable(w, tx, ty) &&
+                    gpl_world_object_at(w, tx, ty, 0) == 0) {
+                    *x = tx;
+                    *y = ty;
+                    return 1;
+                }
+            }
+        }
+    }
+    *x = 0;
+    *y = 0;
+    return 0;
+}
+
 int gpl_world_combat_place(gpl_world *w)
 {
     int i, placed = 0;
@@ -573,9 +637,8 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
     case 0x1B: /* runtime inlos registration */
     case 0x1C: /* runtime notinlos registration */
     case 0x6F: /* runtime noorders registration */
-    case 0x1D: /* clear line of sight */
-        /* accepted and recorded by the app's service log; arming runtime
-         * triggers is left for a later pass */
+        /* arming happens in the VM's statement handlers; the service arm
+         * only acknowledges (retval forms) */
         return 1;
     case 0x3D: /* readorders object */
         o = find_obj(w, (int32_t)p[0]);
@@ -600,6 +663,21 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
             return w->money;
         }
         break;
+    case 0x1D: /* clear los: the object stops whatever it is doing */
+        o = find_obj(w, n >= 1 ? (int32_t)p[0] : w->self);
+        if (o) {
+            o->order = GPL_ORDER_NONE;
+            o->target = 0;
+            o->dest_x = o->x;
+            o->dest_y = o->y;
+            return 1;
+        }
+        break;
+    case 0x21: { /* award object, experience */
+        if (n >= 2)
+            return gpl_world_party_award(w, (int32_t)p[0], p[1]);
+        break;
+    }
     case 0x5D: /* sound effect */
         if (n >= 1) {
             w->last_sound = p[0];
