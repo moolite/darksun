@@ -20,6 +20,7 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 4. [Engine architecture and next features](overview/engine-architecture.md) — call-surface coverage, UI placeholders, and the roadmap.
 5. [MVP — the arena scene](overview/mvp.md) — the first playable slice: scene, scope, acceptance tests and work items.
 6. [Debug console](overview/debug-console.md) — live scene/script/UI/world snapshot (Nuklear overlay).
+7. [Scene explorer](overview/scene-explorer.md) — the F1 debugger plan: tabbed resource browser (tree/list + image and script previews).
 
 ## Part II — Data Formats
 

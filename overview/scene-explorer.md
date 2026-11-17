@@ -1,0 +1,107 @@
+---
+title: Scene explorer (F1 debugger plan)
+---
+
+# Scene explorer
+
+A tabbed debugger on the F1 panel: tab 1 keeps today's snapshot; the other
+tabs are a scene resource browser — a tree/list on the left, a preview on
+the right, with tabs splitting images from scripts/data. This page is the
+plan (2026-11-17); status updates land here as milestones close.
+
+## Decisions
+
+1. **The model is separate from the frontends.** The tree, the filters and
+   the preview generation live in one place (`apps/dsun/explorer.[ch]`) and
+   are backend-agnostic. Two frontends consume it:
+   - **Nuklear overlay** (SDL3): the real interactive debugger — native
+     resolution, tab/tree/split widgets, keyboard input fed to Nuklear
+     (today the overlay is passive).
+   - **In-frame renderer** (all backends): the same model drawn as a game
+     panel (list + preview) for headless tests — replay-driven via the
+     `DEBUG` button the null backend already injects, asserted through
+     `--transcript` and PPM frames.
+2. **Decode on selection.** ~4,000 resources live behind one scene (230
+   tiles, ~2.8k sprites, 105 BMP, 292 ICON, ~140 GPL chunks, 1k RDFF
+   templates, …). The tree enumerates ids cheaply from the GFF indexes;
+   the preview decodes only the selected entry into a dedicated small
+   arena, `engine_arena_reset` on every selection change (the scratch
+   arena is off-limits: the frame buffer lives there).
+3. **The explorer pauses the world.** While open, the app skips
+   `dsun_context_tick` (movement orders, timers) so the scene does not run
+   away under the debugger. Scripts keep their suspended state.
+4. **Previews are palette-index blits.** The frame is indexed; image
+   previews blit indices and inherit the uploaded palette. The Nuklear
+   frontend converts the same bitmap to RGBA with the scene palette for
+   its SDL texture.
+
+## Tabs
+
+| tab | content |
+|---|---|
+| Snapshot | today's `debug_fill` lines (scene/context/script/vm/world/combat) |
+| Scene tree | everything below, grouped; left list, right preview |
+| Images | the same browser pre-filtered to image kinds |
+| Scripts & data | pre-filtered to scripts and data records |
+
+Keys (button set unchanged): `F1`/`` ` `` toggle (push/pop a debug
+context on the context stack so the game never sees the keys), Up/Down
+select, Left/Right collapse/expand groups, Enter expand/open,
+`P` (ENGINE_BTN_PAL) cycles tabs while the explorer is open, Esc closes.
+
+## The tree (sources → groups)
+
+- **Region** (`RGN2A` via `dsun_region_view`): Tiles (`view->tiles[i]`,
+  16x16, region palette), Walls, Sprites (`view->sprites` + ETAB
+  placements; `region_view_sprite` resolves an OJFF id to frames),
+  Palettes, Map (GMAP walkability grid rendered small, RMAP index view),
+  Triggers (the MAS list: kind, object, chunk, entry, aux).
+- **Scripts** (`GPLDATA.GFF`): every `GPL ` chunk with its entry points;
+  preview = the `gpl_disasm_insn` listing (moved into the engine as
+  `gpl_chunk_disasm` so `tools/gpldis` and the explorer share it) with
+  trigger-armed and `fight`-opcode lines flagged.
+- **Palettes / Portraits** (`GPLDATA`): `PAL/<region>` as a swatch strip,
+  `PORT` portraits as images.
+- **Interface art** (`RESOURCE.GFF`): BMP, ICON, WIND, BUTN, EBOX, APFM,
+  FONT (via `res_heap_parse` + `uiart`); previews through PAL 41 for the
+  arena (the verified dialogue palette) unless the region supplies its own.
+- **Objects** (`SEGOBJEX.GFF`): RDFF templates (name, sprite id, stats via
+  the `dsfield` resolve path), the GFF struct table dump.
+- **Runtime** (live): world objects (id, position, sprite, order/target),
+  VM state (GNUM/GNAM/GSTR/GFLG tables, the trigger table with armed/fired
+  flags, the context stack), combat state.
+
+Entry kinds map to preview kinds: `image` (bitmap + palette), `text`
+(disassembly, hex dump, property list), `grid` (GMAP), `swatches`
+(palette).
+
+## Milestones
+
+- **M1 — model + tests (headless).** `explorer.[ch]`: build the tree from
+  the loaded scene, filters, selection, text previews. Unit test asserts
+  the real counts (230 tiles, 105 BMP, the GPL chunk list) and that GPL 2's
+  preview equals `gpldis` output; RDFF 37 previews "Templar".
+- **M2 — in-frame frontend.** The debug context + panel: tabs, list,
+  preview; replay-driven walkthrough test (`DEBUG`, arrows, `P`) asserting
+  transcript lines and a PPM frame probe.
+- **M3 — Nuklear frontend.** Feed key events while open; render tabs, the
+  split tree/preview; pause-on-open; screenshot path
+  (`ENGINE_SDL_SCREENSHOT`) for layout.
+- **M4 — image previews.** Tiles, sprites (animated frames), RESOURCE art,
+  portraits; zoom 1x–4x; the RGBA upload path for Nuklear.
+- **M5 — runtime views.** Live VM globals/triggers/contexts, object
+  inspector (click a world object → its template + sprite), search
+  (id/name jump).
+
+## Risks / notes
+
+- The only genuinely new platform code is feeding keyboard events to
+  Nuklear while the console is open; keep it a small pump
+  (`nk_input_begin/key/sym/end` from SDL_KeyboardEvent).
+- Palette correctness for previews: region art uses the region palette,
+  RESOURCE art the dialogue palette; both are already loaded — the
+  explorer just picks per group.
+- The in-frame frontend shares fonts with the game (Bitty 8px): list rows
+  are 10px; a 56-row list pane fits beside a preview in 320x200.
+- `ENGINE_DEBUG_MAX_LINES` and the transcript format stay as they are;
+  tab 1 keeps filling the same snapshot the tests read.
