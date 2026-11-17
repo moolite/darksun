@@ -77,6 +77,23 @@ Entry kinds map to preview kinds: `image` (bitmap + palette), `text`
 
 ## Milestones
 
+A standalone explorer shipped first (2026-11-17, `tools/dsexplore.c`): the
+scene's *resources* only — no live state, no engine changes. Headless
+subcommands (`--list`, `--info KIND:ID`, `--export KIND:ID [--palette N]
+--out FILE.ppm`) are CI-tested (`explore_tool`); the interactive browser
+(WITH_SDL3) browses the same catalog: Up/Down/PgUp/PgDn select, Left/Right
+change the group filter, +/- zoom (auto-fit per selection), , /. cycle the
+palette, S saves a PPM, and `--shot FILE --select KIND:ID [--palette N]`
+renders one frame headlessly (`SDL_VIDEODRIVER=dummy` — SDL 3.4.10's X11
+software path fails on Xvfb; the dummy driver works) for visual checks.
+
+Catalog for RGN2A: 230 tiles, 9 walls, 2417 object BMPs, 2773 sprites,
+105 RESOURCE BMPs, 292 ICONs, 112 portraits, 48 palettes (the region arm,
+GPLDATA `PAL `, RESOURCE `CPAL`).
+
+The in-frame/Nuklear milestones below fold into the F1 plan and stay
+deferred until the live-state tabs are wanted again.
+
 - **M1 — model + tests (headless).** `explorer.[ch]`: build the tree from
   the loaded scene, filters, selection, text previews. Unit test asserts
   the real counts (230 tiles, 105 BMP, the GPL chunk list) and that GPL 2's
