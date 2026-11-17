@@ -37,17 +37,18 @@ void gpl_ui_flush(gpl_ui *b)
         flush_line(b);
 }
 
-/* Wrap to the console's pixel width once the real font is attached: the
- * dialogue box narrows when a portrait sits beside it, and the text has to
- * follow. Without a font the 96-column limit is the only wrap. */
+/* Wrap to the console's text width once the real font is attached: the
+ * band's text runs from its recorded inset to just before the pager
+ * column. Without a font the 96-column limit is the only wrap. */
 static int width_full(const gpl_ui *b, unsigned char c)
 {
     char probe[UI_CONSOLE_MAX_COLS + 2];
-    int limit;
+    int inset, limit;
     if (!b->console || !b->u || !b->u->font)
         return 0;
-    /* keep the vertical "more" marker's column clear on the right edge */
-    limit = b->console->w - 8 - ui_line_height(b->u);
+    inset = b->u->chrome ? b->u->chrome->text_x : 3;
+    /* the pager column (BUTN 2093/2094 at the right edge) stays clear */
+    limit = b->console->w - inset - 16;
     if (limit <= 0)
         return 0;
     memcpy(probe, b->line, b->len);

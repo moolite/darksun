@@ -290,12 +290,13 @@ int main(void)
         (void)k;
     }
 
-    /* picture card: portrait box left, dialogue console beside it right */
+    /* picture card: the band is one full-width window (WIND 3007 318x58 at
+     * (1,3)); the portrait plaque overlays it at its recorded place */
     {
         ui_picture pic;
         ui_panel *con, *box;
         int lit;
-        con = ui_push(&u, UI_PANEL_CONSOLE, 54, 4, 243, 47, NULL);
+        con = ui_push(&u, UI_PANEL_CONSOLE, 1, 3, 318, 58, NULL);
         assert(con);
         assert(ui_picture_open(&u, &pic, 42, "CARD") == 1);
         assert(pic.open && pic.id == 42);
@@ -303,10 +304,10 @@ int main(void)
         box = &u.panels[1];
         assert(box->kind == UI_PANEL_PICTURE);
         assert(box->title[0] == '\0'); /* the portrait box carries no title */
-        /* the app owns the layout: [picture][text...] is two panels side by
-         * side and opening a picture does not move the console */
-        assert(con->x > box->x + box->w);
-        assert(con->y == box->y);
+        /* the app owns the layout: the plaque sits inside the band's rect
+         * (BUTN 2090 @(8,6)) and opening a picture does not move the band */
+        assert(box->x > con->x && box->y > con->y);
+        assert(box->x + box->w < con->x + con->w);
         assert(con->x + con->w <= 320);
         ui_clear(&u, 0);
         ui_render(&u);

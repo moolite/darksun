@@ -949,8 +949,8 @@ void ui_wait_render(ui *u, const ui_wait *w)
  * console beside it and closing restores the console's own rect. */
 #define UI_PICTURE_W 48
 #define UI_PICTURE_H 48
-#define UI_PICTURE_X 4
-#define UI_PICTURE_Y 4
+#define UI_PICTURE_X 8 /* BUTN 2090's place in the band: (8,6) */
+#define UI_PICTURE_Y 6
 #define UI_PICTURE_GAP 2
 
 int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
@@ -1172,9 +1172,33 @@ static void render_console(ui *u, ui_panel *p)
     if (p->nlines == 0 && !(u->picture && u->picture->open))
         return;
     if (u->chrome && u->chrome->box) {
-        /* the recorded text box art draws the panel and the text sits inside
-         * it; no primitives, no border of our own */
-        uiart_blit(u, u->chrome->box, p->x, p->y, -1);
+        /* the band is one stone-textured panel: the face art tiles across
+         * the whole rect (WIND 3007's face runs to the rounded outline),
+         * with the text set inside the recorded inset */
+        int bx, by;
+        for (by = 0; by < p->h; by += u->chrome->box->h)
+            for (bx = 0; bx < p->w; bx += u->chrome->box->w)
+                uiart_blit(u, u->chrome->box, p->x + bx, p->y + by, -1);
+        ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
+        /* the game's outline is rounded: pull each corner pixel in */
+        {
+            uint8_t corner;
+            corner = u->frame[(size_t)(p->y + 1) * (size_t)u->pitch +
+                              (size_t)(p->x + 1)];
+            u->frame[(size_t)p->y * (size_t)u->pitch + (size_t)p->x] = corner;
+            corner = u->frame[(size_t)(p->y + 1) * (size_t)u->pitch +
+                              (size_t)(p->x + p->w - 2)];
+            u->frame[(size_t)p->y * (size_t)u->pitch +
+                     (size_t)(p->x + p->w - 1)] = corner;
+            corner = u->frame[(size_t)(p->y + p->h - 2) * (size_t)u->pitch +
+                              (size_t)(p->x + 1)];
+            u->frame[(size_t)(p->y + p->h - 1) * (size_t)u->pitch +
+                     (size_t)p->x] = corner;
+            corner = u->frame[(size_t)(p->y + p->h - 2) * (size_t)u->pitch +
+                              (size_t)(p->x + p->w - 2)];
+            u->frame[(size_t)(p->y + p->h - 1) * (size_t)u->pitch +
+                     (size_t)(p->x + p->w - 1)] = corner;
+        }
         tx = u->chrome->text_x;
         ty = u->chrome->text_y;
     } else {
@@ -1198,14 +1222,28 @@ static void render_console(ui *u, ui_panel *p)
                     style_color(u, ui_console_style(p, i)));
             y += u->lh;
         }
-        if (start + rows < p->nlines) {
-            /* the game marks more text with a vertical "more" plus a down
-             * arrow on the right edge of the box */
-            int gw = u->lh > 1 ? u->lh - 1 : 3;
-            int mx = p->x + p->w - gw - tx;
-            int my = p->y + ty + (p->title[0] ? u->title_lh : 0);
-            ui_text_vertical(u, mx, my, "MORE", u->fg);
-            ui_arrow_down(u, mx + (gw - 5) / 2, p->y + p->h - 5, 5, u->fg);
+        if (start + rows < p->nlines || p->page > 0) {
+            /* the pager: the WIND places two arrow buttons at the band's
+             * right edge (BUTN 2093 @(305,4) up, 2094 @(305,18) down); the
+             * down one marks text below, the up one a page above */
+            if (u->chrome && u->chrome->page_down) {
+                if (p->page > 0 && u->chrome->page_up)
+                    uiart_blit(u, u->chrome->page_up, p->x + p->w - 15,
+                               p->y + 1, -1);
+                if (start + rows < p->nlines)
+                    uiart_blit(u, u->chrome->page_down, p->x + p->w - 15,
+                               p->y + 15, -1);
+            } else {
+                /* no recorded buttons: the vertical marker */
+                int gw = u->lh > 1 ? u->lh - 1 : 3;
+                int mx = p->x + p->w - gw - tx;
+                int my = p->y + ty + (p->title[0] ? u->title_lh : 0);
+                if (start + rows < p->nlines) {
+                    ui_text_vertical(u, mx, my, "MORE", u->fg);
+                    ui_arrow_down(u, mx + (gw - 5) / 2, p->y + p->h - 5, 5,
+                                  u->fg);
+                }
+            }
         }
     }
 }

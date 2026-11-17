@@ -122,12 +122,17 @@ typedef struct ui_input {
 } ui_input;
 
 /* Interface chrome: the recorded art a panel is drawn with, instead of the
- * bordered rectangle. `box` is the text box bitmap (drawn at the panel's own
- * rect) and `portrait` the picture frame; both may be NULL. text_x/text_y is
- * the inset the text starts at inside the box. */
+ * bordered rectangle. `box` is the band's stone texture — tiled across the
+ * panel's rect (WIND 3007: the face runs to the rounded dark outline, there
+ * is no inner box). `portrait` is the picture frame. `page_up`/`page_down`
+ * are the pager buttons the WIND places at the right edge (BUTN 2093
+ * @(305,4) / 2094 @(305,18)); text_x/text_y is the inset the text starts
+ * at inside the band. All art may be NULL (primitive fallbacks). */
 typedef struct ui_chrome {
     const res_bitmap *box;
     const res_bitmap *portrait;
+    const res_bitmap *page_up;
+    const res_bitmap *page_down;
     int text_x, text_y;
 } ui_chrome;
 

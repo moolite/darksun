@@ -66,15 +66,20 @@ static gpl_font APP_TITLE; /* Anvil: headings and large labels */
 static uiart APP_ART;      /* RESOURCE.GFF BMP/ICON art */
 static ui_chrome APP_CHROME; /* recorded dialogue chrome, when resolved */
 
-/* The dialogue band, as the game lays it out: the portrait box at the left of
- * the top band and the text box beside it (WIND 3007 -> EBOX 4500 -> BMP
- * 4002, portrait frame BMP 12000). */
-#define BAND_X 4
-#define BAND_Y 4
-#define PORTRAIT_W 48
-#define PORTRAIT_H 47
-#define BAND_GAP 3
-#define BAND_TEXT_X (BAND_X + PORTRAIT_W + BAND_GAP)
+/* The dialogue band, as the game lays it out: WIND 3007 is one 318x58
+ * stone-textured window at the top of the screen with the text set at its
+ * recorded inset, the portrait plaque (BUTN 2090 @(8,6), frame BMP 12000)
+ * at the left and the pager buttons (BUTN 2093 @(305,4) / 2094 @(305,18))
+ * at the right edge. The band's children give the text inset: EBOX 4002
+ * sits at (58,6) inside the window. */
+#define BAND_X 1
+#define BAND_Y 3
+#define BAND_W 318
+#define BAND_H 58
+#define BAND_TEXT_X 57
+#define BAND_TEXT_Y 3
+#define PICTURE_X 8
+#define PICTURE_Y 6
 static long (*APP_ORIG_REQUEST)(void *ud, int code, int32_t object, long a2,
                                long a3);
 static long (*APP_ORIG_SERVICE)(void *ud, unsigned opcode,
@@ -1171,14 +1176,25 @@ int main(int argc, char **argv)
             if (p)
                 APP_CHROME.portrait = &p->bm;
         }
-        APP_CHROME.text_x = 3;
-        APP_CHROME.text_y = 2;
+        /* the WIND's pager buttons at the band's right edge */
+        {
+            const uiart_sprite *up = uiart_get(&APP_ART, UIART_ICON, 2093);
+            const uiart_sprite *down = uiart_get(&APP_ART, UIART_ICON, 2094);
+            if (up)
+                APP_CHROME.page_up = &up->bm;
+            if (down)
+                APP_CHROME.page_down = &down->bm;
+        }
+        APP_CHROME.text_x = BAND_TEXT_X;
+        APP_CHROME.text_y = BAND_TEXT_Y;
         ui_set_chrome(&ui_ctx, &APP_CHROME);
-        fprintf(stderr, "dsun: chrome: box %dx%d, portrait %dx%d\n",
+        fprintf(stderr,
+                "dsun: chrome: box %dx%d, portrait %dx%d, pager %d/%d\n",
                 APP_CHROME.box ? APP_CHROME.box->w : 0,
                 APP_CHROME.box ? APP_CHROME.box->h : 0,
                 APP_CHROME.portrait ? APP_CHROME.portrait->w : 0,
-                APP_CHROME.portrait ? APP_CHROME.portrait->h : 0);
+                APP_CHROME.portrait ? APP_CHROME.portrait->h : 0,
+                APP_CHROME.page_up != NULL, APP_CHROME.page_down != NULL);
     }
     if (view && world) {
         gpl_world_host_init(&host, world);
@@ -1203,12 +1219,13 @@ int main(int argc, char **argv)
             ntrig = region_view_triggers(view, vm);
             fprintf(stderr, "dsun: triggers: %d\n",
                     ntrig < 0 ? 0 : ntrig);
-            /* the game's dialogue band: the text box beside the portrait, in
-             * the top band. No title: engine events go to the debug console's
-             * signal log, so this box carries the game's text only. */
+            /* the game's dialogue band: WIND 3007, one stone window across
+             * the top with the text set at its recorded inset. No title:
+             * engine events go to the debug console's signal log, so this
+             * panel carries the game's text only. */
             if (APP_CHROME.box)
-                ui_push(&ui_ctx, UI_PANEL_CONSOLE, BAND_TEXT_X, BAND_Y,
-                        APP_CHROME.box->w, APP_CHROME.box->h, NULL);
+                ui_push(&ui_ctx, UI_PANEL_CONSOLE, BAND_X, BAND_Y, BAND_W,
+                        BAND_H, NULL);
             else
                 ui_push(&ui_ctx, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3,
                         FRAME_W, FRAME_H / 3, NULL);
