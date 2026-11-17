@@ -66,20 +66,18 @@ static gpl_font APP_TITLE; /* Anvil: headings and large labels */
 static uiart APP_ART;      /* RESOURCE.GFF BMP/ICON art */
 static ui_chrome APP_CHROME; /* recorded dialogue chrome, when resolved */
 
-/* The dialogue band, as the game lays it out: WIND 3007 is one 318x58
- * stone-textured window at the top of the screen with the text set at its
- * recorded inset, the portrait plaque (BUTN 2090 @(8,6), frame BMP 12000)
- * at the left and the pager buttons (BUTN 2093 @(305,4) / 2094 @(305,18))
- * at the right edge. The band's children give the text inset: EBOX 4002
- * sits at (58,6) inside the window. */
+/* The dialogue band, as the graphics measure: WIND 3007, one stone window
+ * across the top, x=1..318, rows 1..56 (highlight row 1, face 3..55, dark
+ * line 56), the text inked from x=58, first row at y=8, the portrait plaque
+ * at (8,6) and the pager buttons at (305,4)/(305,18). */
 #define BAND_X 1
-#define BAND_Y 3
+#define BAND_Y 1
 #define BAND_W 318
-#define BAND_H 58
+#define BAND_H 56
 #define BAND_TEXT_X 57
-#define BAND_TEXT_Y 3
-#define PICTURE_X 8
-#define PICTURE_Y 6
+#define BAND_TEXT_Y 6
+#define PICTURE_X 7
+#define PICTURE_Y 5
 static long (*APP_ORIG_REQUEST)(void *ud, int code, int32_t object, long a2,
                                long a3);
 static long (*APP_ORIG_SERVICE)(void *ud, unsigned opcode,

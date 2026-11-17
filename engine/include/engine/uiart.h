@@ -52,5 +52,8 @@ int uiart_count(const uiart *a, int kind);
 /* Draw a decoded bitmap at (x,y). `transparent` is the palette index to skip
  * (pass -1 to draw every pixel); clipped to the ui framebuffer. */
 void uiart_blit(ui *u, const res_bitmap *bm, int x, int y, int transparent);
+/* Blit clipped to a rect (panel-local tiles must not bleed past their panel). */
+void uiart_blit_clip(ui *u, const res_bitmap *bm, int x, int y,
+                     int transparent, int cx, int cy, int cw, int ch);
 
 #endif

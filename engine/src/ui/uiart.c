@@ -116,17 +116,25 @@ int uiart_count(const uiart *a, int kind)
 
 void uiart_blit(ui *u, const res_bitmap *bm, int x, int y, int transparent)
 {
+    uiart_blit_clip(u, bm, x, y, transparent, 0, 0, u->w, u->h);
+}
+
+/* Blit clipped to a rectangle (the dialogue band's tiles must not paint
+ * past the panel rect — uiart_blit only clips to the frame). */
+void uiart_blit_clip(ui *u, const res_bitmap *bm, int x, int y,
+                     int transparent, int cx, int cy, int cw, int ch)
+{
     int gx, gy;
     if (!u || !bm || !bm->px)
         return;
     for (gy = 0; gy < bm->h; gy++) {
         int dy = y + gy;
-        if (dy < 0 || dy >= u->h)
+        if (dy < cy || dy >= cy + ch || dy < 0 || dy >= u->h)
             continue;
         for (gx = 0; gx < bm->w; gx++) {
             int dx = x + gx;
             uint8_t v;
-            if (dx < 0 || dx >= u->w)
+            if (dx < cx || dx >= cx + cw || dx < 0 || dx >= u->w)
                 continue;
             v = bm->px[gy * bm->w + gx];
             if (transparent >= 0 && v == (uint8_t)transparent)

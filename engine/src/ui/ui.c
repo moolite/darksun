@@ -949,8 +949,8 @@ void ui_wait_render(ui *u, const ui_wait *w)
  * console beside it and closing restores the console's own rect. */
 #define UI_PICTURE_W 48
 #define UI_PICTURE_H 48
-#define UI_PICTURE_X 8 /* BUTN 2090's place in the band: (8,6) */
-#define UI_PICTURE_Y 6
+#define UI_PICTURE_X 7 /* the plaque measures at (8,6) on screen */
+#define UI_PICTURE_Y 5
 #define UI_PICTURE_GAP 2
 
 int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
@@ -1178,7 +1178,8 @@ static void render_console(ui *u, ui_panel *p)
         int bx, by;
         for (by = 0; by < p->h; by += u->chrome->box->h)
             for (bx = 0; bx < p->w; bx += u->chrome->box->w)
-                uiart_blit(u, u->chrome->box, p->x + bx, p->y + by, -1);
+                uiart_blit_clip(u, u->chrome->box, p->x + bx, p->y + by,
+                                -1, p->x, p->y, p->w, p->h);
         ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
         /* the game's outline is rounded: pull each corner pixel in */
         {
@@ -1228,11 +1229,11 @@ static void render_console(ui *u, ui_panel *p)
              * down one marks text below, the up one a page above */
             if (u->chrome && u->chrome->page_down) {
                 if (p->page > 0 && u->chrome->page_up)
-                    uiart_blit(u, u->chrome->page_up, p->x + p->w - 15,
-                               p->y + 1, -1);
+                    uiart_blit(u, u->chrome->page_up, p->x + 304, p->y + 3,
+                               -1);
                 if (start + rows < p->nlines)
-                    uiart_blit(u, u->chrome->page_down, p->x + p->w - 15,
-                               p->y + 15, -1);
+                    uiart_blit(u, u->chrome->page_down, p->x + 304,
+                               p->y + 17, -1);
             } else {
                 /* no recorded buttons: the vertical marker */
                 int gw = u->lh > 1 ? u->lh - 1 : 3;
