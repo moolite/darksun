@@ -55,19 +55,23 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 30/30):
   COMBAT status card; player arrows/Enter/Esc; `--fight` auto-run.
 - **Replay**: `--replay` scripts the null backend and `--transcript` writes
   the console + signal transcript; `replay_arena`, `replay_branch`,
-  `fight_scene` and `test_combat` cover the slice.
+  `fight_scene`, `scriptfight_scene` and `test_combat` cover the slice.
 
-Still open: the arena encounter's original start trigger (the MVP starts the
-fight when the party steps into y<=12 after the intro); `noorders` semantics
-(fired once at scene start); runtime trigger registrations are accepted and
-logged but not armed; the numeric `RDFF` field ids (`0x47`–`0x4a`, …) are
-still guesses while the *string* side is decoded (field `0x13` = name at
-record +50, with the arena slots `0x8025+` bound to the party — see
-[Objects](../formats/objects.md)); the 0x2A palette
-is still on the default; combat formulas are placeholders; the interface's
-`WIND`/`BUTN`/`EBOX` frame art is decoded but not yet drawn (panels are still
-primitives) and the screen layout that places those widgets is EXE-side, not
-in the data.
+Still open: combat formulas are placeholders; `noorders` semantics fire once
+at scene start; the award amounts the fight scripts print are `0` (the xp
+computation sits in the operand range the disassembler cannot walk yet, see
+[Objects](../formats/objects.md)); the interface's `WIND`/`BUTN`/`EBOX`
+frame art is decoded but not yet drawn (panels are still primitives) and
+the screen layout that places those widgets is EXE-side, not in the data.
+
+Resolved 2026-11-17: the arena encounter's original start trigger — the
+gladiator sequence runs through the GPL scripts now (`--scriptfight`):
+chunk 3 @374 is the attacktrigger mobilization (field reads, hostility,
+hunts, inlos arming), chunk 74 @89 the fight wrapper (`fight` opcode → the
+native sim), chunk 74 @135/171 the award entries. Runtime trigger
+registration statements arm real triggers (see
+[Objects](../formats/objects.md) for the flow and
+[gpl-field-resolver](../exe/gpl-field-resolver.md) for the fields).
 
 ## Unresolved
 

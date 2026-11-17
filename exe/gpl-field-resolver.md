@@ -134,6 +134,20 @@ The engine now implements the decoded map for the party family:
   (the u16 of `-32000 - i`; note they descend).
 - `apps/dsun` reads party fields through `dsun_field_read` (numeric) and the
   member name (string); everything else keeps the RDFF candidate resolver.
+- **Field `0x48` is engine-side** (like the `.13` name): the fight scripts
+  use it purely in object contexts (hunt/wait/clear-los operands, `== -87`
+  handle comparisons, "both fighters on one target"), and the decoded
+  type-2 row has no such entry — it is the combatant's **engagement
+  target**. The engine keeps it in the world's movement-order target
+  column (`gpl_object.target`, the one `hunt`/`follow` write) and
+  `app_field` reads it ahead of the record map. Pinned by the scripted
+  fight (`--scriptfight`, see
+  [objects](../formats/objects.md)); a live check against the original's
+  slot scan is still open.
+- The scripted gladiator fight now exercises the reads in a scene: chunk 3
+  @374 (mobilization: psp gate `0x49 > 2`, target equality, hostility,
+  hunts, inlos arming), chunk 74 @89 (`fight` opcode → the native sim),
+  chunk 74 @135/171 (award, printing names through field `0x13`).
 
 Caveat mirrored from the original: byte-class fields (`0x10`/`0x11` codes,
 e.g. `0x46`, `0x49`, `0x4a`) load a **signed byte** — item indices above 255
@@ -142,6 +156,10 @@ by the table dump, not an engine bug.
 
 ## Open
 
+- [x] Fight scripts run in a scene — `--scriptfight` wires the script
+      fight (2026-11-17): runtime trigger-registration statements,
+      `fight` opcode callback, inlos dispatch, award entries; field reads
+      (`0x49` psp, `0x48` targets, `0x13` names) execute live.
 - [ ] The special-id table (CS-relative `0x30A6` in the evaluator's module,
       6 ids + 6-word jump table) is **BSS with relocated jump offsets** —
       not in the file, and the runtime segment base of the evaluator's
@@ -156,8 +174,8 @@ by the table dump, not an engine bug.
       tcode<0x10 post-processing in the getter's tail still unidentified.
 - [x] Engine adoption: type-2 (party) numeric fields — `fieldmap` module,
       party combat records, world binding, tests.
-- [ ] Fight scripts still run in the native combat sim; wire the script
-      fight (chunks 94–99) to exercise the field reads live.
+- [x] ~~Fight scripts still run in the native combat sim~~ — done
+      2026-11-17, see the fight item above.
 
 ## Address maps
 
