@@ -527,8 +527,13 @@ static int list_count(const catalog *c, int group)
 #include "engine/font.h"
 #include "engine/fonts.h"
 
-#define WIN_W 1280
-#define WIN_H 800
+/* The browser is laid out in the art's own pixel space; the renderer's
+ * integer logical presentation scales it to the window (2x at the default
+ * 1280x800). Keep sizes and hit-testing in this space. */
+#define UI_W 640
+#define UI_H 400
+#define WIN_W (UI_W * 2)
+#define WIN_H (UI_H * 2)
 #define LIST_W 300
 #define BAR_H 44
 #define ROW_H 26
@@ -561,7 +566,11 @@ static int atlas_build(ui_sdl *b)
     }
     b->aw = maxw + 1;
     b->ah = b->body.height + 1;
-    argb = (uint32_t *)calloc((size_t)b->aw * b->acols * b->arows, 4);
+    /* the atlas is acols x arows glyph cells; the surface must cover all of
+     * them, not just one cell row (reading past the buffer garbles every
+     * glyph below the first few scanlines) */
+    argb = (uint32_t *)calloc(
+        (size_t)b->aw * b->acols * (size_t)b->ah * b->arows, 4);
     if (!argb)
         return -1;
     for (i = 32; i < 96; i++) {
@@ -583,7 +592,8 @@ static int atlas_build(ui_sdl *b)
     }
     {
         SDL_Surface *surf = SDL_CreateSurfaceFrom(
-            b->aw * b->acols, b->ah, SDL_PIXELFORMAT_ARGB8888, argb,
+            b->aw * b->acols, b->ah * b->arows,
+            SDL_PIXELFORMAT_ARGB8888, argb,
             (int)(sizeof(uint32_t) * (size_t)b->aw * b->acols));
         SDL_Texture *tex;
         if (!surf) {
@@ -595,6 +605,9 @@ static int atlas_build(ui_sdl *b)
         free(argb);
         if (!tex)
             return -1;
+        /* nearest, or linear filtering bleeds neighbouring cells into the
+         * glyph edges once the atlas is scaled up */
+        SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
         b->atlas = tex;
     }
     return 0;
@@ -631,6 +644,41 @@ static void atlas_text(ui_sdl *b, int x, int y, const char *s, int bright)
         SDL_RenderTexture(b->ren, b->atlas, &src, &dst);
         x += (w + 1) * TEXT_SCALE;
     }
+}
+
+/* Width of a string as atlas_text lays it out (for right alignment). */
+static int atlas_width(ui_sdl *b, const char *s)
+{
+    int total = 0, w;
+    const uint8_t *gpx;
+    for (; *s; s++) {
+        unsigned ch = (unsigned char)*s;
+        if (ch >= 'a' && ch <= 'z')
+            ch -= 32;
+        if (ch < 32 || ch >= 96 ||
+            gpl_font_glyph(&b->body, (unsigned char)ch, &w, &gpx) != 0)
+            total += 4 * TEXT_SCALE;
+        else
+            total += (w + 1) * TEXT_SCALE;
+    }
+    return total;
+}
+
+/* atlas_text, cut off at max_x: the header/footer bands share their row with
+ * other fields, and the window edge is the last clip. */
+static void atlas_text_clip(ui_sdl *b, int x, int y, const char *s, int bright,
+                            int max_x)
+{
+    SDL_Rect clip;
+    if (max_x <= x)
+        return;
+    clip.x = x;
+    clip.y = 0;
+    clip.w = max_x - x;
+    clip.h = UI_H;
+    SDL_SetRenderClipRect(b->ren, &clip);
+    atlas_text(b, x, y, s, bright);
+    SDL_SetRenderClipRect(b->ren, NULL);
 }
 
 static void fill(ui_sdl *b, int x, int y, int w, int h, Uint8 r, Uint8 g,
@@ -694,8 +742,8 @@ static void preview_update(ui_sdl *b, catalog *c, bstate *st,
             /* a new selection auto-fits: small tiles preview large, big
              * art drops to 1x (the +/- keys override afterwards) */
             if (e->id != st->shown_id || e->group != st->shown_group) {
-                int fit_w = (640 - LIST_W - 24) / (bm.w ? bm.w : 1);
-                int fit_h = (400 - 2 * BAR_H - 16) / (bm.h ? bm.h : 1);
+                int fit_w = (UI_W - LIST_W - 24) / (bm.w ? bm.w : 1);
+                int fit_h = (UI_H - 2 * BAR_H - 16) / (bm.h ? bm.h : 1);
                 st->zoom = fit_w < fit_h ? fit_w : fit_h;
                 if (st->zoom < 1)
                     st->zoom = 1;
@@ -712,6 +760,87 @@ static void preview_update(ui_sdl *b, catalog *c, bstate *st,
     }
 }
 
+/* Keep the selection inside the visible rows. */
+static void selection_scroll_into_view(catalog *c, bstate *st, int rows)
+{
+    int cnt = list_count(c, st->group);
+    if (st->sel >= cnt)
+        st->sel = cnt - 1;
+    if (st->sel < 0)
+        st->sel = 0;
+    if (st->sel < st->scroll)
+        st->scroll = st->sel;
+    if (st->sel >= st->scroll + rows)
+        st->scroll = st->sel - rows + 1;
+    if (st->scroll < 0)
+        st->scroll = 0;
+}
+
+/* One frame of the browser. All of it lives in the 640x400 logical space
+ * that the renderer scales to the window, so the hit-testing below and the
+ * shapes drawn here share one coordinate system. */
+static void browser_draw(ui_sdl *b, catalog *c, bstate *st)
+{
+    const int pane_y = BAR_H, pane_h = UI_H - 2 * BAR_H;
+    const int rows = pane_h / ROW_H;
+    char line[96];
+    int row;
+
+    SDL_SetRenderDrawColor(b->ren, 20, 20, 26, 255);
+    SDL_RenderClear(b->ren);
+    fill(b, 0, 0, UI_W, UI_H, 26, 26, 34);
+    fill(b, 0, 0, LIST_W, UI_H, 32, 32, 42);
+    fill(b, 0, 0, UI_W, BAR_H, 40, 40, 52);
+    fill(b, 0, UI_H - BAR_H, UI_W, BAR_H, 40, 40, 52);
+    atlas_text(b, 6, 6, "dsexplore", 1);
+    snprintf(line, sizeof(line), "pal: %s   zoom %dx", c->pals[st->pal].name,
+             st->zoom);
+    {
+        int pal_x = UI_W - 6 - atlas_width(b, line);
+        /* the data path is long: cut it short of the palette line */
+        if (pal_x < 130)
+            pal_x = 130; /* an absurd palette name must not erase the path */
+        atlas_text_clip(b, 120, 6, c->datadir, 0, pal_x - 8);
+        atlas_text(b, pal_x, 6, line, 1);
+    }
+    for (row = 0; row < rows; row++) {
+        const entry *le = list_entry(c, st->group, st->scroll + row);
+        if (!le)
+            break;
+        if (st->scroll + row == st->sel)
+            fill(b, 2, pane_y + row * ROW_H, LIST_W - 4, ROW_H, 60, 60, 84);
+        atlas_text(b, 6, pane_y + row * ROW_H + 3, le->name,
+                   st->scroll + row == st->sel);
+    }
+    {
+        int cnt = list_count(c, st->group);
+        if (st->group >= 0)
+            snprintf(line, sizeof(line), "%s: %d  (left/right)",
+                     GROUP_NAMES[st->group], cnt);
+        else
+            snprintf(line, sizeof(line), "all: %d  (left/right)", cnt);
+        atlas_text_clip(b, 6, UI_H - BAR_H + 8, line, 0, LIST_W - 8);
+    }
+    if (st->preview) {
+        SDL_FRect dst;
+        int avail_w = UI_W - LIST_W - 24, avail_h = pane_h - 16;
+        int zw = st->pw * st->zoom, zh = st->ph * st->zoom;
+        dst.w = (float)zw;
+        dst.h = (float)zh;
+        dst.x = (float)(LIST_W + 12 +
+                        (zw < avail_w ? (avail_w - zw) / 2 : 0));
+        dst.y = (float)(pane_y + 8 +
+                        (zh < avail_h ? (avail_h - zh) / 2 : 0));
+        SDL_RenderTexture(b->ren, st->preview, NULL, &dst);
+        snprintf(line, sizeof(line), "%s %d  %dx%d  pal %d",
+                 KIND_NAMES[st->shown_group], st->shown_id, st->pw, st->ph,
+                 st->shown_pal);
+        atlas_text_clip(b, LIST_W + 12, UI_H - BAR_H + 8, line, 1, UI_W - 6);
+    } else {
+        atlas_text(b, LIST_W + 12, pane_y + 8, "(no selection)", 0);
+    }
+}
+
 static int browser_run(catalog *c, const char *shot_path,
                        const char *select_spec, int32_t pal_id)
 {
@@ -720,7 +849,7 @@ static int browser_run(catalog *c, const char *shot_path,
     engine_palette pal;
     int quit = 0, rc = 0, i;
     int rows;
-    const int pane_y = BAR_H, pane_h = 400 - 2 * BAR_H;
+    const int pane_y = BAR_H, pane_h = UI_H - 2 * BAR_H;
 
     memset(&b, 0, sizeof(b));
     /* This system's Wayland has no working EGL/Vulkan renderer and the
@@ -735,6 +864,8 @@ static int browser_run(catalog *c, const char *shot_path,
     }
     b.win = SDL_CreateWindow("dsexplore", WIN_W, WIN_H,
                              SDL_WINDOW_RESIZABLE);
+    if (b.win)
+        SDL_SetWindowMinimumSize(b.win, UI_W, UI_H);
     b.ren = SDL_CreateRenderer(b.win, NULL);
     if (!b.ren) {
         /* auto-pick failed: walk the drivers explicitly; on x11 the
@@ -759,6 +890,14 @@ static int browser_run(catalog *c, const char *shot_path,
         SDL_Quit();
         return 2;
     }
+    /* The browser is laid out in a 640x400 space (the art's own pixel
+     * sizes); let SDL scale that to the window so the drawing and the
+     * mouse hit-testing share one coordinate system. Integer scaling keeps
+     * the bitmap face crisp. */
+    if (!SDL_SetRenderLogicalPresentation(b.ren, UI_W, UI_H,
+                                          SDL_LOGICAL_PRESENTATION_INTEGER_SCALE))
+        fprintf(stderr, "dsexplore: logical presentation: %s\n",
+                SDL_GetError());
     b.font_ok = gpl_font_bind(&b.body, dsun_font_bitty,
                               dsun_font_bitty_len) == 0;
     if (atlas_build(&b) != 0)
@@ -796,47 +935,15 @@ static int browser_run(catalog *c, const char *shot_path,
                 if (pal_load(c, &c->pals[st.pal], &pal) != 0)
                     return 2;
             }
+    /* start settled: the selection in view and its art expanded, so the
+     * browser does not open on an empty preview pane */
+    selection_scroll_into_view(c, &st, rows);
+    preview_update(&b, c, &st, &pal);
     /* --shot: render one settled frame, save it, exit (layout checks under
      * a headless X server) */
     if (shot_path) {
-        int out_w, out_h;
         SDL_Surface *shot;
-        preview_update(&b, c, &st, &pal);
-        SDL_SetRenderDrawColor(b.ren, 20, 20, 26, 255);
-        SDL_RenderClear(b.ren);
-        fill(&b, 0, 0, 640, 400, 26, 26, 34);
-        fill(&b, 0, 0, LIST_W, 400, 32, 32, 42);
-        fill(&b, 0, 0, 640, BAR_H, 40, 40, 52);
-        fill(&b, 0, 400 - BAR_H, 640, BAR_H, 40, 40, 52);
-        for (int row = 0; row < rows; row++) {
-            const entry *le = list_entry(c, st.group, st.scroll + row);
-            if (!le)
-                break;
-            if (st.scroll + row == st.sel)
-                fill(&b, 2, pane_y + row * ROW_H, LIST_W - 4, ROW_H, 60,
-                     60, 84);
-            atlas_text(&b, 6, pane_y + row * ROW_H + 3, le->name,
-                       st.scroll + row == st.sel);
-        }
-        if (st.preview) {
-            SDL_FRect dst;
-            int avail_w = 640 - LIST_W - 24, avail_h = pane_h - 16;
-            int zw = st.pw * st.zoom, zh = st.ph * st.zoom;
-            dst.w = (float)zw;
-            dst.h = (float)zh;
-            dst.x = (float)(LIST_W + 12 +
-                            (zw < avail_w ? (avail_w - zw) / 2 : 0));
-            dst.y = (float)(pane_y + 8 +
-                            (zh < avail_h ? (avail_h - zh) / 2 : 0));
-            SDL_RenderTexture(b.ren, st.preview, NULL, &dst);
-            {
-                char info[96];
-                snprintf(info, sizeof(info), "%s %d  %dx%d  pal %d",
-                         KIND_NAMES[st.shown_group], st.shown_id, st.pw,
-                         st.ph, st.shown_pal);
-                atlas_text(&b, LIST_W + 12, 400 - BAR_H + 8, info, 1);
-            }
-        }
+        browser_draw(&b, c, &st);
         SDL_RenderPresent(b.ren);
         {
             SDL_Surface *shot = SDL_RenderReadPixels(b.ren, NULL);
@@ -948,93 +1055,28 @@ static int browser_run(catalog *c, const char *shot_path,
                     st.scroll = 0;
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                        ev.button.button == SDL_BUTTON_LEFT) {
-                int out_w, out_h, mx, my;
-                SDL_GetRenderOutputSize(b.ren, &out_w, &out_h);
-                mx = (int)(ev.button.x * 640.0f / (float)out_w);
-                my = (int)(ev.button.y * 400.0f / (float)out_h);
-                if (mx < LIST_W && my >= pane_y && my < pane_y + pane_h) {
+                int mx, my;
+                /* logical presentation: the event's window coordinates map
+                 * into the 640x400 space the browser is drawn in */
+                SDL_ConvertEventToRenderCoordinates(b.ren, &ev);
+                mx = (int)ev.button.x;
+                my = (int)ev.button.y;
+                if (mx >= 0 && mx < LIST_W && my >= pane_y &&
+                    my < pane_y + pane_h) {
                     int cnt = list_count(c, st.group);
                     int row = (my - pane_y) / ROW_H + st.scroll;
                     if (row >= 0 && row < cnt) {
-                       st.sel = row;
-                       preview_update(&b, c, &st, &pal);
+                        st.sel = row;
+                        preview_update(&b, c, &st, &pal);
                     }
                 }
             }
         }
         /* keep the selection in view */
-        {
-            int cnt = list_count(c, st.group);
-            if (st.sel >= cnt)
-                st.sel = cnt - 1;
-            if (st.sel < 0)
-                st.sel = 0;
-            if (st.sel < st.scroll)
-                st.scroll = st.sel;
-            if (st.sel >= st.scroll + rows)
-                st.scroll = st.sel - rows + 1;
-            if (st.scroll < 0)
-                st.scroll = 0;
-        }
+        selection_scroll_into_view(c, &st, rows);
 
         /* draw */
-        SDL_SetRenderDrawColor(b.ren, 20, 20, 26, 255);
-        SDL_RenderClear(b.ren);
-        fill(&b, 0, 0, 640, 400, 26, 26, 34);
-        fill(&b, 0, 0, LIST_W, 400, 32, 32, 42);
-        fill(&b, 0, 0, 640, BAR_H, 40, 40, 52);
-        fill(&b, 0, 400 - BAR_H, 640, BAR_H, 40, 40, 52);
-        {
-            char line[64];
-            atlas_text(&b, 6, 6, "dsexplore", 1);
-            atlas_text(&b, 120, 6, c->datadir, 0);
-            snprintf(line, sizeof(line), "pal: %s   zoom %dx",
-                     c->pals[st.pal].name, st.zoom);
-            atlas_text(&b, 360, 6, line, 1);
-            for (int row = 0; row < rows; row++) {
-                const entry *le = list_entry(c, st.group, st.scroll + row);
-                if (!le)
-                    break;
-                if (st.scroll + row == st.sel)
-                    fill(&b, 2, pane_y + row * ROW_H, LIST_W - 4, ROW_H,
-                         60, 60, 84);
-                atlas_text(&b, 6, pane_y + row * ROW_H + 3, le->name,
-                           st.scroll + row == st.sel);
-            }
-            {
-                char gt[64];
-                int cnt = list_count(c, st.group);
-                if (st.group >= 0)
-                    snprintf(gt, sizeof(gt), "%s: %d  (left/right)",
-                             GROUP_NAMES[st.group], cnt);
-                else
-                    snprintf(gt, sizeof(gt), "all: %d  (left/right)", cnt);
-                atlas_text(&b, 6, 400 - BAR_H + 8, gt, 0);
-            }
-            if (st.preview) {
-                SDL_FRect dst;
-                int avail_w = 640 - LIST_W - 24;
-                int avail_h = pane_h - 16;
-                int zw = st.pw * st.zoom, zh = st.ph * st.zoom;
-                dst.w = (float)zw;
-                dst.h = (float)zh;
-                dst.x = (float)(LIST_W + 12 +
-                                (zw < avail_w ? (avail_w - zw) / 2 : 0));
-                dst.y = (float)(pane_y + 8 +
-                                (zh < avail_h ? (avail_h - zh) / 2 : 0));
-                SDL_RenderTexture(b.ren, st.preview, NULL, &dst);
-                {
-                    char info[96];
-                    snprintf(info, sizeof(info), "%s %d  %dx%d  pal %d",
-                             KIND_NAMES[st.shown_group], st.shown_id,
-                             st.pw, st.ph, st.shown_pal);
-                    atlas_text(&b, LIST_W + 12, 400 - BAR_H + 8, info, 1);
-                }
-            } else {
-                atlas_text(&b, LIST_W + 12, pane_y + 8, "(no selection)",
-                           0);
-            }
-        }
+        browser_draw(&b, c, &st);
         SDL_RenderPresent(b.ren);
         SDL_Delay(16);
     }
