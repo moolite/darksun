@@ -62,6 +62,17 @@ p2=$(tail -c +$((hdr + (3 * 243 + 120) * 3 + 1)) "$out" | head -c 3 | od -An -tu
 check "$p1" "^125125150$"
 check "$p2" "^125125150$"
 
+# portraits: GPLDATA PORT chunks, 32x32 through the same decoder (entry_bitmap
+# used to decode into the other out-param, leaving this one uninitialised)
+"$app" "$dir" --export port:118 --palette 41 --out "$out" >/dev/null || {
+    echo "explore_tool: FAIL (export port:118)"
+    exit 1
+}
+if ! head -2 "$out" | grep -q "32 32"; then
+    echo "explore_tool: FAIL (wrong portrait dimensions)"
+    exit 1
+fi
+
 # a region tile with the region's own palette (the auto arm)
 "$app" "$dir" --export tile:0 --out "$out" >/dev/null || {
     echo "explore_tool: FAIL (export tile:0)"

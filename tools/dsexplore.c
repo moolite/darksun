@@ -252,8 +252,7 @@ static const entry *find_entry(const catalog *c, const char *kind,
 
 /* Decode an entry's bitmap into `out`. `slot` backs lazily decoded art
  * (portraits) whose px the caller keeps alive. 0 on success. */
-static int entry_bitmap(const catalog *c, const entry *e, res_bitmap *out,
-                        res_bitmap *slot)
+static int entry_bitmap(const catalog *c, const entry *e, res_bitmap *out)
 {
     switch (e->group) {
     case GRP_TILE:
@@ -293,7 +292,7 @@ static int entry_bitmap(const catalog *c, const entry *e, res_bitmap *out,
         return 0;
     }
     case GRP_PORT:
-        return res_portrait_load(c->gpl, e->id, slot);
+        return res_portrait_load(c->gpl, e->id, out);
     }
     return -1;
 }
@@ -372,10 +371,9 @@ static int cmd_export(catalog *c, const char *spec, int32_t pal_id,
     char kind[16];
     int32_t id;
     const entry *e;
-    res_bitmap bm, slot;
+    res_bitmap bm;
     engine_palette pal;
     const pal_entry *pe;
-    memset(&slot, 0, sizeof(slot));
 
     if (parse_kind_id(spec, kind, sizeof(kind), &id) != 0) {
         fprintf(stderr, "dsexplore: bad --export spec '%s' (kind:id)\n",
@@ -387,7 +385,7 @@ static int cmd_export(catalog *c, const char *spec, int32_t pal_id,
         fprintf(stderr, "dsexplore: no %s %d in the catalog\n", kind, id);
         return 2;
     }
-    if (entry_bitmap(c, e, &bm, &slot) != 0) {
+    if (entry_bitmap(c, e, &bm) != 0) {
         fprintf(stderr, "dsexplore: %s %d did not decode\n", kind, id);
         return 2;
     }
@@ -714,12 +712,11 @@ static void preview_update(ui_sdl *b, catalog *c, bstate *st,
                            const engine_palette *pal)
 {
     const entry *e = list_entry(c, st->group, st->sel);
-    res_bitmap bm, slot;
+    res_bitmap bm;
     uint32_t *argb;
     int i;
-    memset(&slot, 0, sizeof(slot));
     preview_release(st);
-    if (!e || entry_bitmap(c, e, &bm, &slot) != 0)
+    if (!e || entry_bitmap(c, e, &bm) != 0)
         return;
     argb = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)bm.w * bm.h);
     if (!argb)
@@ -1034,10 +1031,9 @@ static int browser_run(catalog *c, const char *shot_path,
                 case SDL_SCANCODE_S: {
                     const entry *cur = list_entry(c, st.group, st.sel);
                     char path[64];
-                    res_bitmap save, port_slot;
+                    res_bitmap save;
                     memset(&save, 0, sizeof(save));
-                    memset(&port_slot, 0, sizeof(port_slot));
-                    if (cur && entry_bitmap(c, cur, &save, &port_slot) == 0) {
+                    if (cur && entry_bitmap(c, cur, &save) == 0) {
                         snprintf(path, sizeof(path), "explore-%s-%d.ppm",
                                  KIND_NAMES[cur->group], cur->id);
                         if (write_ppm(path, &save, &pal) == 0)
