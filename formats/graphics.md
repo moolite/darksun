@@ -130,13 +130,25 @@ The modern engine therefore *records* the style with each console line (it is
 visible in the signal log) but does not colour by it; `ui_set_style_color`
 stays available for callers that want to.
 
-Paging is one page per key: arriving text never moves the reader's page, and
-the vertical "more" plus down arrow marks that more lines are below. A new
-speaker (`showpic`) flushes the pending line and starts a new page, so
-speeches no longer run together — the arena's "…watch the battle." and
-"Gladiators: Step forward, into the arena!" come out on separate lines. The
-band itself is part of the dialogue: an empty box with no portrait is not
-drawn, so exploration shows the map alone, as the captures do.
+The band is a **viewport on the current speech**, not a scrolling console
+(corrected 2026-11-17 against captures dsun_007/011/012: each shows exactly
+one speech, from its first line, empty below). `showpic` flushes the pending
+line and the next speech *replaces* the box; paging is one page per key and
+the vertical "more" plus down arrow marks that the current speech still has
+hidden lines. A yielding script flushes its wrapped remainder, so the box
+never shows a half-written line. The band itself is part of the dialogue: an
+empty box with no portrait is not drawn, so exploration shows the map alone,
+as the captures do.
+
+Still missing from the band: the carved stone **frame**. The widgets decoded
+so far are the panel face only — `WIND 3007` (318x58) points at `EBOX 4500`
+→ `BMP 4002` (243x47), which is the bare stone texture (verified by
+rendering it through PAL 41), and `BMP 3007` (the same-id full-screen art)
+is a flat fill. The frame the game draws around the band (bevels, corner
+stones, the portrait plaque) is assembled EXE-side; candidates are tiled
+edge pieces (`BMP 4003` is a 96x9 dark bar) plus corner art not yet
+identified. Under the pre-PAL-41 palette the bare face happened to read as
+bordered, which masked this.
 
 ### What the EXE does with the style (investigation state)
 
