@@ -729,10 +729,26 @@ static int browser_run(catalog *c, const char *shot_path,
     }
     b.win = SDL_CreateWindow("dsexplore", WIN_W, WIN_H,
                              SDL_WINDOW_RESIZABLE);
-    b.ren = SDL_CreateRenderer(b.win, "software");
+    /* auto-pick first (accelerated on a real display); the named fallbacks
+     * cover the odd cases. NOT plain "software": SDL 3.4.10's software
+     * renderer fails with "Window framebuffer support not available"
+     * wherever the window surface path is missing (it only works under the
+     * dummy video driver, which --shot uses headlessly). */
+    b.ren = SDL_CreateRenderer(b.win, NULL);
+    if (!b.ren) {
+        static const char *const DRIVERS[] = {"opengl", "opengles2", "gpu",
+                                              "software"};
+        for (i = 0; i < (int)(sizeof(DRIVERS) / sizeof(DRIVERS[0]));
+             i++) {
+            if (!b.ren)
+                b.ren = SDL_CreateRenderer(b.win, DRIVERS[i]);
+        }
+    }
     if (!b.win || !b.ren) {
         fprintf(stderr, "dsexplore: window/renderer failed: %s\n",
                 SDL_GetError());
+        SDL_DestroyWindow(b.win);
+        SDL_Quit();
         return 2;
     }
     b.font_ok = gpl_font_bind(&b.body, dsun_font_bitty,
