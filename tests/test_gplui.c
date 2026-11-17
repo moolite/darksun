@@ -108,24 +108,71 @@ int main(void)
     }
 
     /* a new speaker replaces the box: showpic flushes the pending line and
-     * the next speech starts alone in the box, from its top — the band
-     * holds exactly the current speech (capture dsun_007), not a scrolling
-     * console */
+     * holds the script (the reader dismisses the previous speech — the
+     * immediate-mode beat); the next speech starts alone in the box, from
+     * its top. Enter through gpl_ui_console_advance resumes it. */
     if (!b.installed)
         assert(gpl_ui_attach(&b, &u, v) == p);
     {
         uint8_t pic[] = {0x19, 0x54, 0x8f, 0x3c, 0x00}; /* showpic 60 */
+        uint8_t tok[64], code[128];
+        size_t n = gpl_encode_text(0x05, "second speaker", tok, sizeof(tok));
+        size_t o = 0;
         gpl_ui_write(&b, "first speaker");
         gpl_ui_newline(&b);
-        assert(gpl_vm_run_code(v, pic, sizeof(pic), 1) == 0);
-        gpl_ui_write(&b, "second speaker");
-        gpl_ui_newline(&b);
+        assert(gpl_vm_run_code(v, pic, sizeof(pic), 1) == 1);
+        assert(gpl_vm_page_pending(v)); /* held on the speech beat */
+        /* the previous speech is still on screen awaiting dismissal */
+        assert(strcmp(ui_console_line(p, ui_console_lines(p) - 1),
+                      "first speaker") == 0);
+        gpl_ui_console_advance(&b); /* the reader's key: dismiss and resume */
+        assert(!gpl_vm_suspended(v));
+        code[o++] = 0x19;
+        code[o++] = 0x4f; /* print string 98, "second speaker" */
+        code[o++] = 0x8f;
+        code[o++] = 98;
+        code[o++] = 0x92;
+        memcpy(code + o, tok, n);
+        o += n;
+        code[o++] = 0x51; /* printnl: the line lands */
+        code[o++] = 0x31;
+        assert(gpl_vm_run_code(v, code, o, 1) == 0);
         assert(ui_console_lines(p) == 1); /* the box holds this speech only */
         assert(p->page == 0);             /* shown from its first line */
-        gpl_ui_write(&b, "still the same speaker");
-        gpl_ui_newline(&b);
-        assert(ui_console_lines(p) == 2); /* same speech: it accumulates */
-        assert(p->page == 0);             /* no page turn */
+        assert(strcmp(ui_console_line(p, 0), "second speaker") == 0);
+    }
+
+    /* the text gate holds while the newest line lands below the fold: the
+     * reader's advance turns the page and the script continues */
+    {
+        uint8_t tok[64], code[128];
+        size_t n = gpl_encode_text(0x05, "the hidden line", tok, sizeof(tok));
+        size_t o = 0;
+        int rows = ui_console_visible_rows(p), i, nlines;
+        for (i = 0; i < rows; i++) {
+            gpl_ui_write(&b, "page line");
+            gpl_ui_newline(&b);
+        }
+        nlines = ui_console_lines(p);
+        p->page = nlines - rows; /* sitting on the last full page */
+        code[o++] = 0x19;
+        code[o++] = 0x4f; /* print string 98, "the hidden line" */
+        code[o++] = 0x8f;
+        code[o++] = 98;
+        code[o++] = 0x92;
+        memcpy(code + o, tok, n);
+        o += n;
+        code[o++] = 0x51;
+        code[o++] = 0x31;
+        assert(gpl_vm_run_code(v, code, o, 1) == 1); /* held: below the fold */
+        assert(gpl_vm_page_pending(v));
+        assert(ui_console_lines(p) == nlines + 1);
+        assert(gpl_ui_console_more(&b));
+        gpl_ui_console_advance(&b); /* page turn + resume */
+        assert(!gpl_vm_suspended(v));
+        assert(p->page == nlines + 1 - rows); /* the new line is visible */
+        gpl_ui_clear(&b);
+        assert(ui_console_lines(p) == 0);
     }
 
     /* printnl is the script's paragraph break: an empty printnl keeps the
@@ -360,19 +407,24 @@ int main(void)
         assert(gpl_vm_suspended(v) == 0);
     }
 
-    /* showpic opens a card with its id; clearpic closes it */
+    /* showpic opens a card with its id; clearpic closes it. With a speech
+     * already on screen the showpic also holds the script on the speech
+     * beat (the reader dismisses it). */
     {
         uint8_t show[] = {0x19, 0x54, 0x8f, 0x05, 0x00};
         uint8_t clear[] = {0x19, 0x2A, 0x00};
         int sig_before;
 
         sig_before = ui_signal_count(&u);
-        assert(gpl_vm_run_code(v, show, sizeof(show), 1) == 0);
+        assert(gpl_vm_run_code(v, show, sizeof(show), 1) == 1);
+        assert(gpl_vm_page_pending(v));
         assert(gpl_ui_picture_pending(&b) == 1);
         assert(gpl_ui_picture_id(&b) == 5);
         assert(ui_top(&u)->kind == UI_PANEL_PICTURE);
         assert(ui_signal_at(&u, sig_before)->kind == UI_SIGNAL_PICTURE);
         assert(ui_signal_at(&u, sig_before)->code == 5);
+        gpl_ui_console_advance(&b); /* the reader dismisses */
+        assert(!gpl_vm_suspended(v));
 
         ui_clear(&u, 0);
         ui_render(&u);
@@ -386,7 +438,8 @@ int main(void)
         assert(ui_signal_at(&u, ui_signal_count(&u) - 1)->code == -1);
 
         /* detach also drops a card left on screen */
-        assert(gpl_vm_run_code(v, show, sizeof(show), 1) == 0);
+        assert(gpl_vm_run_code(v, show, sizeof(show), 1) == 1);
+        gpl_ui_console_advance(&b);
         assert(gpl_ui_picture_pending(&b) == 1);
         gpl_ui_detach(&b);
         assert(gpl_ui_picture_pending(&b) == 0);

@@ -636,6 +636,10 @@ static int scriptfight_step(dsun_context_stack *ctx, gpl_vm *vm,
      * key press would; they would otherwise starve the panel stack the
      * wait countdown needs */
     gpl_ui_request_dismiss_all(gui);
+    /* the driver never waits on the reader: a dialogue gate held by a
+     * script advances on its own */
+    if (vm && gpl_vm_page_pending(vm))
+        gpl_vm_supply_page(vm);
     if (SF.frames < 4000000u)
         SF.frames++;
     if (SF.stage == 0) {
@@ -926,6 +930,7 @@ int main(int argc, char **argv)
     int script_chunk = -1, script_entry = 1;
     int fight = 0, arena_intro_done = 0, combat_log_seen = 0;
     int scriptfight = 0;
+    int replayed = 0;
     gpl_combat *battle = NULL;
     ui_combat combat_panel;
     engine_debug dbg;
@@ -972,8 +977,10 @@ int main(int argc, char **argv)
         }
         else if (strcmp(argv[i], "--ppm") == 0 && i + 1 < argc)
             setenv("ENGINE_NULL_OUT", argv[++i], 1);
-        else if (strcmp(argv[i], "--replay") == 0 && i + 1 < argc)
+        else if (strcmp(argv[i], "--replay") == 0 && i + 1 < argc) {
             setenv("ENGINE_NULL_INPUT", argv[++i], 1);
+            replayed = 1;
+        }
         else if (strcmp(argv[i], "--transcript") == 0 && i + 1 < argc)
             transcript_path = argv[++i];
         else if (strcmp(argv[i], "--fight") == 0)
@@ -1206,6 +1213,10 @@ int main(int argc, char **argv)
                 ui_push(&ui_ctx, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3,
                         FRAME_W, FRAME_H / 3, NULL);
             gpl_ui_attach(&gui, &ui_ctx, vm);
+            /* headless runs without scripted input have no reader: the
+             * dialogue gate streams the script through untouched */
+            gpl_ui_set_gate_auto(&gui, strcmp(backend, "null") == 0 &&
+                                           !replayed);
             APP_UI = &gui; /* request/service logging is live from here */
             have_vm = 1;
             /* the opening beat is registered as an idle trigger: fire it once
@@ -1393,6 +1404,7 @@ int main(int argc, char **argv)
                 }
             } else if (script_suspended && !gpl_vm_suspended(vm)) {
                 /* the answer resumed and finished the run */
+                gpl_ui_flush(&gui);
                 fprintf(stderr, "dsun: script resumed and finished\n");
                 script_suspended = 0;
                 active_script = -1;

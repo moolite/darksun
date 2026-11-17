@@ -23,6 +23,8 @@ typedef struct gpl_ui {
     size_t len;
     long style; /* print style of the current line (0 when the script gave none) */
     int page_break; /* the next flushed line starts a new console page */
+    int text_entry_lines; /* console height when the current text call began */
+    int gate_auto;  /* headless: the dialogue gate never stops the VM */
     int installed;
     /* menu (0x48): opened by the VM callback, driven by the app */
     ui_menu menu;
@@ -64,6 +66,10 @@ void gpl_ui_clear(gpl_ui *b);
 
 /* Partial line not yet terminated by printnl. */
 const char *gpl_ui_pending(const gpl_ui *b);
+
+/* Headless drivers: the dialogue gate never stops the VM (text streams
+ * through, no page beats). Live sessions leave it off. */
+void gpl_ui_set_gate_auto(gpl_ui *b, int auto_mode);
 
 /* Text paging for the dialogue console: more reports lines below the
  * visible page; advance scrolls one page and returns 1 when it moved. */

@@ -384,6 +384,21 @@ static void test_fight_cb(void *ud, long pc)
     (*(int *)ud)++;
 }
 
+static int test_gate_holds; /* the synthetic dialogue gate holds N times */
+
+static int test_gate_cb(void *ud, unsigned reason, long pc)
+{
+    (void)ud;
+    (void)pc;
+    if (reason != GPL_GATE_TEXT)
+        return 0;
+    if (test_gate_holds > 0) {
+        test_gate_holds--;
+        return 1;
+    }
+    return 0;
+}
+
 int main(void)
 {
     engine_arena *a = engine_arena_create(4 * 1024 * 1024);
@@ -1118,6 +1133,7 @@ int main(void)
         const gpl_trigger *t;
 
         gpl_vm_set_fight(v, &fight_calls, test_fight_cb);
+        gpl_vm_set_gate(v, NULL, test_gate_cb);
         assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 0);
         assert(fight_calls == 1);
         assert(gpl_vm_trigger_count(v) == 1);
@@ -1127,6 +1143,42 @@ int main(void)
         gpl_vm_trigger_fire(v, 0);
         assert(gpl_vm_trigger_at(v, 0)->fired == 1);
         assert(gpl_vm_accum(v) == 1); /* setother's success byte */
+    }
+
+    /* --- dialogue gate: the immediate-mode beat --- */
+    {
+        uint8_t tok[64], code[256];
+        size_t n = gpl_encode_text(0x05, "hello", tok, sizeof(tok));
+        size_t o = 0;
+        int held = 0;
+
+        /* holds after each dialogue print while the test gate says so, then
+         * lets the run finish; showpic would hold through GPL_GATE_SPEECH */
+        code[o++] = 0x19;
+        code[o++] = 0x4f; /* print string 1, "hello" */
+        code[o++] = 0x8f;
+        code[o++] = 1;
+        code[o++] = 0x92;
+        memcpy(code + o, tok, n);
+        o += n;
+        code[o++] = 0x4f; /* a second print: held again after resume */
+        code[o++] = 0x8f;
+        code[o++] = 1;
+        code[o++] = 0x92;
+        memcpy(code + o, tok, n);
+        o += n;
+        code[o++] = 0x51; /* printnl */
+        code[o++] = 0x31;
+
+        test_gate_holds = 2;
+        assert(gpl_vm_run_code(v, code, o, 1) == 1); /* held on print 1 */
+        assert(gpl_vm_page_pending(v));
+        assert(gpl_vm_supply_page(v) == 1); /* held on print 2 */
+        assert(gpl_vm_page_pending(v));
+        test_gate_holds = 0;
+        assert(gpl_vm_supply_page(v) == 0); /* printnl + exit: finished */
+        assert(!gpl_vm_suspended(v));
+        (void)held;
     }
 
     engine_arena_destroy(a);

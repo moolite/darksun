@@ -28,7 +28,8 @@ enum {
     GPL_SUSPEND_YN,
     GPL_SUSPEND_MENU,
     GPL_SUSPEND_INPUT,
-    GPL_SUSPEND_WAIT
+    GPL_SUSPEND_WAIT,
+    GPL_SUSPEND_PAGE
 };
 
 struct gpl_vm {
@@ -75,7 +76,9 @@ struct gpl_vm {
     void *wait_ud;
     gpl_vm_fight_fn fight_fn;
     void *fight_ud;
-    int suspend_kind;      /* GPL_SUSPEND_*: none/yn/menu/input/wait */
+    gpl_vm_gate_fn gate_fn;
+    void *gate_ud;
+    int suspend_kind;      /* GPL_SUSPEND_*: none/yn/menu/input/wait/page */
     size_t suspend_pc;     /* resume PC after the suspended instruction */
     size_t menu_after;     /* return PC for a suspended menu */
     int menu_n;
@@ -186,6 +189,25 @@ void gpl_vm_set_fight(gpl_vm *v, void *ud, gpl_vm_fight_fn fn)
 {
     v->fight_fn = fn;
     v->fight_ud = ud;
+}
+
+void gpl_vm_set_gate(gpl_vm *v, void *ud, gpl_vm_gate_fn fn)
+{
+    v->gate_fn = fn;
+    v->gate_ud = ud;
+}
+
+/* The immediate-mode dialogue beat: ask the UI whether the reader must
+ * advance before the script continues; if so, stop at the instruction
+ * after this one (the resume pc). */
+static void gate_stop(gpl_vm *v, unsigned reason, size_t pc, size_t next,
+                      int *halt)
+{
+    if (!v->gate_fn || !v->gate_fn(v->gate_ud, reason, (long)pc))
+        return;
+    v->suspend_kind = GPL_SUSPEND_PAGE;
+    v->suspend_pc = next;
+    *halt = 2;
 }
 
 void gpl_vm_set_media(gpl_vm *v, void *ud, gpl_vm_media_fn fn)
@@ -1323,6 +1345,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         }
         if (v->text_fn)
             v->text_fn(v->text_ud, op, style, s.text, (long)pc);
+        gate_stop(v, GPL_GATE_TEXT, pc, p, halt);
         break;
     }
     case 0x50: { /* print number: style, value */
@@ -1330,17 +1353,22 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         snprintf(buf, sizeof(buf), "%ld", vals[1]);
         if (v->text_fn)
             v->text_fn(v->text_ud, op, vals[0], buf, (long)pc);
+        gate_stop(v, GPL_GATE_TEXT, pc, p, halt);
         break;
     }
     case 0x51: /* printnl */
         if (v->text_fn)
             v->text_fn(v->text_ud, op, 0, "\n", (long)pc);
+        gate_stop(v, GPL_GATE_TEXT, pc, p, halt);
         break;
     case 0x54: /* showpic picture: the card panel shows the id */
         if (v->picture_fn)
             v->picture_fn(v->picture_ud, (int32_t)vals[0], (long)pc);
         else if (v->effect)
             v->effect(v->effect_ud, op, "gpl showpic", (long)pc);
+        /* the speech change is the reader's beat: stop while the previous
+         * speech is still up; the next print opens the fresh box */
+        gate_stop(v, GPL_GATE_SPEECH, pc, p, halt);
         break;
     case 0x38: { /* getyn: yes/no answer written to the accumulator */
         int answer;
@@ -1621,6 +1649,19 @@ int gpl_vm_supply_menu(gpl_vm *v, int pick)
 int gpl_vm_supply_wait(gpl_vm *v)
 {
     if (!v || v->suspend_kind != GPL_SUSPEND_WAIT)
+        return -1;
+    v->suspend_kind = GPL_SUSPEND_NONE;
+    return vm_exec(v, v->suspend_pc);
+}
+
+int gpl_vm_page_pending(const gpl_vm *v)
+{
+    return v && v->suspend_kind == GPL_SUSPEND_PAGE;
+}
+
+int gpl_vm_supply_page(gpl_vm *v)
+{
+    if (!v || v->suspend_kind != GPL_SUSPEND_PAGE)
         return -1;
     v->suspend_kind = GPL_SUSPEND_NONE;
     return vm_exec(v, v->suspend_pc);

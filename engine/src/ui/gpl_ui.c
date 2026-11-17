@@ -137,13 +137,45 @@ int gpl_ui_console_advance(gpl_ui *b)
 {
     if (!b || !b->console)
         return 0;
+    if (b->vm && gpl_vm_page_pending(b->vm)) {
+        /* the gate holds the script: this key is the reader's beat — turn
+         * the page when the marker shows, then let the script continue */
+        ui_console_advance(b->console);
+        gpl_vm_supply_page(b->vm);
+        return 1;
+    }
     return ui_console_advance(b->console);
+}
+
+/* The dialogue gate: stop on a full page (the "more" state — only when
+ * this very instruction landed a line, and it sits below the fold; a
+ * mid-line fragment must not hold the script) and on showpic while a
+ * speech is up (the reader dismisses it; the next print opens the fresh
+ * box). gate_auto streams through for headless drivers. */
+static int gate_cb(void *ud, unsigned reason, long pc)
+{
+    gpl_ui *b = ud;
+    (void)pc;
+    if (!b->console || b->gate_auto)
+        return 0;
+    if (reason == GPL_GATE_SPEECH)
+        return ui_console_lines(b->console) > 0;
+    if (ui_console_lines(b->console) <= b->text_entry_lines)
+        return 0; /* nothing landed during this instruction */
+    return b->console->page + ui_console_visible_rows(b->console) <=
+           ui_console_lines(b->console);
+}
+
+void gpl_ui_set_gate_auto(gpl_ui *b, int auto_mode)
+{
+    b->gate_auto = auto_mode;
 }
 
 static int text_cb(void *ud, unsigned opcode, long style, const char *text,
                    long pc)
 {
     gpl_ui *b = ud;
+    b->text_entry_lines = b->console ? ui_console_lines(b->console) : 0;
     switch (opcode) {
     case 0x51: /* printnl: the script's own line/paragraph break */
         gpl_ui_newline(b);
@@ -477,6 +509,7 @@ ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
         gpl_vm_set_media(vm, b, media_cb);
         gpl_vm_set_yn(vm, b, yn_cb);
         gpl_vm_set_wait(vm, b, wait_cb);
+        gpl_vm_set_gate(vm, b, gate_cb);
         gpl_vm_set_effects(vm, b, effect_cb);
         b->effects_installed = 1;
         b->installed = 1;
@@ -496,6 +529,7 @@ void gpl_ui_detach(gpl_ui *b)
         gpl_vm_set_media(b->vm, NULL, NULL);
         gpl_vm_set_yn(b->vm, NULL, NULL);
         gpl_vm_set_wait(b->vm, NULL, NULL);
+        gpl_vm_set_gate(b->vm, NULL, NULL);
         if (b->effects_installed)
             gpl_vm_set_effects(b->vm, NULL, NULL);
         b->effects_installed = 0;

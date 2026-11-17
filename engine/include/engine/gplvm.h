@@ -72,6 +72,16 @@ typedef void (*gpl_vm_picture_fn)(void *ud, int32_t picture, long pc);
  * to the host service (gpl_world records in_combat). */
 typedef void (*gpl_vm_fight_fn)(void *ud, long pc);
 
+/* Dialogue gate: the immediate-mode beat between the VM and the band. Called
+ * after a dialogue print whose flush filled the visible page
+ * (GPL_GATE_TEXT: the "more" state) and after showpic (GPL_GATE_SPEECH: the
+ * previous speech is still up and awaits dismissal). Return 1 to stop the
+ * run — gpl_vm_supply_page resumes it once the reader advanced. Return 0 to
+ * let the script continue (headless drivers never gate). */
+#define GPL_GATE_TEXT 1
+#define GPL_GATE_SPEECH 2
+typedef int (*gpl_vm_gate_fn)(void *ud, unsigned reason, long pc);
+
 /* getyn (0x38): a yes/no question. Return 1 for yes, 0 for no, or -1 to
  * suspend the run; the answer then arrives through gpl_vm_supply_yn, which
  * writes it to the accumulator and resumes after the instruction. The
@@ -119,6 +129,7 @@ void gpl_vm_set_media(gpl_vm *v, void *ud, gpl_vm_media_fn fn);
 void gpl_vm_set_yn(gpl_vm *v, void *ud, gpl_vm_yn_fn fn);
 void gpl_vm_set_wait(gpl_vm *v, void *ud, gpl_vm_wait_fn fn);
 void gpl_vm_set_fight(gpl_vm *v, void *ud, gpl_vm_fight_fn fn);
+void gpl_vm_set_gate(gpl_vm *v, void *ud, gpl_vm_gate_fn fn);
 
 /* Suspended on getyn? gpl_vm_supply_yn writes the answer to the accumulator
  * and resumes after the getyn; it fails (-1) when nothing is suspended. The
@@ -126,6 +137,11 @@ void gpl_vm_set_fight(gpl_vm *v, void *ud, gpl_vm_fight_fn fn);
  * gpl_vm_run, the caller's bytes for gpl_vm_run_code). */
 int gpl_vm_suspended(const gpl_vm *v);
 int gpl_vm_supply_yn(gpl_vm *v, int answer);
+/* Suspended on the dialogue gate ("more" or an undismissed speech)?
+ * gpl_ui_console_advance turns the page and resumes through
+ * gpl_vm_supply_page. */
+int gpl_vm_page_pending(const gpl_vm *v);
+int gpl_vm_supply_page(gpl_vm *v);
 
 /* Resume a run suspended by Menu (0x48). `pick` is the chosen entry index,
  * or -1 to cancel and continue after the menu block. Returns the run result
