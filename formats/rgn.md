@@ -71,18 +71,22 @@ byte we called `param` (mostly 0x1e) is the RLE length code for a 16-pixel
 literal run. Verified by rendering RGN02 through both the C engine and an
 independent python implementation — byte-identical PPMs, coherent textures.
 
-### Row order: heap TILEs are top-down (verified 2026-11-15)
+### Row order: every DS1-RLE family is top-down (verified 2026-11-15 / 2026-11-18)
 
 `row_num` **is** the on-screen row (`img_y = row_num`) — the RLE stores the
-first row of the image first. Decoding these records with the generic
-`bottom_up` flip (as `WALL`/`BMP` resources need) draws every floor tile
-upside down, which reads as "vaguely right bricks, wrong texture".
+first row of the image first. Decoding with the generic `bottom_up` flip
+draws every floor tile upside down, which reads as "vaguely right bricks,
+wrong texture".
 
 Verified against a live game screen (the prison area, save 5): rendering
 RGN1C with the rows flipped matched the screen at **2155** exact 16×16
 palette-invariant windows, at a single map offset (+56,+64) — and **0**
-windows without it. `region_view_preload` therefore decodes heap tiles with
-`bottom_up = 0`; `WALL`/`BMP` keep 1 (they are stored bottom-up).
+windows without it. The same order holds for the other families: `BMP `
+4002 (the dialogue face) matches `capture/dsun_007.png` at `(58,6)` with
+`bottom_up = 0` and **0.0** mean difference (2026-11-18), and the `ICON`
+bevels/pager arrows agree. `region_view_preload` decodes heap tiles with
+`bottom_up = 0`, and since the 2026-11-18 finding so do `WALL`, `BMP ` and
+`ICON` (`res_bitmap_decode`'s default is top-down too).
 
 How the check works (repeatable): take a screenshot of the running game,
 halve it to 320×200 (DOSBox doubles the VGA image), then compare every 16×16

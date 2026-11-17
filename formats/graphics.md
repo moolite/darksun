@@ -40,9 +40,13 @@ The row codec is the same one `engine/src/res/res.c` decodes: a row number
 byte (`0xFF` ends the image), then spans `{ u8 x, u8 flags, u8 unused,
 u8 length }` and a span body of literal/repeat pairs; `flags & 0x80` ends the
 row, `flags & 0x01` adds 256 to the start column. Rows are stored
-**bottom-up**, as for `TILE`/`WALL`/object `BMP ` in the region files (the
-RESOURCE.GFF instances are decoded with the same flag; not yet checked
-against a live screen).
+**top-down**: `row_num` is the on-screen y. This was proven pixel-exact
+against a live screen for `BMP ` 4002, the dialogue face: the band art at
+`(58,6)` in `capture/dsun_007.png` matches the decoded chunk with
+`bottom_up = 0` and a mean difference of **0.0** (flipping it misses); the
+`ICON` bevels agree (`ICON` 2090's plaque is light at the bottom, `ICON`
+2093/2094 point up/down). The shared decoder therefore defaults to
+`bottom_up = 0`; the flip flag remains only for the alternative order.
 
 Decoded examples (verified with `tools/dsui --decode`, `tests/test_uiart.c`):
 
