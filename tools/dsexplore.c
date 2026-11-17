@@ -723,31 +723,39 @@ static int browser_run(catalog *c, const char *shot_path,
     const int pane_y = BAR_H, pane_h = 400 - 2 * BAR_H;
 
     memset(&b, 0, sizeof(b));
+    /* This system's Wayland has no working EGL/Vulkan renderer and the
+     * software renderer cannot attach to Wayland windows (the game's
+     * platform defaults to X11/XWayland for the same reason). Default to
+     * x11 unless the user pinned SDL_VIDEODRIVER. */
+    if (!getenv("SDL_VIDEODRIVER"))
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
     if (SDL_Init(SDL_INIT_VIDEO) == 0) {
         fprintf(stderr, "dsexplore: SDL_Init: %s\n", SDL_GetError());
         return 2;
     }
     b.win = SDL_CreateWindow("dsexplore", WIN_W, WIN_H,
                              SDL_WINDOW_RESIZABLE);
-    /* auto-pick first (accelerated on a real display); the named fallbacks
-     * cover the odd cases. NOT plain "software": SDL 3.4.10's software
-     * renderer fails with "Window framebuffer support not available"
-     * wherever the window surface path is missing (it only works under the
-     * dummy video driver, which --shot uses headlessly). */
     b.ren = SDL_CreateRenderer(b.win, NULL);
     if (!b.ren) {
+        /* auto-pick failed: walk the drivers explicitly; on x11 the
+         * accelerated ones attach, under the dummy video driver (headless
+         * --shot) "software" is the one that works */
         static const char *const DRIVERS[] = {"opengl", "opengles2", "gpu",
                                               "software"};
-        for (i = 0; i < (int)(sizeof(DRIVERS) / sizeof(DRIVERS[0]));
-             i++) {
-            if (!b.ren)
-                b.ren = SDL_CreateRenderer(b.win, DRIVERS[i]);
-        }
+        int k;
+        for (k = 0; k < (int)(sizeof(DRIVERS) / sizeof(DRIVERS[0])) &&
+                    !b.ren;
+             k++)
+            b.ren = SDL_CreateRenderer(b.win, DRIVERS[k]);
     }
     if (!b.win || !b.ren) {
-        fprintf(stderr, "dsexplore: window/renderer failed: %s\n",
+        fprintf(stderr, "dsexplore: window/renderer failed (%s video): "
+                        "%s\n",
+                SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver()
+                                            : "none",
                 SDL_GetError());
-        SDL_DestroyWindow(b.win);
+        if (b.win)
+            SDL_DestroyWindow(b.win);
         SDL_Quit();
         return 2;
     }
