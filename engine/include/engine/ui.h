@@ -122,18 +122,29 @@ typedef struct ui_input {
 } ui_input;
 
 /* Interface chrome: the recorded art a panel is drawn with, instead of the
- * bordered rectangle. `box` is the band's stone texture — tiled across the
- * panel's rect (WIND 3007: the face runs to the rounded dark outline, there
- * is no inner box). `portrait` is the picture frame. `page_up`/`page_down`
- * are the pager buttons the WIND places at the right edge (BUTN 2093
- * @(305,4) / 2094 @(305,18)); text_x/text_y is the inset the text starts
- * at inside the band. All art may be NULL (primitive fallbacks). */
+ * bordered rectangle. The dialogue band is a stack of records, all verified
+ * against capture/dsun_007.png:
+ *   WIND 3007 (318x58 client) -> BMP 3007, the stone window with its beveled
+ *   rounded outline, 320 wide (one frame column overlaps on each side);
+ *   EBOX 4500 -> BMP 4002, the text-box face, at (58,6) on screen;
+ *   BUTN 2090 -> BMP 12000/ICON 2090 (same art), the portrait plaque, at
+ *   (8,6), with the 32x32 showpic face inset (8,7);
+ *   BUTN 2093/2094 -> ICON 2093/2094, the pager arrows, at (305,4)/(305,18).
+ * The window/box/text offsets are panel-relative, the plaque is placed by the
+ * picture panel in screen coordinates. All art may be NULL (primitives). */
 typedef struct ui_chrome {
+    const res_bitmap *window;
     const res_bitmap *box;
     const res_bitmap *portrait;
     const res_bitmap *page_up;
     const res_bitmap *page_down;
     int text_x, text_y;
+    int box_x, box_y;
+    int window_x, window_y;
+    int portrait_x, portrait_y;
+    int face_x, face_y;
+    int page_up_x, page_up_y;
+    int page_down_x, page_down_y;
 } ui_chrome;
 
 /* Picture card (showpic): the id plus a placeholder art block. */

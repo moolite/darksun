@@ -66,18 +66,31 @@ static gpl_font APP_TITLE; /* Anvil: headings and large labels */
 static uiart APP_ART;      /* RESOURCE.GFF BMP/ICON art */
 static ui_chrome APP_CHROME; /* recorded dialogue chrome, when resolved */
 
-/* The dialogue band, as the graphics measure: WIND 3007, one stone window
- * across the top, x=1..318, rows 1..56 (highlight row 1, face 3..55, dark
- * line 56), the text inked from x=58, first row at y=8, the portrait plaque
- * at (8,6) and the pager buttons at (305,4)/(305,18). */
+/* The dialogue band, from the records and verified against
+ * capture/dsun_007.png: WIND 3007's client rect is 318x58 at (1,0); its BMP
+ * 3007 background is 320 wide, so one frame column overlaps on each side
+ * (window_x = -1). Inside it the EBOX face (BMP 4002) sits at (58,6), the
+ * text inks at (58,8), the portrait plaque at (8,6) with its PORT face at
+ * (16,13), and the pager buttons at (305,4)/(305,18). The BMP/ICON offsets
+ * are panel-relative (panel origin 1,0); the plaque is screen-placed by the
+ * picture panel. */
 #define BAND_X 1
-#define BAND_Y 1
+#define BAND_Y 0
 #define BAND_W 318
-#define BAND_H 56
+#define BAND_H 58
+#define BAND_WINDOW_X (-1)
+#define BAND_WINDOW_Y 0
+#define BAND_BOX_X 57
+#define BAND_BOX_Y 6
 #define BAND_TEXT_X 57
-#define BAND_TEXT_Y 6
-#define PICTURE_X 7
-#define PICTURE_Y 5
+#define BAND_TEXT_Y 8
+#define BAND_PLAQUE_X 8
+#define BAND_PLAQUE_Y 6
+#define BAND_FACE_X 8
+#define BAND_FACE_Y 7
+#define BAND_PAGER_X 304
+#define BAND_PAGER_UP_Y 4
+#define BAND_PAGER_DOWN_Y 18
 static long (*APP_ORIG_REQUEST)(void *ud, int code, int32_t object, long a2,
                                long a3);
 static long (*APP_ORIG_SERVICE)(void *ud, unsigned opcode,
@@ -1163,12 +1176,20 @@ int main(int argc, char **argv)
     if (view && uiart_load(&APP_ART, game, view->res) > 0) {
         uiwidget wind, ebox;
         memset(&APP_CHROME, 0, sizeof(APP_CHROME));
+        /* WIND 3007's own background: the stone window and its beveled
+         * rounded outline (the art is 320 wide, the client rect 318) */
+        {
+            const uiart_sprite *w = uiart_get(&APP_ART, UIART_BMP, 3007);
+            if (w)
+                APP_CHROME.window = &w->bm;
+        }
         if (uiwidget_wind(view->res, 3007, &wind) == 0 && wind.box &&
             uiwidget_ebox(view->res, wind.box, &ebox) == 0 && ebox.art) {
             const uiart_sprite *s = uiart_get(&APP_ART, UIART_BMP, ebox.art);
             if (s)
                 APP_CHROME.box = &s->bm;
         }
+        /* the plaque: BUTN 2090's ICON 2090 and BMP 12000 are byte-identical */
         {
             const uiart_sprite *p = uiart_get(&APP_ART, UIART_BMP, 12000);
             if (p)
@@ -1183,11 +1204,26 @@ int main(int argc, char **argv)
             if (down)
                 APP_CHROME.page_down = &down->bm;
         }
+        APP_CHROME.window_x = BAND_WINDOW_X;
+        APP_CHROME.window_y = BAND_WINDOW_Y;
+        APP_CHROME.box_x = BAND_BOX_X;
+        APP_CHROME.box_y = BAND_BOX_Y;
         APP_CHROME.text_x = BAND_TEXT_X;
         APP_CHROME.text_y = BAND_TEXT_Y;
+        APP_CHROME.portrait_x = BAND_PLAQUE_X;
+        APP_CHROME.portrait_y = BAND_PLAQUE_Y;
+        APP_CHROME.face_x = BAND_FACE_X;
+        APP_CHROME.face_y = BAND_FACE_Y;
+        APP_CHROME.page_up_x = BAND_PAGER_X;
+        APP_CHROME.page_up_y = BAND_PAGER_UP_Y;
+        APP_CHROME.page_down_x = BAND_PAGER_X;
+        APP_CHROME.page_down_y = BAND_PAGER_DOWN_Y;
         ui_set_chrome(&ui_ctx, &APP_CHROME);
         fprintf(stderr,
-                "dsun: chrome: box %dx%d, portrait %dx%d, pager %d/%d\n",
+                "dsun: chrome: window %dx%d, box %dx%d, portrait %dx%d, "
+                "pager %d/%d\n",
+                APP_CHROME.window ? APP_CHROME.window->w : 0,
+                APP_CHROME.window ? APP_CHROME.window->h : 0,
                 APP_CHROME.box ? APP_CHROME.box->w : 0,
                 APP_CHROME.box ? APP_CHROME.box->h : 0,
                 APP_CHROME.portrait ? APP_CHROME.portrait->w : 0,

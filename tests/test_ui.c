@@ -291,12 +291,12 @@ int main(void)
     }
 
     /* picture card: the band is one full-width window (WIND 3007 318x58 at
-     * (1,3)); the portrait plaque overlays it at its recorded place */
+     * (1,0)); the portrait plaque overlays it at its recorded place */
     {
         ui_picture pic;
         ui_panel *con, *box;
         int lit;
-        con = ui_push(&u, UI_PANEL_CONSOLE, 1, 3, 318, 58, NULL);
+        con = ui_push(&u, UI_PANEL_CONSOLE, 1, 0, 318, 58, NULL);
         assert(con);
         assert(ui_picture_open(&u, &pic, 42, "CARD") == 1);
         assert(pic.open && pic.id == 42);
@@ -306,7 +306,7 @@ int main(void)
         assert(box->title[0] == '\0'); /* the portrait box carries no title */
         /* the app owns the layout: the plaque sits inside the band's rect
          * (BUTN 2090 @(8,6)) and opening a picture does not move the band */
-        assert(box->x > con->x && box->y > con->y);
+        assert(box->x > con->x && box->y >= con->y);
         assert(box->x + box->w < con->x + con->w);
         assert(con->x + con->w <= 320);
         ui_clear(&u, 0);
@@ -317,29 +317,48 @@ int main(void)
             lit += frame[k] != 0;
         assert(lit > 100);
 
-        /* recorded chrome: the text box art is blitted under the panel and the
-         * portrait frame inside the picture panel */
+        /* recorded chrome: WIND art behind, EBOX face at its record offset,
+         * the plaque with index 0 transparent, the picture inset in it */
         {
-            uint8_t boxpx[8 * 8], picpx[8 * 8];
-            res_bitmap bm, pm;
+            uint8_t winpx[8 * 8], boxpx[8 * 8], picpx[8 * 8];
+            res_bitmap wm, bm, pm;
             ui_chrome c;
+            memset(&c, 0, sizeof(c));
+            memset(winpx, 5, sizeof(winpx));
             memset(boxpx, 7, sizeof(boxpx));
             memset(picpx, 9, sizeof(picpx));
+            picpx[0] = 0; /* the plaque's index 0 is transparent */
+            wm.w = wm.h = 8;
+            wm.px = winpx;
             bm.w = bm.h = 8;
             bm.px = boxpx;
             pm.w = pm.h = 8;
             pm.px = picpx;
+            c.window = &wm;
+            c.window_x = -1;
+            c.window_y = 0;
             c.box = &bm;
+            c.box_x = 57; /* EBOX 4500 at (58,6) on screen */
+            c.box_y = 6;
             c.portrait = &pm;
-            c.text_x = 1;
-            c.text_y = 1;
+            c.portrait_x = 8;
+            c.portrait_y = 6;
+            c.face_x = 2;
+            c.face_y = 2;
+            c.text_x = 57;
+            c.text_y = 8;
+            /* the plaque position is taken when the card opens */
+            ui_picture_close(&u, &pic);
             ui_set_chrome(&u, &c);
+            assert(ui_picture_open(&u, &pic, 42, "CARD") == 1);
             ui_clear(&u, 0);
             ui_render(&u);
-            assert(frame[con->y * 320 + con->x] == 7);   /* box art */
-            assert(frame[box->y * 320 + box->x] == 9);   /* portrait frame */
+            assert(frame[0 * 320 + 0] == 5);  /* WIND background art */
+            assert(frame[6 * 320 + 58] == 7); /* EBOX face */
+            assert(frame[6 * 320 + 8] == 0);  /* plaque index 0 transparent */
+            assert(frame[6 * 320 + 9] == 9);  /* plaque */
 
-            /* the picture itself is blitted inside the frame's hole (+8,+8) */
+            /* the picture itself is blitted inside the plaque's hole */
             {
                 uint8_t face[4 * 4];
                 res_bitmap fm;
@@ -349,20 +368,20 @@ int main(void)
                 pic.art = &fm;
                 ui_clear(&u, 0);
                 ui_render(&u);
-                assert(frame[(box->y + 8) * 320 + box->x + 8] == 11);
+                assert(frame[(6 + c.face_y) * 320 + 8 + c.face_x] == 11);
                 pic.art = NULL;
             }
 
             /* an empty box with no picture is not drawn at all */
             {
-                int lit = 0, k;
+                int lit2 = 0, k;
                 ui_console_clear(con);
                 ui_picture_close(&u, &pic);
                 ui_clear(&u, 0);
                 ui_render(&u);
                 for (k = 0; k < 320 * 200; k++)
-                    lit += frame[k] != 0;
-                assert(lit == 0);
+                    lit2 += frame[k] != 0;
+                assert(lit2 == 0);
             }
             ui_set_chrome(&u, NULL);
         }

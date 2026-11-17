@@ -949,8 +949,9 @@ void ui_wait_render(ui *u, const ui_wait *w)
  * console beside it and closing restores the console's own rect. */
 #define UI_PICTURE_W 48
 #define UI_PICTURE_H 48
-#define UI_PICTURE_X 7 /* the plaque measures at (8,6) on screen */
-#define UI_PICTURE_Y 5
+/* BUTN 2090's plaque sits at (8,6) on screen (WIND 3007 child list) */
+#define UI_PICTURE_X 8
+#define UI_PICTURE_Y 6
 #define UI_PICTURE_GAP 2
 
 int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
@@ -964,8 +965,15 @@ int ui_picture_open(ui *u, ui_picture *p, int id, const char *caption)
     }
     if (id < 0)
         return 0; /* clear: nothing to show */
-    panel = ui_push(u, UI_PANEL_PICTURE, UI_PICTURE_X, UI_PICTURE_Y, UI_PICTURE_W,
-                    UI_PICTURE_H, NULL);
+    {
+        int px = UI_PICTURE_X, py = UI_PICTURE_Y;
+        if (u->chrome && u->chrome->portrait) {
+            px = u->chrome->portrait_x;
+            py = u->chrome->portrait_y;
+        }
+        panel = ui_push(u, UI_PANEL_PICTURE, px, py, UI_PICTURE_W, UI_PICTURE_H,
+                        NULL);
+    }
     if (!panel)
         return 0;
     p->open = 1;
@@ -992,15 +1000,17 @@ void ui_picture_render(ui *u, const ui_picture *p)
     if (!panel || panel->kind != UI_PANEL_PICTURE || !p || p->id < 0)
         return;
     if (u->chrome && u->chrome->portrait) {
-        /* the recorded portrait frame with the picture inside it (the frame's
-         * hole starts 8 px in, so a 32x32 portrait sits at +8,+8) */
-        uiart_blit(u, u->chrome->portrait, panel->x, panel->y, -1);
+        /* the recorded plaque with the picture inside it: PORT faces are
+         * 32x32 and sit at the plaque's (8,7) hole (verified: PORT 119 at
+         * screen (16,13) with the plaque at (8,6)) */
+        int fx = u->chrome->face_x, fy = u->chrome->face_y;
+        uiart_blit(u, u->chrome->portrait, panel->x, panel->y, 0);
         if (p->art) {
-            uiart_blit(u, p->art, panel->x + 8, panel->y + 8, -1);
+            uiart_blit(u, p->art, panel->x + fx, panel->y + fy, -1);
             return;
         }
         snprintf(label, sizeof(label), "%d", p->id);
-        ui_text(u, panel->x + 8, panel->y + panel->h / 2 - 3, label, u->fg);
+        ui_text(u, panel->x + fx, panel->y + panel->h / 2 - 3, label, u->fg);
         return;
     }
     /* placeholder art: the portrait box with a diagonal hatch, and the
@@ -1171,35 +1181,21 @@ static void render_console(ui *u, ui_panel *p)
      * only appears while someone is speaking */
     if (p->nlines == 0 && !(u->picture && u->picture->open))
         return;
-    if (u->chrome && u->chrome->box) {
-        /* the band is one stone-textured panel: the face art tiles across
-         * the whole rect (WIND 3007's face runs to the rounded outline),
-         * with the text set inside the recorded inset */
-        int bx, by;
-        for (by = 0; by < p->h; by += u->chrome->box->h)
-            for (bx = 0; bx < p->w; bx += u->chrome->box->w)
-                uiart_blit_clip(u, u->chrome->box, p->x + bx, p->y + by,
-                                -1, p->x, p->y, p->w, p->h);
-        ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
-        /* the game's outline is rounded: pull each corner pixel in */
-        {
-            uint8_t corner;
-            corner = u->frame[(size_t)(p->y + 1) * (size_t)u->pitch +
-                              (size_t)(p->x + 1)];
-            u->frame[(size_t)p->y * (size_t)u->pitch + (size_t)p->x] = corner;
-            corner = u->frame[(size_t)(p->y + 1) * (size_t)u->pitch +
-                              (size_t)(p->x + p->w - 2)];
-            u->frame[(size_t)p->y * (size_t)u->pitch +
-                     (size_t)(p->x + p->w - 1)] = corner;
-            corner = u->frame[(size_t)(p->y + p->h - 2) * (size_t)u->pitch +
-                              (size_t)(p->x + 1)];
-            u->frame[(size_t)(p->y + p->h - 1) * (size_t)u->pitch +
-                     (size_t)p->x] = corner;
-            corner = u->frame[(size_t)(p->y + p->h - 2) * (size_t)u->pitch +
-                              (size_t)(p->x + p->w - 2)];
-            u->frame[(size_t)(p->y + p->h - 1) * (size_t)u->pitch +
-                     (size_t)(p->x + p->w - 1)] = corner;
+    if (u->chrome && (u->chrome->window || u->chrome->box)) {
+        /* the band is the WIND's own art: BMP 3007 carries the stone face and
+         * the beveled rounded outline (its index 0 is transparent, so the
+         * scene shows below the band); the EBOX face (BMP 4002) covers the
+         * text area and the text sits at the recorded inset */
+        if (u->chrome->window) {
+            uiart_blit(u, u->chrome->window,
+                       p->x + u->chrome->window_x,
+                       p->y + u->chrome->window_y, 0);
+        } else {
+            ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
         }
+        if (u->chrome->box)
+            uiart_blit(u, u->chrome->box, p->x + u->chrome->box_x,
+                       p->y + u->chrome->box_y, -1);
         tx = u->chrome->text_x;
         ty = u->chrome->text_y;
     } else {
@@ -1229,11 +1225,13 @@ static void render_console(ui *u, ui_panel *p)
              * down one marks text below, the up one a page above */
             if (u->chrome && u->chrome->page_down) {
                 if (p->page > 0 && u->chrome->page_up)
-                    uiart_blit(u, u->chrome->page_up, p->x + 304, p->y + 3,
-                               -1);
+                    uiart_blit(u, u->chrome->page_up,
+                               p->x + u->chrome->page_up_x,
+                               p->y + u->chrome->page_up_y, 0);
                 if (start + rows < p->nlines)
-                    uiart_blit(u, u->chrome->page_down, p->x + 304,
-                               p->y + 17, -1);
+                    uiart_blit(u, u->chrome->page_down,
+                               p->x + u->chrome->page_down_x,
+                               p->y + u->chrome->page_down_y, 0);
             } else {
                 /* no recorded buttons: the vertical marker */
                 int gw = u->lh > 1 ? u->lh - 1 : 3;
@@ -1253,8 +1251,13 @@ static void render_top(ui *u, ui_panel *p)
 {
     if (!p)
         return;
-    ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
-    ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
+    /* a recorded-art panel (the portrait plaque) is drawn with index 0
+     * transparent over the band; filling its rect would paint a solid block
+     * behind the plaque's rounded corners */
+    if (!(p->kind == UI_PANEL_PICTURE && u->chrome && u->chrome->portrait)) {
+        ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
+        ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
+    }
     if (p->title[0])
         ui_text(u, p->x + 3, p->y + 2, p->title, u->title_fg);
     if (p->kind == UI_PANEL_MENU && u->menu) {
