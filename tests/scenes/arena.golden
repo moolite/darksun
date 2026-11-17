@@ -1,10 +1,5 @@
-TEXT	This day the mage Celgor will battle a
-TEXT	fearsome rampager. Watch and enjoy! 
-TEXT	
-TEXT	Do not worry, Gerakis. Your turn will
-TEXT	come soon. Stand back and watch the
-TEXT	battle.
 TEXT	Gladiators: Step forward, into the
+TEXT	arena! 
 SIGNAL	7	93	k7 c93 58 0 0 360 SOUND 58
 SIGNAL	8	119	k8 c119 119 0 0 9523 showpic
 SIGNAL	3	79	k3 c79 115 0 0 9526 This day the mage Celgor will battle a fearsome ram

@@ -56,6 +56,10 @@ void gpl_ui_detach(gpl_ui *b);
 /* Console operations honouring the pending line. */
 void gpl_ui_write(gpl_ui *b, const char *text); /* append, splits on \n */
 void gpl_ui_newline(gpl_ui *b);
+/* Emit the pending wrapped remainder without adding a line break — call
+ * when a script yields, so the box never shows a half-written line (the
+ * original's box always holds complete lines). */
+void gpl_ui_flush(gpl_ui *b);
 void gpl_ui_clear(gpl_ui *b);
 
 /* Partial line not yet terminated by printnl. */

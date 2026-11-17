@@ -9,13 +9,17 @@ static void flush_line(gpl_ui *b)
 {
     b->line[b->len] = '\0';
     if (b->console) {
-        ui_console_add_styled(b->console, b->line, (unsigned)b->style);
         if (b->page_break) {
-            /* a new speech starts on a fresh page: the box shows it from its
-             * first line, while earlier text stays reachable by paging back */
-            b->console->page = b->console->nlines > 0 ? b->console->nlines - 1 : 0;
+            /* a new speech replaces the box: the game shows one speech at a
+             * time, from its first line, with the "more" marker paging
+             * through it (captures dsun_007/011/012: the band holds exactly
+             * the current speech, empty below) — not a scrolling console.
+             * The clear precedes the add so the speech's first line lands
+             * in the fresh box. */
+            ui_console_clear(b->console);
             b->page_break = 0;
         }
+        ui_console_add_styled(b->console, b->line, (unsigned)b->style);
     }
     b->len = 0;
     b->line[0] = '\0';
@@ -25,6 +29,12 @@ static void flush_line(gpl_ui *b)
 void gpl_ui_newline(gpl_ui *b)
 {
     flush_line(b);
+}
+
+void gpl_ui_flush(gpl_ui *b)
+{
+    if (b->len)
+        flush_line(b);
 }
 
 /* Wrap to the console's pixel width once the real font is attached: the

@@ -1373,6 +1373,9 @@ int main(int argc, char **argv)
                     fprintf(stderr, "dsun: script %ld suspended on input\n",
                             script);
                 } else {
+                    /* a yielding script leaves complete lines: the box must
+                     * not keep a half-written line from the wrap */
+                    gpl_ui_flush(&gui);
                     fprintf(stderr,
                             "dsun: script %ld %s after %ld steps, "
                             "%d signals logged\n",

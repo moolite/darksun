@@ -107,26 +107,25 @@ int main(void)
         assert(strlen(ui_console_line(p, 5)) == 7);
     }
 
-    /* a new speaker start a new page: showpic flushes the pending line and
-     * the next line is shown from the top of the box */
+    /* a new speaker replaces the box: showpic flushes the pending line and
+     * the next speech starts alone in the box, from its top — the band
+     * holds exactly the current speech (capture dsun_007), not a scrolling
+     * console */
     if (!b.installed)
         assert(gpl_ui_attach(&b, &u, v) == p);
     {
         uint8_t pic[] = {0x19, 0x54, 0x8f, 0x3c, 0x00}; /* showpic 60 */
-        int before, page_before;
         gpl_ui_write(&b, "first speaker");
         gpl_ui_newline(&b);
-        before = ui_console_lines(p);
-        page_before = p->page;
         assert(gpl_vm_run_code(v, pic, sizeof(pic), 1) == 0);
         gpl_ui_write(&b, "second speaker");
         gpl_ui_newline(&b);
-        assert(ui_console_lines(p) == before + 1);
-        assert(p->page == before);      /* the new line is the first shown */
-        assert(page_before <= p->page);
+        assert(ui_console_lines(p) == 1); /* the box holds this speech only */
+        assert(p->page == 0);             /* shown from its first line */
         gpl_ui_write(&b, "still the same speaker");
         gpl_ui_newline(&b);
-        assert(p->page == before);      /* no further page turn */
+        assert(ui_console_lines(p) == 2); /* same speech: it accumulates */
+        assert(p->page == 0);             /* no page turn */
     }
 
     /* printnl is the script's paragraph break: an empty printnl keeps the
