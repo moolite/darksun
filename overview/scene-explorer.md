@@ -87,6 +87,19 @@ palette, S saves a PPM, and `--shot FILE --select KIND:ID [--palette N]`
 renders one frame headlessly (`SDL_VIDEODRIVER=dummy` — SDL 3.4.10's X11
 software path fails on Xvfb; the dummy driver works) for visual checks.
 
+The browser's UI is hand-rolled SDL3, *not* Nuklear (Nuklear is only the F1
+console's backend, `platform/sdl3/nuklear_debug.c`). Its layout space is
+640x400, the art's own pixel sizes: the renderer scales that with
+`SDL_SetRenderLogicalPresentation(..., SDL_LOGICAL_PRESENTATION_INTEGER_SCALE)`
+(2x at the default 1280x800; the window minimum is 640x400) and mouse events
+go through `SDL_ConvertEventToRenderCoordinates`, so the drawn rows and the
+click targets are the same rectangles. The glyph atlas bakes codes 32..95
+into a 64x4 cell grid: allocate all cells, size the surface
+`cell_w x (cell_h * rows)` and scale it `NEAREST`. Missing the full grid
+makes the glyph rows past the allocation read heap (the "garbled font" bug).
+One `browser_draw` serves both `--shot` and the interactive loop; the
+selection and its preview are settled before the first frame.
+
 Catalog for RGN2A: 230 tiles, 9 walls, 2417 object BMPs, 2773 sprites,
 105 RESOURCE BMPs, 292 ICONs, 112 portraits, 48 palettes (the region arm,
 GPLDATA `PAL `, RESOURCE `CPAL`).
