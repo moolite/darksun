@@ -149,20 +149,34 @@ beats. The band itself is part of the dialogue: an empty box with no
 portrait is not drawn, so exploration shows the map alone, as the captures
 do.
 
-Still missing from the band: nothing structural — the widget decoded
-2026-11-17 from `WIND 3007`'s record (411 B): the window is **318x58** with
-a child list, each child tagged with its place inside the band —
-`EBOX 4002` (the stone face, 243x47) at **(58,6)**, `BUTN 2090` (the
-portrait plaque, ICON 2090 48x47) at **(8,6)**, `BUTN 2093`/`BUTN 2094`
-(the 14px pager arrows, ICON 2093 up / 2094 down) at **(305,4)** /
-**(305,18)**. The face texture tiles across the whole window to a rounded
-dark outline — there is no inner text box; the text sits directly on the
-texture from x=58 to the pager column (~44 chars with the 8px face). The
-engine now renders exactly that: the console panel is the 318x58 window at
-(1,3), the chrome tiles `BMP 4002`, draws the rounded outline, blits the
-pager arrows when a page is above/below, and the picture card (plaque +
-speaker) rides at the plaque's place. The arrows replace the old vertical
-"MORE" scratch (kept as the no-art fallback).
+The band, decoded from `WIND 3007`'s record (411 B) and verified against
+`capture/dsun_007.png` (2026-11-18): the client rect is **318x58 at (1,0)**;
+the window's own background art is `BMP 3007`, a **320x200** overlay whose
+top 320x58 are the stone window with a beveled rounded outline (index 0 is
+transparent, so the scene shows through below it and at the rounded
+corners). It is drawn at (0,0), one frame column wider than the client rect
+on each side. Inside it:
+
+| record | art | screen position |
+|---|---|---|
+| `EBOX 4500` | `BMP 4002`, the 243x47 stone face | **(58,6)** |
+| `BUTN 2090` | `BMP 12000` / `ICON 2090` (byte-identical), the 48x47 plaque | **(8,6)** |
+| showpic face | `PORT <id>`, 32x32 | plaque + **(8,7)** = (16,13) |
+| `BUTN 2093`/`2094` | `ICON 2093` up / `2094` down | **(305,4)** / **(305,18)** |
+
+The text starts at **(58,8)**: the EBOX face is at (58,6) and the game's
+FONT carries a 2 px top bearing. The engine draws `BMP 3007` with index 0
+transparent, then `BMP 4002`, the plaque and the PORT face; its Bitty face
+inks from the cell top, so it is anchored at (58,8) to land on the capture's
+ink line. The pager arrows replace the old vertical "MORE" scratch (kept as
+the no-art fallback).
+
+Pixel check against the capture: the EBOX area (rows 24–51, x 60–299) is
+**100%** identical; the frame margins are 97–99%. The residual is game
+state, not layout: the capture has the page-up arrow drawn (its speech is a
+later page), the mouse cursor sits at x≈106, and palette index **51** is
+used on the top highlight row where the art stores **29** (same R,G, blue
++3 — an animated/state highlight; the static art is 29).
 
 ### What the EXE does with the style (investigation state)
 
@@ -275,11 +289,13 @@ WIND 3007 (318x58)  +24 -> EBOX 4500 (239x46)  +58 -> BMP 4002 (243x47)
                     portrait frame                     BMP 12000 (48x47)
 ```
 
-The band is laid out as the game shows it: the portrait frame at (4,4) and the
-text box at (55,4) — 48 + 3 gap + 243 — with the text drawn 3 px in from the
-box art. `ui_chrome` carries the two bitmaps into the renderer, so the console
-and picture panels blit recorded art instead of drawing a bordered rectangle;
-without art they fall back to the primitives.
+The band is laid out from those records: the window art at (0,0), the text
+box at (58,6), the plaque at (8,6) with the PORT face inset (8,7), the pager
+arrows at (305,4)/(305,18). `ui_chrome` carries the art and those offsets
+into the renderer, so the console and picture panels blit recorded art
+instead of drawing a bordered rectangle; without art they fall back to the
+primitives. The picture panel does not paint a background behind the plaque:
+its index 0 must stay transparent over the band.
 
 Still placeholder: the speaker's *bitmap*. `showpic` passes 118/119, which are
 neither `BMP` nor `ICON` ids, so the portrait frame is drawn empty with the id
