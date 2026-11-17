@@ -130,15 +130,20 @@ The modern engine therefore *records* the style with each console line (it is
 visible in the signal log) but does not colour by it; `ui_set_style_color`
 stays available for callers that want to.
 
-The band is a **viewport on the current speech**, not a scrolling console
-(corrected 2026-11-17 against captures dsun_007/011/012: each shows exactly
-one speech, from its first line, empty below). `showpic` flushes the pending
-line and the next speech *replaces* the box; paging is one page per key and
-the vertical "more" plus down arrow marks that the current speech still has
-hidden lines. A yielding script flushes its wrapped remainder, so the box
-never shows a half-written line. The band itself is part of the dialogue: an
-empty box with no portrait is not drawn, so exploration shows the map alone,
-as the captures do.
+The dialogue is **immediate-mode**: the VM runs one beat at a time and the
+reader's key advances it. The bridge installs a dialogue gate
+(`gpl_vm_set_gate`): a print whose line lands below the fold stops the run
+(the "more" state — `GPL_GATE_TEXT`), and `showpic` stops it while the
+previous speech is on screen (`GPL_GATE_SPEECH` — the reader dismisses it;
+the next print opens the fresh box). Enter through
+`gpl_ui_console_advance` turns the page and resumes
+(`gpl_vm_supply_page`). A speech replaces the box (captures dsun_007/011/
+012: exactly one speech, from its first line, empty below), and a yielding
+script flushes its wrapped remainder so the box never shows a half-written
+line. Headless drivers set `gpl_ui_set_gate_auto` to stream through without
+beats. The band itself is part of the dialogue: an empty box with no
+portrait is not drawn, so exploration shows the map alone, as the captures
+do.
 
 Still missing from the band: the carved stone **frame**. The widgets decoded
 so far are the panel face only — `WIND 3007` (318x58) points at `EBOX 4500`
