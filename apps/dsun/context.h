@@ -60,6 +60,7 @@ int dsun_context_tick(dsun_context_stack *s, gpl_world *w);
 /* Route one key to the top context. Open UI panels (menu, prompt, yes/no)
  * take it first; otherwise exploration ignores it. Returns 1 when consumed. */
 int dsun_context_input(dsun_context_stack *s, gpl_ui *ui, int key);
+int dsun_context_click(dsun_context_stack *s, gpl_ui *ui, int x, int y);
 
 const char *dsun_context_name(dsun_context_kind kind);
 

@@ -246,11 +246,34 @@ static void sdl3_palette(engine_platform *p, const engine_palette *pal)
 static void sdl3_poll(engine_platform *p, engine_input *out)
 {
     SDL_Event ev;
+    sdl3_state *s = (sdl3_state *)p->priv;
     uint32_t b = out->buttons & ENGINE_BTN_QUIT;
-    (void)p;
+    out->mouse_clicked = 0;
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_QUIT)
             b |= ENGINE_BTN_QUIT;
+        else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                 ev.button.button == SDL_BUTTON_LEFT) {
+            int out_w, out_h, scale, dst_w, dst_h;
+            float ox, oy;
+            SDL_ConvertEventToRenderCoordinates(s->ren, &ev);
+            SDL_GetRenderOutputSize(s->ren, &out_w, &out_h);
+            scale = out_w / p->frame_w;
+            if (out_h / p->frame_h < scale)
+                scale = out_h / p->frame_h;
+            if (scale < 1)
+                scale = 1;
+            dst_w = p->frame_w * scale;
+            dst_h = p->frame_h * scale;
+            ox = (float)(out_w - dst_w) / 2.0f;
+            oy = (float)(out_h - dst_h) / 2.0f;
+            if (ev.button.x >= ox && ev.button.x < ox + dst_w &&
+                ev.button.y >= oy && ev.button.y < oy + dst_h) {
+                out->mouse_x = (int)(ev.button.x - ox) / scale;
+                out->mouse_y = (int)(ev.button.y - oy) / scale;
+                out->mouse_clicked = 1;
+            }
+        }
         else if (ev.type == SDL_EVENT_KEY_DOWN) {
             if (ev.key.key == SDLK_ESCAPE)
                 b |= ENGINE_BTN_CANCEL; /* window close is the quit path */

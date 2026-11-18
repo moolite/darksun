@@ -84,6 +84,22 @@ int dsun_context_tick(dsun_context_stack *s, gpl_world *w)
     return 0;
 }
 
+int dsun_context_click(dsun_context_stack *s, gpl_ui *ui, int x, int y)
+{
+    if (!dsun_context_top(s) || !ui)
+        return 0;
+    if (gpl_ui_menu_pending(ui)) {
+        gpl_ui_menu_click(ui, x, y);
+        return 1;
+    }
+    if (gpl_ui_yn_pending(ui)) {
+        gpl_ui_yn_click(ui, x, y);
+        return 1;
+    }
+    return gpl_ui_input_pending(ui) || gpl_ui_transition_pending(ui) ||
+           gpl_ui_wait_pending(ui) || gpl_ui_request_pending(ui);
+}
+
 int dsun_context_input(dsun_context_stack *s, gpl_ui *ui, int key)
 {
     dsun_context_frame *f = dsun_context_top(s);

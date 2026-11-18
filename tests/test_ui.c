@@ -180,6 +180,12 @@ int main(void)
         assert(m.result == -1 && !m.open);
         ui_menu_close(&u, &m);
 
+        assert(ui_menu_open(&u, &m, "PICK", labels, 4) == 4);
+        assert(ui_menu_click(&u, &m, ui_top(&u)->x + 4,
+                             ui_top(&u)->y + 10 + 2 * u.lh + 1) == 1);
+        assert(m.result == 2 && !m.open);
+        ui_menu_close(&u, &m);
+
         /* the entry cap is 24 and long labels are truncated, not overrun */
         {
             const char *many[UI_MENU_MAX_ITEMS + 6];
@@ -199,6 +205,31 @@ int main(void)
             assert(m.sel == UI_MENU_MAX_ITEMS - 1);
             assert(m.top + m.rows > m.sel);
             ui_menu_close(&u, &m);
+
+            {
+                ui_chrome c;
+                res_bitmap bm;
+                uint8_t pixels[320 * 58];
+                memset(pixels, 0, sizeof(pixels));
+                memset(&c, 0, sizeof(c));
+                bm.w = 320;
+                bm.h = 58;
+                bm.px = pixels;
+                c.window = &bm;
+                ui_set_chrome(&u, &c);
+                assert(ui_menu_open(&u, &m, "PICK", many,
+                                    UI_MENU_MAX_ITEMS) == UI_MENU_MAX_ITEMS);
+                assert(ui_top(&u)->x == 1 && ui_top(&u)->y == 140);
+                assert(m.rows == 5);
+                assert(ui_menu_click(&u, &m, 306, 161) == 0);
+                assert(m.top == 1 && m.open);
+                assert(ui_menu_click(&u, &m, 306, 145) == 0);
+                assert(m.top == 0 && m.open);
+                assert(ui_menu_click(&u, &m, 20, 140 + 13 + 4 * 8 + 1) == 1);
+                assert(m.result == 4 && !m.open);
+                ui_menu_close(&u, &m);
+                ui_set_chrome(&u, NULL);
+            }
         }
     }
 
@@ -256,13 +287,18 @@ int main(void)
         assert(ui_input_open(&u, &in, UI_INPUT_YESNO, "SURE?") == 1);
         assert(in.answer == 0);
         assert(ui_input_key(&in, UI_KEY_DOWN) == 0 && in.answer == 1);
-        assert(strcmp(ui_top(&u)->title, "CONFIRM") == 0);
+        assert(strcmp(ui_top(&u)->title, "ANSWER YES OR NO") == 0);
         ui_render(&u);
         assert(ui_input_key(&in, UI_KEY_ENTER) == 1);
         assert(in.result == 1 && in.answer == 1);
         ui_input_close(&u, &in);
         assert(ui_input_open(&u, &in, UI_INPUT_YESNO, "SURE?") == 1);
         assert(ui_input_key(&in, UI_KEY_ESC) == 1 && in.result == -1);
+        ui_input_close(&u, &in);
+        assert(ui_input_open(&u, &in, UI_INPUT_YESNO, "SURE?") == 1);
+        assert(ui_input_click(&u, &in, ui_top(&u)->x + 4,
+                              ui_top(&u)->y + 8 + u.lh + 1) == 1);
+        assert(in.result == 1 && in.answer == 0);
         ui_input_close(&u, &in);
     }
 

@@ -215,7 +215,7 @@ int main(void)
         size_t nt = gpl_encode_text(0x05, "Pick", tok_t, sizeof(tok_t));
         size_t na = gpl_encode_text(0x05, "A", tok_a, sizeof(tok_a));
         size_t nb = gpl_encode_text(0x05, "B", tok_b, sizeof(tok_b));
-        size_t mo = 0;
+        size_t mo = 0, a_enabled;
         int console_before, sig_before;
 
         /* the bridge was detached above; re-attach for the menu tests */
@@ -233,6 +233,7 @@ int main(void)
         code[mo++] = 0x00; /* target */
         code[mo++] = 0x20;
         code[mo++] = 0x8f;
+        a_enabled = mo;
         code[mo++] = 0x01; /* enabled */
         code[mo++] = 0x92;
         memcpy(code + mo, tok_b, nb);
@@ -288,6 +289,15 @@ int main(void)
         assert(gpl_ui_menu_result(&b) == -1);
         assert(gpl_vm_suspended(v) == 0);
         console_before = ui_console_lines(p);
+        code[a_enabled] = 0;
+        assert(gpl_vm_run_code(v, code, mo, 1) == 1);
+        assert(b.menu.count == 1);
+        assert(strcmp(b.menu.items[0], "B") == 0);
+        assert(gpl_ui_menu_key(&b, UI_KEY_ENTER) == 1);
+        assert(gpl_ui_menu_result(&b) == 0);
+        assert(gpl_vm_accum(v) == 9);
+        console_before = ui_console_lines(p);
+        code[a_enabled] = 1;
         assert(gpl_vm_run_code(v, code, mo, 1) == 1);
         gpl_ui_detach(&b);
         assert(gpl_ui_menu_pending(&b) == 0);

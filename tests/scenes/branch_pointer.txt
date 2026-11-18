@@ -1,0 +1,4 @@
+# click the third visible response in WIND 3008
+NONE 3
+CLICK@20,173 1
+NONE 30

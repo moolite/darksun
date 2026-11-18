@@ -570,6 +570,13 @@ int gpl_ui_menu_result(const gpl_ui *b)
     return b->menu.result;
 }
 
+int gpl_ui_menu_click(gpl_ui *b, int x, int y)
+{
+    if (!b->menu_pending || !b->u || !ui_menu_click(b->u, &b->menu, x, y))
+        return 0;
+    return gpl_ui_menu_key(b, UI_KEY_NONE);
+}
+
 int gpl_ui_menu_key(gpl_ui *b, int key)
 {
     int idx;
@@ -662,6 +669,13 @@ int gpl_ui_yn_pending(const gpl_ui *b)
 int gpl_ui_yn_answer(const gpl_ui *b)
 {
     return b->yn.answer;
+}
+
+int gpl_ui_yn_click(gpl_ui *b, int x, int y)
+{
+    if (!b->yn_pending || !b->u || !ui_input_click(b->u, &b->yn, x, y))
+        return 0;
+    return gpl_ui_yn_key(b, UI_KEY_NONE);
 }
 
 int gpl_ui_yn_key(gpl_ui *b, int key)

@@ -83,6 +83,7 @@ int gpl_ui_console_advance(gpl_ui *b);
  * open; gpl_ui_menu_result is the chosen index or -1 when cancelled. */
 int gpl_ui_menu_pending(const gpl_ui *b);
 int gpl_ui_menu_key(gpl_ui *b, int key);
+int gpl_ui_menu_click(gpl_ui *b, int x, int y);
 int gpl_ui_menu_result(const gpl_ui *b);
 
 /* Input prompt (0x42 string, 0x43 number, 0x44 money). The VM callback
@@ -101,6 +102,7 @@ const char *gpl_ui_input_text(const gpl_ui *b);
  * app answer or tick. gpl_ui_yn_key returns 1 when answered (answer 1/0). */
 int gpl_ui_yn_pending(const gpl_ui *b);
 int gpl_ui_yn_key(gpl_ui *b, int key);
+int gpl_ui_yn_click(gpl_ui *b, int x, int y);
 int gpl_ui_yn_answer(const gpl_ui *b);
 int gpl_ui_wait_pending(const gpl_ui *b);
 int gpl_ui_wait_tick(gpl_ui *b);

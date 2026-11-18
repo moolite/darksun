@@ -19,6 +19,8 @@ typedef struct null_state {
     struct {
         unsigned buttons;
         int frames;
+        int mouse_x, mouse_y;
+        int mouse_clicked;
     } *steps;
     int nsteps, step, left, grace;
 } null_state;
@@ -64,7 +66,7 @@ static void null_load_script(null_state *s)
     }
     while (fgets(line, sizeof(line), f)) {
         char names[128], *hash, *tok;
-        int frames, i;
+        int frames, i, mouse_x = 0, mouse_y = 0, mouse_clicked = 0;
         unsigned buttons = 0;
         hash = strchr(line, '#');
         if (hash)
@@ -74,14 +76,20 @@ static void null_load_script(null_state *s)
                 line[i] = ' ';
         if (sscanf(line, "%127s %d", names, &frames) != 2 || frames <= 0)
             continue;
-        for (tok = strtok(names, "+,"); tok; tok = strtok(NULL, "+,"))
-            buttons |= button_mask(tok);
+        if (sscanf(names, "CLICK@%d,%d", &mouse_x, &mouse_y) == 2)
+            mouse_clicked = 1;
+        else
+            for (tok = strtok(names, "+,"); tok; tok = strtok(NULL, "+,"))
+                buttons |= button_mask(tok);
         s->steps = (void *)realloc(s->steps,
                                    sizeof(*s->steps) * (size_t)(s->nsteps + 1));
         if (!s->steps)
             break;
         s->steps[s->nsteps].buttons = buttons;
         s->steps[s->nsteps].frames = frames;
+        s->steps[s->nsteps].mouse_x = mouse_x;
+        s->steps[s->nsteps].mouse_y = mouse_y;
+        s->steps[s->nsteps].mouse_clicked = mouse_clicked;
         s->nsteps++;
     }
     fclose(f);
@@ -152,6 +160,9 @@ static void null_poll(engine_platform *p, engine_input *out)
             if (s->left <= 0)
                 s->left = s->steps[s->step].frames;
             out->buttons = s->steps[s->step].buttons;
+            out->mouse_x = s->steps[s->step].mouse_x;
+            out->mouse_y = s->steps[s->step].mouse_y;
+            out->mouse_clicked = s->steps[s->step].mouse_clicked;
             if (--s->left <= 0)
                 s->step++;
         } else {

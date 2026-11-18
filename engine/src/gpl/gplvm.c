@@ -905,41 +905,42 @@ static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
 {
     gpl_menu_item items[24];
     const char *labels[24];
+    long targets[24];
     char *title = "";
-    int n = 0, i, pick = -1;
+    int n = 0, visible = 0, i, pick = -1;
     size_t used;
 
     used = parse_menu(v, b, len, pc, &title, items, &n);
     if (!used)
         return 1;
-    for (i = 0; i < n; i++)
-        labels[i] = items[i].label;
+    for (i = 0; i < n; i++) {
+        if (!items[i].enabled)
+            continue;
+        labels[visible] = items[i].label;
+        targets[visible] = items[i].target;
+        visible++;
+    }
     if (v->text_fn)
         v->text_fn(v->text_ud, 0x48, 0, title, (long)pc);
-    if (v->menu_fn) {
-        pick = v->menu_fn(v->menu_ud, title, labels, n, (long)pc);
+    if (v->menu_fn && visible > 0) {
+        pick = v->menu_fn(v->menu_ud, title, labels, visible, (long)pc);
         if (pick == GPL_VM_MENU_SUSPEND) {
             /* the UI owns the choice: stop here and resume through
              * gpl_vm_supply_menu once the player picks */
             v->suspend_kind = GPL_SUSPEND_MENU;
             v->menu_after = pc + used;
-            v->menu_n = n;
-            for (i = 0; i < n && i < 24; i++) {
-                v->menu_target[i] = items[i].target;
-                v->menu_enabled[i] = (uint8_t)items[i].enabled;
+            v->menu_n = visible;
+            for (i = 0; i < visible; i++) {
+                v->menu_target[i] = targets[i];
+                v->menu_enabled[i] = 1;
             }
             *halt = 2;
             return used;
         }
-    } else {
-        for (i = 0; i < n; i++) {
-            if (items[i].enabled) {
-                pick = i;
-                break;
-            }
-        }
+    } else if (visible > 0) {
+        pick = 0;
     }
-    if (pick >= 0 && pick < n) {
+    if (pick >= 0 && pick < visible) {
         if (v->sp >= MAX_STACK) {
             *halt = 1;
             return used;
@@ -947,7 +948,7 @@ static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
         v->stack[v->sp].chunk = v->chunk;
         v->stack[v->sp].pc = pc + used; /* menu returns here, LocalSub-style */
         v->sp++;
-        *jump = (size_t)items[pick].target;
+        *jump = (size_t)targets[pick];
     }
     return used;
 }
@@ -1093,7 +1094,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         extended = (datatype & EXTENDED_VAR) != 0;
         datatype &= ~EXTENDED_VAR;
         p++;
-        if (datatype >= 1 && datatype < 0x10)
+        if (datatype >= 1 && datatype <= 14)
             kn = KIND_NAMES[datatype - 1];
         if (kn) {
             id = p < len ? b[p] : 0;
@@ -1102,7 +1103,25 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
                 id = id * 0x100 + b[p];
                 p++;
             }
-            v->accum = gpl_vm_get(v, kn, id);
+            gpl_vm_set(v, kn, id, vals[0]);
+            v->accum = (int32_t)vals[0];
+        } else if (datatype >= 0x10) {
+            size_t cb = complex_block_len(b, len, p);
+            unsigned obj, depth;
+            const uint8_t *fields;
+            if (!cb) {
+                *halt = 1;
+                return 0;
+            }
+            obj = ((unsigned)b[p] << 8) | b[p + 1];
+            depth = b[p + 2];
+            fields = b + p + 3;
+            p += cb;
+            if (v->host && v->host->setrecord)
+                v->accum = (int32_t)v->host->setrecord(
+                    v->host->ud, obj, fields, (int)depth, vals[0]);
+            else
+                v->accum = (int32_t)vals[0];
         } else {
             v->accum = (int32_t)vals[0]; /* bare expression operand */
         }

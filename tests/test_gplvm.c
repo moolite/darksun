@@ -411,7 +411,7 @@ int main(void)
         uint8_t code[] = {
             0x19,                         /* [0] global ret (unused) */
             0x18, 0x00, 0x05,             /* 1: load accum 5 */
-            0x16, 0x00, 0x0d, 0x8d, 0x0d, /* 4: accum = GFLG[13] (pre-set 1) */
+            0x16, 0x00, 0x0d, 0x8d, 0x0d, /* 4: GFLG[13] = 13 */
             0x3e, 0x00, 0x16,             /* 9: if accum false -> 0x16 */
             0x7a, 0x82, 0x03, 0x00, 0x07, /* 12: LNUM[3] += 7 */
             0x7a, 0x82, 0x04, 0x00, 0x03, /* 17: LNUM[4] += 3 */
@@ -425,13 +425,9 @@ int main(void)
         assert(gpl_vm_get(v, "GFLG", 13) == 1);
     }
 
-    /* --- load variable: datatype byte without a variable kind ---
-     * Chunk 42 contains `16 8F 09 B2`: expression 9, then a byte that is not
-     * a variable kind. The instruction still consumes that byte (4 bytes
-     * total, like the disassembler) and loads the expression; consuming one
-     * byte there used to desync the caller into reading 0x8F as an opcode. */
+    /* --- load variable: datatype byte without a variable kind --- */
     {
-        uint8_t bare[] = {0x19, 0x16, 0x8f, 0x09, 0xb2, 0x31};
+        uint8_t bare[] = {0x19, 0x16, 0x8f, 0x09, 0x00, 0x31};
         uint8_t typed[] = {0x19, 0x16, 0x8f, 0x01, 0x86, 0x03, 0x31};
         uint8_t cut[] = {0x19, 0x16, 0x8f};
 
@@ -440,7 +436,8 @@ int main(void)
 
         gpl_vm_set(v, "GNUM", 3, 42);
         assert(gpl_vm_run_code(v, typed, sizeof(typed), 1) == 0);
-        assert(gpl_vm_accum(v) == 42);
+        assert(gpl_vm_accum(v) == 1);
+        assert(gpl_vm_get(v, "GNUM", 3) == 1);
 
         /* a truncated operand fails the run instead of advancing one byte */
         assert(gpl_vm_run_code(v, cut, sizeof(cut), 1) == -1);
@@ -917,6 +914,8 @@ int main(void)
                           0x00, 0x00, 0x00};
         uint8_t setrec[] = {0x19, 0x40, 0x80, 0x25, 0x02, 0x04, 0x07,
                             0x8f, 0x01, 0x00};
+        uint8_t writecx[] = {0x19, 0x16, 0x8f, 0x01, 0xb2, 0x80, 0x25,
+                             0x02, 0x04, 0x07, 0x00};
 
         memset(&host, 0, sizeof(host));
         host.request = host_request;
@@ -938,6 +937,8 @@ int main(void)
 
         assert(gpl_vm_run_code(v, setrec, sizeof(setrec), 1) == 0);
         assert(host_records == 1 && gpl_vm_accum(v) == 2);
+        assert(gpl_vm_run_code(v, writecx, sizeof(writecx), 1) == 0);
+        assert(host_records == 2 && gpl_vm_accum(v) == 2);
 
         gpl_vm_set_host(v, NULL);
     }

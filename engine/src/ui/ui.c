@@ -597,6 +597,11 @@ static int input_accepts(const ui_input *in, int ch)
     return 1;
 }
 
+static int response_geometry(const ui *u)
+{
+    return u->chrome && u->chrome->window;
+}
+
 int ui_input_open(ui *u, ui_input *in, ui_input_kind kind, const char *prompt)
 {
     ui_panel *p;
@@ -608,9 +613,14 @@ int ui_input_open(ui *u, ui_input *in, ui_input_kind kind, const char *prompt)
         strncpy(in->prompt, prompt, sizeof(in->prompt) - 1);
         in->prompt[sizeof(in->prompt) - 1] = '\0';
     }
-    p = ui_push(u, UI_PANEL_INPUT, 8, u->h - bottom - (14 + 2 * ui_line_height(u)),
-                u->w - 16, 14 + 2 * ui_line_height(u),
-                kind == UI_INPUT_YESNO ? "CONFIRM" : "INPUT");
+    if (kind == UI_INPUT_YESNO && response_geometry(u))
+        p = ui_push(u, UI_PANEL_INPUT, 1, u->h - 60, 318, 58,
+                    "ANSWER YES OR NO");
+    else
+        p = ui_push(u, UI_PANEL_INPUT, 8,
+                    u->h - bottom - (14 + 2 * ui_line_height(u)), u->w - 16,
+                    14 + 2 * ui_line_height(u),
+                    kind == UI_INPUT_YESNO ? "ANSWER YES OR NO" : "INPUT");
     if (!p)
         return 0;
     in->open = 1;
@@ -653,6 +663,26 @@ int ui_input_char(ui_input *in, int ch)
         in->text[in->len] = '\0';
     }
     return 0;
+}
+
+int ui_input_click(ui *u, ui_input *in, int x, int y)
+{
+    const ui_panel *p = ui_top(u);
+    int row;
+    if (!in->open || in->kind != UI_INPUT_YESNO || !p ||
+        p->kind != UI_PANEL_INPUT || x < p->x || x >= p->x + p->w)
+        return 0;
+    if (response_geometry(u)) {
+        row = (y - (p->y + 13)) / 8;
+        if (y < p->y + 13 || row < 0 || row > 1)
+            return 0;
+        in->answer = row == 0;
+    } else {
+        if (y < p->y + 8 + u->lh || y >= p->y + 8 + 2 * u->lh)
+            return 0;
+        in->answer = x >= p->x + p->w / 2;
+    }
+    return input_finish(in, 1);
 }
 
 int ui_input_key(ui_input *in, int key)
@@ -1027,10 +1057,13 @@ void ui_picture_render(ui *u, const ui_picture *p)
     ui_text(u, x + 2, y + h + 1, label, u->fg);
 }
 
-static int menu_rows(const ui_panel *p)
+static int menu_rows(const ui *u, const ui_panel *p)
 {
     int lh = p->lh > 0 ? p->lh : UI_TEXT_HEIGHT;
-    int rows = (p->h - 12) / lh;
+    int rows;
+    if (response_geometry(u))
+        return 5;
+    rows = (p->h - 12) / lh;
     return rows > 0 ? rows : 1;
 }
 
@@ -1068,7 +1101,10 @@ int ui_menu_open(ui *u, ui_menu *m, const char *title, const char *const *labels
     }
     m->count = n;
     m->sel = 0;
-    {
+    if (response_geometry(u)) {
+        p = ui_push(u, UI_PANEL_MENU, 1, u->h - 60, 318, 58,
+                    m->title[0] ? m->title : "WHAT DO YOU SAY?");
+    } else {
         /* a compact list above the dialogue console, so the question stays
          * readable while the player picks */
         int bottom = u->h / 3;
@@ -1083,7 +1119,7 @@ int ui_menu_open(ui *u, ui_menu *m, const char *title, const char *const *labels
     if (!p)
         return 0;
     m->open = 1;
-    m->rows = menu_rows(p);
+    m->rows = menu_rows(u, p);
     u->menu = m;
     return n;
 }
@@ -1148,25 +1184,66 @@ int ui_menu_key(ui_menu *m, int key)
     return 0;
 }
 
+int ui_menu_click(ui *u, ui_menu *m, int x, int y)
+{
+    const ui_panel *p = ui_top(u);
+    int row, idx, row_h;
+    if (!m->open || !p || p->kind != UI_PANEL_MENU || x < p->x ||
+        x >= p->x + p->w)
+        return 0;
+    if (response_geometry(u) && x >= p->x + 304) {
+        if (y >= p->y + 4 && y < p->y + 14 && m->top > 0) {
+            m->top--;
+            m->sel = m->top;
+            menu_scroll(m, m->rows);
+        } else if (y >= p->y + 18 && y < p->y + 32 &&
+                   m->top + m->rows < m->count) {
+            m->top++;
+            m->sel = m->top;
+            menu_scroll(m, m->rows);
+        }
+        return 0;
+    }
+    if (y < p->y + (response_geometry(u) ? 13 : 10))
+        return 0;
+    row_h = response_geometry(u) ? 8 : u->lh;
+    row = (y - (p->y + (response_geometry(u) ? 13 : 10))) / row_h;
+    idx = m->top + row;
+    if (row < 0 || row >= m->rows || idx < 0 || idx >= m->count)
+        return 0;
+    m->sel = idx;
+    m->result = idx;
+    m->open = 0;
+    return 1;
+}
+
 void ui_menu_render(ui *u, const ui_menu *m)
 {
     ui_panel *p = ui_top(u);
-    int rows, i, y;
+    int rows, i, y, tx, row_h;
     if (!p || p->kind != UI_PANEL_MENU || !m)
         return;
-    rows = menu_rows(p);
+    rows = menu_rows(u, p);
     ((ui_menu *)m)->rows = rows; /* keep the key handler in step */
     if (m->count <= 0)
         return;
-    y = p->y + 10;
+    row_h = response_geometry(u) ? 8 : u->lh;
+    y = p->y + (response_geometry(u) ? 13 : 10);
+    tx = p->x + (response_geometry(u) ? 2 : 4);
     for (i = m->top; i < m->count && i < m->top + rows; i++) {
-        if (i == m->sel) {
+        if (i == m->sel && !response_geometry(u)) {
             ui_rect(u, p->x + 2, y - 1, p->w - 4, u->lh - 1, u->border);
-            ui_text(u, p->x + 4, y, m->items[i], u->bg);
+            ui_text(u, tx, y, m->items[i], u->bg);
         } else {
-            ui_text(u, p->x + 4, y, m->items[i], u->fg);
+            ui_text(u, tx, y, m->items[i], u->fg);
         }
-        y += u->lh;
+        y += row_h;
+    }
+    if (response_geometry(u)) {
+        if (m->top > 0 && u->chrome->response_up)
+            uiart_blit(u, u->chrome->response_up, p->x + 304, p->y + 4, 0);
+        if (m->top + rows < m->count && u->chrome->response_down)
+            uiart_blit(u, u->chrome->response_down, p->x + 304, p->y + 18, 0);
     }
 }
 
@@ -1251,7 +1328,14 @@ static void render_top(ui *u, ui_panel *p)
     /* a recorded-art panel (the portrait plaque) is drawn with index 0
      * transparent over the band; filling its rect would paint a solid block
      * behind the plaque's rounded corners */
-    if (!(p->kind == UI_PANEL_PICTURE && u->chrome && u->chrome->portrait)) {
+    if ((p->kind == UI_PANEL_MENU ||
+         (p->kind == UI_PANEL_INPUT && u->input &&
+          u->input->kind == UI_INPUT_YESNO)) &&
+        response_geometry(u)) {
+        uiart_blit(u, u->chrome->window, p->x + u->chrome->window_x,
+                   p->y + u->chrome->window_y, 0);
+    } else if (!(p->kind == UI_PANEL_PICTURE && u->chrome &&
+                 u->chrome->portrait)) {
         ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
         ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
     }
@@ -1260,14 +1344,24 @@ static void render_top(ui *u, ui_panel *p)
     if (p->kind == UI_PANEL_MENU && u->menu) {
         ui_menu_render(u, u->menu);
     } else if (p->kind == UI_PANEL_INPUT && u->input) {
-        ui_text(u, p->x + 3, p->y + 8, u->input->prompt, u->fg);
-        if (u->input->kind == UI_INPUT_YESNO) {
-            ui_text(u, p->x + 3, p->y + 8 + u->lh,
-                    u->input->answer ? "  NO  [YES]" : "[NO]  YES  ", u->fg);
+        if (u->input->kind == UI_INPUT_YESNO && response_geometry(u)) {
+            int row;
+            for (row = 0; row < 2; row++) {
+                int y = p->y + 13 + row * 8;
+                ui_text(u, p->x + 2, y, row == 0 ? "Yes" : "No", u->fg);
+            }
         } else {
-            int caret = p->x + 4 + ui_text_measure(u, u->input->text);
-            ui_text(u, p->x + 3, p->y + 8 + u->lh, u->input->text, u->fg);
-            ui_text(u, caret, p->y + 8 + u->lh, "_", u->border);
+            ui_text(u, p->x + 3, p->y + 8, u->input->prompt, u->fg);
+            if (u->input->kind == UI_INPUT_YESNO) {
+                ui_text(u, p->x + 3, p->y + 8 + u->lh,
+                        u->input->answer ? "  NO  [YES]" : "[NO]  YES  ",
+                        u->fg);
+            } else {
+                int caret = p->x + 4 + ui_text_measure(u, u->input->text);
+                ui_text(u, p->x + 3, p->y + 8 + u->lh, u->input->text,
+                        u->fg);
+                ui_text(u, caret, p->y + 8 + u->lh, "_", u->border);
+            }
         }
     } else if (p->kind == UI_PANEL_PICTURE && u->picture) {
         ui_picture_render(u, u->picture);

@@ -1221,8 +1221,12 @@ int main(int argc, char **argv)
             const uiart_sprite *up = uiart_get(&APP_ART, UIART_ICON, 2093);
             const uiart_sprite *more = uiart_get(&APP_ART, UIART_ICON, 12100);
             const uiart_sprite *down = uiart_get(&APP_ART, UIART_ICON, 2094);
-            if (up)
+            if (up) {
                 APP_CHROME.page_up = &up->bm;
+                APP_CHROME.response_up = &up->bm;
+            }
+            if (down)
+                APP_CHROME.response_down = &down->bm;
             if (more)
                 APP_CHROME.page_down = &more->bm;
             else if (down)
@@ -1356,20 +1360,26 @@ int main(int argc, char **argv)
         /* the context stack owns input routing and world ticking */
         {
             int key = 0, consumed = 0;
-            if (input.buttons & ENGINE_BTN_UP)
-                key = UI_KEY_UP;
-            else if (input.buttons & ENGINE_BTN_DOWN)
-                key = UI_KEY_DOWN;
-            else if (input.buttons & ENGINE_BTN_RIGHT)
-                key = UI_KEY_YES;
-            else if (input.buttons & ENGINE_BTN_LEFT)
-                key = UI_KEY_NO;
-            else if (input.buttons & ENGINE_BTN_CONFIRM)
-                key = UI_KEY_ENTER;
-            else if (input.buttons & ENGINE_BTN_CANCEL)
-                key = UI_KEY_ESC;
-            if (key)
-                consumed = dsun_context_input(&ctx, have_vm ? &gui : NULL, key);
+            if (input.mouse_clicked)
+                consumed = dsun_context_click(&ctx, have_vm ? &gui : NULL,
+                                              input.mouse_x, input.mouse_y);
+            if (!consumed) {
+                if (input.buttons & ENGINE_BTN_UP)
+                    key = UI_KEY_UP;
+                else if (input.buttons & ENGINE_BTN_DOWN)
+                    key = UI_KEY_DOWN;
+                else if (input.buttons & ENGINE_BTN_RIGHT)
+                    key = UI_KEY_YES;
+                else if (input.buttons & ENGINE_BTN_LEFT)
+                    key = UI_KEY_NO;
+                else if (input.buttons & ENGINE_BTN_CONFIRM)
+                    key = UI_KEY_ENTER;
+                else if (input.buttons & ENGINE_BTN_CANCEL)
+                    key = UI_KEY_ESC;
+                if (key)
+                    consumed = dsun_context_input(&ctx, have_vm ? &gui : NULL,
+                                                  key);
+            }
             if (!consumed) {
                 /* the camera follows the main character; arrows scroll only
                  * while there is nobody to follow */

@@ -33,13 +33,33 @@ if cmp -s "$out1" "$out2"; then
     echo "replay_branch: FAIL (choices produced the same transcript)"
     exit 1
 fi
-if ! grep -q "You can't buy and sell me" "$out1"; then
+if ! grep -q "Bravery comes easily from behind" "$out1"; then
     echo "replay_branch: FAIL (first choice text missing)"
     exit 1
 fi
-if ! grep -q "I won't work on Tectuktitlay's sandcastle" "$out2"; then
+if ! grep -q "You need to learn respect" "$out1"; then
+    echo "replay_branch: FAIL (first NPC response missing)"
+    exit 1
+fi
+if ! grep -q "I spit in the face of Tectuktitlay" "$out2"; then
     echo "replay_branch: FAIL (second choice text missing)"
     exit 1
+fi
+if ! grep -q "Be careful, gladiator" "$out2"; then
+    echo "replay_branch: FAIL (second NPC response missing)"
+    exit 1
+fi
+
+if [ "$#" -ge 3 ]; then
+    pointer="$3"
+    out3="${TMPDIR:-/tmp}/dsun-branch-pointer.out"
+    "$app" -p null -d "$dir" --scene arena -x 4,1 --replay "$pointer" \
+        --transcript "$out3" >/dev/null 2>&1
+    if [ "$?" -ne 0 ] || ! grep -q "I spit in the face of Tectuktitlay" "$out3" ||
+        ! grep -q "Be careful, gladiator" "$out3"; then
+        echo "replay_branch: FAIL (pointer choice did not take its branch)"
+        exit 1
+    fi
 fi
 
 echo "replay_branch: OK"

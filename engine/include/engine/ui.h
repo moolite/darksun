@@ -140,6 +140,8 @@ typedef struct ui_chrome {
     const res_bitmap *portrait;
     const res_bitmap *page_up;
     const res_bitmap *page_down;
+    const res_bitmap *response_up;
+    const res_bitmap *response_down;
     int text_x, text_y;
     int box_x, box_y;
     int window_x, window_y;
@@ -325,6 +327,7 @@ int ui_menu_open(ui *u, ui_menu *m, const char *title, const char *const *labels
                  int n);
 void ui_menu_close(ui *u, ui_menu *m);
 int ui_menu_key(ui_menu *m, int key);
+int ui_menu_click(ui *u, ui_menu *m, int x, int y);
 void ui_menu_render(ui *u, const ui_menu *m);
 
 /* Input prompt panel. ui_input_open pushes the panel and clears the buffer;
@@ -335,6 +338,7 @@ void ui_menu_render(ui *u, const ui_menu *m);
 int ui_input_open(ui *u, ui_input *in, ui_input_kind kind, const char *prompt);
 void ui_input_close(ui *u, ui_input *in);
 int ui_input_key(ui_input *in, int key);
+int ui_input_click(ui *u, ui_input *in, int x, int y);
 int ui_input_char(ui_input *in, int ch);
 int ui_input_submit(ui_input *in, const char *text);
 const char *ui_input_text(const ui_input *in);
