@@ -103,6 +103,13 @@ Same GFF container; chunk groups per slot (our earlier decode confirmed):
 RDFF-chained: combat → character → item[21 B each] → terminator) + `SPST`
 (138, spell bitmask) + `PSST` (34, psionics) + `PSIN` (7, sphere selection).
 
+For the shipped `CHAR` chunks, the RDFF wrapper is **10 bytes**: the combat
+size word is at `+8`, and the ordinary 58-byte combat record starts at `+10`
+(HP at `+10`, name at `+50`). Pool handles (`-32767`…`-32763`) are not active
+party handles; `ds1_charsave_load` remaps selected records to `-32000 - slot`
+and trims space-padded names. Real-data tests cover Garn, Aticus, Seneca and
+Deestan, including Garn's HP/PSP 27.
+
 The 314-B CHAR record's sub-blocks (verified against a real save — party
 "Garn/Aticus/Seneca/Deestan/Shandra" decoded with full stats, XP, race,
 alignment, inventory chains with `ds1_item` records `id/quantity/next/value/

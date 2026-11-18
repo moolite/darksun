@@ -32,12 +32,11 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   operand and no result channel; 7 sites execute in the DS1 corpus (GPLDATA
   chunk sweep), operands decoded as 0, -9, -191, -192, ... — the unit
   (ticks vs. game seconds) is unverified, so the engine treats it as a
-  frame count. `getyn` (`0x38`) is FIXED with no operands; **no** site
-  executes in the DS1 corpus, and the linear static hits (`gpl_disasm_insn`
-  from entry 1) land in regions that then decode as unknown opcodes, so they
-  are not evidence. Its result channel is assumed to be the accumulator
-  (1 = yes, 0 = no) from the input-opcode family; that is probable, not
-  confirmed.
+  frame count. `getyn` (`0x38`) is FIXED with no operands and returns 1/0 in
+  the accumulator. Both its statement form and nested `RET(GETYN)` suspend for
+  UI input; the nested form resumes and completes its enclosing expression.
+  The arena escape handler `GPL3@1716` exercises the nested form before party
+  travel.
 - **Expression operands**: accumulator (`0x80`), immediate word (`0x90`),
   packed strings (`0x92`) and complex accesses (`0xB1..0xBF`) are all
   consumed. Complex accesses call `gpl_vm_set_fields` (object, field ids)
@@ -58,9 +57,13 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   operand is the accumulator).
 - **Safety**: `gpl_vm_set_step_limit` caps executed instructions and
   `gpl_vm_steps` reports the count, so runaway scripts cannot hang a tool.
-- **Termination**: `gpl zero` (0x00), `global ret` (0x19) and `exit gpl`
-  (0x31) stop the run. `local ret`/`global ret` unwind the 256-deep call
-  stack; `run_code` without GFF data stops instead of dereferencing.
+- **Termination**: `gpl zero` (0x00) and `exit gpl` (0x31) stop the run.
+  `local ret`/`global ret` unwind the 256-deep call stack, restoring the
+  caller's actual MAS/GPL code pointer; at empty stack they stop the run.
+  `run_code` without GFF data still supports local returns safely.
+- **Masters and party iteration**: `gpl_vm_run_master` executes `MAS/<region>`
+  rather than merely scanning its triggers. `getparty(previous)` returns the
+  next party handle, with `9999` as both the start and end sentinel.
 - Game-side opcodes still dispatch to the effects callback.
 
 Engine state is supplied through `gpl_host` (`engine/include/engine/gplhost.h`):

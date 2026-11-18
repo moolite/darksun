@@ -75,6 +75,49 @@ build/dsun -p null --scene arena -x 4,1 \
 - Units: `test_combat`, `test_ui` (combat card + paging), `test_gplworld`
   (place/spawn/clone), `test_party` (fixture + AC/stats).
 
+## Campaign bootstrap and first travel (2026-11-18)
+
+`dsun --new-game` now starts a persistent campaign rather than a single script.
+It loads the first four shipped `CHARSAVE` templates (Garn, Aticus, Seneca and
+Deestan), enters `RGN2A` at the current MVP coordinate `(31,20)`,
+executes `MAS99` (36 steps), then `MAS42` (115 steps), and lets the registered
+idle event launch `GPL2@1`. The two masters and the party loop leave **45
+triggers** armed. `new_game` pins this sequence and the opening transcript,
+including “Do not worry, Garn.”
+
+This is a defined modern default-party path, **not yet a trace of the original
+menu/cinematic caller**. The original New Game menu selection and initial
+coordinate have not been runtime-confirmed; character creation and cinematics
+are skipped. `CHARSAVE` holds five templates, but this path deliberately takes
+four rather than implying that the DOS menu always chooses those four.
+
+Party `tport` is now a real region operation. It is queued until the current
+script exits, then the app stages the destination before destroying the old
+region, preserves party/inventory/money/flags/RNG, retains the 16 global MAS99
+triggers, rebuilds the region world and main party object, uploads the new
+palette, runs the destination MAS, and dispatches the arrival-area trigger.
+Shared RESOURCE/GPLDATA/SEGOBJEX files and the VM live in the campaign arena;
+region assets and map objects use a replaceable 128 MiB region arena.
+
+The first verified transition is the actual escape handler `GPL3@1716`: answer
+Yes to the slave-pens prompt, travel **42 -> 41 at (79,65)**, execute `MAS41`
+(144 steps, 132 total triggers), and launch `GPL137@3397`. The
+`new_game_travel` replay checks all of these and that Garn's four-member party
+survives. Its direct `-x 3,1716` entry deliberately skips earlier story flags;
+the arrival handler's additional `GFLG[22]` text path is therefore not expected
+in that test.
+
+VM corrections required by the real masters: `global ret` unwinds a caller and
+preserves its actual MAS/GPL code pointer; `getparty(previous)` iterates party
+handles with `9999` as start/end; nested `RET(GETYN)` suspends and then resumes
+its enclosing expression with the player's answer. `END` and `CLOSE` are
+control strings, not visible dialogue, and DS1 requests 18/20 are native arms,
+not PARTY screens.
+
+Still open for the full story: NPC cross-region `tport` transfers (currently
+only logged), region-revisit state caching, save/load, the original New Game
+menu/cinematic, and a complete 38-region story graph.
+
 ## Scene boundary
 
 - **Start:** load region `0x2A`, place the party at the arena entry tile,

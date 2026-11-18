@@ -33,7 +33,7 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 
 ## Modern engine status (2026-11-15)
 
-The arena MVP is implemented and covered by headless tests (`ctest`, 34/34):
+The arena MVP is implemented and covered by headless tests (`ctest`, 36/36):
 
 - **Entity placements**: `ETAB` is the entity table (OpenDS layout); the
   engine seeds world objects from it (RGN2A 103, RGN02 465 on-grid). The old
@@ -55,6 +55,10 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 34/34):
   [Graphics](../formats/graphics.md).
 - **Combat**: deterministic initiative/move/melee/HP/death/victory/defeat;
   COMBAT status card; player arrows/Enter/Esc; `--fight` auto-run.
+- **Campaign start**: `--new-game` loads four shipped CHARSAVE templates,
+  executes MAS99/MAS42 and opens the arena through normal triggers. Party
+  `tport` performs a staged region switch with persistent campaign state;
+  `new_game` and `new_game_travel` verify startup and 42 -> 41 arrival.
 - **Replay**: `--replay` scripts the null backend and `--transcript` writes
   the console + signal transcript; `replay_arena`, `replay_branch`,
   `fight_scene`, `scriptfight_scene` and `test_combat` cover the slice.
@@ -64,6 +68,10 @@ at scene start; the award amounts the fight scripts print are `0` (the xp
 computation's runtime semantics are unresolved, see
 [Objects](../formats/objects.md)). Generic request/status panels remain
 primitives; the dialogue band and response window use their recorded art.
+The full campaign additionally needs NPC cross-region transfers, region
+revisit caching, save/load and the original New Game menu/cinematic. The
+fresh-game DOS trace did not reach its menu, so the modern four-template
+selection and `(31,20)` entry are explicit defaults, not original-caller proof.
 
 Resolved 2026-11-17: the arena encounter's original start trigger — the
 gladiator sequence runs through the GPL scripts now (`--scriptfight`):
