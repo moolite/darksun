@@ -84,8 +84,10 @@ subcommands (`--list`, `--info KIND:ID`, `--export KIND:ID [--palette N]
 (WITH_SDL3) browses the same catalog: Up/Down/PgUp/PgDn select, Left/Right
 change the group filter, +/- zoom (auto-fit per selection), , /. cycle the
 palette, S saves a PPM, and `--shot FILE --select KIND:ID [--palette N]`
-renders one frame headlessly (`SDL_VIDEODRIVER=dummy` — SDL 3.4.10's X11
-software path fails on Xvfb; the dummy driver works) for visual checks.
+renders one frame headlessly (`SDL_VIDEODRIVER=dummy` is the CI-safe
+choice; the current SDL also renders on Wayland and on Xvfb/X11) for visual
+checks. It picks the session's video driver like the engine — see
+[SDL3 platform](platform-sdl3.md).
 
 The browser's UI is hand-rolled SDL3, *not* Nuklear (Nuklear is only the F1
 console's backend, `platform/sdl3/nuklear_debug.c`). Its layout space is

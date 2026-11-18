@@ -21,6 +21,7 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 5. [MVP — the arena scene](overview/mvp.md) — the first playable slice: scene, scope, acceptance tests and work items.
 6. [Debug console](overview/debug-console.md) — live scene/script/UI/world snapshot (Nuklear overlay).
 7. [Scene explorer](overview/scene-explorer.md) — the F1 debugger plan: tabbed resource browser (tree/list + image and script previews).
+8. [SDL3 platform](overview/platform-sdl3.md) — video driver/renderer choice, Wayland vs X11, the SDL 3.4.10 trap, headless checks.
 
 ## Part II — Data Formats
 
