@@ -104,6 +104,14 @@ if ! cmp -s "${txt}.1" "${txt}.3"; then
     echo "explore_tool: FAIL (disasm form != gpldis)"
     exit 1
 fi
+# raw-shape chunks: these kept undecodable bytes that once crashed the
+# BASIC writer (NULL parameters in the CALL case)
+for gid in 7 22 189; do
+    "$app" "$dir" --info gpl:$gid >/dev/null || {
+        echo "explore_tool: FAIL (--info gpl:$gid)"
+        exit 1
+    }
+done
 # the default (BASIC-like) form carries the structured constructs
 basic=$("$app" "$dir" --info gpl:9)
 check "$basic" 'IF (.*) THEN'

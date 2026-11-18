@@ -487,6 +487,34 @@ static const char BASIC_EXPECTED[] =
     "L003C: RETURN\n"
     "L003D: END\n";
 
+/* Regression: an instruction whose shape the AST does not model keeps
+ * its raw bytes and must render through the generic path (a raw 0x14
+ * used to deref NULL parameters in the CALL case). */
+static int basic_raw_insn(engine_arena *a)
+{
+    static const uint8_t B[] = {0x19, 0x14, 0x15};
+    gpl_program *p;
+    FILE *fp = tmpfile();
+    long n;
+    char *buf;
+
+    assert(fp);
+    p = gpl_ast_decompile(a, B, sizeof(B));
+    assert(p && p->count == 3);
+    assert(p->insns[1].raw && p->insns[1].nparams == 0);
+    gpl_ast_write_basic(fp, p);
+    fflush(fp);
+    n = ftell(fp);
+    assert(n == (long)sizeof("END\nGLOBAL SUB REM 14\nRETURN\n") - 1);
+    rewind(fp);
+    buf = (char *)malloc((size_t)n);
+    assert(buf && fread(buf, 1, (size_t)n, fp) == (size_t)n);
+    assert(memcmp(buf, "END\nGLOBAL SUB REM 14\nRETURN\n", (size_t)n) == 0);
+    free(buf);
+    fclose(fp);
+    return 0;
+}
+
 static int basic_listing(engine_arena *a)
 {
     gpl_program *p;
@@ -526,6 +554,7 @@ int main(void)
     roundtrip_synthetic(a);
     sexp_roundtrip(a);
     basic_listing(a);
+    basic_raw_insn(a);
     reloc_tests(a);
     string_edit_test(a);
     edit_roundtrip(a);

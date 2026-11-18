@@ -192,21 +192,25 @@ static void bw_cond(bw *w)
 
 static void bw_insn(bw *w, const gpl_insn *in)
 {
-    int mapped = 1, clear_acc = 1, post = 0;
+    int clear_acc = 1, post = 0;
+    /* shapes the AST does not model (raw bytes) render generically: the
+     * mapped cases below assume decoded parameters */
+    int raw = in->raw != NULL;
+    int mapped = !raw;
 
     /* ELSE/END IF/WEND sit at their opener's level: outdent first */
-    if (in->op == 0x3f || in->op == 0x67 || in->op == 0x64) {
+    if (!raw && (in->op == 0x3f || in->op == 0x67 || in->op == 0x64)) {
         if (w->indent > 0)
             w->indent--;
     }
     bw_line(w, in);
 
-    switch (in->op) {
+    if (!raw)
+        switch (in->op) {
     case 0x18: /* load accum: the next IF/WHILE reads this expression */
         fputs("ACC = ", w->fp);
         bw_params(w, in);
-        w->pending_acc =
-            (in->nparams > 0 && !in->raw) ? in->params[0] : NULL;
+        w->pending_acc = in->nparams > 0 ? in->params[0] : NULL;
         clear_acc = 0;
         break;
     case 0x19:
