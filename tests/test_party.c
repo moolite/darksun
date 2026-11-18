@@ -150,6 +150,39 @@ int main(void)
         }
     }
 
+    {
+        const char *sl = getenv("DARKSUN_SL");
+        if (sl) {
+            char path[512];
+            engine_arena *a;
+            gff_file *f;
+            gpl_world *w;
+            snprintf(path, sizeof(path), "%s/CHARSAVE.GFF", sl);
+            a = engine_arena_create(32 * 1024 * 1024);
+            assert(a);
+            f = gff_open(a, path);
+            if (f && gff_index_chunks(f) >= 0) {
+                w = gpl_world_create(a, 16, 16);
+                assert(w);
+                assert(ds1_charsave_load(f, w, 4) == 4);
+                assert(w->nparty == 4);
+                assert(strcmp(w->party[0].name, "Garn") == 0);
+                assert(strcmp(w->party[1].name, "Aticus") == 0);
+                assert(strcmp(w->party[2].name, "Seneca") == 0);
+                assert(strcmp(w->party[3].name, "Deestan") == 0);
+                assert(w->party[0].object == DS1_PARTY_HANDLE_BASE);
+                assert(w->party[3].object == DS1_PARTY_HANDLE_BASE - 3);
+                assert(w->party[0].hp == 27);
+                assert((w->party[0].combat[2] |
+                        (w->party[0].combat[3] << 8)) == 27);
+                assert(gpl_world_main(w) == &w->party[0]);
+                assert(gpl_world_find_object(w, w->party[0].object) != NULL);
+                assert(ds1_charsave_load(f, NULL, 4) == -1);
+            }
+            engine_arena_destroy(a);
+        }
+    }
+
     /* a live save loads its party */
     {
         const char *dir = getenv("DARKSUN_SAVE");

@@ -36,6 +36,7 @@
 
 #define GAME_ARENA_BYTES (256u * 1024u * 1024u)
 #define SCRATCH_ARENA_BYTES (8u * 1024u * 1024u)
+#define REGION_ARENA_BYTES (128u * 1024u * 1024u)
 #define FRAME_W 320
 #define FRAME_H 200
 #define SCROLL_STEP 2 /* tiles per key press */
@@ -306,6 +307,112 @@ static void dispatch_los(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w)
 }
 
 /* --- arena fight ------------------------------------------------------- */
+
+static int app_region_travel(engine_arena **region_arena,
+                             dsun_region_view **view, gpl_world **world,
+                             gpl_vm *vm, gpl_host *host,
+                             dsun_context_stack *ctx, gpl_ui *gui, ui *u,
+                             engine_platform *plat, const char *datadir,
+                             int *region, int *have_region,
+                             engine_palette *pal, int keep_triggers,
+                             int gate_auto, int32_t destination, int32_t x,
+                             int32_t y)
+{
+    gpl_campaign_state campaign;
+    gff_file *res, *gpl, *obj;
+    engine_arena *next_arena;
+    dsun_region_view *next_view;
+    gpl_world *next_world;
+    gpl_party_member *mainp;
+    gpl_object *mainobj;
+    char path[512];
+    int old_region = *region;
+    int rc;
+
+    if (!*view || !*world || destination <= 0 || destination >= 255)
+        return 0;
+    gpl_world_campaign_save(*world, &campaign);
+    res = (*view)->res;
+    gpl = (*view)->gpl;
+    obj = (*view)->obj;
+    next_arena = engine_arena_create(REGION_ARENA_BYTES);
+    if (!next_arena)
+        return 0;
+    next_view = (dsun_region_view *)engine_arena_alloc(
+        next_arena, sizeof(*next_view), 8);
+    snprintf(path, sizeof(path), "%s/RGN%02X.GFF", datadir,
+             (unsigned)destination);
+    if (!next_view ||
+        region_view_init_shared(next_view, next_arena, path, res, gpl, obj) != 0) {
+        engine_arena_destroy(next_arena);
+        return 0;
+    }
+    next_world = gpl_world_create(next_arena, MAP_W, MAP_H);
+    if (!next_world || region_view_world_fill(next_view, next_world) < 0) {
+        engine_arena_destroy(next_arena);
+        return 0;
+    }
+    gpl_world_campaign_restore(next_world, &campaign);
+    mainp = gpl_world_main(next_world);
+    if (!mainp) {
+        engine_arena_destroy(next_arena);
+        return 0;
+    }
+    mainobj = gpl_world_add_object(next_world, mainp->object, x, y, mainp->type);
+    if (!mainobj) {
+        engine_arena_destroy(next_arena);
+        return 0;
+    }
+
+    gpl_ui_detach(gui);
+    engine_arena_destroy(*region_arena);
+    *region_arena = next_arena;
+    *view = next_view;
+    *world = next_world;
+    *region = (int)destination;
+    APP_WORLD = next_world;
+    gpl_world_host_init(host, next_world);
+    next_world->game = 1;
+    APP_ORIG_REQUEST = host->request;
+    host->request = app_request;
+    APP_ORIG_SERVICE = host->service;
+    host->service = app_service;
+    gpl_vm_trigger_reset(vm, keep_triggers);
+
+    u->depth = 0;
+    u->menu = NULL;
+    u->input = NULL;
+    u->wait = NULL;
+    u->combat = NULL;
+    u->picture = NULL;
+    u->transition = NULL;
+    u->request = NULL;
+    if (APP_CHROME.box)
+        ui_push(u, UI_PANEL_CONSOLE, BAND_X, BAND_Y, BAND_W, BAND_H, NULL);
+    else
+        ui_push(u, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3, FRAME_W,
+                FRAME_H / 3, NULL);
+    gpl_ui_attach(gui, u, vm);
+    gpl_ui_set_gate_auto(gui, gate_auto);
+    APP_UI = gui;
+    dsun_context_init(ctx);
+    dsun_context_enter(ctx, DSUN_CTX_EXPLORATION, -1, 0);
+
+    *have_region = region_view_palette(next_view, 300, pal) == 0;
+    if (*have_region)
+        plat->palette_upload(plat, pal);
+    rc = gpl_vm_run_master(vm, (int32_t)destination);
+    fprintf(stderr, "dsun: travel %d -> %d at (%d,%d): master rc=%d steps=%ld "
+                    "triggers=%d\n",
+            old_region, (int)destination, (int)x, (int)y, rc,
+            gpl_vm_steps(vm), gpl_vm_trigger_count(vm));
+    fprintf(stderr, "dsun: campaign: %d members (main: %s)\n",
+            next_world->nparty, mainp->name);
+    if (rc != 0)
+        return -1;
+    dispatch_area(ctx, vm, (int)x, (int)y);
+    return 1;
+}
 
 static void print_combat_log(gpl_combat *c, int *seen)
 {
@@ -931,7 +1038,7 @@ static void debug_fill(engine_debug *d, const debug_view *v)
 int main(int argc, char **argv)
 {
     engine_platform *plat = NULL;
-    engine_arena *game, *scratch;
+    engine_arena *game, *scratch, *region_mem;
     dsun_region_view *view = NULL;
     gpl_world *world = NULL;
     dsun_context_stack ctx;
@@ -948,6 +1055,8 @@ int main(int argc, char **argv)
     int script_chunk = -1, script_entry = 1;
     int fight = 0, arena_intro_done = 0, combat_log_seen = 0;
     int scriptfight = 0;
+    int new_game = 0;
+    int campaign_triggers = 0;
     int replayed = 0;
     gpl_combat *battle = NULL;
     ui_combat combat_panel;
@@ -1005,6 +1114,8 @@ int main(int argc, char **argv)
             fight = 1;
         else if (strcmp(argv[i], "--scriptfight") == 0)
             scriptfight = 1;
+        else if (strcmp(argv[i], "--new-game") == 0)
+            new_game = 1;
         else if (strcmp(argv[i], "--debug") == 0)
             debug_open = 1;
         else if (strcmp(argv[i], "-x") == 0 && i + 1 < argc) {
@@ -1014,6 +1125,15 @@ int main(int argc, char **argv)
             if (comma)
                 script_entry = (int)strtol(comma + 1, NULL, 0);
         }
+    }
+
+    if (new_game && !scene) {
+        scene = SCENES[0].name;
+        region = SCENES[0].region;
+        scene_x = SCENES[0].entry_x;
+        scene_y = SCENES[0].entry_y;
+        SF.beast[0] = SCENES[0].beast[0];
+        SF.beast[1] = SCENES[0].beast[1];
     }
 
     if (datadir_in[0] == '~') {
@@ -1037,7 +1157,8 @@ int main(int argc, char **argv)
 
     game = engine_arena_create(GAME_ARENA_BYTES);
     scratch = engine_arena_create(SCRATCH_ARENA_BYTES);
-    if (!game || !scratch) {
+    region_mem = engine_arena_create(REGION_ARENA_BYTES);
+    if (!game || !scratch || !region_mem) {
         fprintf(stderr, "arena creation failed\n");
         return 2;
     }
@@ -1046,13 +1167,19 @@ int main(int argc, char **argv)
     /* region */
     {
         char rgnp[512], resp[512], gplp[512], objp[512];
-        view = (dsun_region_view *)engine_arena_alloc(game, sizeof(*view), 8);
+        gff_file *res, *gpl, *obj;
+        view = (dsun_region_view *)engine_arena_alloc(region_mem, sizeof(*view),
+                                                      8);
         snprintf(rgnp, sizeof(rgnp), "%s/RGN%02X.GFF", datadir,
                  (unsigned)region);
         snprintf(resp, sizeof(resp), "%s/RESOURCE.GFF", datadir);
         snprintf(gplp, sizeof(gplp), "%s/GPLDATA.GFF", datadir);
         snprintf(objp, sizeof(objp), "%s/SEGOBJEX.GFF", datadir);
-        if (!view || region_view_init(view, game, rgnp, resp, gplp, objp) != 0) {
+        res = gff_open(game, resp);
+        gpl = gff_open(game, gplp);
+        obj = gff_open(game, objp);
+        if (!view || !res || !gpl || !obj ||
+            region_view_init_shared(view, region_mem, rgnp, res, gpl, obj) != 0) {
             fprintf(stderr, "region load failed; showing test pattern\n");
             view = NULL;
         }
@@ -1061,7 +1188,7 @@ int main(int argc, char **argv)
     /* world: region -> gpl_world (GMAP grid, ETAB objects, party) */
     if (view) {
         int nobjects;
-        world = gpl_world_create(game, MAP_W, MAP_H); /* 128x98 map */
+        world = gpl_world_create(region_mem, MAP_W, MAP_H); /* 128x98 map */
         nobjects = world ? region_view_world_fill(view, world) : -1;
         if (nobjects < 0) {
             fprintf(stderr, "world fill failed\n");
@@ -1074,24 +1201,31 @@ int main(int argc, char **argv)
         }
     }
 
-    /* active party from the save (DARKRUN.GFF); the shipped pre-save file is
-     * a placeholder with no SAVE/5 block, so fall back to a fixed party */
     if (world) {
         char savep[512];
         gff_file *save;
         int nparty = 0;
-        snprintf(savep, sizeof(savep), "%s/DARKRUN.GFF", datadir);
+        snprintf(savep, sizeof(savep), "%s/%s", datadir,
+                 new_game ? "CHARSAVE.GFF" : "DARKRUN.GFF");
         save = gff_open(game, savep);
         if (save && gff_index_chunks(save) >= 0) {
-            nparty = ds1_party_load(save, world);
+            nparty = new_game ? ds1_charsave_load(save, world, 4)
+                              : ds1_party_load(save, world);
             if (nparty < 0)
                 nparty = 0;
         }
-        if (nparty == 0) {
+        if (new_game && nparty != 4) {
+            fprintf(stderr, "dsun: cannot load the default party from %s\n",
+                    savep);
+            return 2;
+        }
+        if (!new_game && nparty == 0) {
             nparty = ds1_party_fixture(world);
             fprintf(stderr, "dsun: no saved party; fixture: %d members\n",
                     nparty);
         }
+        if (new_game)
+            fprintf(stderr, "dsun: new game: %d CHARSAVE templates\n", nparty);
         {
             gpl_party_member *mainp = gpl_world_main(world);
             fprintf(stderr, "dsun: party: %d members (main: %s)\n",
@@ -1271,7 +1405,7 @@ int main(int argc, char **argv)
         APP_WORLD = world;
         vm = gpl_vm_create(game, view->gpl);
         if (vm) {
-            int ntrig;
+            int ntrig = 0;
             gpl_vm_set_host(vm, &host);
             /* a runaway script must not hang the frame loop */
             gpl_vm_set_step_limit(vm, 200000);
@@ -1281,9 +1415,6 @@ int main(int argc, char **argv)
             gpl_vm_set_fight(vm, &SF, app_script_fight);
             if (getenv("DSUN_TRACE")) /* per-instruction VM trace */
                 gpl_vm_set_trace(vm, 1);
-            ntrig = region_view_triggers(view, vm);
-            fprintf(stderr, "dsun: triggers: %d\n",
-                    ntrig < 0 ? 0 : ntrig);
             /* the game's dialogue band: WIND 3007, one stone window across
              * the top with the text set at its recorded inset. No title:
              * engine events go to the debug console's signal log, so this
@@ -1301,6 +1432,23 @@ int main(int argc, char **argv)
                                            !replayed);
             APP_UI = &gui; /* request/service logging is live from here */
             have_vm = 1;
+            if (new_game) {
+                int rc = gpl_vm_run_master(vm, 99);
+                fprintf(stderr, "dsun: master 99: rc=%d steps=%ld\n", rc,
+                        gpl_vm_steps(vm));
+                if (rc == 0) {
+                    campaign_triggers = gpl_vm_trigger_count(vm);
+                    rc = gpl_vm_run_master(vm, view->region_number);
+                }
+                fprintf(stderr, "dsun: master %d: rc=%d steps=%ld\n",
+                        view->region_number, rc, gpl_vm_steps(vm));
+                if (rc != 0)
+                    return 2;
+                ntrig = gpl_vm_trigger_count(vm);
+            } else {
+                ntrig = region_view_triggers(view, vm);
+            }
+            fprintf(stderr, "dsun: triggers: %d\n", ntrig < 0 ? 0 : ntrig);
             /* the opening beat is registered as an idle trigger: fire it once
              * after the MAS triggers are armed (unless -x selected a script) */
             if (script_chunk < 0 && !fight)
@@ -1504,6 +1652,30 @@ int main(int argc, char **argv)
             if (gpl_ui_transition_pending(&gui))
                 gpl_ui_transition_tick(&gui);
         }
+        if (new_game && have_vm && !script_suspended &&
+            dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION &&
+            gui.travel_pending) {
+            int32_t destination, tx, ty;
+            int travel_rc;
+            gpl_ui_take_travel(&gui, &destination, &tx, &ty);
+            active_script = -1;
+            active_entry = 0;
+            battle = NULL;
+            scene = NULL;
+            scene_x = (int)tx;
+            scene_y = (int)ty;
+            arena_intro_done = 0;
+            combat_log_seen = 0;
+            travel_rc = app_region_travel(
+                &region_mem, &view, &world, vm, &host, &ctx, &gui, &ui_ctx,
+                plat, datadir, &region, &have_region, &pal, campaign_triggers,
+                strcmp(backend, "null") == 0 && !replayed, destination, tx, ty);
+            if (travel_rc <= 0) {
+                fprintf(stderr, "dsun: travel to region %d failed\n",
+                        (int)destination);
+                return 2;
+            }
+        }
         {
             /* fixed-step world tick: the backend supplies elapsed ms; a stall
              * is clamped so a slow frame cannot fast-forward the world */
@@ -1599,6 +1771,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "dsun: field reads: %ld\n", field_reads);
     printf("game arena highwater: %zu bytes\n", engine_arena_highwater(game));
     engine_arena_destroy(scratch);
+    engine_arena_destroy(region_mem);
     engine_arena_destroy(game);
     return 0;
 }

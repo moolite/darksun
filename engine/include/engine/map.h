@@ -57,6 +57,9 @@ int region_view_preload(dsun_region_view *v);
 int region_view_init(dsun_region_view *v, engine_arena *arena,
                      const char *region_path, const char *resource_path,
                      const char *gpldata_path, const char *segobjex_path);
+int region_view_init_shared(dsun_region_view *v, engine_arena *arena,
+                            const char *region_path, gff_file *res,
+                            gff_file *gpl, gff_file *obj);
 
 /* Render the 3 layers into an 8-bit paletted frame (fw x fh) with the
  * viewport origin at tile (vx, vy). Caller allocates frame. */

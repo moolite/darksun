@@ -103,6 +103,7 @@ gpl_vm *gpl_vm_create(engine_arena *arena, gff_file *gpldata);
  * the program exits normally (exit gpl / global ret), 1 when the program
  * suspended on getyn (see gpl_vm_supply_yn), -1 on error. */
 int gpl_vm_run(gpl_vm *v, int32_t chunk_id, size_t entry);
+int gpl_vm_run_master(gpl_vm *v, int32_t region_number);
 
 /* Run raw bytecode directly (no GFF chunk needed; local/global subs
  * across chunks require gpl_vm_run with a GPLDATA-backed vm). */
@@ -196,6 +197,7 @@ typedef struct gpl_trigger {
 int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
                              int region_number);
 
+int gpl_vm_trigger_reset(gpl_vm *v, int keep);
 int gpl_vm_trigger_count(const gpl_vm *v);
 const gpl_trigger *gpl_vm_trigger_at(const gpl_vm *v, int i);
 /* Mark a trigger as fired (the app's one-shot dispatch latch; triggers are

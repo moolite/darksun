@@ -92,8 +92,12 @@ int main(void)
     assert(o2->x == 5 && o2->y == 6 && o2->order == GPL_ORDER_NONE);
 
     /* party query, fight, money, inventory transfer */
-    vals[0] = 0x01;
-    assert(h.service(h.ud, 0x34, vals, 1) == 1);
+    vals[0] = 9999;
+    assert(h.service(h.ud, 0x34, vals, 1) == 7);
+    vals[0] = 7;
+    assert(h.service(h.ud, 0x34, vals, 1) == 8);
+    vals[0] = 8;
+    assert(h.service(h.ud, 0x34, vals, 1) == 9999);
     assert(h.service(h.ud, 0x35, vals, 0) == 1 && w->in_combat == 1);
     vals[0] = 100;
     assert(h.service(h.ud, 0x0C, vals, 1) == 100 && w->money == 100);
@@ -271,6 +275,20 @@ int main(void)
     vals[1] = 5;
     vals[2] = 0;
     assert(h.service(h.ud, 0x6F, vals, 3) == 1);
+
+    {
+        gpl_campaign_state state;
+        gpl_world *fresh;
+        gpl_world_campaign_save(w, &state);
+        fresh = gpl_world_create(a, 4, 4);
+        assert(fresh);
+        gpl_world_campaign_restore(fresh, &state);
+        assert(fresh->nparty == w->nparty);
+        assert(fresh->party[0].object == w->party[0].object);
+        assert(fresh->ninv == w->ninv && fresh->money == w->money);
+        assert(fresh->rng == w->rng && fresh->global_word == w->global_word);
+        assert(fresh->nobjects == 0 && fresh->map_filled == 0);
+    }
 
     engine_arena_destroy(a);
     printf("test_gplworld: OK\n");

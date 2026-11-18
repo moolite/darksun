@@ -177,6 +177,14 @@ add_test(NAME replay_branch
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/branch_second.txt
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/branch_pointer.txt)
 
+add_test(NAME new_game
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_new_game.sh
+                 $<TARGET_FILE:dsun>)
+add_test(NAME new_game_travel
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_new_game_travel.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/newgame_travel.txt)
+
 # the arena encounter starts and resolves headlessly
 add_test(NAME fight_scene
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_fight_scene.sh

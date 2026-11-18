@@ -145,6 +145,7 @@ int gpl_ui_console_advance(gpl_ui *b)
         gpl_vm_supply_page(b->vm);
         return 1;
     }
+
     return ui_console_advance(b->console);
 }
 
@@ -183,7 +184,12 @@ static int text_cb(void *ud, unsigned opcode, long style, const char *text,
         break;
     case 0x50: /* print number */
     case 0x2C: /* log */
+        b->style = style; /* the line carries the style of its text */
+        write_filtered(b, text);
+        break;
     case 0x4F: /* print string */
+        if (strcmp(text, "END") == 0 || strcmp(text, "CLOSE") == 0)
+            break;
         b->style = style; /* the line carries the style of its text */
         write_filtered(b, text);
         break;
@@ -273,9 +279,7 @@ static const struct {
     {GPL_UI_GAME_DS1, 4, "REST"},
     {GPL_UI_GAME_DS1, 6, "EFFECT"},
     {GPL_UI_GAME_DS1, 8, "ENCOUNTER"},
-    {GPL_UI_GAME_DS1, 18, "PARTY"},
     {GPL_UI_GAME_DS1, 19, "COMBAT"},
-    {GPL_UI_GAME_DS1, 20, "PARTY"},
     /* DS2 (codes 1..53): rest, encounter, combat, party, inventory,
      * send/elevator move the party (transition). */
     {GPL_UI_GAME_DS2, 1, "REST"},
@@ -482,7 +486,13 @@ static void media_cb(void *ud, unsigned opcode, const long *params,
                       b->media_status);
         return;
     }
-    /* 0x5E tport: a transition card instead of a real screen change */
+    if (nparams >= 4 && params[0] == 32766 && params[1] > 0 &&
+        params[1] < 255) {
+        b->travel_pending = 1;
+        b->travel_region = (int32_t)params[1];
+        b->travel_x = (int32_t)params[2];
+        b->travel_y = (int32_t)params[3];
+    }
     snprintf(label, sizeof(label), "TRAVEL %ld,%ld", params[0],
              nparams > 1 ? params[1] : 0L);
     ui_transition_open(b->u, &b->transition, label, 12);
@@ -766,5 +776,19 @@ int gpl_ui_transition_tick(gpl_ui *b)
                       "tport done");
         ui_transition_close(b->u, &b->transition);
     }
+    return 1;
+}
+
+int gpl_ui_take_travel(gpl_ui *b, int32_t *region, int32_t *x, int32_t *y)
+{
+    if (!b || !b->travel_pending)
+        return 0;
+    if (region)
+        *region = b->travel_region;
+    if (x)
+        *x = b->travel_x;
+    if (y)
+        *y = b->travel_y;
+    b->travel_pending = 0;
     return 1;
 }

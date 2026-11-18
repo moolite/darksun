@@ -26,6 +26,43 @@ static int region_number_from_name(const char *path)
     return (int)strtol(r + 3, NULL, 16);
 }
 
+static int region_view_resolve(dsun_region_view *v, const char *region_path)
+{
+    v->region_number = region_number_from_name(region_path);
+    v->rmap = gff_find(v->rgn, "RMAP", v->region_number);
+    v->gmap = gff_find(v->rgn, "GMAP", v->region_number);
+    v->etab = gff_find(v->rgn, "ETAB", v->region_number);
+    v->mas = gff_find(v->gpl, "MAS ", v->region_number);
+    if (!v->rmap)
+        return -1;
+    if (v->etab) {
+        v->etab_off = v->etab->location;
+        v->etab_len = v->etab->length;
+    }
+    if (res_heap_parse(v->rgn, &v->heap) != 0)
+        return -1;
+    region_view_preload(v);
+    return 0;
+}
+
+int region_view_init_shared(dsun_region_view *v, engine_arena *arena,
+                            const char *region_path, gff_file *res,
+                            gff_file *gpl, gff_file *obj)
+{
+    if (!v || !res || !gpl || !obj)
+        return -1;
+    memset(v, 0, sizeof(*v));
+    v->rgn = gff_open(arena, region_path);
+    v->res = res;
+    v->gpl = gpl;
+    v->obj = obj;
+    if (!v->rgn || gff_index_chunks(v->rgn) < 0 ||
+        gff_index_chunks(v->res) < 0 || gff_index_chunks(v->gpl) < 0 ||
+        gff_index_chunks(v->obj) < 0)
+        return -1;
+    return region_view_resolve(v, region_path);
+}
+
 int region_view_init(dsun_region_view *v, engine_arena *arena,
                      const char *region_path, const char *resource_path,
                      const char *gpldata_path, const char *segobjex_path)
@@ -40,22 +77,7 @@ int region_view_init(dsun_region_view *v, engine_arena *arena,
     if (gff_index_chunks(v->rgn) < 0 || gff_index_chunks(v->res) < 0 ||
         gff_index_chunks(v->gpl) < 0 || gff_index_chunks(v->obj) < 0)
         return -1;
-    v->region_number = region_number_from_name(region_path);
-    v->rmap = gff_find(v->rgn, "RMAP", v->region_number);
-    v->gmap = gff_find(v->rgn, "GMAP", v->region_number);
-    v->etab = gff_find(v->rgn, "ETAB", v->region_number);
-    /* the master script lives in GPLDATA as MAS/<region number> */
-    v->mas = gff_find(v->gpl, "MAS ", v->region_number);
-    if (!v->rmap)
-        return -1;
-    if (v->etab) {
-        v->etab_off = v->etab->location;
-        v->etab_len = v->etab->length;
-    }
-    if (res_heap_parse(v->rgn, &v->heap) != 0)
-        return -1;
-    region_view_preload(v);
-    return 0;
+    return region_view_resolve(v, region_path);
 }
 
 static void blit(uint8_t *frame, int fw, int fh, const res_bitmap *bm,

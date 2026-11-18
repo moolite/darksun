@@ -104,7 +104,25 @@ typedef struct gpl_world {
     int last_apply;
 } gpl_world;
 
+typedef struct gpl_campaign_state {
+    gpl_party_member party[GPL_WORLD_MAX_PARTY];
+    int nparty;
+    gpl_inv_slot inv[GPL_WORLD_MAX_INV];
+    int ninv;
+    uint8_t globals[64];
+    uint32_t global_word;
+    uint8_t state_flags[2];
+    uint8_t chunk_flags[GPL_WORLD_MAX_CHUNK_FLAGS];
+    uint32_t rng;
+    int resting;
+    int encounters;
+    int interaction_mode;
+    long money;
+} gpl_campaign_state;
+
 gpl_world *gpl_world_create(engine_arena *arena, int width, int height);
+void gpl_world_campaign_save(const gpl_world *w, gpl_campaign_state *out);
+void gpl_world_campaign_restore(gpl_world *w, const gpl_campaign_state *state);
 /* Fill `host` with the world operations; host->ud points at the world.
  * The request entry dispatches through gpl_request_ds1/ds2 by world->game. */
 void gpl_world_host_init(gpl_host *host, gpl_world *world);

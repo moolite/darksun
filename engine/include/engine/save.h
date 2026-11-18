@@ -52,6 +52,7 @@ int ds1_party_main_index(gff_file *darkrun);
  * added, 0 when the file has no SAVE/5 block (the placeholder written before
  * the first save), -1 on bad arguments. */
 int ds1_party_load(gff_file *darkrun, gpl_world *w);
+int ds1_charsave_load(gff_file *charsave, gpl_world *w, int max_members);
 
 /* Seed a deterministic four-member party when no save exists (the shipped
  * DARKRUN.GFF is a placeholder before the first save). The records follow

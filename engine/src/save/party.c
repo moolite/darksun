@@ -68,6 +68,24 @@ int ds1_party_main_index(gff_file *darkrun)
     return (idx >= 0 && idx < GPL_WORLD_MAX_PARTY) ? idx : -1;
 }
 
+static int party_add_record(gpl_world *w, const ds1_party_record *r,
+                            const uint8_t *raw, int is_main)
+{
+    gpl_party_member *m;
+    if (is_main && gpl_world_find_object(w, r->id) == NULL &&
+        gpl_world_add_object(w, r->id, 0, 0, 0) == NULL)
+        return 0;
+    m = gpl_world_add_party(w, r->id, 0, 0, r->hp);
+    if (!m)
+        return 0;
+    snprintf(m->name, sizeof(m->name), "%s", r->name);
+    m->ac = r->ac;
+    memcpy(m->stats, r->stats, sizeof(m->stats));
+    memcpy(m->combat, raw, DS1_COMBAT_RECORD_SIZE);
+    m->main = is_main ? 1 : 0;
+    return 1;
+}
+
 int ds1_party_load(gff_file *darkrun, gpl_world *w)
 {
     const gff_chunk *c;
@@ -87,29 +105,13 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
     n = c->length / DS1_COMBAT_RECORD_SIZE;
     for (i = 0; i < n; i++) {
         ds1_party_record r;
-        gpl_party_member *m;
         int is_main;
         if (ds1_party_parse(b + i * DS1_COMBAT_RECORD_SIZE,
                             DS1_COMBAT_RECORD_SIZE, &r) != 1)
             continue;
-        /* Only the main character (SAVE/45, the party-screen selection) gets
-         * a map object outside combat — the party's positions are a combat
-         * concept (gpl_world_combat_place). */
         is_main = r.char_index == main_index;
-        if (is_main && gpl_world_find_object(w, r.id) == NULL &&
-            gpl_world_add_object(w, r.id, 0, 0, 0) == NULL)
+        if (!party_add_record(w, &r, b + i * DS1_COMBAT_RECORD_SIZE, is_main))
             break;
-        m = gpl_world_add_party(w, r.id, 0, 0, r.hp);
-        if (!m)
-            break;
-        snprintf(m->name, sizeof(m->name), "%s", r.name);
-        m->ac = r.ac;
-        memcpy(m->stats, r.stats, sizeof(m->stats));
-        /* keep the raw record: complex operands read party fields through it
-         * (engine's field type 2, wiki/exe/gpl-field-resolver.md) */
-        memcpy(m->combat, b + i * DS1_COMBAT_RECORD_SIZE,
-               DS1_COMBAT_RECORD_SIZE);
-        m->main = is_main ? 1 : 0;
         added++;
     }
     /* the recorded main character may be missing from the combat block (or an
@@ -120,6 +122,40 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
         if (gpl_world_find_object(w, m->object) == NULL)
             gpl_world_add_object(w, m->object, 0, 0, m->type);
         gpl_world_set_main(w, m->object);
+    }
+    return added;
+}
+
+int ds1_charsave_load(gff_file *charsave, gpl_world *w, int max_members)
+{
+    int i, n, added = 0;
+    if (!charsave || !w || max_members < 0)
+        return -1;
+    n = gff_index_chunks(charsave);
+    if (n < 0)
+        return -1;
+    for (i = 0; i < n && added < max_members; i++) {
+        const gff_chunk *c = gff_chunk_at(charsave, i);
+        const uint8_t *b;
+        uint8_t rec[DS1_COMBAT_RECORD_SIZE];
+        ds1_party_record r;
+        if (!c || memcmp(c->kind, "CHAR", 4) != 0 ||
+            c->length < 10 + DS1_COMBAT_RECORD_SIZE)
+            continue;
+        b = gff_file_bytes(charsave) + c->location + 10;
+        memcpy(rec, b, sizeof(rec));
+        wr16(rec + 4, added);
+        wr16(rec + 6, DS1_PARTY_HANDLE_BASE - added);
+        if (ds1_party_parse(rec, sizeof(rec), &r) != 1)
+            continue;
+        {
+            size_t end = strlen(r.name);
+            while (end > 0 && r.name[end - 1] == ' ')
+                r.name[--end] = '\0';
+        }
+        if (!party_add_record(w, &r, rec, added == 0))
+            break;
+        added++;
     }
     return added;
 }

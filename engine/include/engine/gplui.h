@@ -40,6 +40,8 @@ typedef struct gpl_ui {
     ui_picture picture;
     /* media: sound (0x5D), tport (0x5E), music (0x5F) */
     ui_transition transition;
+    int travel_pending;
+    int32_t travel_region, travel_x, travel_y;
     int sound, music; /* last ids, -1 when none */
     char media_status[UI_CONSOLE_MAX_COLS + 1];
     /* request screens (rest/encounter/combat/shop/effect/party/inventory) */
@@ -120,6 +122,7 @@ int gpl_ui_media_sound(const gpl_ui *b);
 int gpl_ui_media_music(const gpl_ui *b);
 int gpl_ui_transition_pending(const gpl_ui *b);
 int gpl_ui_transition_tick(gpl_ui *b);
+int gpl_ui_take_travel(gpl_ui *b, int32_t *region, int32_t *x, int32_t *y);
 
 /* Request screen placeholders. gpl_ui_request_show opens a card titled with
  * the screen kind ("REST", "SHOP", ...), lists the code and arguments, and

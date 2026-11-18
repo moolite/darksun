@@ -79,6 +79,9 @@ struct gpl_vm {
     gpl_vm_gate_fn gate_fn;
     void *gate_ud;
     int suspend_kind;      /* GPL_SUSPEND_*: none/yn/menu/input/wait/page */
+    int yn_nested;
+    int yn_answer_ready;
+    int yn_resume_answer;
     size_t suspend_pc;     /* resume PC after the suspended instruction */
     size_t menu_after;     /* return PC for a suspended menu */
     int menu_n;
@@ -95,7 +98,12 @@ struct gpl_vm {
     unsigned in_opcode;
     const gpl_host *host;
     int trace;
-    struct { int32_t chunk; size_t pc; } stack[MAX_STACK];
+    struct {
+        int32_t chunk;
+        size_t pc;
+        const uint8_t *code;
+        size_t code_len;
+    } stack[MAX_STACK];
     int sp;
     int32_t chunk;
     const uint8_t *code;
@@ -702,7 +710,25 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
         case 0x20: /* bitsnoop */
             result = ((pv[0] & pv[1]) == pv[1]) ? 1 : 0;
             break;
-        case 0x52: { /* rand N: 0..N inclusive */
+        case 0x38: /* getyn inside an enclosing expression */
+            if (v->yn_answer_ready) {
+                result = v->yn_resume_answer;
+                v->yn_answer_ready = 0;
+            } else if (v->yn_fn) {
+                int answer = v->yn_fn(v->yn_ud, (long)v->pc);
+                if (answer < 0) {
+                    v->suspend_kind = GPL_SUSPEND_YN;
+                    v->yn_nested = 1;
+                    v->suspend_pc = v->pc;
+                    result = 0;
+                } else {
+                    result = answer ? 1 : 0;
+                }
+            } else if (v->effect) {
+                v->effect(v->effect_ud, inner, "gpl getyn", (long)v->pc);
+            }
+            break;
+        case 0x52: { /* rand N: 0..N inclusive (Borland LCG) */
             uint32_t r;
             v->rng_seed = v->rng_seed * 0x015A4E35u + 1u;
             r = (v->rng_seed >> 16) & 0x7FFFu;
@@ -711,6 +737,7 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
                          : 0;
             break;
         }
+
         default:
             /* value queries reach the host exactly like their statement
              * forms (get range in chunk 3's fight flow: retval(80) reads
@@ -946,6 +973,8 @@ static size_t exec_menu(gpl_vm *v, const uint8_t *b, size_t len, size_t pc,
             return used;
         }
         v->stack[v->sp].chunk = v->chunk;
+        v->stack[v->sp].code = v->code;
+        v->stack[v->sp].code_len = v->code_len;
         v->stack[v->sp].pc = pc + used; /* menu returns here, LocalSub-style */
         v->sp++;
         *jump = (size_t)targets[pick];
@@ -1153,26 +1182,26 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         return 1;
     }
 
+    if (v->suspend_kind == GPL_SUSPEND_YN && v->yn_nested) {
+        *halt = 2;
+        return p - pc;
+    }
+
     /* fixed-param opcodes: dispatch */
     switch (op) {
     case 0x00: /* gpl zero: stops the run (OpenDS gpl-vm.md §4) */
-    case 0x19: /* global ret */
     case 0x31: /* exit gpl */
         *halt = 1;
         break;
+    case 0x19: /* global ret */
     case 0x15: /* local ret */
         if (v->sp == 0) {
             *halt = 1;
         } else {
             v->sp--;
-            if (!v->gpldata) {
-                *halt = 1;
-                break;
-            }
             v->chunk = v->stack[v->sp].chunk;
-            v->code = gff_file_bytes(v->gpldata) +
-                      gff_find(v->gpldata, "GPL ", v->chunk)->location;
-            v->code_len = gff_find(v->gpldata, "GPL ", v->chunk)->length;
+            v->code = v->stack[v->sp].code;
+            v->code_len = v->stack[v->sp].code_len;
             *jump = v->stack[v->sp].pc;
         }
         break;
@@ -1182,6 +1211,8 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     case 0x13: /* local sub */
         if (v->sp >= MAX_STACK) { *halt = 1; break; }
         v->stack[v->sp].chunk = v->chunk;
+        v->stack[v->sp].code = v->code;
+        v->stack[v->sp].code_len = v->code_len;
         v->stack[v->sp].pc = p;
         v->sp++;
         *jump = (size_t)vals[0];
@@ -1189,6 +1220,8 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     case 0x14: /* global sub: vals[0]=entry in chunk vals[1] */
         if (v->sp >= MAX_STACK) { *halt = 1; break; }
         v->stack[v->sp].chunk = v->chunk;
+        v->stack[v->sp].code = v->code;
+        v->stack[v->sp].code_len = v->code_len;
         v->stack[v->sp].pc = p;
         v->sp++;
         if (v->effect)
@@ -1400,6 +1433,7 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         if (answer < 0) {
             /* modal: stop here; the app answers and resumes the run */
             v->suspend_kind = GPL_SUSPEND_YN;
+            v->yn_nested = 0;
             v->suspend_pc = pc + 1; /* getyn has no operands */
             *halt = 2;
         } else {
@@ -1628,6 +1662,8 @@ int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
     v->sp = 0;
     v->steps = 0;
     v->suspend_kind = GPL_SUSPEND_NONE;
+    v->yn_nested = 0;
+    v->yn_answer_ready = 0;
     v->in_pending = 0;
     return vm_exec(v, entry);
 }
@@ -1643,6 +1679,11 @@ int gpl_vm_supply_yn(gpl_vm *v, int answer)
         return -1;
     v->suspend_kind = GPL_SUSPEND_NONE;
     v->accum = answer ? 1 : 0;
+    if (v->yn_nested) {
+        v->yn_resume_answer = answer ? 1 : 0;
+        v->yn_answer_ready = 1;
+        v->yn_nested = 0;
+    }
     return vm_exec(v, v->suspend_pc);
 }
 
@@ -1656,6 +1697,8 @@ int gpl_vm_supply_menu(gpl_vm *v, int pick)
         if (v->sp >= MAX_STACK)
             return -1;
         v->stack[v->sp].chunk = v->chunk;
+        v->stack[v->sp].code = v->code;
+        v->stack[v->sp].code_len = v->code_len;
         v->stack[v->sp].pc = v->menu_after;
         v->sp++;
         target = (size_t)v->menu_target[pick];
@@ -1686,15 +1729,29 @@ int gpl_vm_supply_page(gpl_vm *v)
     return vm_exec(v, v->suspend_pc);
 }
 
-int gpl_vm_run(gpl_vm *v, int32_t chunk_id, size_t entry)
+static int run_chunk(gpl_vm *v, const char *kind, int32_t chunk_id,
+                     size_t entry)
 {
-    const gff_chunk *c = gff_find(v->gpldata, "GPL ", chunk_id);
+    const gff_chunk *c;
+    if (!v || !v->gpldata)
+        return -1;
+    c = gff_find(v->gpldata, kind, chunk_id);
     if (!c)
         return -1;
     v->chunk = chunk_id;
     v->code = gff_file_bytes(v->gpldata) + c->location;
     v->code_len = c->length;
     return gpl_vm_run_code(v, v->code, v->code_len, entry);
+}
+
+int gpl_vm_run(gpl_vm *v, int32_t chunk_id, size_t entry)
+{
+    return run_chunk(v, "GPL ", chunk_id, entry);
+}
+
+int gpl_vm_run_master(gpl_vm *v, int32_t region_number)
+{
+    return run_chunk(v, "MAS ", region_number, 0);
 }
 
 /* --- triggers (region MAS master script) ---
@@ -1828,6 +1885,14 @@ int gpl_vm_register_triggers(gpl_vm *v, const uint8_t *mas, size_t len,
             registered++;
     }
     return registered;
+}
+
+int gpl_vm_trigger_reset(gpl_vm *v, int keep)
+{
+    if (!v || keep < 0 || keep > v->ntriggers)
+        return -1;
+    v->ntriggers = keep;
+    return keep;
 }
 
 int gpl_vm_trigger_count(const gpl_vm *v)

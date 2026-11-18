@@ -451,6 +451,18 @@ static long w_count_matching(void *ud, long mask)
     return n;
 }
 
+static long w_getparty(void *ud, long previous)
+{
+    gpl_world *w = world_of(ud);
+    int i;
+    if (previous == 9999)
+        return w->nparty > 0 ? w->party[0].object : 9999;
+    for (i = 0; i < w->nparty; i++)
+        if (w->party[i].object == previous)
+            return i + 1 < w->nparty ? w->party[i + 1].object : 9999;
+    return 9999;
+}
+
 static long w_check(void *ud, int32_t object, long a2, long a3)
 {
     gpl_world *w = world_of(ud);
@@ -643,8 +655,8 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
     case 0x3D: /* readorders object */
         o = find_obj(w, (int32_t)p[0]);
         return o ? (long)o->order : 0;
-    case 0x34: /* getparty mask */
-        return w_count_matching(ud, n >= 1 ? p[0] : 0);
+    case 0x34: /* getparty previous -> next member, 9999 starts/ends */
+        return w_getparty(ud, n >= 1 ? p[0] : 9999);
     case 0x09: /* getxy object -> packed (x | y<<8) */
         o = find_obj(w, (int32_t)p[0]);
         return o ? (long)((o->x & 0xff) | ((o->y & 0xff) << 8)) : 0;
@@ -848,6 +860,45 @@ gpl_world *gpl_world_create(engine_arena *arena, int width, int height)
     w->rng = 1;
     w->game = 1;
     return w;
+}
+
+void gpl_world_campaign_save(const gpl_world *w, gpl_campaign_state *out)
+{
+    if (!w || !out)
+        return;
+    memset(out, 0, sizeof(*out));
+    memcpy(out->party, w->party, sizeof(out->party));
+    out->nparty = w->nparty;
+    memcpy(out->inv, w->inv, sizeof(out->inv));
+    out->ninv = w->ninv;
+    memcpy(out->globals, w->globals, sizeof(out->globals));
+    out->global_word = w->global_word;
+    memcpy(out->state_flags, w->state_flags, sizeof(out->state_flags));
+    memcpy(out->chunk_flags, w->chunk_flags, sizeof(out->chunk_flags));
+    out->rng = w->rng;
+    out->resting = w->resting;
+    out->encounters = w->encounters;
+    out->interaction_mode = w->interaction_mode;
+    out->money = w->money;
+}
+
+void gpl_world_campaign_restore(gpl_world *w, const gpl_campaign_state *state)
+{
+    if (!w || !state)
+        return;
+    memcpy(w->party, state->party, sizeof(w->party));
+    w->nparty = state->nparty;
+    memcpy(w->inv, state->inv, sizeof(w->inv));
+    w->ninv = state->ninv;
+    memcpy(w->globals, state->globals, sizeof(w->globals));
+    w->global_word = state->global_word;
+    memcpy(w->state_flags, state->state_flags, sizeof(w->state_flags));
+    memcpy(w->chunk_flags, state->chunk_flags, sizeof(w->chunk_flags));
+    w->rng = state->rng;
+    w->resting = state->resting;
+    w->encounters = state->encounters;
+    w->interaction_mode = state->interaction_mode;
+    w->money = state->money;
 }
 
 void gpl_world_host_init(gpl_host *host, gpl_world *world)

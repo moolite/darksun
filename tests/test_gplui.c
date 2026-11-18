@@ -88,6 +88,14 @@ int main(void)
     assert(ui_signal_at(&u, 2)->code == 0x51);
     assert(ui_signal_at(&u, 3)->code == 0x2c);
 
+    n = gpl_encode_text(0x05, "END", tok, sizeof(tok));
+    assert(run_print(v, code, &o, 0x4f, tok, n, 0) == 0);
+    n = gpl_encode_text(0x05, "CLOSE", tok, sizeof(tok));
+    assert(run_print(v, code, &o, 0x4f, tok, n, 0) == 0);
+    assert(ui_console_lines(p) == 2);
+    assert(gpl_ui_pending(&b)[0] == '\0');
+    assert(ui_signal_count(&u) == 6);
+
     /* multi-line text splits; long lines wrap instead of truncating */
     gpl_ui_write(&b, "a\nb");
     assert(ui_console_lines(p) == 3);
@@ -368,6 +376,9 @@ int main(void)
         uint8_t yn[] = {0x19, 0x38, 0x3e, 0x00, 0x0a, 0x18, 0x8f, 0x07,
                         0x31, 0x00, 0x18, 0x8f, 0x09, 0x31};
         uint8_t wt[] = {0x19, 0x62, 0x8f, 0x05, 0x31};
+        uint8_t nested[] = {0x19, 0x18, 0x8c, 0x38, 0x3e, 0x00, 0x0c,
+                            0x18, 0x8f, 0x07, 0x31, 0x00, 0x18, 0x8f,
+                            0x09, 0x31};
 
         if (!b.installed)
             assert(gpl_ui_attach(&b, &u, v) == p);
@@ -398,6 +409,12 @@ int main(void)
         assert(gpl_ui_yn_key(&b, 'n') == 1);
         assert(gpl_ui_yn_answer(&b) == 0);
         assert(gpl_vm_accum(v) == 9);
+
+        assert(gpl_vm_run_code(v, nested, sizeof(nested), 1) == 1);
+        assert(gpl_ui_yn_pending(&b) == 1);
+        assert(gpl_ui_yn_key(&b, 'y') == 1);
+        assert(gpl_vm_suspended(v) == 0);
+        assert(gpl_vm_accum(v) == 7);
 
         /* wait uses the operand for its countdown (5 frames, not 30) and
          * suspends the script until the countdown finishes */
@@ -560,6 +577,8 @@ int main(void)
         assert(strcmp(gpl_ui_request_screen(GPL_UI_GAME_DS1, 19),
                       "COMBAT") == 0);
         assert(gpl_ui_request_screen(GPL_UI_GAME_DS1, 3) == NULL); /* native */
+        assert(gpl_ui_request_screen(GPL_UI_GAME_DS1, 18) == NULL);
+        assert(gpl_ui_request_screen(GPL_UI_GAME_DS1, 20) == NULL);
         assert(strcmp(gpl_ui_request_screen(GPL_UI_GAME_DS2, 6), "COMBAT") == 0);
         assert(strcmp(gpl_ui_request_screen(GPL_UI_GAME_DS2, 39),
                       "TRANSITION") == 0);
