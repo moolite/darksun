@@ -98,10 +98,12 @@ callback). Nesting is limited to 2 levels as in the original VM.
 Compiled scripts can be lifted to an editable AST and lowered back without a
 source language. `engine/gplast.{c,h}` + `gplast_sexp.c` provide a total
 decompiler (every input byte belongs to exactly one instruction), an
-encoder, and Scheme-style s-expression I/O; `tools/gplast.c` is the CLI.
+encoder, and Scheme-style s-expression I/O; `gplast_basic.c` renders the
+BASIC-like presentation below; `tools/gplast.c` is the CLI.
 
 ```
 gplast dump GPLDATA.GFF 9 > chunk9.sexp         # decompile to s-expressions
+gplast basic GPLDATA.GFF 9                      # BASIC-like listing
 gplast build chunk9.sexp chunk9.bin             # AST -> raw chunk bytes
 gplast extract GPLDATA.GFF 9 chunk9.bin         # raw chunk bytes
 gplast apply GPLDATA.GFF 9 chunk9.sexp out.GFF  # patch a GFF copy
@@ -207,7 +209,8 @@ END SUB
 | GPL opcode | BASIC-like construct |
 |---|---|
 | `0x3E if`, `0x3F else`, `0x67 endif` | `IF ... THEN` / `ELSE` / `END IF` |
-| `0x63 while`, `0x61 wend` | `WHILE ... WEND` |
+| `0x63 while`, `0x64 wend` | `WHILE ... WEND` (both take branch targets:
+  wend jumps back to its `while`; the mnemonic table's 0x61 is `cmpend`) |
 | `0x12 jump` | `GOTO label` |
 | `0x13 local-sub`, `0x15 local-ret` | local `GOSUB` / `RETURN` |
 | `0x14 global-sub`, `0x19 global-ret` | global procedure call / `RETURN` |
@@ -216,6 +219,18 @@ END SUB
 | `0x42..0x44` | `INPUT` string / number / money |
 | `0x48 menu` | `MENU(...)` expression |
 | `0x33 search`, `0x40 setrecord` | record/query helpers |
+
+This presentation is implemented as `gpl_ast_write_basic`
+(`engine/src/gpl/gplast_basic.c`): IF/WHILE take the condition from the
+accumulator loaded immediately before ("?" otherwise), GOTO/GOSUB label
+their targets `Lxxxx` (hex byte offsets, like the disassembler), 0x18
+loads print `ACC = expr`, 0x16 writes print `GFLG[n] = expr`, and
+unmapped shapes render one honest line per instruction (raw bytes kept
+as `REM`), so a listing always covers the whole chunk — including data
+tails the disassembler stops at. Binary operator tokens print infix as
+`opdN` matching `gpldis`; their arithmetic meaning is not established.
+Unit-tested in `tests/test_gplast.c` (`basic_listing`, exact-text
+assertion on a synthetic structured chunk).
 
 The fit is not perfect: the VM is typed (`flag`/`number`/`string` and
 global/local views), has no `FOR`/`NEXT`, arrays or line numbers, and keeps

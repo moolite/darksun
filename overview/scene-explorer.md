@@ -80,14 +80,32 @@ Entry kinds map to preview kinds: `image` (bitmap + palette), `text`
 A standalone explorer shipped first (2026-11-17, `tools/dsexplore.c`): the
 scene's *resources* only — no live state, no engine changes. Headless
 subcommands (`--list`, `--info KIND:ID`, `--export KIND:ID [--palette N]
---out FILE.ppm`) are CI-tested (`explore_tool`); the interactive browser
-(WITH_SDL3) browses the same catalog: Up/Down/PgUp/PgDn select, Left/Right
-change the group filter, +/- zoom (auto-fit per selection), , /. cycle the
-palette, S saves a PPM, and `--shot FILE --select KIND:ID [--palette N]`
-renders one frame headlessly (`SDL_VIDEODRIVER=dummy` is the CI-safe
-choice; the current SDL also renders on Wayland and on Xvfb/X11) for visual
-checks. It picks the session's video driver like the engine — see
-[SDL3 platform](platform-sdl3.md).
+--out FILE.ppm`, and for scripts `--info/--export gpl:N
+[--script-format basic|sexp|disasm]`) are CI-tested (`explore_tool`); the
+interactive browser (WITH_SDL3) browses the same catalog.
+
+The browser is three Miller columns in the art's own 640x400 space:
+**regions | groups+entries | preview** (140/180/320). Column 1 lists every
+`RGN??.GFF` in DATADIR — launching without `--region` starts unloaded on
+the selector, `--region HEX` preloads (the headless paths still default to
+2A). Choosing a region swaps in a staging catalog (`catalog_reload`:
+`catalog_load` memsets its target and must never see the live struct), so
+a failed load leaves the old one intact. Column 2 is a tree: one row per
+group with a right-aligned count, entries indented when expanded
+(`+`/`-`, Left/Right collapse/expand); the preview target follows the
+cursor onto entry rows. Column 3 shows the image preview or — for `GPL `
+selections — the script listing (`v` cycles basic → sexp → disasm; sexp is
+byte-equal to `gplast dump`, disasm to `gpldis`). Keys: `h/l` column
+focus, `j/k` (and arrows, PgUp/PgDn) move, `g/G` ends, Ctrl-d/u half
+pages, `y`/`Enter` select + advance (toggles a group row), `Esc` backs one
+column, `q`/Shift+Q quit, `+/-` zoom (auto-fit per selection), `,/.` cycle
+the palette, `S` saves the image as PPM or the listing verbatim. Clicks
+set focus; the wheel scrolls the focused column. `--shot FILE
+[--select KIND:ID] [--palette N]` renders one settled frame headlessly
+(`SDL_VIDEODRIVER=dummy` is the CI-safe choice; the current SDL also
+renders on Wayland and on Xvfb/X11) — without `--region` it is the
+selector view. Key injection for behaviour checks: Xvfb + XTEST (see
+[SDL3 platform](platform-sdl3.md)).
 
 The browser's UI is hand-rolled SDL3, *not* Nuklear (Nuklear is only the F1
 console's backend, `platform/sdl3/nuklear_debug.c`). Its layout space is
@@ -99,12 +117,14 @@ click targets are the same rectangles. The glyph atlas bakes codes 32..95
 into a 64x4 cell grid: allocate all cells, size the surface
 `cell_w x (cell_h * rows)` and scale it `NEAREST`. Missing the full grid
 makes the glyph rows past the allocation read heap (the "garbled font" bug).
-One `browser_draw` serves both `--shot` and the interactive loop; the
-selection and its preview are settled before the first frame.
+`atlas_text` uppercases automatically, so listings draw as caps while
+exports keep the exact bytes. One `browser_draw` serves both `--shot` and
+the interactive loop; the selection and its preview are settled before the
+first frame.
 
 Catalog for RGN2A: 230 tiles, 9 walls, 2417 object BMPs, 2773 sprites,
-105 RESOURCE BMPs, 292 ICONs, 112 portraits, 48 palettes (the region arm,
-GPLDATA `PAL `, RESOURCE `CPAL`).
+105 RESOURCE BMPs, 292 ICONs, 112 portraits, 217 GPL scripts, 48 palettes
+(the region arm, GPLDATA `PAL `, RESOURCE `CPAL`).
 
 The in-frame/Nuklear milestones below fold into the F1 plan and stay
 deferred until the live-state tabs are wanted again.
