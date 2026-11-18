@@ -215,7 +215,7 @@ The rest helper also prints through `0x4d0:0x2a`: DGROUP `0x2524` and
 | 11 | GMAP AND-NOT 0x40 | `0x58:0x83` | confirmed |
 | 12 | GMAP OR 0x80 | branch to `0x10` body with mask 0x80 | confirmed |
 | 13 | GMAP AND-NOT 0x80 | branch to `0x11` body with mask 0x80 | confirmed |
-| 14 | interact with current object | `0xfe9`: far `0x5c8:0x39`, current object 0x369, coords, helper `0x11c5` | provisional |
+| 14 | arena bout | handler `0xfe9` closes text windows, clones `OJFF` 296 (Celgor, field 1, allegiance 1, Dex/AC buffs), 171 (rampager) and two 269 sligs near the active member, sets party allegiance 4, centers the view on Celgor and enters combat; returns when the bout ends | confirmed (OpenDS VM/RE capture, used by `GPL2@1`) |
 | 15 | force walk mode | stores immediate 1 to DGROUP 0x4c25/0x11b8 (interaction mode; docs exploration-flow) and runs the mode router | confirmed |
 | 16 | MEL music branch selector | `0x530:0xa2` = ovr15 entry 4009 caches P2 in `0xd9a`; resident `0x3b5a0` validates branch `1..0x22` against the per-song branch-count table DGROUP `0x1675` (stride 3) and updates the MEL branch state. Resolved handler file **`0x62fd9`** (ovr15 entry `0xfa9`, payload base `0x62030`); boot trace loads it at segment `0x62c3`. **Live-confirmed** (overlay 15 at `0x6276`): called `6276:0FA9` with P2=`0x11`, guard `0x1162`=`1`; the handler read P2 at `[bp+6]`, wrote `0xD9A`=`0x11` and returned to the caller | confirmed |
 | 17 | place object | requires object<0; coords<<4; ovr41+`0xe2e` (camera window check) | confirmed |

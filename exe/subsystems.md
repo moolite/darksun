@@ -64,6 +64,14 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
 - **Masters and party iteration**: `gpl_vm_run_master` executes `MAS/<region>`
   rather than merely scanning its triggers. `getparty(previous)` returns the
   next party handle, with `9999` as both the start and end sentinel.
+- **Engine cells**: `GNAM[32..36]` are mode/x/y/aux/region, `37..40` and
+  `43..44` the six current/event/query/OTHER object registers, `41` the game
+  clock and `42` party money. `GETXY`, `GETPARTY` and `SETOTHER` write the
+  corresponding cells; trigger dispatch fills actor/event/position context.
+- **Host suspension**: a request/service callback can call
+  `gpl_vm_request_suspend`; the VM stops after the instruction and resumes via
+  `gpl_vm_supply_host`. `REQUEST 14` uses this to run the arena bout without
+  ending the script synchronously inside the callback.
 - Game-side opcodes still dispatch to the effects callback.
 
 Engine state is supplied through `gpl_host` (`engine/include/engine/gplhost.h`):

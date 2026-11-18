@@ -47,7 +47,7 @@ in `GPL 2` (PC `0x2599`); the current resolver leaves it blank.
 
 ## Status (2026-11-18)
 
-The slice is implemented and covered by headless tests (34/34 in `ctest`):
+The slice is implemented and covered by headless tests (36/36 in `ctest`):
 
 ```
 build/dsun -p null --scene arena                     # scene + opening intro
@@ -85,6 +85,19 @@ idle event launch `GPL2@1`. The two masters and the party loop leave **45
 triggers** armed. `new_game` pins this sequence and the opening transcript,
 including “Do not worry, Garn.”
 
+The opening now continues through the actual arena sequence. `GPL2@1` calls
+`REQUEST 14` with the event object (`GNAM[39]` = `-2059`); the request is a
+host-suspended arena bout. The app stages Celgor (`OJFF` 296), the rampager
+(`171`) and two sligs (`269`), pans the camera toward Celgor, runs the bout
+with the combat loop, then resumes the script at the request with the result.
+The final “Gladiators: Step forward” page follows.
+
+No-orders dispatch is no longer one-shot: while exploration is quiescent, the
+fixed tick runs a ready creature script roughly once per second. That next
+`GPL2` state performs `REQUEST 5, -2059` plus the two cell-unblock requests,
+opening the arena gate. `new_game` drives the full opening, bout and gate with
+`tests/scenes/arena_auto.txt`.
+
 This is a defined modern default-party path, **not yet a trace of the original
 menu/cinematic caller**. The original New Game menu selection and initial
 coordinate have not been runtime-confirmed; character creation and cinematics
@@ -106,6 +119,12 @@ Yes to the slave-pens prompt, travel **42 -> 41 at (79,65)**, execute `MAS41`
 survives. Its direct `-x 3,1716` entry deliberately skips earlier story flags;
 the arrival handler's additional `GFLG[22]` text path is therefore not expected
 in that test.
+
+Engine-provided `GNAM` cells are now real: 32–36 are mode/x/y/aux/region,
+37–40 and 43–44 are the six current/event/query/OTHER object registers, 41 is
+the game clock and 42 is party money. `GETXY`, `GETPARTY` and `SETOTHER`
+update the corresponding cells; trigger startup fills actor/event/region
+context. `REQUEST 14` reports object `-2059`, pinned in `arena.golden`.
 
 VM corrections required by the real masters: `global ret` unwinds a caller and
 preserves its actual MAS/GPL code pointer; `getparty(previous)` iterates party
