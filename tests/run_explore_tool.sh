@@ -120,6 +120,28 @@ if ! head -2 "$txt" | grep -q "^END$"; then
     exit 1
 fi
 
-rm -f "$out" "$out2" "$txt" "$txt".1 "$txt".2 "$txt".3
+# layout shots: the unloaded selector and a script listing preview run
+# under the dummy video driver (no display needed in CI)
+sh1="${TMPDIR:-/tmp}/dsexplore-sel.bmp"
+sh2="${TMPDIR:-/tmp}/dsexplore-gpl.bmp"
+SDL_VIDEODRIVER=dummy ENGINE_SDL_HIDDEN=1 "$app" "$dir" --shot "$sh1" >/dev/null || {
+    echo "explore_tool: FAIL (selector shot)"
+    exit 1
+}
+if [ ! -s "$sh1" ]; then
+    echo "explore_tool: FAIL (selector shot empty)"
+    exit 1
+fi
+SDL_VIDEODRIVER=dummy ENGINE_SDL_HIDDEN=1 "$app" "$dir" --shot "$sh2" \
+    --region 2A --select gpl:9 >/dev/null || {
+    echo "explore_tool: FAIL (gpl preview shot)"
+    exit 1
+}
+if [ ! -s "$sh2" ]; then
+    echo "explore_tool: FAIL (gpl preview shot empty)"
+    exit 1
+fi
+
+rm -f "$out" "$out2" "$txt" "$txt".1 "$txt".2 "$txt".3 "$sh1" "$sh2"
 echo "explore_tool: OK"
 exit 0

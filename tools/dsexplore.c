@@ -96,6 +96,8 @@ static int pal_load(const catalog *c, const pal_entry *pe, engine_palette *out)
 {
     switch (pe->source) {
     case PAL_REGION:
+        if (c->region < 0)
+            return -1;
         return region_view_palette(&c->view, -1, out) == 0 ? 0 : -1;
     case PAL_GPL:
         return res_palette_load_id(c->gpl, c->gpl, "PAL", pe->id, out);
@@ -138,40 +140,44 @@ static void build_catalog(catalog *c)
     int i;
     char name[56];
 
-    for (i = 0; i < c->view.ntile; i++) {
-        if (!c->view.tile_ok[i])
-            continue;
-        snprintf(name, sizeof(name), "tile %d %dx%d", i, c->view.tiles[i].w,
-                 c->view.tiles[i].h);
-        push_entry(c, GRP_TILE, i, c->view.tiles[i].w, c->view.tiles[i].h,
-                   name);
-    }
-    for (i = 0; i < c->view.nwall; i++) {
-        if (!c->view.wall_ok[i])
-            continue;
-        snprintf(name, sizeof(name), "wall %d %dx%d", i, c->view.walls[i].w,
-                 c->view.walls[i].h);
-        push_entry(c, GRP_WALL, i, c->view.walls[i].w, c->view.walls[i].h,
-                   name);
-    }
-    for (i = 0; i < c->view.nbmp; i++) {
-        if (!c->view.bmps[i].ok)
-            continue;
-        snprintf(name, sizeof(name), "objbmp %d %dx%d", i,
-                 c->view.bmps[i].bm.w, c->view.bmps[i].bm.h);
-        push_entry(c, GRP_OBJBMP, i, c->view.bmps[i].bm.w,
-                   c->view.bmps[i].bm.h, name);
-    }
-    for (i = 0; (int32_t)i <= c->view.max_sprite; i++) {
-        const dsun_sprite_asset *s = &c->view.sprites[i];
-        if (!s->ok || s->bmp < 0 || s->bmp >= c->view.nbmp ||
-            !c->view.bmps[s->bmp].ok)
-            continue;
-        snprintf(name, sizeof(name), "sprite %d -> objbmp %d %dx%d", i,
-                 s->bmp, c->view.bmps[s->bmp].bm.w,
-                 c->view.bmps[s->bmp].bm.h);
-        push_entry(c, GRP_SPRITE, i, c->view.bmps[s->bmp].bm.w,
-                   c->view.bmps[s->bmp].bm.h, name);
+    /* the region-dependent groups exist once a region is loaded; an
+     * unloaded view is uninitialized and its arrays are NULL */
+    if (c->region >= 0) {
+        for (i = 0; i < c->view.ntile; i++) {
+            if (!c->view.tile_ok[i])
+                continue;
+            snprintf(name, sizeof(name), "tile %d %dx%d", i,
+                     c->view.tiles[i].w, c->view.tiles[i].h);
+            push_entry(c, GRP_TILE, i, c->view.tiles[i].w,
+                       c->view.tiles[i].h, name);
+        }
+        for (i = 0; i < c->view.nwall; i++) {
+            if (!c->view.wall_ok[i])
+                continue;
+            snprintf(name, sizeof(name), "wall %d %dx%d", i,
+                     c->view.walls[i].w, c->view.walls[i].h);
+            push_entry(c, GRP_WALL, i, c->view.walls[i].w,
+                       c->view.walls[i].h, name);
+        }
+        for (i = 0; i < c->view.nbmp; i++) {
+            if (!c->view.bmps[i].ok)
+                continue;
+            snprintf(name, sizeof(name), "objbmp %d %dx%d", i,
+                     c->view.bmps[i].bm.w, c->view.bmps[i].bm.h);
+            push_entry(c, GRP_OBJBMP, i, c->view.bmps[i].bm.w,
+                       c->view.bmps[i].bm.h, name);
+        }
+        for (i = 0; (int32_t)i <= c->view.max_sprite; i++) {
+            const dsun_sprite_asset *s = &c->view.sprites[i];
+            if (!s->ok || s->bmp < 0 || s->bmp >= c->view.nbmp ||
+                !c->view.bmps[s->bmp].ok)
+                continue;
+            snprintf(name, sizeof(name), "sprite %d -> objbmp %d %dx%d", i,
+                     s->bmp, c->view.bmps[s->bmp].bm.w,
+                     c->view.bmps[s->bmp].bm.h);
+            push_entry(c, GRP_SPRITE, i, c->view.bmps[s->bmp].bm.w,
+                       c->view.bmps[s->bmp].bm.h, name);
+        }
     }
     for (i = 0; i < (int)(sizeof(RES_KINDS) / sizeof(RES_KINDS[0])); i++) {
         int k, n = gff_chunk_count(c->res);
@@ -197,14 +203,17 @@ static void build_catalog(catalog *c)
             }
         }
     }
-    /* palettes: the region arm, GPLDATA PAL ids, RESOURCE CPAL ids */
+    /* palettes: the region arm (needs a region), GPLDATA PAL ids,
+     * RESOURCE CPAL ids */
     c->npals = 0;
     c->pals = (pal_entry *)realloc(c->pals, sizeof(*c->pals) * 8);
-    c->pals[c->npals].id = -1;
-    c->pals[c->npals].source = PAL_REGION;
-    snprintf(c->pals[c->npals].name, sizeof(c->pals[0].name),
-             "region PAL (auto)");
-    c->npals++;
+    if (c->region >= 0) {
+        c->pals[c->npals].id = -1;
+        c->pals[c->npals].source = PAL_REGION;
+        snprintf(c->pals[c->npals].name, sizeof(c->pals[0].name),
+                 "region PAL (auto)");
+        c->npals++;
+    }
     {
         int k, n = gff_chunk_count(c->gpl);
         for (k = 0; k < n; k++) {
@@ -587,7 +596,8 @@ static int catalog_load(catalog *c, const char *datadir, int region)
         fprintf(stderr, "dsexplore: RESOURCE/GPLDATA failed to open\n");
         return -1;
     }
-    if (region_view_init(&c->view, c->arena, c->rgn_path, c->res_path,
+    if (region >= 0 &&
+        region_view_init(&c->view, c->arena, c->rgn_path, c->res_path,
                          c->gpl_path, c->obj_path) != 0) {
         fprintf(stderr, "dsexplore: region %02X failed to load\n",
                 (unsigned)region);
@@ -608,7 +618,8 @@ static void catalog_free(catalog *c)
 
 static void usage(void)
 {
-    printf("usage: dsexplore DATADIR [--region HEX] [--list]\n"
+    printf("usage: dsexplore DATADIR [--region HEX (default: selector)]\n"
+           "              [--list]\n"
            "              [--info KIND:ID] [--export KIND:ID]\n"
            "              [--palette N] [--out FILE]\n"
            "              [--script-format basic|sexp|disasm]\n");
@@ -1188,8 +1199,11 @@ static void browser_draw(ui_sdl *b, catalog *c, bstate *st)
     /* focused column: a brighter strip under the top bar */
     fill(b, col_x[st->focus], BAR_H - 3, col_w[st->focus], 3, 96, 96, 132);
     atlas_text(b, 6, 6, "dsexplore", 1);
-    snprintf(line, sizeof(line), "pal: %s   zoom %dx", c->pals[st->pal].name,
-             st->zoom);
+    if (c->npals > 0)
+        snprintf(line, sizeof(line), "pal: %s   zoom %dx",
+                 c->pals[st->pal].name, st->zoom);
+    else
+        snprintf(line, sizeof(line), "pick a region   zoom %dx", st->zoom);
     {
         int pal_x = UI_W - 6 - atlas_width(b, line);
         /* right-aligned palette/zoom; the data path fills the leftover,
@@ -1309,7 +1323,7 @@ static int browser_run(catalog *c, const char *shot_path,
     st.zoom = 2;
     st.shown_id = -1;
     st.shown_pal = -1;
-    st.focus = FOCUS_LIST;
+    st.focus = c->region >= 0 ? FOCUS_LIST : FOCUS_SRC;
     st.loaded = -1;
     st.nregions = regions_scan(c->datadir, &st.regions);
     for (i = 0; i < st.nregions; i++)
@@ -1371,7 +1385,7 @@ static int browser_run(catalog *c, const char *shot_path,
                               dsun_font_bitty_len) == 0;
     if (atlas_build(&b) != 0)
         fprintf(stderr, "dsexplore: font atlas failed; no text\n");
-    if (pal_load(c, &c->pals[st.pal], &pal) != 0)
+    if (c->npals > 0 && pal_load(c, &c->pals[st.pal], &pal) != 0)
         return 2;
     rows = pane_h / ROW_H;
     /* optional start selection/palette from the command line */
@@ -1395,6 +1409,11 @@ static int browser_run(catalog *c, const char *shot_path,
             st.expanded[st.group] = 1;
             st.tsel = tree_row_of(c, &st, st.group, st.sel);
         }
+    }
+    if (c->npals == 0) {
+        /* unloaded: the tree is empty until a region is chosen */
+        st.expanded[GRP_TILE] = 0;
+        st.tsel = 0;
     }
     if (pal_id >= 0)
         for (i = 0; i < c->npals; i++)
@@ -1755,13 +1774,15 @@ int main(int argc, char **argv)
     const char *export_spec = NULL, *out_path = NULL, *info_spec = NULL;
     const char *fmt_name = NULL;
     int32_t pal_id = -1;
-    int region = 0x2A, list = 0, i, headless = 0, rc, fmt = GPL_FMT_BASIC;
+    int region = 0x2A, region_given = 0, list = 0, i, headless = 0, rc,
+        fmt = GPL_FMT_BASIC;
     const char *shot_path = NULL, *select_spec = NULL;
 
     for (i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--region") == 0 && i + 1 < argc)
+        if (strcmp(argv[i], "--region") == 0 && i + 1 < argc) {
             region = (int)strtol(argv[++i], NULL, 16);
-        else if (strcmp(argv[i], "--list") == 0)
+            region_given = 1;
+        } else if (strcmp(argv[i], "--list") == 0)
             list = 1;
         else if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc)
             shot_path = argv[++i];
@@ -1794,10 +1815,17 @@ int main(int argc, char **argv)
         usage();
         return 2;
     }
+    /* the interactive browser and the layout shots may start unloaded
+     * (region selector first); the other headless paths need a region
+     * for the catalog */
+    if (list || info_spec || export_spec)
+        headless = 1;
+    else if (!region_given)
+        region = -1;
+    if (shot_path)
+        headless = 1;
     if (catalog_load(&c, datadir, region) != 0)
         return 2;
-    if (list || info_spec || export_spec || shot_path)
-        headless = 1;
     if (!headless) {
         int rc2 = browser_run(&c, NULL, select_spec, pal_id);
         catalog_free(&c);
