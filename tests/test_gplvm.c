@@ -75,6 +75,17 @@ static int on_yn(void *ud, long pc)
     return yn_answer;
 }
 
+static long wait_order;
+
+static long wait_order_service(void *ud, unsigned opcode, const long *params,
+                               int nparams)
+{
+    (void)ud;
+    if (opcode == 0x3D && nparams >= 1 && params[0] == 3738)
+        return wait_order;
+    return 0;
+}
+
 static int on_input(void *ud, unsigned opcode, char *out, size_t cap,
                     long pc)
 {
@@ -902,7 +913,7 @@ int main(void)
         /* getyn; if accum==0 jump to the "no" path (accum 9, else 7) */
         uint8_t yn[] = {0x19, 0x38, 0x3e, 0x00, 0x0a, 0x18, 0x8f, 0x07,
                         0x31, 0x00, 0x18, 0x8f, 0x09, 0x31};
-        uint8_t wt[] = {0x19, 0x62, 0x8f, 0x05, 0x31};
+        uint8_t wt[] = {0x19, 0x62, 0x90, 0x0e, 0x9a, 0x31}; /* wait 3738 */
 
         gpl_vm_set_yn(v, NULL, on_yn);
 
@@ -931,20 +942,34 @@ int main(void)
         assert(gpl_vm_accum(v) == 7);
         assert(gpl_vm_supply_yn(v, 0) == -1); /* nothing suspended */
 
-        /* wait yields for the operand's engine ticks and never opens UI */
-        assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 1);
-        assert(gpl_vm_suspended(v) == 1);
-        assert(gpl_vm_wait_pending(v) == 1);
-        assert(gpl_vm_wait_ticks(v) == 5);
+        /* wait hands the pass to the operand object's AI/order: it yields
+         * while readorders(3738) is nonzero and resumes once it clears */
         {
-            int guard = 0;
-            while (gpl_vm_wait_pending(v) && guard++ < 1000)
-                assert(gpl_vm_tick_wait(v) >= 0);
-            assert(guard == 5);
+            gpl_host host;
+            memset(&host, 0, sizeof(host));
+            host.service = wait_order_service;
+            gpl_vm_set_host(v, &host);
+            wait_order = 1;
+            assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 1);
+            assert(gpl_vm_suspended(v) == 1);
+            assert(gpl_vm_wait_pending(v) == 1);
+            assert(gpl_vm_wait_ticks(v) == 0);
+            assert(gpl_vm_tick_wait(v) == 1); /* object still moving */
+            assert(gpl_vm_wait_ticks(v) == 1);
+            assert(gpl_vm_tick_wait(v) == 1);
+            assert(gpl_vm_wait_ticks(v) == 2);
+            wait_order = 0; /* arrived: the order cleared */
+            assert(gpl_vm_tick_wait(v) == 0);
+            assert(gpl_vm_suspended(v) == 0);
+            gpl_vm_set_host(v, NULL);
+
+            /* with no host there is nothing to wait on: one pass */
+            assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 1);
+            assert(gpl_vm_wait_pending(v) == 1);
+            assert(gpl_vm_tick_wait(v) == 0);
+            assert(gpl_vm_suspended(v) == 0);
+            assert(gpl_vm_tick_wait(v) == -1); /* nothing waiting */
         }
-        assert(gpl_vm_wait_ticks(v) == 0);
-        assert(gpl_vm_suspended(v) == 0);
-        assert(gpl_vm_tick_wait(v) == -1); /* nothing waiting */
 
         gpl_vm_set_yn(v, NULL, NULL);
     }

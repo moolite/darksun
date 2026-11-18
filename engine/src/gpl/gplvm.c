@@ -90,7 +90,8 @@ struct gpl_vm {
     int menu_n;
     int menu_target[24];
     uint8_t menu_enabled[24];
-    long wait_ticks;
+    long wait_ticks;      /* engine ticks spent waiting (safety cap) */
+    int32_t wait_object;  /* AI/order target the script waits on */
     /* Deferred input (0x42..0x44): remembered sink, written by
      * gpl_vm_supply_input once the UI has the value. */
     int in_pending;
@@ -1469,11 +1470,13 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         }
         break;
     }
-    case 0x62: /* wait N: yield the script for N engine ticks (an order/AI
-                * schedule delay in the original, not a UI pause) */
+    case 0x62: /* wait X: hand the pass to object X's AI/order and yield.
+                * The original decrements a pass counter and calls the AI
+                * when it goes negative; the operand names the object. */
         if (v->effect)
             v->effect(v->effect_ud, op, "gpl wait", (long)pc);
-        v->wait_ticks = vals[0] > 0 ? vals[0] : 0;
+        v->wait_object = (int32_t)vals[0];
+        v->wait_ticks = 0;
         v->suspend_kind = GPL_SUSPEND_WAIT;
         v->suspend_pc = p; /* the operand was consumed above */
         *halt = 2;
@@ -1794,12 +1797,18 @@ long gpl_vm_wait_ticks(const gpl_vm *v)
 
 int gpl_vm_tick_wait(gpl_vm *v)
 {
+    /* Wait on the referenced object's AI/order: the script resumes once the
+     * object has no order left (arrived/stopped), with one scheduler pass as
+     * the minimum. Unknown objects move on immediately; a long cap keeps a
+     * stuck order from hanging the script. */
     if (!v || v->suspend_kind != GPL_SUSPEND_WAIT)
         return -1;
-    if (v->wait_ticks > 0) {
-        v->wait_ticks--;
-        if (v->wait_ticks > 0)
-            return 1;
+    v->wait_ticks++;
+    if (v->wait_object != 0 && v->wait_ticks < 600 && v->host &&
+        v->host->service) {
+        long param = v->wait_object;
+        if (v->host->service(v->host->ud, 0x3D, &param, 1) != 0)
+            return 1; /* still moving */
     }
     v->suspend_kind = GPL_SUSPEND_NONE;
     return vm_exec(v, v->suspend_pc);

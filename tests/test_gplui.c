@@ -431,19 +431,14 @@ int main(void)
         assert(gpl_vm_suspended(v) == 0);
         assert(gpl_vm_accum(v) == 7);
 
-        /* wait yields for the operand's engine ticks (5, not 30); no UI
-         * panel opens and the script resumes on the fifth tick */
+        /* wait hands the pass to the operand object's order; with no world
+         * host it yields one engine tick and opens no UI panel */
         assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 1);
         assert(gpl_vm_suspended(v) == 1);
         assert(gpl_vm_wait_pending(v) == 1);
-        assert(gpl_vm_wait_ticks(v) == 5);
+        assert(gpl_vm_wait_ticks(v) == 0);
         assert(u.wait == NULL);
-        {
-            int guard = 0;
-            while (gpl_vm_wait_pending(v) && guard++ < 1000)
-                assert(gpl_vm_tick_wait(v) >= 0);
-            assert(guard == 5);
-        }
+        assert(gpl_vm_tick_wait(v) == 0);
         assert(gpl_vm_suspended(v) == 0);
         assert(u.wait == NULL);
     }

@@ -146,11 +146,12 @@ int gpl_vm_supply_page(gpl_vm *v);
  * (0 exit, 1 suspended again, -1 error). */
 int gpl_vm_supply_menu(gpl_vm *v, int pick);
 
-/* wait (0x62): the script yields for as many engine ticks as the operand
- * says. The original decrements a per-object pass counter and calls the
- * object's AI once it goes negative (a schedule delay, not a UI pause).
- * gpl_vm_tick_wait advances the countdown once per fixed world tick;
- * gpl_vm_wait_ticks reports the remaining ticks. */
+/* wait (0x62): the script hands the pass to the operand object's AI/order
+ * and yields. The original decrements a pass counter and calls the AI once
+ * it goes negative (a schedule delay, not a UI pause); the corpus operands
+ * are object handles (GNAM[38], -12, 3738, ...). gpl_vm_tick_wait runs once
+ * per fixed world tick and resumes when the object's order clears (one pass
+ * minimum, 600 ticks cap); gpl_vm_wait_ticks reports elapsed ticks. */
 int gpl_vm_wait_pending(const gpl_vm *v);
 long gpl_vm_wait_ticks(const gpl_vm *v);
 /* One engine tick. Returns 0 when the script ran to completion, 1 while the
