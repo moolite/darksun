@@ -69,6 +69,11 @@ const char *gpl_opcode_name(unsigned op)
                                                          : NULL;
 }
 
+const char *gpl_var_name(unsigned tag)
+{
+    return tag >= 1 && tag <= 14 ? VARNAMES[tag - 1] : NULL;
+}
+
 int gpl_param_kind(unsigned op)
 {
     if (op >= sizeof(PARAMS) / sizeof(PARAMS[0]))

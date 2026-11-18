@@ -431,6 +431,93 @@ static int corpus_roundtrip(void)
     return 0;
 }
 
+/* Structured shapes for the BASIC-like listing: nested IF/ELSE/END IF,
+ * WHILE/WEND, a variable write, GOSUB/GOTO with labels and a packed
+ * string (marker 1, INTRODUCE: no payload). Branch targets are absolute
+ * byte offsets, as the game encodes them (u14 big-endian). */
+static const uint8_t BASIC_SYNTH[] = {
+    0x19,                                     /*  0: END */
+    0x18, 0x8f, 0x01,                         /*  1: ACC = 1 */
+    0x3e, 0x00, 0x10,                         /*  4: IF -> 16 */
+    0x22, 0x8f, 0x05, 0x8f, 0x00, 0x8f, 0x00,
+    0x8f, 0x00,                               /*  7: REQUEST 5, 0, 0, 0 */
+    0x3f, 0x00, 0x13,                         /* 16: ELSE -> 19 */
+    0x51,                                     /* 19: PRINTNL */
+    0x67,                                     /* 20: END IF */
+    0x18, 0x8f, 0x02,                         /* 21: ACC = 2 */
+    0x3e, 0x00, 0x20,                         /* 24: IF -> 32 */
+    0x4f, 0x00, 0x73, 0x92, 0x01,             /* 27: PRINT 115, str(marker 1) */
+    0x3f, 0x00, 0x23,                         /* 32: ELSE -> 35 */
+    0x51,                                     /* 35: PRINTNL */
+    0x67,                                     /* 36: END IF */
+    0x18, 0x8f, 0x03,                         /* 37: ACC = 3 */
+    0x63, 0x00, 0x2b,                         /* 40: WHILE -> 43 */
+    0x18, 0x8f, 0x04,                         /* 43: ACC = 4 */
+    0x64, 0x00, 0x28,                         /* 46: WEND -> 40 */
+    0x16, 0x8f, 0x05, 0x8d, 0x2d,             /* 49: GFLG[45] = 5 (hi) */
+    0x13, 0x00, 0x3c,                         /* 54: GOSUB -> 60 */
+    0x12, 0x00, 0x3d,                         /* 57: GOTO -> 61 */
+    0x15,                                     /* 60: RETURN */
+    0x19,                                     /* 61: END */
+};
+
+#define BASIC_SYNTH_LEN (sizeof(BASIC_SYNTH))
+
+static const char BASIC_EXPECTED[] =
+    "END\n"
+    "ACC = 1\n"
+    "IF 1 THEN\n"
+    "  REQUEST 5, 0, 0, 0\n"
+    "ELSE\n"
+    "  PRINTNL\n"
+    "END IF\n"
+    "ACC = 2\n"
+    "IF 2 THEN\n"
+    "  PRINT 115, \"<active_character_name>\"\n"
+    "ELSE\n"
+    "  PRINTNL\n"
+    "END IF\n"
+    "ACC = 3\n"
+    "WHILE 3\n"
+    "  ACC = 4\n"
+    "WEND\n"
+    "GFLG[45] = 5\n"
+    "GOSUB L003C\n"
+    "GOTO L003D\n"
+    "L003C: RETURN\n"
+    "L003D: END\n";
+
+static int basic_listing(engine_arena *a)
+{
+    gpl_program *p;
+    FILE *fp = tmpfile();
+    long n;
+    char *buf;
+    uint8_t *out;
+    size_t olen = 0, i;
+
+    assert(fp);
+    p = gpl_ast_decompile(a, BASIC_SYNTH, BASIC_SYNTH_LEN);
+    assert(p && p->length == BASIC_SYNTH_LEN);
+    /* the byte program above must itself be well-formed */
+    out = gpl_ast_compile(p, &olen);
+    assert(out && olen == BASIC_SYNTH_LEN);
+    for (i = 0; i < BASIC_SYNTH_LEN; i++)
+        assert(out[i] == BASIC_SYNTH[i]);
+
+    gpl_ast_write_basic(fp, p);
+    fflush(fp);
+    n = ftell(fp);
+    assert(n == (long)(sizeof(BASIC_EXPECTED) - 1));
+    rewind(fp);
+    buf = (char *)malloc((size_t)n);
+    assert(buf && fread(buf, 1, (size_t)n, fp) == (size_t)n);
+    assert(memcmp(buf, BASIC_EXPECTED, (size_t)n) == 0);
+    free(buf);
+    fclose(fp);
+    return 0;
+}
+
 int main(void)
 {
     engine_arena *a = engine_arena_create(8 * 1024 * 1024);
@@ -438,6 +525,7 @@ int main(void)
 
     roundtrip_synthetic(a);
     sexp_roundtrip(a);
+    basic_listing(a);
     reloc_tests(a);
     string_edit_test(a);
     edit_roundtrip(a);

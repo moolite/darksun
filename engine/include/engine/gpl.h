@@ -25,6 +25,9 @@ int gpl_param_count(unsigned op);           /* -1 = custom */
 int gpl_param_kind(unsigned op);            /* GPL_P_* */
 const char *gpl_opcode_name(unsigned op);
 
+/* Variable-view tag name (tag 1..14, e.g. "GFLG"), NULL out of range. */
+const char *gpl_var_name(unsigned tag);
+
 /* GPL expression tokens for one parameter. `value` is set when the
  * expression is a single numeric immediate (branch targets); -1 when
  * not. Returns bytes consumed (0 on failure). Text form (mnemonic-ish)

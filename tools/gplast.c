@@ -213,6 +213,29 @@ static int cmd_dump(const char *gffpath, const char *chunk_s)
     return 0;
 }
 
+/* BASIC-like listing of one chunk (presentation form, see
+ * gpl_ast_write_basic). */
+static int cmd_basic(const char *gffpath, const char *chunk_s)
+{
+    engine_arena *a = engine_arena_create(64 * 1024 * 1024);
+    gff_file *f = open_gff(a, gffpath);
+    const gff_chunk *c;
+    gpl_program *p;
+    long id = strtol(chunk_s, NULL, 0);
+
+    if (!f)
+        return 1;
+    c = gff_find(f, "GPL ", (int32_t)id);
+    if (!c) {
+        fprintf(stderr, "gplast: GPL chunk %ld not found\n", id);
+        return 1;
+    }
+    p = gpl_ast_decompile(a, gff_file_bytes(f) + c->location, c->length);
+    gpl_ast_write_basic(stdout, p);
+    engine_arena_destroy(a);
+    return 0;
+}
+
 static int cmd_extract(const char *gffpath, const char *chunk_s,
                        const char *outpath)
 {
@@ -370,6 +393,7 @@ int main(int argc, char **argv)
         fprintf(stderr,
                 "usage:\n"
                 "  gplast dump GPLDATA.GFF CHUNK\n"
+                "  gplast basic GPLDATA.GFF CHUNK\n"
                 "  gplast extract GPLDATA.GFF CHUNK OUT.bin\n"
                 "  gplast build AST.sexp OUT.bin\n"
                 "  gplast apply GPLDATA.GFF CHUNK AST.sexp OUT.GFF\n"
@@ -379,6 +403,8 @@ int main(int argc, char **argv)
     }
     if (!strcmp(argv[1], "dump") && argc == 4)
         return cmd_dump(argv[2], argv[3]);
+    if (!strcmp(argv[1], "basic") && argc == 4)
+        return cmd_basic(argv[2], argv[3]);
     if (!strcmp(argv[1], "extract") && argc == 5)
         return cmd_extract(argv[2], argv[3], argv[4]);
     if (!strcmp(argv[1], "build") && argc == 4)

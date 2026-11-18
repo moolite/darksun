@@ -122,4 +122,10 @@ void gpl_ast_write_sexp(FILE *fp, const gpl_program *p);
 gpl_program *gpl_ast_read_sexp(engine_arena *arena, const char *src,
                                size_t len);
 
+/* BASIC-like listing: the structured opcode shapes (if/else/endif,
+ * while/wend, goto/gosub, request, print, input) read as a script.
+ * Presentation only — output cannot be compiled back; anything outside
+ * the mapped shapes renders as one honest line per instruction. */
+void gpl_ast_write_basic(FILE *fp, const gpl_program *p);
+
 #endif

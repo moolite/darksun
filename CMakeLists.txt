@@ -14,6 +14,7 @@ add_library(darksun
     engine/src/gpl/gplvm.c
     engine/src/gpl/gplast.c
     engine/src/gpl/gplast_sexp.c
+    engine/src/gpl/gplast_basic.c
     engine/src/gpl/gplhost.c
     engine/src/gpl/gplworld.c
     engine/src/gpl/fieldres.c
