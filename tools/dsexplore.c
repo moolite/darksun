@@ -30,6 +30,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+#include <dirent.h>
 
 enum {
     GRP_TILE,
@@ -50,6 +52,13 @@ static const char *const GROUP_NAMES[GRP_COUNT] = {
 
 static const char *const KIND_NAMES[GRP_COUNT] = {
     "tile", "wall", "objbmp", "sprite", "bmp", "icon", "port", "gpl",
+};
+
+/* Short labels for the browser's group rows (GROUP_NAMES are the long
+ * forms used by --list). */
+static const char *const TREE_NAMES[GRP_COUNT] = {
+    "tiles", "walls", "objbmps", "sprites", "bmps", "icons", "ports",
+    "gpl scripts",
 };
 
 typedef struct {
@@ -655,6 +664,7 @@ static int list_count(const catalog *c, int group)
     return k;
 }
 
+
 #ifdef WITH_SDL3
 /* --- the interactive browser (SDL3, all chrome in RGB space) ------------- */
 
@@ -669,10 +679,25 @@ static int list_count(const catalog *c, int group)
 #define UI_H 400
 #define WIN_W (UI_W * 2)
 #define WIN_H (UI_H * 2)
-#define LIST_W 300
 #define BAR_H 44
 #define ROW_H 26
 #define TEXT_SCALE 2 /* the 6px face at 2x: readable chrome */
+
+/* Miller columns: 1 region selector | 2 groups (collapsible) + entries |
+ * 3 preview. The focused column tracks the keys (h/l), the mouse follows
+ * clicks; all three stay visible once a region is loaded. */
+#define SRC_W 140
+#define LIST_X SRC_W
+#define LIST_W 180
+#define PREV_X (SRC_W + LIST_W)
+#define PREV_W (UI_W - SRC_W - LIST_W)
+
+enum { FOCUS_SRC, FOCUS_LIST, FOCUS_PREVIEW };
+
+typedef struct {
+    int id;      /* region number, from RGN%02X.GFF */
+    char name[8];
+} region_row;
 
 typedef struct {
     SDL_Window *win;
@@ -825,9 +850,16 @@ static void fill(ui_sdl *b, int x, int y, int w, int h, Uint8 r, Uint8 g,
 }
 
 typedef struct {
+    int focus;           /* FOCUS_*: the column the keys drive */
+    int src_sel, src_scroll;
+    region_row *regions; /* malloc'd by browser_run, RGN?? scan order */
+    int nregions;
+    int loaded;          /* index into regions[] of the loaded one, -1 */
+    int tsel, tscroll;   /* column-2 tree cursor */
+    unsigned char expanded[GRP_COUNT];
     int sel;
-    int scroll;
-    int group; /* GRP_* or -1 */
+    int scroll;          /* kept for the entry list the preview reads */
+    int group;           /* GRP_* of the previewed entry, GRP_TILE on open */
     int pal;
     int zoom;
     int32_t shown_id;
@@ -876,7 +908,7 @@ static void preview_update(ui_sdl *b, catalog *c, bstate *st,
             /* a new selection auto-fits: small tiles preview large, big
              * art drops to 1x (the +/- keys override afterwards) */
             if (e->id != st->shown_id || e->group != st->shown_group) {
-                int fit_w = (UI_W - LIST_W - 24) / (bm.w ? bm.w : 1);
+                int fit_w = (PREV_W - 24) / (bm.w ? bm.w : 1);
                 int fit_h = (UI_H - 2 * BAR_H - 16) / (bm.h ? bm.h : 1);
                 st->zoom = fit_w < fit_h ? fit_w : fit_h;
                 if (st->zoom < 1)
@@ -894,20 +926,154 @@ static void preview_update(ui_sdl *b, catalog *c, bstate *st,
     }
 }
 
-/* Keep the selection inside the visible rows. */
-static void selection_scroll_into_view(catalog *c, bstate *st, int rows)
+/* Column 2 is a tree: one row per group, its entries indented below when
+ * expanded. The preview target (st.group/st.sel) follows the cursor when
+ * it lands on an entry row. */
+
+/* Total row count of the column-2 tree. */
+static int tree_rows(const catalog *c, const bstate *st)
 {
-    int cnt = list_count(c, st->group);
-    if (st->sel >= cnt)
-        st->sel = cnt - 1;
-    if (st->sel < 0)
-        st->sel = 0;
-    if (st->sel < st->scroll)
-        st->scroll = st->sel;
-    if (st->sel >= st->scroll + rows)
-        st->scroll = st->sel - rows + 1;
-    if (st->scroll < 0)
-        st->scroll = 0;
+    int g, n = 0;
+    for (g = 0; g < GRP_COUNT; g++)
+        n += 1 + (st->expanded[g] ? list_count(c, g) : 0);
+    return n;
+}
+
+/* Map a tree row to (group, entry index); entry_n = -1 on a group row. */
+static void tree_row(const catalog *c, const bstate *st, int row, int *group,
+                     int *entry_n)
+{
+    int g, n = 0;
+    for (g = 0; g < GRP_COUNT; g++) {
+        int cnt = list_count(c, g);
+        if (row == n) {
+            *group = g;
+            *entry_n = -1;
+            return;
+        }
+        n++;
+        if (st->expanded[g]) {
+            if (row < n + cnt) {
+                *group = g;
+                *entry_n = row - n;
+                return;
+            }
+            n += cnt;
+        }
+    }
+    *group = GRP_COUNT - 1;
+    *entry_n = -1;
+}
+
+/* Tree row of a (group, entry) pair; the group row itself when collapsed. */
+static int tree_row_of(const catalog *c, const bstate *st, int group,
+                       int sel)
+{
+    int g, n = 0;
+    for (g = 0; g < GRP_COUNT; g++) {
+        if (g == group)
+            return st->expanded[g] ? n + 1 + sel : n;
+        n += 1 + (st->expanded[g] ? list_count(c, g) : 0);
+    }
+    return 0;
+}
+
+/* Sync the preview target to the tree cursor (entries only). */
+static void tree_sync_selection(catalog *c, bstate *st)
+{
+    int g, e;
+    tree_row(c, st, st->tsel, &g, &e);
+    if (e >= 0) {
+        st->group = g;
+        st->sel = e;
+    }
+}
+/* Swap in a freshly loaded catalog. catalog_load memsets its target, so
+ * it must never run on the live struct: load into a staging copy and
+ * only then free the old one, leaving it intact on failure. */
+static int catalog_reload(catalog *c, const char *datadir, int region)
+{
+    catalog tmp;
+    if (catalog_load(&tmp, datadir, region) != 0) {
+        catalog_free(&tmp);
+        return -1;
+    }
+    catalog_free(c);
+    *c = tmp;
+    return 0;
+}
+
+/* The region selector's rows: every RGN??.GFF in DATADIR, sorted by id. */
+static int regions_scan(const char *datadir, region_row **out)
+{
+    DIR *d = opendir(datadir);
+    struct dirent *de;
+    region_row *rows = NULL;
+    int n = 0, cap = 0, i, j;
+
+    *out = NULL;
+    if (!d)
+        return 0;
+    while ((de = readdir(d))) {
+        const char *nm = de->d_name;
+        int id;
+        if (strlen(nm) != 9 || memcmp(nm, "RGN", 3) ||
+            memcmp(nm + 5, ".GFF", 4) ||
+            !isxdigit((unsigned char)nm[3]) ||
+            !isxdigit((unsigned char)nm[4]))
+            continue;
+        id = (int)strtol(nm + 3, NULL, 16);
+        if (n == cap) {
+            region_row *nb;
+            cap = cap ? cap * 2 : 16;
+            nb = (region_row *)realloc(rows, sizeof(*rows) * (size_t)cap);
+            if (!nb)
+                break;
+            rows = nb;
+        }
+        rows[n].id = id;
+        snprintf(rows[n].name, sizeof(rows[n].name), "RGN%02X",
+                 (unsigned)id);
+        n++;
+    }
+    closedir(d);
+    /* insertion sort by id (the list is tiny) */
+    for (i = 1; i < n; i++) {
+        region_row t = rows[i];
+        for (j = i; j > 0 && rows[j - 1].id > t.id; j--)
+            rows[j] = rows[j - 1];
+        rows[j] = t;
+    }
+    *out = rows;
+    return n;
+}
+
+/* Keep the region selector's cursor inside the visible rows. */
+static void src_scroll_into_view(bstate *st, int rows)
+{
+    if (st->src_sel < st->src_scroll)
+        st->src_scroll = st->src_sel;
+    if (st->src_sel >= st->src_scroll + rows)
+        st->src_scroll = st->src_sel - rows + 1;
+    if (st->src_scroll < 0)
+        st->src_scroll = 0;
+}
+
+/* Keep the tree cursor inside the visible rows and the preview synced. */
+static void tree_scroll_into_view(catalog *c, bstate *st, int rows)
+{
+    int total = tree_rows(c, st);
+    if (st->tsel >= total)
+        st->tsel = total - 1;
+    if (st->tsel < 0)
+        st->tsel = 0;
+    if (st->tsel < st->tscroll)
+        st->tscroll = st->tsel;
+    if (st->tsel >= st->tscroll + rows)
+        st->tscroll = st->tsel - rows + 1;
+    if (st->tscroll < 0)
+        st->tscroll = 0;
+    tree_sync_selection(c, st);
 }
 
 /* One frame of the browser. All of it lives in the 640x400 logical space
@@ -915,6 +1081,8 @@ static void selection_scroll_into_view(catalog *c, bstate *st, int rows)
  * shapes drawn here share one coordinate system. */
 static void browser_draw(ui_sdl *b, catalog *c, bstate *st)
 {
+    static const int col_x[3] = {0, LIST_X, PREV_X};
+    static const int col_w[3] = {SRC_W, LIST_W, PREV_W};
     const int pane_y = BAR_H, pane_h = UI_H - 2 * BAR_H;
     const int rows = pane_h / ROW_H;
     char line[96];
@@ -923,45 +1091,76 @@ static void browser_draw(ui_sdl *b, catalog *c, bstate *st)
     SDL_SetRenderDrawColor(b->ren, 20, 20, 26, 255);
     SDL_RenderClear(b->ren);
     fill(b, 0, 0, UI_W, UI_H, 26, 26, 34);
-    fill(b, 0, 0, LIST_W, UI_H, 32, 32, 42);
+    fill(b, 0, 0, SRC_W, UI_H, 30, 30, 40);
+    fill(b, LIST_X, 0, LIST_W, UI_H, 32, 32, 42);
     fill(b, 0, 0, UI_W, BAR_H, 40, 40, 52);
     fill(b, 0, UI_H - BAR_H, UI_W, BAR_H, 40, 40, 52);
+    /* focused column: a brighter strip under the top bar */
+    fill(b, col_x[st->focus], BAR_H - 3, col_w[st->focus], 3, 96, 96, 132);
     atlas_text(b, 6, 6, "dsexplore", 1);
     snprintf(line, sizeof(line), "pal: %s   zoom %dx", c->pals[st->pal].name,
              st->zoom);
     {
         int pal_x = UI_W - 6 - atlas_width(b, line);
-        /* the data path is long: cut it short of the palette line */
-        if (pal_x < 130)
-            pal_x = 130; /* an absurd palette name must not erase the path */
-        atlas_text_clip(b, 120, 6, c->datadir, 0, pal_x - 8);
-        atlas_text(b, pal_x, 6, line, 1);
+        /* right-aligned palette/zoom; the data path fills the leftover,
+         * clipped so an absurd palette name cannot erase it */
+        if (pal_x < LIST_X + 6)
+            pal_x = LIST_X + 6;
+        atlas_text_clip(b, LIST_X + 6, 6, c->datadir, 0, pal_x - 8);
+        atlas_text_clip(b, pal_x, 6, line, 1, UI_W - 6);
     }
+    /* column 1: the region selector */
     for (row = 0; row < rows; row++) {
-        const entry *le = list_entry(c, st->group, st->scroll + row);
-        if (!le)
+        int idx = st->src_scroll + row;
+        if (idx >= st->nregions)
             break;
-        if (st->scroll + row == st->sel)
-            fill(b, 2, pane_y + row * ROW_H, LIST_W - 4, ROW_H, 60, 60, 84);
-        atlas_text(b, 6, pane_y + row * ROW_H + 3, le->name,
-                   st->scroll + row == st->sel);
+        if (idx == st->src_sel)
+            fill(b, 2, pane_y + row * ROW_H, SRC_W - 4, ROW_H, 60, 60, 84);
+        snprintf(line, sizeof(line), "%s%s", st->regions[idx].name,
+                 idx == st->loaded ? " *" : "");
+        atlas_text(b, 6, pane_y + row * ROW_H + 3, line,
+                   idx == st->src_sel || idx == st->loaded);
     }
-    {
-        int cnt = list_count(c, st->group);
-        if (st->group >= 0)
-            snprintf(line, sizeof(line), "%s: %d  (left/right)",
-                     GROUP_NAMES[st->group], cnt);
-        else
-            snprintf(line, sizeof(line), "all: %d  (left/right)", cnt);
-        atlas_text_clip(b, 6, UI_H - BAR_H + 8, line, 0, LIST_W - 8);
+    /* column 2: groups (collapsible) + entries */
+    for (row = 0; row < rows; row++) {
+        const entry *le;
+        int trow = st->tscroll + row, g, e, xoff;
+        if (trow >= tree_rows(c, st))
+            break;
+        tree_row(c, st, trow, &g, &e);
+        if (trow == st->tsel)
+            fill(b, LIST_X + 2, pane_y + row * ROW_H, LIST_W - 4, ROW_H,
+                 60, 60, 84);
+        if (e < 0) {
+            /* group row: name left, count right-aligned (the names do
+             * not fit next to a 3-digit count in this column) */
+            char cnt[16];
+            int cw;
+            snprintf(line, sizeof(line), "%c %s",
+                     st->expanded[g] ? '-' : '+', TREE_NAMES[g]);
+            snprintf(cnt, sizeof(cnt), "%d", list_count(c, g));
+            cw = atlas_width(b, cnt);
+            atlas_text_clip(b, LIST_X + 6, pane_y + row * ROW_H + 3, line,
+                            trow == st->tsel, LIST_X + LIST_W - 8 - cw);
+            atlas_text(b, LIST_X + LIST_W - 6 - cw,
+                       pane_y + row * ROW_H + 3, cnt, trow == st->tsel);
+            continue;
+        }
+        le = list_entry(c, g, e);
+        if (!le)
+            continue;
+        xoff = LIST_X + 6 + 12;
+        atlas_text_clip(b, xoff, pane_y + row * ROW_H + 3, le->name,
+                        trow == st->tsel, LIST_X + LIST_W - 8);
     }
+    /* column 3: the preview */
     if (st->preview) {
         SDL_FRect dst;
-        int avail_w = UI_W - LIST_W - 24, avail_h = pane_h - 16;
+        int avail_w = PREV_W - 24, avail_h = pane_h - 16;
         int zw = st->pw * st->zoom, zh = st->ph * st->zoom;
         dst.w = (float)zw;
         dst.h = (float)zh;
-        dst.x = (float)(LIST_W + 12 +
+        dst.x = (float)(PREV_X + 12 +
                         (zw < avail_w ? (avail_w - zw) / 2 : 0));
         dst.y = (float)(pane_y + 8 +
                         (zh < avail_h ? (avail_h - zh) / 2 : 0));
@@ -969,9 +1168,23 @@ static void browser_draw(ui_sdl *b, catalog *c, bstate *st)
         snprintf(line, sizeof(line), "%s %d  %dx%d  pal %d",
                  KIND_NAMES[st->shown_group], st->shown_id, st->pw, st->ph,
                  st->shown_pal);
-        atlas_text_clip(b, LIST_W + 12, UI_H - BAR_H + 8, line, 1, UI_W - 6);
+        atlas_text_clip(b, PREV_X + 12, UI_H - BAR_H + 8, line, 1, UI_W - 6);
     } else {
-        atlas_text(b, LIST_W + 12, pane_y + 8, "(no selection)", 0);
+        atlas_text(b, PREV_X + 12, pane_y + 8, "(no selection)", 0);
+    }
+    /* bottom bar: one status segment per column */
+    if (st->loaded >= 0)
+        snprintf(line, sizeof(line), "%s", st->regions[st->loaded].name);
+    else
+        snprintf(line, sizeof(line), "no region");
+    atlas_text_clip(b, 6, UI_H - BAR_H + 8, line, 0, SRC_W - 8);
+    {
+        int cnt = tree_rows(c, st) - GRP_COUNT > 0
+                      ? tree_rows(c, st) - GRP_COUNT
+                      : 0;
+        snprintf(line, sizeof(line), "%d entries", cnt);
+        atlas_text_clip(b, LIST_X + 6, UI_H - BAR_H + 8, line, 0,
+                        LIST_X + LIST_W - 8);
     }
 }
 
@@ -979,13 +1192,26 @@ static int browser_run(catalog *c, const char *shot_path,
                        const char *select_spec, int32_t pal_id)
 {
     ui_sdl b;
-    bstate st = {0, 0, GRP_TILE, 0, 2, -1, 0, -1, NULL, 0, 0};
+    bstate st;
     engine_palette pal;
     int quit = 0, rc = 0, i;
     int rows;
     const int pane_y = BAR_H, pane_h = UI_H - 2 * BAR_H;
 
     memset(&b, 0, sizeof(b));
+    memset(&st, 0, sizeof(st));
+    st.group = GRP_TILE;
+    st.zoom = 2;
+    st.shown_id = -1;
+    st.shown_pal = -1;
+    st.focus = FOCUS_LIST;
+    st.loaded = -1;
+    st.nregions = regions_scan(c->datadir, &st.regions);
+    for (i = 0; i < st.nregions; i++)
+        if (st.regions[i].id == c->region)
+            st.loaded = i;
+    st.src_sel = st.loaded >= 0 ? st.loaded : 0;
+    st.expanded[GRP_TILE] = 1;
     /* Let SDL pick the session's driver (Wayland in a Wayland session). If
      * the renderer still cannot attach, the explicit driver walk below
      * catches it; SDL_VIDEODRIVER=x11 is the manual escape hatch. */
@@ -1047,7 +1273,7 @@ static int browser_run(catalog *c, const char *shot_path,
     if (select_spec) {
         char kind[16];
         int32_t id;
-        int k;
+        int k, n = 0;
         if (parse_kind_id(select_spec, kind, sizeof(kind), &id) == 0) {
             for (k = 0; k < GRP_COUNT; k++)
                 if (strcmp(KIND_NAMES[k], kind) == 0)
@@ -1055,15 +1281,14 @@ static int browser_run(catalog *c, const char *shot_path,
             for (k = 0; k < c->nentries; k++) {
                 if (c->entries[k].group == st.group &&
                     c->entries[k].id == id) {
-                    int n = 0;
-                    for (int j = 0; j < k; j++)
-                        if (st.group < 0 ||
-                            c->entries[j].group == st.group)
-                            n++;
                     st.sel = n;
                     break;
                 }
+                if (c->entries[k].group == st.group)
+                    n++;
             }
+            st.expanded[st.group] = 1;
+            st.tsel = tree_row_of(c, &st, st.group, st.sel);
         }
     }
     if (pal_id >= 0)
@@ -1075,7 +1300,8 @@ static int browser_run(catalog *c, const char *shot_path,
             }
     /* start settled: the selection in view and its art expanded, so the
      * browser does not open on an empty preview pane */
-    selection_scroll_into_view(c, &st, rows);
+    tree_scroll_into_view(c, &st, rows);
+    src_scroll_into_view(&st, rows);
     preview_update(&b, c, &st, &pal);
     /* --shot: render one settled frame, save it, exit (layout checks under
      * a headless X server) */
@@ -1104,52 +1330,103 @@ static int browser_run(catalog *c, const char *shot_path,
             if (ev.type == SDL_EVENT_QUIT)
                 quit = 1;
             else if (ev.type == SDL_EVENT_KEY_DOWN) {
-                int cnt = 0, k;
-                for (k = 0; k < c->nentries; k++)
-                    if (st.group < 0 || c->entries[k].group == st.group)
-                        cnt++;
+                int g, e;
+                tree_row(c, &st, st.tsel, &g, &e);
                 switch (ev.key.scancode) {
                 case SDL_SCANCODE_ESCAPE:
                 case SDL_SCANCODE_Q:
                     quit = 1;
                     break;
                 case SDL_SCANCODE_UP:
-                    if (st.sel > 0) {
-                        st.sel--;
-                        preview_update(&b, c, &st, &pal);
+                case SDL_SCANCODE_DOWN: {
+                    int step = ev.key.scancode == SDL_SCANCODE_DOWN ? 1 : -1;
+                    if (st.focus == FOCUS_SRC) {
+                        st.src_sel += step;
+                        if (st.src_sel < 0)
+                            st.src_sel = 0;
+                        if (st.src_sel >= st.nregions)
+                            st.src_sel = st.nregions - 1;
+                    } else if (st.tsel + step >= 0 &&
+                               st.tsel + step < tree_rows(c, &st)) {
+                        st.tsel += step;
+                        tree_sync_selection(c, &st);
+                        tree_row(c, &st, st.tsel, &g, &e);
+                        if (e >= 0)
+                            preview_update(&b, c, &st, &pal);
                     }
                     break;
-                case SDL_SCANCODE_DOWN:
-                    if (st.sel < cnt - 1) {
-                        st.sel++;
-                        preview_update(&b, c, &st, &pal);
-                    }
-                    break;
+                }
                 case SDL_SCANCODE_PAGEUP:
-                    st.sel = st.sel > 20 ? st.sel - 20 : 0;
-                    preview_update(&b, c, &st, &pal);
+                case SDL_SCANCODE_PAGEDOWN: {
+                    int step =
+                        ev.key.scancode == SDL_SCANCODE_PAGEDOWN ? 20 : -20;
+                    if (st.focus == FOCUS_SRC) {
+                        st.src_sel += step;
+                        if (st.src_sel < 0)
+                            st.src_sel = 0;
+                        if (st.src_sel >= st.nregions)
+                            st.src_sel = st.nregions - 1;
+                    } else {
+                        st.tsel += step;
+                        if (st.tsel < 0)
+                            st.tsel = 0;
+                        if (st.tsel >= tree_rows(c, &st))
+                            st.tsel = tree_rows(c, &st) - 1;
+                        tree_sync_selection(c, &st);
+                        tree_row(c, &st, st.tsel, &g, &e);
+                        if (e >= 0)
+                            preview_update(&b, c, &st, &pal);
+                    }
                     break;
-                case SDL_SCANCODE_PAGEDOWN:
-                    st.sel = st.sel + 20 < cnt ? st.sel + 20 : cnt - 1;
-                    preview_update(&b, c, &st, &pal);
-                    break;
+                }
                 case SDL_SCANCODE_LEFT:
                 case SDL_SCANCODE_RIGHT: {
-                    int step =
-                        ev.key.scancode == SDL_SCANCODE_RIGHT ? 1 : -1;
-                    int g = st.group;
-                    for (k = 0; k < GRP_COUNT + 1; k++) {
-                        g += step;
-                        if (g >= GRP_COUNT)
-                            g = -1;
-                        if (g < -1)
-                            g = GRP_COUNT - 1;
-                        st.group = g;
-                        st.sel = 0;
-                        if (list_count(c, st.group) > 0)
-                            break;
+                    int expand =
+                        ev.key.scancode == SDL_SCANCODE_RIGHT;
+                    if (st.focus == FOCUS_LIST && e >= 0 && !expand) {
+                        /* collapse onto the owning group row */
+                        st.expanded[g] = 0;
+                        st.tsel = tree_row_of(c, &st, g, 0);
+                    } else if (st.focus == FOCUS_LIST && !expand) {
+                        st.expanded[g] = 0;
+                    } else if (st.focus == FOCUS_LIST) {
+                        st.expanded[g] = 1;
                     }
-                    preview_update(&b, c, &st, &pal);
+                    tree_sync_selection(c, &st);
+                    break;
+                }
+                case SDL_SCANCODE_RETURN:
+                case SDL_SCANCODE_Y: {
+                    if (st.focus == FOCUS_SRC) {
+                        /* load the selected region through a staging
+                         * catalog; the old one survives a failure */
+                        catalog tmp;
+                        preview_release(&st);
+                        if (st.src_sel >= 0 &&
+                            st.src_sel < st.nregions &&
+                            catalog_reload(c, c->datadir,
+                                           st.regions[st.src_sel].id) == 0) {
+                            st.loaded = st.src_sel;
+                            st.group = GRP_TILE;
+                            st.sel = 0;
+                            st.pal = 0;
+                            st.shown_id = -1;
+                            st.shown_group = 0;
+                            st.shown_pal = -1;
+                            st.zoom = 2;
+                            memset(st.expanded, 0, sizeof(st.expanded));
+                            st.expanded[GRP_TILE] = 1;
+                            st.tsel = 1;
+                            if (pal_load(c, &c->pals[st.pal], &pal) != 0)
+                                return 2;
+                            st.focus = FOCUS_LIST;
+                        }
+                        tree_scroll_into_view(c, &st, rows);
+                        preview_update(&b, c, &st, &pal);
+                    } else if (st.focus == FOCUS_LIST && e < 0) {
+                        st.expanded[g] = !st.expanded[g];
+                        tree_sync_selection(c, &st);
+                    }
                     break;
                 }
                 case SDL_SCANCODE_MINUS:
@@ -1187,9 +1464,15 @@ static int browser_run(catalog *c, const char *shot_path,
                     break;
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
-                st.scroll -= (int)ev.wheel.y * 3;
-                if (st.scroll < 0)
-                    st.scroll = 0;
+                if (st.focus == FOCUS_SRC) {
+                    st.src_scroll -= (int)ev.wheel.y * 3;
+                    if (st.src_scroll < 0)
+                        st.src_scroll = 0;
+                } else {
+                    st.tscroll -= (int)ev.wheel.y * 3;
+                    if (st.tscroll < 0)
+                        st.tscroll = 0;
+                }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                        ev.button.button == SDL_BUTTON_LEFT) {
                 int mx, my;
@@ -1198,19 +1481,31 @@ static int browser_run(catalog *c, const char *shot_path,
                 SDL_ConvertEventToRenderCoordinates(b.ren, &ev);
                 mx = (int)ev.button.x;
                 my = (int)ev.button.y;
-                if (mx >= 0 && mx < LIST_W && my >= pane_y &&
-                    my < pane_y + pane_h) {
-                    int cnt = list_count(c, st.group);
-                    int row = (my - pane_y) / ROW_H + st.scroll;
-                    if (row >= 0 && row < cnt) {
-                        st.sel = row;
-                        preview_update(&b, c, &st, &pal);
+                if (my >= pane_y && my < pane_y + pane_h) {
+                    int row = (my - pane_y) / ROW_H;
+                    if (mx >= 0 && mx < SRC_W) {
+                        st.focus = FOCUS_SRC;
+                        if (row < st.nregions)
+                            st.src_sel = st.src_scroll + row;
+                    } else if (mx >= LIST_X && mx < LIST_X + LIST_W) {
+                        int g2, e2;
+                        st.focus = FOCUS_LIST;
+                        if (st.tscroll + row < tree_rows(c, &st)) {
+                            st.tsel = st.tscroll + row;
+                            tree_sync_selection(c, &st);
+                            tree_row(c, &st, st.tsel, &g2, &e2);
+                            if (e2 >= 0)
+                                preview_update(&b, c, &st, &pal);
+                        }
+                    } else if (mx >= PREV_X) {
+                        st.focus = FOCUS_PREVIEW;
                     }
                 }
             }
         }
-        /* keep the selection in view */
-        selection_scroll_into_view(c, &st, rows);
+        /* keep the cursor in view */
+        tree_scroll_into_view(c, &st, rows);
+        src_scroll_into_view(&st, rows);
 
         /* draw */
         browser_draw(&b, c, &st);
@@ -1218,6 +1513,7 @@ static int browser_run(catalog *c, const char *shot_path,
         SDL_Delay(16);
     }
     preview_release(&st);
+    free(st.regions);
     if (b.atlas)
         SDL_DestroyTexture(b.atlas);
     SDL_Quit();
