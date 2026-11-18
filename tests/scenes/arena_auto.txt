@@ -1,0 +1,2 @@
+# advance dialogue pages while the arena bout resolves automatically
+CONFIRM 600

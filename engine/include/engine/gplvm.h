@@ -152,6 +152,12 @@ int gpl_vm_supply_menu(gpl_vm *v, int pick);
 /* Resume a run suspended by wait (0x62) once its countdown is over. */
 int gpl_vm_supply_wait(gpl_vm *v);
 
+/* Host-driven suspension: a request/service callback may ask the VM to stop
+ * after the current instruction, then resume it with a result value. */
+void gpl_vm_request_suspend(gpl_vm *v);
+int gpl_vm_host_suspend_pending(const gpl_vm *v);
+int gpl_vm_supply_host(gpl_vm *v, long result);
+
 /* Deferred input. When input_fn returns 0 for InputString/Number/Money the
  * VM stops and remembers the destination sink; gpl_vm_supply_input writes it
  * once the UI has the value and resumes the run. Returns 1 when a sink is

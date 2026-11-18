@@ -29,7 +29,8 @@ enum {
     GPL_SUSPEND_MENU,
     GPL_SUSPEND_INPUT,
     GPL_SUSPEND_WAIT,
-    GPL_SUSPEND_PAGE
+    GPL_SUSPEND_PAGE,
+    GPL_SUSPEND_HOST
 };
 
 struct gpl_vm {
@@ -51,6 +52,9 @@ struct gpl_vm {
     uint32_t rng_seed;
     int retval_depth; /* RETVAL nesting limit is 2 (gpl-vm.md §5) */
     uint32_t game_clock; /* 0x30 passtime: seconds */
+    int32_t gstate[5];
+    int32_t gname_object[6];
+    long gname_money;
     int32_t other_obj;   /* 0x41 setother register (VM:0x361) */
     int lockdoor;        /* 0x47 lockdoor flag (VM:0x325) */
     long steps, step_limit; /* execution guard (0 = unlimited) */
@@ -82,6 +86,7 @@ struct gpl_vm {
     int yn_nested;
     int yn_answer_ready;
     int yn_resume_answer;
+    int host_suspend;
     size_t suspend_pc;     /* resume PC after the suspended instruction */
     size_t menu_after;     /* return PC for a suspended menu */
     int menu_n;
@@ -250,6 +255,18 @@ long gpl_vm_get(gpl_vm *v, const char *kind, unsigned id)
 {
     int slot = kind[0] == 'L' ? 1 : 0;
     int flag = strcmp(kind, "GFLG") == 0 || strcmp(kind, "LFLG") == 0;
+    if (strcmp(kind, "GNAM") == 0) {
+        if (id >= 32 && id <= 36)
+            return v->gstate[id - 32];
+        if (id >= 37 && id <= 40)
+            return v->gname_object[id - 37];
+        if (id == 41)
+            return (long)v->game_clock;
+        if (id == 42)
+            return v->gname_money;
+        if (id == 43 || id == 44)
+            return v->gname_object[id - 39];
+    }
     if (id >= MAX_VARS)
         return 0;
     return flag ? (v->flags[slot][id] ? 1 : 0) : v->nums[slot][id];
@@ -259,6 +276,19 @@ void gpl_vm_set(gpl_vm *v, const char *kind, unsigned id, long value)
 {
     int slot = kind[0] == 'L' ? 1 : 0;
     int flag = strcmp(kind, "GFLG") == 0 || strcmp(kind, "LFLG") == 0;
+    if (strcmp(kind, "GNAM") == 0) {
+        if (id >= 32 && id <= 36)
+            v->gstate[id - 32] = (int32_t)value;
+        else if (id >= 37 && id <= 40)
+            v->gname_object[id - 37] = (int32_t)value;
+        else if (id == 41)
+            v->game_clock = (uint32_t)value;
+        else if (id == 42)
+            v->gname_money = value;
+        else if (id == 43 || id == 44)
+            v->gname_object[id - 39] = (int32_t)value;
+        return;
+    }
     if (id >= MAX_VARS)
         return;
     if (flag)
@@ -748,6 +778,10 @@ static long eval_retval(gpl_vm *v, const uint8_t *b, size_t len, size_t *pos)
                 result = v->host->service(v->host->ud, inner, pv, np);
                 if (!opcode_value_result(inner))
                     result = 0;
+                if (inner == 0x34)
+                    v->gname_object[3] = (int32_t)result;
+                if (inner == 0x0C)
+                    v->gname_money = result;
             } else if (v->effect) {
                 v->effect(v->effect_ud, inner,
                           gpl_opcode_name(inner) ? gpl_opcode_name(inner)
@@ -1499,11 +1533,23 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             v->effect(v->effect_ud, op, "gpl request", pc);
         }
         break;
+    case 0x09: { /* getxy: fill the engine x/y/aux cells, leave accum */
+        long packed = 0;
+        if (v->host && v->host->service)
+            packed = v->host->service(v->host->ud, op, vals, np);
+        else if (v->effect)
+            v->effect(v->effect_ud, op, "gpl getxy", (long)pc);
+        v->gstate[1] = (int32_t)(packed & 0xff);
+        v->gstate[2] = (int32_t)((packed >> 8) & 0xff);
+        v->gstate[3] = 0;
+        break;
+    }
     case 0x30: /* passtime N: add N*60 seconds to the game clock */
         v->game_clock += (uint32_t)(vals[0] * 60);
         break;
     case 0x41: /* setother v: OTHER-object register, accum = success */
         v->other_obj = (int32_t)vals[0];
+        v->gname_object[4] = (int32_t)vals[0];
         /* the world keeps its own current-object register for the movement
          * orders (hunt/flee/go operate on it); route through the host when
          * one is installed so both stay in step */
@@ -1561,6 +1607,10 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             long r = v->host->service(v->host->ud, op, vals, np);
             if (opcode_value_result(op))
                 v->accum = (int32_t)r;
+            if (op == 0x34)
+                v->gname_object[3] = (int32_t)r;
+            if (op == 0x0C)
+                v->gname_money = r;
         } else if (v->effect) {
             v->effect(v->effect_ud, op,
                       gpl_opcode_name(op) ? gpl_opcode_name(op) : "??", pc);
@@ -1617,6 +1667,12 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         gpl_vm_set(v, kn, id, varval);
         (void)ext; (void)tag;
     }
+    if (v->host_suspend) {
+        v->host_suspend = 0;
+        v->suspend_kind = GPL_SUSPEND_HOST;
+        v->suspend_pc = p;
+        *halt = 2;
+    }
     return p - pc;
 }
 
@@ -1664,8 +1720,29 @@ int gpl_vm_run_code(gpl_vm *v, const uint8_t *code, size_t len,
     v->suspend_kind = GPL_SUSPEND_NONE;
     v->yn_nested = 0;
     v->yn_answer_ready = 0;
+    v->host_suspend = 0;
     v->in_pending = 0;
     return vm_exec(v, entry);
+}
+
+void gpl_vm_request_suspend(gpl_vm *v)
+{
+    if (v)
+        v->host_suspend = 1;
+}
+
+int gpl_vm_host_suspend_pending(const gpl_vm *v)
+{
+    return v && v->suspend_kind == GPL_SUSPEND_HOST;
+}
+
+int gpl_vm_supply_host(gpl_vm *v, long result)
+{
+    if (!v || v->suspend_kind != GPL_SUSPEND_HOST)
+        return -1;
+    v->suspend_kind = GPL_SUSPEND_NONE;
+    v->accum = (int32_t)result;
+    return vm_exec(v, v->suspend_pc);
 }
 
 int gpl_vm_suspended(const gpl_vm *v)

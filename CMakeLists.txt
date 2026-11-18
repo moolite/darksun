@@ -179,7 +179,8 @@ add_test(NAME replay_branch
 
 add_test(NAME new_game
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_new_game.sh
-                 $<TARGET_FILE:dsun>)
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/arena_auto.txt)
 add_test(NAME new_game_travel
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_new_game_travel.sh
                  $<TARGET_FILE:dsun>

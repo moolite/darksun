@@ -12,7 +12,7 @@ SIGNAL	3	79	k3 c79 115 0 0 9625 Gerakis
 SIGNAL	3	79	k3 c79 115 0 0 9633 . Your turn will come soon. Stand back and watch th
 SIGNAL	3	79	k3 c79 115 0 0 9692
 SIGNAL	3	79	k3 c79 115 0 0 9697
-SIGNAL	1	14	k1 c14 0 0 0 0 native arm
+SIGNAL	1	14	k1 c14 -2059 0 0 0 native arm
 SIGNAL	8	119	k8 c119 119 0 0 9723 showpic
 SIGNAL	3	79	k3 c79 115 0 0 9726 Gladiators: Step forward, into the arena! 
 SIGNAL	3	79	k3 c79 115 0 0 9774

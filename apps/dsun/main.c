@@ -61,6 +61,13 @@ static const struct {
  * then runs the native arm. The bridge is a single instance per process. */
 static gpl_ui *APP_UI;
 static gpl_world *APP_WORLD;
+static gpl_vm *APP_VM;
+static int APP_NEW_GAME;
+static int APP_BOUT_PENDING;
+static int APP_BOUT_AUTO;
+static unsigned APP_BOUT_DONE_FRAMES;
+static int32_t APP_CAMERA_FOCUS;
+static int APP_REGION;
 static engine_arena *APP_GAME; /* for arena-owned combat objects */
 static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
@@ -104,6 +111,12 @@ static long app_request(void *ud, int code, int32_t object, long a2, long a3)
         int game = (APP_WORLD && APP_WORLD->game == 2) ? GPL_UI_GAME_DS2
                                                        : GPL_UI_GAME_DS1;
         gpl_ui_request_show_code(APP_UI, game, code, object, a2, a3);
+    }
+    if (APP_NEW_GAME && APP_WORLD && APP_WORLD->game == 1 && code == 14 &&
+        APP_VM) {
+        APP_BOUT_PENDING = 1;
+        gpl_vm_request_suspend(APP_VM);
+        return 0;
     }
     return APP_ORIG_REQUEST ? APP_ORIG_REQUEST(ud, code, object, a2, a3) : 0;
 }
@@ -193,6 +206,29 @@ static const char *app_strfield(void *ud, unsigned object,
  * register (the one hunt/flee/go act on) follows the trigger's NAME, which
  * is what the mobilization handler relies on ("hunt -87" hunts from the
  * attacker's side). */
+static void app_trigger_context(gpl_vm *vm, int32_t object)
+{
+    gpl_party_member *mainp;
+    gpl_object *actor;
+    if (!vm || !APP_WORLD)
+        return;
+    mainp = gpl_world_main(APP_WORLD);
+    gpl_vm_set(vm, "GNAM", 32, APP_WORLD->interaction_mode);
+    gpl_vm_set(vm, "GNAM", 36, APP_REGION);
+    gpl_vm_set(vm, "GNAM", 37,
+               mainp ? mainp->object : DS1_PARTY_HANDLE_BASE);
+    gpl_vm_set(vm, "GNAM", 38, object);
+    gpl_vm_set(vm, "GNAM", 39, object);
+    gpl_vm_set(vm, "GNAM", 40, object);
+    gpl_vm_set(vm, "GNAM", 42, APP_WORLD->money);
+    actor = gpl_world_find_object(APP_WORLD, object);
+    if (actor) {
+        gpl_vm_set(vm, "GNAM", 33, actor->x);
+        gpl_vm_set(vm, "GNAM", 34, actor->y);
+        gpl_vm_set(vm, "GNAM", 35, 0);
+    }
+}
+
 static void trigger_start(dsun_context_stack *ctx, long chunk, size_t entry,
                           const char *what)
 {
@@ -208,6 +244,8 @@ static void trigger_start_object(dsun_context_stack *ctx, gpl_world *w,
 {
     if (w && t && t->object != -1)
         w->self = t->object;
+    if (t)
+        app_trigger_context(APP_VM, t->object);
     trigger_start(ctx, t->chunk, t->entry, what);
 }
 
@@ -253,7 +291,30 @@ static int dispatch_entity(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
 
 /* Idle (0x6F) triggers fire when their object has no orders. At scene start
  * every object is idle; the arena's opening announcement is registered this
- * way, so dispatch it once after the MAS triggers are armed. */
+ * way. Exploration later re-dispatches them as their state becomes ready. */
+static int dispatch_idle_ready(dsun_context_stack *ctx, gpl_vm *vm,
+                               gpl_world *w)
+{
+    int i, n;
+    if (!ctx || !vm || !w)
+        return 0;
+    n = gpl_vm_trigger_count(vm);
+    for (i = 0; i < n; i++) {
+        const gpl_trigger *t = gpl_vm_trigger_at(vm, i);
+        gpl_object *o;
+        if (!t || t->kind != 0x6F || t->object == -1)
+            continue;
+        o = gpl_world_find_object(w, t->object);
+        if (!o || o->order != GPL_ORDER_NONE)
+            continue;
+        w->self = t->object;
+        app_trigger_context(vm, t->object);
+        trigger_start(ctx, t->chunk, t->entry, "idle trigger");
+        return 1;
+    }
+    return 0;
+}
+
 static void dispatch_idle(dsun_context_stack *ctx, gpl_vm *vm)
 {
     int i, n;
@@ -262,8 +323,12 @@ static void dispatch_idle(dsun_context_stack *ctx, gpl_vm *vm)
     n = gpl_vm_trigger_count(vm);
     for (i = 0; i < n; i++) {
         const gpl_trigger *t = gpl_vm_trigger_at(vm, i);
-        if (t && t->kind == 0x6F)
+        if (t && t->kind == 0x6F) {
+            if (APP_WORLD && t->object != -1)
+                APP_WORLD->self = t->object;
+            app_trigger_context(vm, t->object);
             trigger_start(ctx, t->chunk, t->entry, "idle trigger");
+        }
     }
 }
 
@@ -370,6 +435,7 @@ static int app_region_travel(engine_arena **region_arena,
     *view = next_view;
     *world = next_world;
     *region = (int)destination;
+    APP_REGION = (int)destination;
     APP_WORLD = next_world;
     gpl_world_host_init(host, next_world);
     next_world->game = 1;
@@ -412,6 +478,70 @@ static int app_region_travel(engine_arena **region_arena,
         return -1;
     dispatch_area(ctx, vm, (int)x, (int)y);
     return 1;
+}
+
+static int place_party_around(gpl_world *world, int px, int py, int32_t *party);
+
+static gpl_object *stage_actor(gpl_world *world, int32_t handle, int sprite,
+                               int x, int y)
+{
+    gpl_object *o = gpl_world_find_object(world, handle);
+    int sx = x, sy = y;
+    if (!gpl_world_walkable(world, sx, sy) &&
+        !gpl_world_find_open(world, x, y, &sx, &sy))
+        return NULL;
+    if (!o)
+        o = gpl_world_add_object(world, handle, sx, sy, 0);
+    if (!o)
+        return NULL;
+    o->x = sx;
+    o->y = sy;
+    o->sprite = sprite;
+    return o;
+}
+
+static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
+                                    dsun_context_stack *ctx)
+{
+    int32_t party[GPL_WORLD_MAX_PARTY], foes[3];
+    int nparty, nfoes = 0;
+    gpl_party_member *mainp;
+    gpl_object *mainobj, *mage;
+    gpl_combat *c;
+    int px = 31, py = 20;
+
+    if (!game || !world || !ctx)
+        return NULL;
+    gpl_world_combat_place(world);
+    mainp = gpl_world_main(world);
+    mainobj = mainp ? gpl_world_find_object(world, mainp->object) : NULL;
+    if (mainobj)
+        px = mainobj->x, py = mainobj->y;
+    nparty = place_party_around(world, px, py, party);
+    mage = stage_actor(world, -296, 296, px - 3, py + 1);
+    {
+        gpl_object *r = stage_actor(world, -171, 171, px + 3, py + 1);
+        gpl_object *s1 = stage_actor(world, -40001, 269, px + 3, py + 2);
+        gpl_object *s2 = stage_actor(world, -40002, 269, px + 4, py + 3);
+        if (r)
+            foes[nfoes++] = r->id;
+        if (s1)
+            foes[nfoes++] = s1->id;
+        if (s2)
+            foes[nfoes++] = s2->id;
+    }
+    if (nparty == 0 || nfoes == 0)
+        return NULL;
+    c = gpl_combat_create(game, world);
+    if (!c || gpl_combat_begin(c, party, nparty, foes, nfoes) != 1)
+        return NULL;
+    APP_CAMERA_FOCUS = mage ? mage->id : 0;
+    APP_BOUT_AUTO = 1;
+    APP_BOUT_DONE_FRAMES = 0;
+    dsun_context_enter(ctx, DSUN_CTX_COMBAT, -1, 0);
+    fprintf(stderr, "dsun: arena bout: %d party vs %d foes, focus=%d\n",
+            nparty, nfoes, (int)APP_CAMERA_FOCUS);
+    return c;
 }
 
 static void print_combat_log(gpl_combat *c, int *seen)
@@ -1074,6 +1204,7 @@ int main(int argc, char **argv)
     int region = 2, pal_id = 300, i, have_region = 0;
     int vx = 0, vy = 0;
     uint32_t last_ticks = 0, now, last_tick_ms = 0, tick_acc = 0;
+    unsigned idle_wait = 0;
 
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-p") == 0 && i + 1 < argc)
@@ -1127,6 +1258,7 @@ int main(int argc, char **argv)
         }
     }
 
+    APP_NEW_GAME = new_game;
     if (new_game && !scene) {
         scene = SCENES[0].name;
         region = SCENES[0].region;
@@ -1184,6 +1316,9 @@ int main(int argc, char **argv)
             view = NULL;
         }
     }
+
+    if (view)
+        APP_REGION = view->region_number;
 
     /* world: region -> gpl_world (GMAP grid, ETAB objects, party) */
     if (view) {
@@ -1404,6 +1539,7 @@ int main(int argc, char **argv)
         host.service = app_service;
         APP_WORLD = world;
         vm = gpl_vm_create(game, view->gpl);
+        APP_VM = vm;
         if (vm) {
             int ntrig = 0;
             gpl_vm_set_host(vm, &host);
@@ -1498,11 +1634,38 @@ int main(int argc, char **argv)
             debug_open = !debug_open;
         /* combat owns the frame while it runs: player input drives the
          * current party member; the console shows the combat log */
+        if (battle && APP_BOUT_AUTO) {
+            if (gpl_combat_active(battle)) {
+                if ((frame_no % 12) == 0)
+                    gpl_combat_auto_turn(battle);
+            } else {
+                APP_BOUT_DONE_FRAMES++;
+                if (APP_BOUT_DONE_FRAMES > 60) {
+                    ui_combat_close(&ui_ctx, &combat_panel);
+                    dsun_context_leave(&ctx);
+                    battle = NULL;
+                }
+            }
+            combat_log_to_console(&gui, battle, &combat_log_seen);
+            combat_panel_update(&combat_panel, battle);
+            if (!battle) {
+                arena_intro_done = 0;
+                APP_CAMERA_FOCUS = 0;
+                APP_BOUT_AUTO = 0;
+                if (vm && gpl_vm_host_suspend_pending(vm))
+                    gpl_vm_supply_host(vm, 1);
+            }
+            goto render;
+        }
         if (battle) {
             combat_input(&ctx, &battle, &ui_ctx, &combat_panel, &gui, &input,
                          &combat_log_seen);
-            if (!battle)
+            if (!battle) {
                 arena_intro_done = 0;
+                APP_CAMERA_FOCUS = 0;
+                if (vm && gpl_vm_host_suspend_pending(vm))
+                    gpl_vm_supply_host(vm, 1);
+            }
             goto render;
         }
         /* the context stack owns input routing and world ticking */
@@ -1652,6 +1815,21 @@ int main(int argc, char **argv)
             if (gpl_ui_transition_pending(&gui))
                 gpl_ui_transition_tick(&gui);
         }
+        if (APP_BOUT_PENDING && have_vm && !battle) {
+            APP_BOUT_PENDING = 0;
+            battle = start_arena_bout(game, world, &ctx);
+            if (battle) {
+                gpl_ui_clear(&gui);
+                ui_combat_open(&ui_ctx, &combat_panel, "ARENA BOUT");
+                gpl_ui_write(&gui, "--- ARENA BOUT ---");
+                gpl_ui_newline(&gui);
+                combat_log_seen = 0;
+                combat_log_to_console(&gui, battle, &combat_log_seen);
+                combat_panel_update(&combat_panel, battle);
+            } else if (gpl_vm_host_suspend_pending(vm)) {
+                gpl_vm_supply_host(vm, 0);
+            }
+        }
         if (new_game && have_vm && !script_suspended &&
             dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION &&
             gui.travel_pending) {
@@ -1688,17 +1866,36 @@ int main(int argc, char **argv)
             while (tick_acc >= TICK_MS) {
                 dsun_context_tick(&ctx, world);
                 tick_acc -= TICK_MS;
+                if (new_game && have_vm && !battle && !script_suspended &&
+                    dsun_context_depth(&ctx) == 1 &&
+                    dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION) {
+                    if (++idle_wait >= 10) {
+                        idle_wait = 0;
+                        dispatch_idle_ready(&ctx, vm, world);
+                    }
+                }
             }
         }
         render:
         /* camera follow: centre the view on the main character */
         if (world) {
-            gpl_party_member *mainp = gpl_world_main(world);
-            gpl_object *mainobj =
-                mainp ? gpl_world_find_object(world, mainp->object) : NULL;
-            if (mainobj) {
-                vx = mainobj->x - (FRAME_W / TILE) / 2;
-                vy = mainobj->y - (FRAME_H / TILE) / 2;
+            gpl_object *focus = APP_CAMERA_FOCUS
+                                    ? gpl_world_find_object(world, APP_CAMERA_FOCUS)
+                                    : NULL;
+            if (focus) {
+                int tx = focus->x - (FRAME_W / TILE) / 2;
+                int ty = focus->y - (FRAME_H / TILE) / 2;
+                int dx = tx - vx, dy = ty - vy;
+                vx += dx > 2 ? 2 : (dx < -2 ? -2 : dx);
+                vy += dy > 2 ? 2 : (dy < -2 ? -2 : dy);
+            } else {
+                gpl_party_member *mainp = gpl_world_main(world);
+                gpl_object *mainobj =
+                    mainp ? gpl_world_find_object(world, mainp->object) : NULL;
+                if (mainobj) {
+                    vx = mainobj->x - (FRAME_W / TILE) / 2;
+                    vy = mainobj->y - (FRAME_H / TILE) / 2;
+                }
             }
         }
         if (vx > MAP_W - FRAME_W / TILE)

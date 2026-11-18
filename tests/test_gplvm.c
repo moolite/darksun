@@ -94,6 +94,22 @@ static int on_input(void *ud, unsigned opcode, char *out, size_t cap,
     return 1;
 }
 
+static gpl_vm *suspend_vm;
+static int suspend_calls;
+
+static long suspend_request(void *ud, int code, int32_t object, long a2,
+                            long a3)
+{
+    (void)ud;
+    (void)code;
+    (void)object;
+    (void)a2;
+    (void)a3;
+    suspend_calls++;
+    gpl_vm_request_suspend(suspend_vm);
+    return 0;
+}
+
 static int host_requests, host_services, host_searches, host_records;
 static int last_req_code;
 static int32_t last_req_obj;
@@ -423,6 +439,41 @@ int main(void)
         assert(gpl_vm_get(v, "LNUM", 3) == 7);
         assert(gpl_vm_get(v, "LNUM", 4) == 3);
         assert(gpl_vm_get(v, "GFLG", 13) == 1);
+    }
+
+    /* --- GNAM engine cells: state, object registers, time, money --- */
+    {
+        gpl_vm_set(v, "GNAM", 33, 17);
+        gpl_vm_set(v, "GNAM", 37, -2059);
+        gpl_vm_set(v, "GNAM", 41, 1234);
+        gpl_vm_set(v, "GNAM", 42, 99);
+        gpl_vm_set(v, "GNAM", 43, -30101);
+        assert(gpl_vm_get(v, "GNAM", 33) == 17);
+        assert(gpl_vm_get(v, "GNAM", 37) == -2059);
+        assert(gpl_vm_get(v, "GNAM", 41) == 1234);
+        assert(gpl_vm_get(v, "GNAM", 42) == 99);
+        assert(gpl_vm_get(v, "GNAM", 43) == -30101);
+        gpl_vm_set(v, "GNAM", 41, 0);
+        gpl_vm_set(v, "GNAM", 42, 0);
+    }
+
+    /* --- host suspension: a request can pause and then resume the run --- */
+    {
+        gpl_host host;
+        uint8_t code[] = {0x19, 0x22, 0x8f, 14, 0x8f, 0, 0x8f, 0,
+                          0x8f, 0, 0x31};
+        memset(&host, 0, sizeof(host));
+        host.request = suspend_request;
+        gpl_vm_set_host(v, &host);
+        suspend_vm = v;
+        suspend_calls = 0;
+        assert(gpl_vm_run_code(v, code, sizeof(code), 1) == 1);
+        assert(suspend_calls == 1);
+        assert(gpl_vm_host_suspend_pending(v));
+        assert(gpl_vm_supply_host(v, 7) == 0);
+        assert(!gpl_vm_suspended(v));
+        assert(gpl_vm_accum(v) == 7);
+        gpl_vm_set_host(v, NULL);
     }
 
     /* --- load variable: datatype byte without a variable kind --- */
