@@ -92,14 +92,17 @@ carries the same note.
 Header, 256-byte char map (identity in the shipped data), 256 `u16` glyph
 offsets, then glyphs of `{ u8 width, u8 leading, width*9 palette indices }`.
 Glyphs are 6x9 on average; `0xFE` is the ink, `0x14` the shading tone, `0x00`
-transparent. Layout is documented in `engine/font.h`; `tools/dsfont` prints a
-glyph, and the app loads the chunk into the UI on start-up.
+transparent. The advance is **width + leading** (the shipped font's leading
+is 0 for every glyph, so cells abut). Header example:
+`00 01 09 00 00 00 00 00` = 256 glyphs, height 9. Layout is documented in
+`engine/font.h`; `tools/dsfont` prints a glyph.
 
-```text
-header: 00 01 09 00 00 00 00 00   (u16 256, 9, 0, 0)
-charmap: identity
-glyph 'A': width 6, 6x9 pixels
-```
+The app loads this chunk as the body face (`gpl_font_load`, 9 px) and falls
+back to the baked Bitty face when the install has no `FONT` (or `DSUN_FONT=
+bitty` forces the fallback). Rendering the announcer line with it at the
+EBOX's top-left reproduces `capture/dsun_007.png` glyph-for-glyph — 100% of
+the text pixels outside the mouse cursor (the cursor covers the punctuation
+after "Gladiators"; the string in the data is "Gladiators: ...").
 
 ## Dialogue text: fragments, paragraphs, pages
 
@@ -164,12 +167,13 @@ on each side. Inside it:
 | showpic face | `PORT <id>`, 32x32 | plaque + **(8,7)** = (16,13) |
 | `BUTN 2093`/`2094` | `ICON 2093` up / `2094` down | **(305,4)** / **(305,18)** |
 
-The text starts at **(58,8)**: the EBOX face is at (58,6) and the game's
-FONT carries a 2 px top bearing. The engine draws `BMP 3007` with index 0
-transparent, then `BMP 4002`, the plaque and the PORT face; its Bitty face
-inks from the cell top, so it is anchored at (58,8) to land on the capture's
-ink line. The pager arrows replace the old vertical "MORE" scratch (kept as
-the no-art fallback).
+The text's ink line is at **(58,8)**: the EBOX face is at (58,6) and the
+game's FONT carries a 2 px top bearing, so the font cell origin is the
+EBOX's top-left **(58,6)**. The engine draws `BMP 3007` with index 0
+transparent, then `BMP 4002`, the plaque and the PORT face. Its Bitty
+fallback inks from the cell top, so it is anchored at **(58,8)** to land on
+the same ink line. The pager arrows replace the old vertical "MORE" scratch
+(kept as the no-art fallback).
 
 Pixel check against the capture: the EBOX area (rows 24–51, x 60–299) is
 **100%** identical; the frame margins are 97–99%. The residual is game
