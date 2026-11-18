@@ -30,13 +30,18 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   its VM flag.
 - **Flow / input opcodes**: `wait` (`0x62`) is FIXED with one expression
   operand and no result channel; 7 sites execute in the DS1 corpus (GPLDATA
-  chunk sweep), operands decoded as 0, -9, -191, -192, ... — the unit
-  (ticks vs. game seconds) is unverified, so the engine treats it as a
-  frame count. `getyn` (`0x38`) is FIXED with no operands and returns 1/0 in
-  the accumulator. Both its statement form and nested `RET(GETYN)` suspend for
-  UI input; the nested form resumes and completes its enclosing expression.
-  The arena escape handler `GPL3@1716` exercises the nested form before party
-  travel.
+  chunk sweep), operands decoded as 0, -9, -191, -192, ... . Disassembly of
+  the handler (`DSUN.EXE:0xb7d5`) shows it is not a UI pause: it decrements
+  a byte at `377C:0003` and, when the value goes negative, far-calls
+  `4251:00B1` (the object's AI/order pass). The engine models it as an
+  engine-tick yield: one countdown step per fixed 100 ms world tick, no
+  panel, and a non-positive operand yields a single pass. The exact unit of
+  the original counter is still inferred (byte at `377C:0003`, not the
+  operand, was dumped). `getyn` (`0x38`) is FIXED with no operands and
+  returns 1/0 in the accumulator. Both its statement form and nested
+  `RET(GETYN)` suspend for UI input; the nested form resumes and completes
+  its enclosing expression. The arena escape handler `GPL3@1716` exercises
+  the nested form before party travel.
 - **Expression operands**: accumulator (`0x80`), immediate word (`0x90`),
   packed strings (`0x92`) and complex accesses (`0xB1..0xBF`) are all
   consumed. Complex accesses call `gpl_vm_set_fields` (object, field ids)
@@ -76,6 +81,13 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   `GPL_GATE_END`; the UI flushes the current page and the run stays suspended
   until the reader advances. This is what prevents a following `REQUEST 14`
   arena bout from starting under the still-open speech.
+- **Dialogue CLOSE / CONTINUE**: `CLOSE` is not visible text — it closes the
+  text and picture windows and clears the console buffer, so the next print
+  opens a fresh page. Opcode `0x2B` (`continue`) raises
+  `GPL_GATE_CONTINUE`: the UI appends “Press continue” and holds the run for
+  the reader, like a page beat. The end/continue gate holds are logged to
+  stderr (`gplui: end gate holds on …`), which gives tests a durable marker
+  even after `CLOSE` has emptied the console.
 - Game-side opcodes still dispatch to the effects callback.
 
 Engine state is supplied through `gpl_host` (`engine/include/engine/gplhost.h`):

@@ -31,7 +31,7 @@ cover. VM callbacks: `text_fn`, `menu_fn`, `input_fn`, `effects`,
 | text | `LOG 0x2C`, `print string 0x4F`, `print number 0x50`, `printnl 0x51` | console/dialogue panel (scrollback) |
 | choice | `menu 0x48` | selectable list panel, title + up to 24 entries |
 | input | `input string 0x42`, `input number 0x43`, `input money 0x44`, `getyn 0x38` | prompt line / yes-no panel |
-| flow | `wait 0x62` | countdown panel |
+| flow | `wait 0x62` | engine-tick yield, no UI (see [subsystems](../exe/subsystems.md)) |
 | picture | `showpic 0x54`, `clearpic 0x2A` | picture card (ID + placeholder art) |
 | media | `sound 0x5D`, `music 0x5F`, `tport 0x5E` | status/log stub, transition card for tport |
 | effects | `damage 0x2D`, `p damage 0x0B`, `award 0x21`, `shop 0x24`, `fight 0x35`, `give 0x39`, `drop 0x2F`, `take 0x5C`, `skillroll 0x58`, `statroll 0x59` | message toast / panel placeholder |

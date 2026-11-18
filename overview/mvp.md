@@ -98,7 +98,10 @@ to Celgor, combat turns spaced by 350 ms, a 1400 ms result hold, then a 1000 ms
 eased pan back to the main character before the script resumes. Rendering
 offsets the region and object layers by the fractional pixel remainder, so
 the motion is sub-tile and pixel-exact. The final “Gladiators: Step forward”
-page follows.
+page follows. The original's palette-cycle faux-animation (four ranges:
+1–5, 6–10, 11–15, 240–248, reload 2) also runs on a wall-clock pump in
+83 ms steps rather than scheduler passes; see
+[palettes](../formats/palettes.md).
 
 No-orders dispatch is no longer one-shot: while exploration is quiescent, the
 fixed tick runs a ready creature script roughly once per second. That next
@@ -138,8 +141,10 @@ VM corrections required by the real masters: `global ret` unwinds a caller and
 preserves its actual MAS/GPL code pointer; `getparty(previous)` iterates party
 handles with `9999` as start/end; nested `RET(GETYN)` suspends and then resumes
 its enclosing expression with the player's answer. `END` and `CLOSE` are
-control strings, not visible dialogue, and DS1 requests 18/20 are native arms,
-not PARTY screens.
+control strings, not visible dialogue: `END` holds the page for the reader,
+`CLOSE` closes the text/picture windows and clears the buffer, and `0x2B
+continue` writes “Press continue” and holds a page beat. DS1 requests 18/20
+are native arms, not PARTY screens.
 
 Still open for the full story: NPC cross-region `tport` transfers (currently
 only logged), region-revisit state caching, save/load, the original New Game
@@ -278,8 +283,10 @@ runs. Runtime trigger registrations are accepted/logged but not armed.
 
 **W4 — VM suspend/resume.** Done: `Menu`, `InputString/Number/Money`,
 `getyn` and `wait` stop the run with a resume PC; `gpl_vm_supply_menu/input/
-yn/wait` continue at the chosen target/value. Input resumes after the
-instruction's operands, not at `pc+1`.
+yn` continue at the chosen target/value, and `gpl_vm_tick_wait` advances a
+wait by one fixed world tick (the original `0x62` is an order/AI pass
+counter, not a UI pause — see [subsystems](../exe/subsystems.md)). Input
+resumes after the instruction's operands, not at `pc+1`.
 
 **W5 — Dialogue UI.** Done: console pages with `[MORE]` and Enter paging; a
 compact menu above the console; prompt/yes-no above it; picture cards leave

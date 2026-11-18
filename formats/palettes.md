@@ -85,6 +85,26 @@ made the arena background lavender — `PAL/2` is not a map palette at all.
 
 
 
+## Palette-cycle pump (the engine's global faux-animation)
+
+The original engine animates water/lava/torch-like ranges by rotating palette
+entries, not by drawing frames. OpenDS §4.5.5 describes the pump: 16 records
+of 8 bytes each, `{flags:u16, reload:u16, counter:u16, first:u8, count:u8}`,
+advanced once per scheduler pass (~12 Hz). A record fires only when
+`flags & 0b11 == 0b11`; on fire it rotates the range toward higher indices
+(`colour[first]` receives the old `colour[last]`, the rest shift up) and
+resets `counter` to `reload`. DS1 registers four ranges at boot, all with
+reload 2: **1–5, 6–10, 11–15, 240–248**.
+
+The reimplementation (`apps/dsun/main.c`) keeps the same four active ranges.
+Instead of counting CPU/scheduler passes it pumps on wall-clock time in
+83 ms steps (the ~12 Hz pass rate) inside the frame loop, and uploads the
+rotated RGB palette only when a range changed, so the animation is time-based
+and frame-rate independent. It is reset whenever a region palette is loaded.
+`flags` is not modeled because all four shipped records are active; the boot
+registrations and the 12 Hz rate are from OpenDS/disassembly and were not
+re-verified live.
+
 ## WoTR
 
 Per-region `PAL` block (0x300 B) inside every `RGN*.GFF` — confirmed raw-DAC
@@ -95,4 +115,6 @@ Per-region `PAL` block (0x300 B) inside every `RGN*.GFF` — confirmed raw-DAC
 - [ ] Identify the RESOURCE.GFF field label for the main palette.
 - [ ] Confirm the DSUN.EXE area→palette table entries other than region 0x1C
       against clean captures of other areas.
+- [ ] Verify the palette-cycle record table (`flags`/`reload`) live and the
+      exact pump pass rate; the engine approximates both.
 - [ ] DAC write timing (game sets DAC entries directly).
