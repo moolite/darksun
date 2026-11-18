@@ -5,7 +5,7 @@
  *
  *   program := (gplast (length N) (insns INSN*))
  *   INSN    := (OFF OP [NAME] CLAUSE*)
- *   CLAUSE  := (params EXPR*) | (write TAG ID EXT HI)
+ *   CLAUSE  := (params EXPR*) | (write TAG ID EXT HI) | (wcx EXPR)
  *            | (raw "HEX") | (text "TEXT")
  *   EXPR    := (lit V u14|i8|i16|i32|name) | (var TAG ID EXT)
  *            | (acc) | (bin OP L R) | (paren E)
@@ -172,7 +172,11 @@ static void sw_insn_core(FILE *fp, const gpl_insn *in, int with_off)
             }
             fputc(')', fp);
         }
-        if (in->has_write)
+        if (in->write_cx) {
+            fprintf(fp, " (wcx ");
+            sw_expr(fp, in->write_cx);
+            fputc(')', fp);
+        } else if (in->has_write)
             fprintf(fp, " (write %u %u %d %d)", in->write_tag,
                     in->write_id, in->write_ext ? 1 : 0, in->write_hi ? 1 : 0);
     }
@@ -633,6 +637,11 @@ static int insn_from_sexp(engine_arena *a, const sx *v, gpl_insn *out,
             out->write_id = (unsigned)id;
             out->write_ext = ext != 0;
             out->write_hi = hi != 0;
+        } else if (sx_is_sym(h, "wcx")) {
+            gpl_expr *cx = expr_from_sexp(a, sx_at(item, 1));
+            if (!cx)
+                return 0;
+            out->write_cx = cx;
         } else if (sx_is_sym(h, "raw")) {
             const sx *rv = sx_at(item, 1);
             size_t nb = 0;

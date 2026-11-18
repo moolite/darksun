@@ -18,11 +18,14 @@
  *   0x4f 0x50 0x51   PRINT ... / PRINTNL
  *   0x42 0x43 0x44   INPUT STRING|NUMBER|MONEY
  *   0x18             ACC = expr;  0x16 write side: VAR = expr
+ *                    (record writes render as <access> = expr)
+ *   0x40             RECORD <access> = value
+ *   0x48 0x33        MENU <title> ITEMS: ... / SEARCH <cond>
  *   anything else    UPPERCASE mnemonic + parameters (raw bytes kept
  *                    as a REM line when the shape is not modelled)
  *
- * Binary operator tokens (0xd1..0xdf) print infix as `opdN`, matching
- * gpldis — their arithmetic meaning is not established yet.
+ * Binary operator tokens (0xd1..0xdf) print infix; the semantics are the
+ * VM's (engine/gplvm.c apply_op, from OpenDS).
  */
 #include "engine/gplast.h"
 #include "engine/gpl.h"
@@ -50,15 +53,41 @@ static void bw_hex(bw *w, const uint8_t *raw, size_t len)
         fprintf(w->fp, "%s%02x", i ? " " : "", raw[i]);
 }
 
+static const char *bin_sym(unsigned op)
+{
+    switch (op) {
+    case 0xD1: return "+";
+    case 0xD2: return "-";
+    case 0xD3: return "*";
+    case 0xD4: return "/";
+    case 0xD5: return "&&";
+    case 0xD6: return "||";
+    case 0xD7: return "=";
+    case 0xD8: return "!=";
+    case 0xD9: return ">";
+    case 0xDA: return "<";
+    case 0xDB: return ">=";
+    case 0xDC: return "<=";
+    case 0xDD: return "&";
+    case 0xDE: return "|";
+    case 0xDF: return "&~";
+    }
+    return NULL;
+}
+
 static void bw_bin(bw *w, const gpl_expr *e)
 {
     int lp = e->l->kind == GPL_X_BIN, rp = e->r->kind == GPL_X_BIN;
+    const char *sym = bin_sym(e->op);
     if (lp)
         fputc('(', w->fp);
     bw_expr(w, e->l);
     if (lp)
         fputc(')', w->fp);
-    fprintf(w->fp, " op%02x ", e->op);
+    if (sym)
+        fprintf(w->fp, " %s ", sym);
+    else
+        fprintf(w->fp, " op%02x ", e->op);
     if (rp)
         fputc('(', w->fp);
     bw_expr(w, e->r);
@@ -258,7 +287,11 @@ static void bw_insn(bw *w, const gpl_insn *in)
         fputs("WEND", w->fp);
         break;
     case 0x16:
-        if (in->has_write) {
+        if (in->write_cx) {
+            bw_expr(w, in->write_cx);
+            fputs(" = ", w->fp);
+            bw_params(w, in);
+        } else if (in->has_write) {
             const char *kind = gpl_var_name(in->write_tag);
             if (kind)
                 fprintf(w->fp, "%s[%u%s] = ", kind, in->write_id,
@@ -270,6 +303,26 @@ static void bw_insn(bw *w, const gpl_insn *in)
         } else {
             mapped = 0;
         }
+        break;
+    case 0x40: /* setrecord: bare record access = value */
+        fputs("RECORD ", w->fp);
+        bw_expr(w, in->params[0]);
+        if (in->nparams > 1) {
+            fputs(" = ", w->fp);
+            bw_expr(w, in->params[1]);
+        }
+        break;
+    case 0x48: /* menu: title + label summary from the parse */
+        fputs("MENU ", w->fp);
+        bw_expr(w, in->params[0]);
+        if (in->text) {
+            fputs(" ITEMS: ", w->fp);
+            fputs(in->text, w->fp);
+        }
+        break;
+    case 0x33: /* search: condition; the field tail stays byte-exact */
+        fputs("SEARCH ", w->fp);
+        bw_expr(w, in->params[0]);
         break;
     case 0x22:
         fputs("REQUEST ", w->fp);

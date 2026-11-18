@@ -4,8 +4,8 @@
  * a chunk is a flat list of instructions, each with expression trees for
  * its parameters. Every expression remembers the exact operand encoding
  * it was decoded from, so an unmodified program re-encodes byte-for-byte.
- * Instructions whose parameter shape is not modelled (custom/reserved
- * bytes, menu/search/setrecord, malformed operands) keep their raw bytes.
+ * Instructions whose parameter shape does not parse keep their raw
+ * bytes; the full GPLDATA corpus (217 chunks) decodes with none.
  *
  * Branch targets are stored as absolute byte offsets, as encoded by the
  * game, and the instruction `off` doubles as a label. Compiling with
@@ -85,6 +85,10 @@ struct gpl_insn {
     unsigned write_id;
     int write_ext;
     int write_hi; /* original datatype byte had bit 7 set (ignored by the VM) */
+    /* complex write (datatype byte >= 0x10): the verbatim datatype byte
+     * and the record access the value goes to (engine/gplvm.c) */
+    unsigned char write_dt;
+    gpl_expr *write_cx;
     /* raw instruction bytes: present when the shape is not modelled */
     const uint8_t *raw;
     size_t raw_len;

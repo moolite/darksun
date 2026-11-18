@@ -8,6 +8,8 @@
 #include "engine/gplast.h"
 #include "engine/gpl.h"
 
+#define EXTENDED_VAR 0x40 /* var-read tag bit, gpl.c */
+
 #include <string.h>
 
 static void *xalloc(engine_arena *a, size_t n)
@@ -238,6 +240,70 @@ static void insn_raw(engine_arena *a, gpl_insn *in, const uint8_t *b,
     in->raw_len = 1;
 }
 
+/* Length of a string operand at pos: a packed string (0x92), the
+ * accumulator, or an LSTR/GSTR variable read (gplvm eval_string_operand).
+ * 0 when the byte does not start a string operand. */
+static size_t string_operand_len(const uint8_t *b, size_t len, size_t pos)
+{
+    unsigned c;
+    if (pos >= len)
+        return 0;
+    c = b[pos];
+    if (c == 0x92) {
+        char tmp[512];
+        size_t used = gpl_read_text(b, len, pos + 1, tmp, sizeof(tmp));
+        return used ? 1 + used : 0;
+    }
+    if (c == 0x80)
+        return 1;
+    {
+        int ext = c < 0xD0 && (c & EXTENDED_VAR) != 0;
+        unsigned tag = (ext ? (c & ~EXTENDED_VAR) : c) & 0x7F;
+        size_t need;
+        if (tag != 1 && tag != 6)
+            return 0;
+        need = ext ? 3 : 2;
+        return pos + need <= len ? need : 0;
+    }
+}
+
+/* An expression holding exact bytes (menu/search tails: decoded for the
+ * listings, re-emitted verbatim). */
+static gpl_expr *raw_expr(engine_arena *a, const uint8_t *b, size_t n)
+{
+    gpl_expr *e = new_expr(a, GPL_X_RAW);
+    e->raw = dup_bytes(a, b, n);
+    e->raw_len = n;
+    return e;
+}
+
+/* Append a menu label to the summary: packed strings decode, variable
+ * reads render as GSTR[n] / LSTR[n], the accumulator as ACC. */
+static void menu_label_summary(char *out, size_t cap, const uint8_t *b,
+                               size_t len, size_t q, int first)
+{
+    char tmp[128];
+    unsigned c = b[q];
+    if (c == 0x92 &&
+        gpl_read_text(b, len, q + 1, tmp, sizeof(tmp)) &&
+        strlen(tmp) < cap - 6) {
+        snprintf(out + strlen(out), cap - strlen(out), "%s\"%s\"",
+                 first ? "" : " / ", tmp);
+    } else if (c == 0x80) {
+        snprintf(out + strlen(out), cap - strlen(out), "%sACC",
+                 first ? "" : " / ");
+    } else {
+        int ext = c < 0xD0 && (c & EXTENDED_VAR) != 0;
+        unsigned tag = (ext ? (c & ~EXTENDED_VAR) : c) & 0x7F;
+        unsigned id = q + 1 < len ? b[q + 1] : 0;
+        if (ext && q + 2 < len)
+            id = id * 0x100 + b[q + 2];
+        snprintf(out + strlen(out), cap - strlen(out), "%s%s[%u]",
+                 first ? "" : " / ",
+                 gpl_var_name(tag) ? gpl_var_name(tag) : "?", id);
+    }
+}
+
 static int parse_insn(engine_arena *a, const uint8_t *b, size_t len,
                       size_t start, size_t *end, gpl_insn *out)
 {
@@ -300,9 +366,116 @@ static int parse_insn(engine_arena *a, const uint8_t *b, size_t len,
             out->write_ext = ext;
             out->write_hi = (rawb & 0x80) != 0;
         } else {
-            goto raw; /* complex write path: shape not modelled */
+            /* complex write: the value goes to a bare record block
+             * [obj16][depth][field ids] after the datatype byte
+             * (gplvm exec_setrecord's complex_block_len) */
+            size_t depth;
+            gpl_expr *cx;
+            if (p + 3 > len)
+                goto raw;
+            depth = b[p + 2];
+            if (p + 3 + depth > len)
+                goto raw;
+            cx = new_expr(a, GPL_X_COMPLEX);
+            cx->raw = dup_bytes(a, b + p, 3 + depth);
+            cx->raw_len = 3 + depth;
+            p += 3 + depth;
+            out->write_cx = cx;
+            out->write_dt = rawb;
         }
         out->nparams = 1;
+        *end = p;
+        return 1;
+    }
+    if (out->kind == GPL_P_MENU) {
+        /* title string operand, then (label, target, enabled)* until the
+         * 0x4A terminator or chunk end (gplvm exec_menu). The tail stays
+         * as exact bytes; a label summary goes to out->text. */
+        char sum[192];
+        size_t tail0, q;
+        int nitems = 0;
+        gpl_expr *title = parse_expr(a, b, len, &p);
+        if (!title)
+            goto raw;
+        out->params[0] = title;
+        sum[0] = '\0';
+        tail0 = q = p;
+        while (q < len && b[q] != 0x4A) {
+            size_t used = string_operand_len(b, len, q);
+            if (!used)
+                break; /* VM: not a label, stop the item list */
+            if (nitems < 8)
+                menu_label_summary(sum, sizeof(sum), b, len, q,
+                                   nitems == 0);
+            q += used;
+            /* target and enabled expressions */
+            if (!parse_expr(a, b, len, &q) || !parse_expr(a, b, len, &q))
+                break;
+            nitems++;
+        }
+        if (q < len && b[q] == 0x4A)
+            q++;
+        out->params[1] = raw_expr(a, b + tail0, q - tail0);
+        out->nparams = 2;
+        if (sum[0])
+            out->text = dup_str(a, sum);
+        *end = q;
+        return 1;
+    }
+    if (out->kind == GPL_P_SEARCH) {
+        /* condition expression, then the exact tail: range word, then
+         * 0x53-qualified field entries (gplvm exec_search) */
+        size_t tail0, q;
+        gpl_expr *cond = parse_expr(a, b, len, &p);
+        if (!cond)
+            goto raw;
+        out->params[0] = cond;
+        tail0 = q = p;
+        if (q + 2 <= len)
+            q += 2;
+        for (;;) {
+            unsigned type;
+            if (q < len && b[q] == 0x53)
+                q++; /* SEARCH_QUAL; the first entry has none */
+            if (q + 2 > len)
+                break;
+            q++; /* field id */
+            type = b[q++];
+            if (type >= 4 && type <= 6) {
+                gpl_expr *c2 = parse_expr(a, b, len, &q);
+                if (!c2)
+                    break;
+            }
+            if (!(q < len && b[q] == 0x53))
+                break;
+        }
+        out->params[1] = raw_expr(a, b + tail0, q - tail0);
+        out->nparams = 2;
+        *end = q;
+        return 1;
+    }
+    if (out->kind == GPL_P_SETRECORD) {
+        /* record access = value (gplvm exec_setrecord; the value is
+         * optional — its absence leaves nparams at 1). The access is a
+         * bare [obj16][depth][field ids] block, no cx token. */
+        size_t depth;
+        gpl_expr *cx, *val;
+        if (p + 3 > len)
+            goto raw;
+        depth = b[p + 2];
+        if (p + 3 + depth > len)
+            goto raw;
+        cx = new_expr(a, GPL_X_COMPLEX);
+        cx->raw = dup_bytes(a, b + p, 3 + depth);
+        cx->raw_len = 3 + depth;
+        p += 3 + depth;
+        out->params[0] = cx;
+        out->nparams = 1;
+        val = parse_expr(a, b, len, &p);
+        if (val) {
+            out->params[1] = val;
+            out->nparams = 2;
+        }
         *end = p;
         return 1;
     }
@@ -409,7 +582,9 @@ static size_t insn_size(const gpl_insn *in)
         return in->raw_len;
     for (i = 0; i < in->nparams; i++)
         n += expr_size(in->params[i]);
-    if (in->has_write)
+    if (in->write_cx)
+        n += 1 + expr_size(in->write_cx);
+    else if (in->has_write)
         n += (size_t)(1 + (in->write_ext ? 2 : 1));
     return n;
 }
@@ -589,7 +764,11 @@ static int emit_insn(const gpl_insn *in, uint8_t *out, size_t *o,
         if (!emit_expr(in->params[i], out, o, r,
                        target_slot(in->op, i)))
             return 0;
-    if (in->has_write) {
+    if (in->write_cx) {
+        out[(*o)++] = in->write_dt;
+        if (!emit_expr(in->write_cx, out, o, r, 0))
+            return 0;
+    } else if (in->has_write) {
         /* datatype byte: 0x0d/0x0e are GFLAG/LFLAG; tags 0..15 are emitted
          * as-is (the VM only masks 0x7f; 0x0f occurs in the corpus). */
         if (in->write_tag > 15)
