@@ -27,7 +27,7 @@ check "$list" "tiles  *230"
 check "$list" "RESOURCE bmps  *105"
 check "$list" "RESOURCE icons  *292"
 check "$list" "palettes  *48"
-check "$list" "entries  *5938"
+check "$list" "entries  *6155"
 
 # info
 check "$("$app" "$dir" --info bmp:4002)" "bmp 4002 243x47"
@@ -83,6 +83,43 @@ if ! head -2 "$out" | grep -q "16 16"; then
     exit 1
 fi
 
-rm -f "$out" "$out2"
+# scripts: GPLDATA GPL chunks list, and the three text forms agree with
+# the reference tools (bodies byte-equal; --info prepends its own header)
+bindir=$(dirname "$app")
+list=$("$app" "$dir" --list)
+check "$list" "gpl scripts *217"
+txt="${TMPDIR:-/tmp}/dsexplore-gpl.txt"
+"$app" "$dir" --info gpl:9 --script-format sexp > "$txt"
+tail -n +2 "$txt" > "${txt}.1"
+"$bindir/gplast" dump "$dir/GPLDATA.GFF" 9 > "${txt}.2"
+if ! cmp -s "${txt}.1" "${txt}.2"; then
+    echo "explore_tool: FAIL (sexp form != gplast dump)"
+    exit 1
+fi
+"$app" "$dir" --info gpl:9 --script-format disasm > "$txt"
+tail -n +2 "$txt" > "${txt}.1"
+"$bindir/gpldis" "$dir/GPLDATA.GFF" 9 > "${txt}.2"
+tail -n +2 "${txt}.2" > "${txt}.3"
+if ! cmp -s "${txt}.1" "${txt}.3"; then
+    echo "explore_tool: FAIL (disasm form != gpldis)"
+    exit 1
+fi
+# the default (BASIC-like) form carries the structured constructs
+basic=$("$app" "$dir" --info gpl:9)
+check "$basic" 'IF (.*) THEN'
+check "$basic" "REQUEST 5, -2002, 0, 0"
+check "$basic" 'PRINT 115, "Stop!'
+check "$basic" "END IF"
+# export writes the same bytes --info prints (minus the header)
+"$app" "$dir" --export gpl:9 --script-format basic --out "$txt" >/dev/null || {
+    echo "explore_tool: FAIL (export gpl:9)"
+    exit 1
+}
+if ! head -2 "$txt" | grep -q "^END$"; then
+    echo "explore_tool: FAIL (gpl export missing listing)"
+    exit 1
+fi
+
+rm -f "$out" "$out2" "$txt" "$txt".1 "$txt".2 "$txt".3
 echo "explore_tool: OK"
 exit 0

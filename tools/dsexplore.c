@@ -21,6 +21,8 @@
  * its own. */
 #include "engine/arena.h"
 #include "engine/gff.h"
+#include "engine/gplast.h"
+#include "engine/gpl.h"
 #include "engine/map.h"
 #include "engine/res.h"
 #include "engine/uiart.h"
@@ -37,16 +39,17 @@ enum {
     GRP_BMP,
     GRP_ICON,
     GRP_PORT,
+    GRP_GPL,
     GRP_COUNT
 };
 
 static const char *const GROUP_NAMES[GRP_COUNT] = {
     "tiles", "walls", "object bmps", "sprites", "RESOURCE bmps",
-    "RESOURCE icons", "portraits",
+    "RESOURCE icons", "portraits", "gpl scripts",
 };
 
 static const char *const KIND_NAMES[GRP_COUNT] = {
-    "tile", "wall", "objbmp", "sprite", "bmp", "icon", "port",
+    "tile", "wall", "objbmp", "sprite", "bmp", "icon", "port", "gpl",
 };
 
 typedef struct {
@@ -64,6 +67,7 @@ typedef struct {
 
 typedef struct {
     engine_arena *arena;
+    engine_arena *scratch;   /* per-selection decode work (reset each use) */
     char datadir[512];
     char rgn_path[600], res_path[600], gpl_path[600], obj_path[600];
     int region;
@@ -178,6 +182,9 @@ static void build_catalog(catalog *c)
             if (ch && memcmp(ch->kind, "PORT", 4) == 0) {
                 snprintf(name, sizeof(name), "port %d", ch->id);
                 push_entry(c, GRP_PORT, ch->id, 0, 0, name);
+            } else if (ch && memcmp(ch->kind, "GPL ", 4) == 0) {
+                snprintf(name, sizeof(name), "gpl %d", ch->id);
+                push_entry(c, GRP_GPL, ch->id, 0, 0, name);
             }
         }
     }
@@ -297,6 +304,93 @@ static int entry_bitmap(const catalog *c, const entry *e, res_bitmap *out)
     return -1;
 }
 
+/* --- script text --------------------------------------------------------- */
+
+/* Text forms of a GPL chunk's listing. */
+enum { GPL_FMT_BASIC, GPL_FMT_SEXP, GPL_FMT_DISASM };
+
+static const char *const GPL_FMT_NAMES[3] = {"basic", "sexp", "disasm"};
+
+/* Render GPL chunk `id` in `fmt`. Returns a malloc'd NUL-terminated
+ * buffer (free when done) or NULL. Decodes into the catalog scratch
+ * arena, reset per call. The raw form walks gpl_disasm_insn like
+ * gpldis and stops at the first CUSTOM/unknown opcode. */
+static char *gpl_text(catalog *c, int32_t id, int fmt, size_t *out_len)
+{
+    const gff_chunk *ch = gff_find(c->gpl, "GPL ", id);
+    const uint8_t *bytes;
+    char *buf = NULL;
+    size_t len = 0;
+
+    if (!ch)
+        return NULL;
+    bytes = gff_file_bytes(c->gpl) + ch->location;
+    engine_arena_reset(c->scratch);
+    if (fmt == GPL_FMT_DISASM) {
+        size_t cap = 256, pos = 0;
+        buf = (char *)malloc(cap);
+        if (!buf)
+            return NULL;
+        while (pos < ch->length) {
+            long branch = -1;
+            char txt[160];
+            size_t o, used =
+                gpl_disasm_insn(bytes, ch->length, pos, &branch, txt,
+                                sizeof(txt));
+            if (used == 0 || used == (size_t)-1)
+                break; /* CUSTOM/unknown or malformed: stop like gpldis */
+            if (len + 64 > cap) {
+                char *nb;
+                cap = (len + 64) * 2;
+                nb = (char *)realloc(buf, cap);
+                if (!nb)
+                    break;
+                buf = nb;
+            }
+            if (branch >= 0)
+                o = (size_t)snprintf(buf + len, cap - len,
+                                     "%04zx  %s  -> %04lx\n", pos, txt,
+                                     (unsigned long)branch);
+            else
+                o = (size_t)snprintf(buf + len, cap - len, "%04zx  %s\n",
+                                     pos, txt);
+            len += o;
+            pos += used;
+        }
+    } else {
+        gpl_program *p;
+        FILE *fp = tmpfile();
+        long n;
+        if (!fp)
+            return NULL;
+        p = gpl_ast_decompile(c->scratch, bytes, ch->length);
+        if (!p) {
+            fclose(fp);
+            return NULL;
+        }
+        if (fmt == GPL_FMT_BASIC)
+            gpl_ast_write_basic(fp, p);
+        else
+            gpl_ast_write_sexp(fp, p);
+        fflush(fp);
+        n = ftell(fp);
+        rewind(fp);
+        if (n > 0) {
+            buf = (char *)malloc((size_t)n + 1);
+            if (buf && fread(buf, 1, (size_t)n, fp) == (size_t)n) {
+                buf[n] = '\0';
+                len = (size_t)n;
+            } else {
+                free(buf);
+                buf = NULL;
+            }
+        }
+        fclose(fp);
+    }
+    *out_len = len;
+    return buf;
+}
+
 /* --- headless commands --------------------------------------------------- */
 
 static int write_ppm(const char *path, const res_bitmap *bm,
@@ -366,7 +460,7 @@ static int parse_kind_id(const char *spec, char *kind, size_t kcap,
 }
 
 static int cmd_export(catalog *c, const char *spec, int32_t pal_id,
-                      const char *out_path)
+                      const char *out_path, int fmt)
 {
     char kind[16];
     int32_t id;
@@ -384,6 +478,26 @@ static int cmd_export(catalog *c, const char *spec, int32_t pal_id,
     if (!e) {
         fprintf(stderr, "dsexplore: no %s %d in the catalog\n", kind, id);
         return 2;
+    }
+    if (e->group == GRP_GPL) {
+        size_t len = 0;
+        char *text = gpl_text(c, id, fmt, &len);
+        FILE *fp;
+        if (!text) {
+            fprintf(stderr, "dsexplore: gpl %d did not render\n", id);
+            return 2;
+        }
+        fp = fopen(out_path, "wb");
+        if (!fp || fwrite(text, 1, len, fp) != len) {
+            fprintf(stderr, "dsexplore: cannot write %s\n", out_path);
+            free(text);
+            return 2;
+        }
+        fclose(fp);
+        printf("exported gpl %d (%s) -> %s\n", id, GPL_FMT_NAMES[fmt],
+               out_path);
+        free(text);
+        return 0;
     }
     if (entry_bitmap(c, e, &bm) != 0) {
         fprintf(stderr, "dsexplore: %s %d did not decode\n", kind, id);
@@ -410,7 +524,7 @@ static int cmd_export(catalog *c, const char *spec, int32_t pal_id,
     return 0;
 }
 
-static void cmd_info(catalog *c, const char *spec)
+static void cmd_info(catalog *c, const char *spec, int fmt)
 {
     char kind[16];
     int32_t id;
@@ -419,6 +533,21 @@ static void cmd_info(catalog *c, const char *spec)
         !(e = find_entry(c, kind, id))) {
         fprintf(stderr, "dsexplore: no entry '%s'\n", spec);
         exit(2);
+    }
+    if (e->group == GRP_GPL) {
+        size_t len = 0;
+        const gff_chunk *ch = gff_find(c->gpl, "GPL ", id);
+        char *text = gpl_text(c, id, fmt, &len);
+        printf("gpl %d (%u bytes, %s)\n", id,
+               ch ? (unsigned)ch->length : 0, GPL_FMT_NAMES[fmt]);
+        if (text) {
+            fwrite(text, 1, len, stdout);
+            free(text);
+        } else {
+            fprintf(stderr, "dsexplore: gpl %d did not render\n", id);
+            exit(2);
+        }
+        return;
     }
     printf("%s %d %dx%d\n", kind, id, e->w, e->h);
 }
@@ -436,6 +565,12 @@ static int catalog_load(catalog *c, const char *datadir, int region)
     c->arena = engine_arena_create(256u * 1024u * 1024u);
     if (!c->arena)
         return -1;
+    c->scratch = engine_arena_create(8u * 1024u * 1024u);
+    if (!c->scratch) {
+        engine_arena_destroy(c->arena);
+        c->arena = NULL;
+        return -1;
+    }
     c->res = gff_open(c->arena, c->res_path);
     c->gpl = gff_open(c->arena, c->gpl_path);
     if (!c->res || !c->gpl || gff_index_chunks(c->res) < 0 ||
@@ -456,6 +591,7 @@ static int catalog_load(catalog *c, const char *datadir, int region)
 
 static void catalog_free(catalog *c)
 {
+    engine_arena_destroy(c->scratch);
     engine_arena_destroy(c->arena);
     free(c->entries);
     free(c->pals);
@@ -465,12 +601,13 @@ static void usage(void)
 {
     printf("usage: dsexplore DATADIR [--region HEX] [--list]\n"
            "              [--info KIND:ID] [--export KIND:ID]\n"
-           "              [--palette N] [--out FILE]\n");
+           "              [--palette N] [--out FILE]\n"
+           "              [--script-format basic|sexp|disasm]\n");
 }
 
 static int run_headless(catalog *c, int list, const char *info_spec,
                         const char *export_spec, int32_t pal_id,
-                        const char *out_path)
+                        const char *out_path, int fmt)
 {
     int rc = 0;
     if (list) {
@@ -482,13 +619,13 @@ static int run_headless(catalog *c, int list, const char *info_spec,
         printf("%-16s %d\n", "palettes", c->npals);
         printf("%-16s %d\n", "entries", c->nentries);
     } else if (info_spec) {
-        cmd_info(c, info_spec);
+        cmd_info(c, info_spec, fmt);
     } else if (export_spec) {
         if (!out_path) {
             fprintf(stderr, "dsexplore: --export needs --out\n");
             return 2;
         }
-        rc = cmd_export(c, export_spec, pal_id, out_path);
+        rc = cmd_export(c, export_spec, pal_id, out_path, fmt);
     } else {
         usage();
         rc = 2;
@@ -1092,8 +1229,9 @@ int main(int argc, char **argv)
     catalog c;
     const char *datadir = NULL;
     const char *export_spec = NULL, *out_path = NULL, *info_spec = NULL;
+    const char *fmt_name = NULL;
     int32_t pal_id = -1;
-    int region = 0x2A, list = 0, i, headless = 0, rc;
+    int region = 0x2A, list = 0, i, headless = 0, rc, fmt = GPL_FMT_BASIC;
     const char *shot_path = NULL, *select_spec = NULL;
 
     for (i = 1; i < argc; i++) {
@@ -1111,10 +1249,22 @@ int main(int argc, char **argv)
             export_spec = argv[++i];
         else if (strcmp(argv[i], "--palette") == 0 && i + 1 < argc)
             pal_id = (int32_t)strtol(argv[++i], NULL, 0);
+        else if (strcmp(argv[i], "--script-format") == 0 && i + 1 < argc)
+            fmt_name = argv[++i];
         else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc)
             out_path = argv[++i];
         else if (argv[i][0] != '-')
             datadir = argv[i];
+    }
+    if (fmt_name) {
+        for (fmt = 0; fmt < 3; fmt++)
+            if (strcmp(GPL_FMT_NAMES[fmt], fmt_name) == 0)
+                break;
+        if (fmt == 3) {
+            fprintf(stderr, "dsexplore: bad --script-format '%s'"
+                    " (basic|sexp|disasm)\n", fmt_name);
+            return 2;
+        }
     }
     if (!datadir) {
         usage();
@@ -1134,7 +1284,8 @@ int main(int argc, char **argv)
         catalog_free(&c);
         return rc;
     }
-    rc = run_headless(&c, list, info_spec, export_spec, pal_id, out_path);
+    rc = run_headless(&c, list, info_spec, export_spec, pal_id, out_path,
+                      fmt);
     catalog_free(&c);
     return rc;
 }
@@ -1144,8 +1295,9 @@ int main(int argc, char **argv)
     catalog c;
     const char *datadir = NULL;
     const char *export_spec = NULL, *out_path = NULL, *info_spec = NULL;
+    const char *fmt_name = NULL;
     int32_t pal_id = -1;
-    int region = 0x2A, list = 0, i, rc;
+    int region = 0x2A, list = 0, i, rc, fmt = GPL_FMT_BASIC;
 
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--region") == 0 && i + 1 < argc)
@@ -1158,10 +1310,22 @@ int main(int argc, char **argv)
             export_spec = argv[++i];
         else if (strcmp(argv[i], "--palette") == 0 && i + 1 < argc)
             pal_id = (int32_t)strtol(argv[++i], NULL, 0);
+        else if (strcmp(argv[i], "--script-format") == 0 && i + 1 < argc)
+            fmt_name = argv[++i];
         else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc)
             out_path = argv[++i];
         else if (argv[i][0] != '-')
             datadir = argv[i];
+    }
+    if (fmt_name) {
+        for (fmt = 0; fmt < 3; fmt++)
+            if (strcmp(GPL_FMT_NAMES[fmt], fmt_name) == 0)
+                break;
+        if (fmt == 3) {
+            fprintf(stderr, "dsexplore: bad --script-format '%s'"
+                    " (basic|sexp|disasm)\n", fmt_name);
+            return 2;
+        }
     }
     if (!datadir || !(list || info_spec || export_spec)) {
         fprintf(stderr,
@@ -1171,7 +1335,8 @@ int main(int argc, char **argv)
     }
     if (catalog_load(&c, datadir, region) != 0)
         return 2;
-    rc = run_headless(&c, list, info_spec, export_spec, pal_id, out_path);
+    rc = run_headless(&c, list, info_spec, export_spec, pal_id, out_path,
+                      fmt);
     catalog_free(&c);
     return rc;
 }
