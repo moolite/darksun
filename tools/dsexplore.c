@@ -867,13 +867,87 @@ typedef struct {
     int shown_pal;
     SDL_Texture *preview; /* the expanded selection, rebuilt on change */
     int pw, ph;
+    /* text previews (GPL listings): the raw listing plus its wrapped
+     * display rows; present exactly when the selection is a script */
+    char *text;
+    int text_fmt;    /* GPL_FMT_* the listing was rendered with */
+    int text_scroll;
+    char **text_lines;
+    int text_rows;
+    int32_t shown_text_id;
+    int shown_text_fmt;
 } bstate;
+
+/* Wrap a listing into display rows that fit the preview pane: greedy
+ * break at the last space, hard-split tokens wider than the pane. */
+static void text_wrap(ui_sdl *b, const char *text, int max_px, bstate *st)
+{
+    int cap = 64, start = 0, len = (int)strlen(text);
+    st->text_lines =
+        (char **)malloc(sizeof(char *) * (size_t)cap);
+    st->text_rows = 0;
+    while (start < len) {
+        int end = start, cut = -1, wpx = 0;
+        while (end < len && text[end] != '\n') {
+            unsigned ch = (unsigned char)text[end];
+            int gw = 4;
+            if (ch >= 'a' && ch <= 'z')
+                ch -= 32;
+            if (ch >= 32 && ch < 96) {
+                const uint8_t *gpx;
+                if (gpl_font_glyph(&b->body, (unsigned char)ch, &gw,
+                                   &gpx) != 0)
+                    gw = 4;
+            } else if (ch == '\t') {
+                gw = 16;
+            } else {
+                gw = 4; /* control bytes do not happen in listings */
+            }
+            if (wpx + (gw + 1) * TEXT_SCALE > max_px && end > start) {
+                if (cut > start)
+                    end = cut; /* back up to the last space */
+                break;
+            }
+            if (ch == ' ')
+                cut = end;
+            wpx += (gw + 1) * TEXT_SCALE;
+            end++;
+        }
+        if (st->text_rows == cap) {
+            char **nb;
+            cap *= 2;
+            nb = (char **)realloc(st->text_lines,
+                                  sizeof(char *) * (size_t)cap);
+            if (!nb)
+                break;
+            st->text_lines = nb;
+        }
+        st->text_lines[st->text_rows] =
+            (char *)malloc((size_t)(end - start) + 1);
+        memcpy(st->text_lines[st->text_rows], text + start,
+               (size_t)(end - start));
+        st->text_lines[st->text_rows][end - start] = '\0';
+        st->text_rows++;
+        start = end + 1; /* past the break char or the newline */
+    }
+}
 
 static void preview_release(bstate *st)
 {
+    int i;
     if (st->preview)
         SDL_DestroyTexture(st->preview);
     st->preview = NULL;
+    free(st->text);
+    st->text = NULL;
+    for (i = 0; i < st->text_rows; i++)
+        free(st->text_lines[i]);
+    free(st->text_lines);
+    st->text_lines = NULL;
+    st->text_rows = 0;
+    st->text_scroll = 0;
+    st->shown_text_id = -1;
+    st->shown_text_fmt = -1;
 }
 
 /* Rebuild the preview texture: the selection expanded with the palette. */
@@ -884,7 +958,23 @@ static void preview_update(ui_sdl *b, catalog *c, bstate *st,
     res_bitmap bm;
     uint32_t *argb;
     int i;
+    if (e && e->group == GRP_GPL && st->text &&
+        st->shown_text_id == e->id && st->text_fmt == st->shown_text_fmt) {
+        /* same listing, same form: only the scroll may have changed */
+        return;
+    }
     preview_release(st);
+    if (e && e->group == GRP_GPL) {
+        size_t len = 0;
+        st->text = gpl_text(c, e->id, st->text_fmt, &len);
+        st->shown_text_id = e->id;
+        st->shown_text_fmt = st->text_fmt;
+        st->shown_id = e->id;
+        st->shown_group = e->group;
+        if (st->text)
+            text_wrap(b, st->text, PREV_W - 24, st);
+        return;
+    }
     if (!e || entry_bitmap(c, e, &bm) != 0)
         return;
     argb = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)bm.w * bm.h);
@@ -1153,8 +1243,23 @@ static void browser_draw(ui_sdl *b, catalog *c, bstate *st)
         atlas_text_clip(b, xoff, pane_y + row * ROW_H + 3, le->name,
                         trow == st->tsel, LIST_X + LIST_W - 8);
     }
-    /* column 3: the preview */
-    if (st->preview) {
+    /* column 3: the preview — a script listing or the image */
+    if (st->text) {
+        const gff_chunk *ch = gff_find(c->gpl, "GPL ", st->shown_text_id);
+        snprintf(line, sizeof(line), "gpl %d (%u bytes)  %s  [v] form",
+                 (int)st->shown_text_id,
+                 ch ? (unsigned)ch->length : 0,
+                 GPL_FMT_NAMES[st->text_fmt]);
+        atlas_text_clip(b, PREV_X + 12, UI_H - BAR_H + 8, line, 1,
+                        UI_W - 6);
+        for (row = 0; row < rows; row++) {
+            int tr = st->text_scroll + row;
+            if (tr >= st->text_rows)
+                break;
+            atlas_text_clip(b, PREV_X + 12, pane_y + 4 + row * ROW_H,
+                            st->text_lines[tr], 0, UI_W - 12);
+        }
+    } else if (st->preview) {
         SDL_FRect dst;
         int avail_w = PREV_W - 24, avail_h = pane_h - 16;
         int zw = st->pw * st->zoom, zh = st->ph * st->zoom;
@@ -1330,12 +1435,32 @@ static int browser_run(catalog *c, const char *shot_path,
             if (ev.type == SDL_EVENT_QUIT)
                 quit = 1;
             else if (ev.type == SDL_EVENT_KEY_DOWN) {
-                int g, e;
+                int g, e, half = rows / 2 > 0 ? rows / 2 : 1;
                 tree_row(c, &st, st.tsel, &g, &e);
                 switch (ev.key.scancode) {
                 case SDL_SCANCODE_ESCAPE:
+                    /* back one column; the selector is the last one */
+                    if (st.focus == FOCUS_PREVIEW)
+                        st.focus = FOCUS_LIST;
+                    else if (st.focus == FOCUS_LIST)
+                        st.focus = FOCUS_SRC;
+                    else
+                        quit = 1;
+                    break;
+                case SDL_SCANCODE_H:
+                    if (st.focus == FOCUS_PREVIEW)
+                        st.focus = FOCUS_LIST;
+                    else if (st.focus == FOCUS_LIST)
+                        st.focus = FOCUS_SRC;
+                    break;
+                case SDL_SCANCODE_L:
+                    if (st.focus == FOCUS_SRC)
+                        st.focus = FOCUS_LIST;
+                    else if (st.focus == FOCUS_LIST)
+                        st.focus = FOCUS_PREVIEW;
+                    break;
                 case SDL_SCANCODE_Q:
-                    quit = 1;
+                    quit = 1; /* shift+Q and q both quit */
                     break;
                 case SDL_SCANCODE_UP:
                 case SDL_SCANCODE_DOWN: {
@@ -1346,16 +1471,73 @@ static int browser_run(catalog *c, const char *shot_path,
                             st.src_sel = 0;
                         if (st.src_sel >= st.nregions)
                             st.src_sel = st.nregions - 1;
-                    } else if (st.tsel + step >= 0 &&
-                               st.tsel + step < tree_rows(c, &st)) {
-                        st.tsel += step;
+                    } else if (st.focus == FOCUS_LIST) {
+                        if (st.tsel + step >= 0 &&
+                            st.tsel + step < tree_rows(c, &st)) {
+                            st.tsel += step;
+                            tree_sync_selection(c, &st);
+                            tree_row(c, &st, st.tsel, &g, &e);
+                            if (e >= 0)
+                                preview_update(&b, c, &st, &pal);
+                        }
+                    } else if (st.text) {
+                        st.text_scroll += step;
+                        if (st.text_scroll < 0)
+                            st.text_scroll = 0;
+                        if (st.text_rows > 0 &&
+                            st.text_scroll > st.text_rows - 1)
+                            st.text_scroll = st.text_rows - 1;
+                    }
+                    break;
+                }
+                case SDL_SCANCODE_G: /* g: top, shift+g (SDLK_G): bottom */
+                {
+                    int bottom = ev.key.key == SDLK_G;
+                    if (st.focus == FOCUS_SRC) {
+                        st.src_sel = bottom ? st.nregions - 1 : 0;
+                    } else if (st.focus == FOCUS_LIST) {
+                        st.tsel = bottom ? tree_rows(c, &st) - 1 : 0;
                         tree_sync_selection(c, &st);
                         tree_row(c, &st, st.tsel, &g, &e);
                         if (e >= 0)
                             preview_update(&b, c, &st, &pal);
+                    } else if (st.text) {
+                        st.text_scroll = bottom ? st.text_rows - 1 : 0;
                     }
                     break;
                 }
+                case SDL_SCANCODE_D:
+                case SDL_SCANCODE_U:
+                    if (!(ev.key.mod & SDL_KMOD_CTRL))
+                        break;
+                    if (st.focus == FOCUS_SRC) {
+                        st.src_sel += ev.key.scancode == SDL_SCANCODE_D
+                                          ? half : -half;
+                        if (st.src_sel < 0)
+                            st.src_sel = 0;
+                        if (st.src_sel >= st.nregions)
+                            st.src_sel = st.nregions - 1;
+                    } else if (st.focus == FOCUS_LIST) {
+                        st.tsel += ev.key.scancode == SDL_SCANCODE_D
+                                       ? half : -half;
+                        if (st.tsel < 0)
+                            st.tsel = 0;
+                        if (st.tsel >= tree_rows(c, &st))
+                            st.tsel = tree_rows(c, &st) - 1;
+                        tree_sync_selection(c, &st);
+                        tree_row(c, &st, st.tsel, &g, &e);
+                        if (e >= 0)
+                            preview_update(&b, c, &st, &pal);
+                    } else if (st.text) {
+                        st.text_scroll +=
+                            ev.key.scancode == SDL_SCANCODE_D ? half
+                                                              : -half;
+                        if (st.text_scroll < 0)
+                            st.text_scroll = 0;
+                        if (st.text_scroll > st.text_rows - 1)
+                            st.text_scroll = st.text_rows - 1;
+                    }
+                    break;
                 case SDL_SCANCODE_PAGEUP:
                 case SDL_SCANCODE_PAGEDOWN: {
                     int step =
@@ -1366,7 +1548,7 @@ static int browser_run(catalog *c, const char *shot_path,
                             st.src_sel = 0;
                         if (st.src_sel >= st.nregions)
                             st.src_sel = st.nregions - 1;
-                    } else {
+                    } else if (st.focus == FOCUS_LIST) {
                         st.tsel += step;
                         if (st.tsel < 0)
                             st.tsel = 0;
@@ -1376,6 +1558,12 @@ static int browser_run(catalog *c, const char *shot_path,
                         tree_row(c, &st, st.tsel, &g, &e);
                         if (e >= 0)
                             preview_update(&b, c, &st, &pal);
+                    } else if (st.text) {
+                        st.text_scroll += step;
+                        if (st.text_scroll < 0)
+                            st.text_scroll = 0;
+                        if (st.text_scroll > st.text_rows - 1)
+                            st.text_scroll = st.text_rows - 1;
                     }
                     break;
                 }
@@ -1383,13 +1571,15 @@ static int browser_run(catalog *c, const char *shot_path,
                 case SDL_SCANCODE_RIGHT: {
                     int expand =
                         ev.key.scancode == SDL_SCANCODE_RIGHT;
-                    if (st.focus == FOCUS_LIST && e >= 0 && !expand) {
+                    if (st.focus != FOCUS_LIST)
+                        break;
+                    if (e >= 0 && !expand) {
                         /* collapse onto the owning group row */
                         st.expanded[g] = 0;
                         st.tsel = tree_row_of(c, &st, g, 0);
-                    } else if (st.focus == FOCUS_LIST && !expand) {
+                    } else if (!expand) {
                         st.expanded[g] = 0;
-                    } else if (st.focus == FOCUS_LIST) {
+                    } else {
                         st.expanded[g] = 1;
                     }
                     tree_sync_selection(c, &st);
@@ -1400,7 +1590,6 @@ static int browser_run(catalog *c, const char *shot_path,
                     if (st.focus == FOCUS_SRC) {
                         /* load the selected region through a staging
                          * catalog; the old one survives a failure */
-                        catalog tmp;
                         preview_release(&st);
                         if (st.src_sel >= 0 &&
                             st.src_sel < st.nregions &&
@@ -1422,13 +1611,26 @@ static int browser_run(catalog *c, const char *shot_path,
                             st.focus = FOCUS_LIST;
                         }
                         tree_scroll_into_view(c, &st, rows);
+                        src_scroll_into_view(&st, rows);
                         preview_update(&b, c, &st, &pal);
-                    } else if (st.focus == FOCUS_LIST && e < 0) {
-                        st.expanded[g] = !st.expanded[g];
-                        tree_sync_selection(c, &st);
+                    } else if (st.focus == FOCUS_LIST) {
+                        if (e < 0) {
+                            st.expanded[g] = !st.expanded[g];
+                            tree_sync_selection(c, &st);
+                        } else {
+                            st.focus = FOCUS_PREVIEW; /* select+advance */
+                        }
                     }
                     break;
                 }
+                case SDL_SCANCODE_V: /* cycle the script listing form */
+                    if (st.group == GRP_GPL) {
+                        st.text_fmt =
+                            (st.text_fmt + 1) % (int)(sizeof(GPL_FMT_NAMES) /
+                                                      sizeof(GPL_FMT_NAMES[0]));
+                        preview_update(&b, c, &st, &pal);
+                    }
+                    break;
                 case SDL_SCANCODE_MINUS:
                     if (st.zoom > 1)
                         st.zoom--;
@@ -1447,16 +1649,36 @@ static int browser_run(catalog *c, const char *shot_path,
                     break;
                 }
                 case SDL_SCANCODE_S: {
-                    const entry *cur = list_entry(c, st.group, st.sel);
                     char path[64];
-                    res_bitmap save;
-                    memset(&save, 0, sizeof(save));
-                    if (cur && entry_bitmap(c, cur, &save) == 0) {
-                        snprintf(path, sizeof(path), "explore-%s-%d.ppm",
-                                 KIND_NAMES[cur->group], cur->id);
-                        if (write_ppm(path, &save, &pal) == 0)
-                            fprintf(stderr, "dsexplore: saved %s\n",
-                                    path);
+                    const entry *cur = list_entry(c, st.group, st.sel);
+                    if (cur && cur->group == GRP_GPL) {
+                        size_t len = 0;
+                        char *text = gpl_text(c, cur->id, st.text_fmt,
+                                              &len);
+                        FILE *fp;
+                        snprintf(path, sizeof(path),
+                                 "explore-gpl-%d-%s.txt", (int)cur->id,
+                                 GPL_FMT_NAMES[st.text_fmt]);
+                        fp = text ? fopen(path, "wb") : NULL;
+                        if (fp && fwrite(text, 1, len, fp) == len) {
+                            fclose(fp);
+                            fprintf(stderr, "dsexplore: saved %s\n", path);
+                        } else if (fp)
+                            fclose(fp);
+                        free(text);
+                        break;
+                    }
+                    if (cur && cur->group != GRP_GPL) {
+                        res_bitmap save;
+                        memset(&save, 0, sizeof(save));
+                        if (entry_bitmap(c, cur, &save) == 0) {
+                            snprintf(path, sizeof(path),
+                                     "explore-%s-%d.ppm",
+                                     KIND_NAMES[cur->group], cur->id);
+                            if (write_ppm(path, &save, &pal) == 0)
+                                fprintf(stderr, "dsexplore: saved %s\n",
+                                        path);
+                        }
                     }
                     break;
                 }
@@ -1468,10 +1690,16 @@ static int browser_run(catalog *c, const char *shot_path,
                     st.src_scroll -= (int)ev.wheel.y * 3;
                     if (st.src_scroll < 0)
                         st.src_scroll = 0;
-                } else {
+                } else if (st.focus == FOCUS_LIST) {
                     st.tscroll -= (int)ev.wheel.y * 3;
                     if (st.tscroll < 0)
                         st.tscroll = 0;
+                } else if (st.text) {
+                    st.text_scroll -= (int)ev.wheel.y * 3;
+                    if (st.text_scroll < 0)
+                        st.text_scroll = 0;
+                    if (st.text_scroll > st.text_rows - 1)
+                        st.text_scroll = st.text_rows - 1;
                 }
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                        ev.button.button == SDL_BUTTON_LEFT) {
@@ -1571,7 +1799,7 @@ int main(int argc, char **argv)
     if (list || info_spec || export_spec || shot_path)
         headless = 1;
     if (!headless) {
-        int rc2 = browser_run(&c, NULL, NULL, -1);
+        int rc2 = browser_run(&c, NULL, select_spec, pal_id);
         catalog_free(&c);
         return rc2;
     }
