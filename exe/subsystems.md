@@ -72,6 +72,10 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   `gpl_vm_request_suspend`; the VM stops after the instruction and resumes via
   `gpl_vm_supply_host`. `REQUEST 14` uses this to run the arena bout without
   ending the script synchronously inside the callback.
+- **Dialogue END gate**: printing the engine control string `END` raises
+  `GPL_GATE_END`; the UI flushes the current page and the run stays suspended
+  until the reader advances. This is what prevents a following `REQUEST 14`
+  arena bout from starting under the still-open speech.
 - Game-side opcodes still dispatch to the effects callback.
 
 Engine state is supplied through `gpl_host` (`engine/include/engine/gplhost.h`):

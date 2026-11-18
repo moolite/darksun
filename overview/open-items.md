@@ -58,17 +58,19 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 36/36):
 - **Combat**: deterministic initiative/move/melee/HP/death/victory/defeat;
   COMBAT status card; player arrows/Enter/Esc; `--fight` auto-run.
 - **Campaign start**: `--new-game` loads four shipped CHARSAVE templates,
-  executes MAS99/MAS42 and opens the arena through normal triggers. `REQUEST
-  14` stages and automatically resolves the Celgor/rampager/slig bout with a
-  camera pan; the final speech and gate requests follow. Party `tport`
+  executes MAS99/MAS42 and opens the arena through normal triggers. `END`
+  gates dialogue before `REQUEST 14`, which stages Celgor/rampager/sligs at
+  their real map cells and runs an eased pixel camera pan, clock-spaced bout
+  and return pan before the final speech and gate requests. Party `tport`
   performs a staged region switch with persistent campaign state; `new_game`
   and `new_game_travel` verify the opening/gate and 42 -> 41 arrival.
 - **Replay**: `--replay` scripts the null backend and `--transcript` writes
   the console + signal transcript; `replay_arena`, `replay_branch`,
   `fight_scene`, `scriptfight_scene` and `test_combat` cover the slice.
 
-Still open: combat formulas are placeholders; the arena bout stages and
-resolves its actors but Celgor is not yet a native allied combatant; the award amounts the fight scripts print are `0` (the xp
+Still open: combat formulas are placeholders; the arena bout uses Celgor as
+a temporary allied combatant rather than the full original party-record
+model; the award amounts the fight scripts print are `0` (the xp
 computation's runtime semantics are unresolved, see
 [Objects](../formats/objects.md)). Generic request/status panels remain
 primitives; the dialogue band and response window use their recorded art.

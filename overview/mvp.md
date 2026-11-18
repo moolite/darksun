@@ -85,12 +85,20 @@ idle event launch `GPL2@1`. The two masters and the party loop leave **45
 triggers** armed. `new_game` pins this sequence and the opening transcript,
 including “Do not worry, Garn.”
 
-The opening now continues through the actual arena sequence. `GPL2@1` calls
-`REQUEST 14` with the event object (`GNAM[39]` = `-2059`); the request is a
-host-suspended arena bout. The app stages Celgor (`OJFF` 296), the rampager
-(`171`) and two sligs (`269`), pans the camera toward Celgor, runs the bout
-with the combat loop, then resumes the script at the request with the result.
-The final “Gladiators: Step forward” page follows.
+The opening now continues through the actual arena sequence. `END` is a real
+dialogue gate: the script stops with the page on screen and cannot reach the
+next action until the reader dismisses it. `GPL2@1` then calls `REQUEST 14`
+with the event object (`GNAM[39]` = `-2059`); the request is a host-suspended
+arena bout. Celgor (`OJFF` 296) is staged at `(x-3,y+18)`, the rampager (171)
+at `(x+3,y+18)`, and the sligs (269) at `(x+3,y+16)` / `(x+3,y+20)`, exactly
+in map cells. Celgor joins the allied side for the exhibition.
+
+The camera uses a real-time pixel controller: a 1200 ms `easeInOutQuad` pan
+to Celgor, combat turns spaced by 350 ms, a 1400 ms result hold, then a 1000 ms
+eased pan back to the main character before the script resumes. Rendering
+offsets the region and object layers by the fractional pixel remainder, so
+the motion is sub-tile and pixel-exact. The final “Gladiators: Step forward”
+page follows.
 
 No-orders dispatch is no longer one-shot: while exploration is quiescent, the
 fixed tick runs a ready creature script roughly once per second. That next
