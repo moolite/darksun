@@ -89,11 +89,14 @@ int main(void)
     assert(ui_signal_at(&u, 3)->code == 0x2c);
 
     n = gpl_encode_text(0x05, "END", tok, sizeof(tok));
-    assert(run_print(v, code, &o, 0x4f, tok, n, 0) == 0);
-    n = gpl_encode_text(0x05, "CLOSE", tok, sizeof(tok));
-    assert(run_print(v, code, &o, 0x4f, tok, n, 0) == 0);
+    assert(run_print(v, code, &o, 0x4f, tok, n, 0) == 1);
+    assert(gpl_vm_page_pending(v));
     assert(ui_console_lines(p) == 2);
     assert(gpl_ui_pending(&b)[0] == '\0');
+    assert(gpl_ui_console_advance(&b));
+    assert(!gpl_vm_suspended(v));
+    n = gpl_encode_text(0x05, "CLOSE", tok, sizeof(tok));
+    assert(run_print(v, code, &o, 0x4f, tok, n, 0) == 0);
     assert(ui_signal_count(&u) == 6);
 
     /* multi-line text splits; long lines wrap instead of truncating */

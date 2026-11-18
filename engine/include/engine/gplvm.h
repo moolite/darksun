@@ -80,6 +80,7 @@ typedef void (*gpl_vm_fight_fn)(void *ud, long pc);
  * let the script continue (headless drivers never gate). */
 #define GPL_GATE_TEXT 1
 #define GPL_GATE_SPEECH 2
+#define GPL_GATE_END 3
 typedef int (*gpl_vm_gate_fn)(void *ud, unsigned reason, long pc);
 
 /* getyn (0x38): a yes/no question. Return 1 for yes, 0 for no, or -1 to

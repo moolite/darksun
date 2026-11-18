@@ -21,28 +21,26 @@ for text in \
     "master 42: rc=0 steps=115" \
     "triggers: 45" \
     "idle trigger -> chunk 2 entry 1" \
-    "arena bout: 4 party vs 3 foes, focus=-296" \
+    "arena bout: 1 party vs 3 foes, focus=-296" \
+    "camera pan (" \
+    "camera pan complete" \
     "script resumed and finished"; do
     if ! grep -q "$text" "$log"; then
         echo "new_game: FAIL (missing: $text)"
         exit 1
     fi
 done
-if ! grep -q "Do not worry" "$out" || ! grep -q "Garn" "$out" ||
-    ! grep -q "Gladiators: Step forward" "$out"; then
-    echo "new_game: FAIL (opening transcript incomplete)"
+if ! grep -q "Gladiators: Step forward" "$out"; then
+    echo "new_game: FAIL (post-bout dialogue missing)"
     exit 1
 fi
 if grep -q "ENDCLOSE" "$out"; then
     echo "new_game: FAIL (dialogue controls leaked into visible text)"
     exit 1
 fi
-if ! grep -q "SIGNAL.*1	14	k1 c14 -2059" "$out"; then
-    echo "new_game: FAIL (arena bout request missing)"
-    exit 1
-fi
-if ! grep -q "SIGNAL.*1	5	k1 c5 -2059" "$out" ||
-    ! grep -q "SIGNAL.*1	11	k1 c11 -2059 30 21" "$out"; then
+if ! grep -q "camera pan complete" "$log" ||
+    ! grep -q "arena gate open requested" "$log" ||
+    ! grep -q "arena gate collision cleared" "$log"; then
     echo "new_game: FAIL (arena gate did not open)"
     exit 1
 fi

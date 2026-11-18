@@ -1431,7 +1431,9 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         }
         if (v->text_fn)
             v->text_fn(v->text_ud, op, style, s.text, (long)pc);
-        gate_stop(v, GPL_GATE_TEXT, pc, p, halt);
+        gate_stop(v, s.text && strcmp(s.text, "END") == 0 ? GPL_GATE_END
+                                                         : GPL_GATE_TEXT,
+                  pc, p, halt);
         break;
     }
     case 0x50: { /* print number: style, value */

@@ -65,9 +65,30 @@ static gpl_vm *APP_VM;
 static int APP_NEW_GAME;
 static int APP_BOUT_PENDING;
 static int APP_BOUT_AUTO;
-static unsigned APP_BOUT_DONE_FRAMES;
+static int APP_BOUT_PHASE;
+static uint32_t APP_BOUT_SINCE;
+static uint32_t APP_BOUT_LAST_TURN;
 static int32_t APP_CAMERA_FOCUS;
 static int APP_REGION;
+
+enum {
+    APP_BOUT_NONE = 0,
+    APP_BOUT_PAN_IN,
+    APP_BOUT_FIGHT,
+    APP_BOUT_RESULT,
+    APP_BOUT_PAN_OUT
+};
+
+typedef struct app_camera_pan {
+    int active;
+    float x0, y0, x1, y1;
+    uint32_t start_ms, duration_ms;
+} app_camera_pan;
+
+static app_camera_pan APP_CAM_PAN;
+static float APP_CAM_X, APP_CAM_Y;
+static int APP_CAM_READY;
+static uint32_t APP_NOW_MS;
 static engine_arena *APP_GAME; /* for arena-owned combat objects */
 static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
@@ -117,6 +138,13 @@ static long app_request(void *ud, int code, int32_t object, long a2, long a3)
         APP_BOUT_PENDING = 1;
         gpl_vm_request_suspend(APP_VM);
         return 0;
+    }
+    if (APP_NEW_GAME && APP_WORLD && APP_WORLD->game == 1 &&
+        object == -2059) {
+        if (code == 5)
+            fprintf(stderr, "dsun: arena gate open requested\n");
+        else if (code == 11 && a2 == 30 && a3 == 21)
+            fprintf(stderr, "dsun: arena gate collision cleared\n");
     }
     return APP_ORIG_REQUEST ? APP_ORIG_REQUEST(ud, code, object, a2, a3) : 0;
 }
@@ -500,12 +528,75 @@ static gpl_object *stage_actor(gpl_world *world, int32_t handle, int sprite,
     return o;
 }
 
+static float ease_in_out_quad(float t)
+{
+    if (t < 0.0f)
+        t = 0.0f;
+    if (t > 1.0f)
+        t = 1.0f;
+    if (t < 0.5f)
+        return 2.0f * t * t;
+    t = 1.0f - t;
+    return 1.0f - 2.0f * t * t;
+}
+
+static void camera_object_target(const gpl_object *o, float *x, float *y)
+{
+    float max_x = (float)(MAP_W * TILE - FRAME_W);
+    float max_y = (float)(MAP_H * TILE - FRAME_H);
+    *x = o ? (float)o->x * TILE + TILE / 2.0f - FRAME_W / 2.0f
+           : APP_CAM_X;
+    *y = o ? (float)o->y * TILE + TILE - FRAME_H / 2.0f : APP_CAM_Y;
+    if (*x < 0.0f)
+        *x = 0.0f;
+    if (*y < 0.0f)
+        *y = 0.0f;
+    if (*x > max_x)
+        *x = max_x;
+    if (*y > max_y)
+        *y = max_y;
+}
+
+static void camera_pan_start(float x, float y, uint32_t duration_ms)
+{
+    APP_CAM_PAN.active = 1;
+    APP_CAM_PAN.x0 = APP_CAM_X;
+    APP_CAM_PAN.y0 = APP_CAM_Y;
+    APP_CAM_PAN.x1 = x;
+    APP_CAM_PAN.y1 = y;
+    APP_CAM_PAN.start_ms = APP_NOW_MS;
+    APP_CAM_PAN.duration_ms = duration_ms ? duration_ms : 1;
+    fprintf(stderr,
+            "dsun: camera pan (%.0f,%.0f) -> (%.0f,%.0f) over %ums\n",
+            APP_CAM_PAN.x0, APP_CAM_PAN.y0, x, y, APP_CAM_PAN.duration_ms);
+}
+
+static int camera_pan_update(uint32_t now)
+{
+    float t, e;
+    if (!APP_CAM_PAN.active)
+        return 0;
+    t = (float)(now - APP_CAM_PAN.start_ms) /
+        (float)APP_CAM_PAN.duration_ms;
+    e = ease_in_out_quad(t);
+    APP_CAM_X = APP_CAM_PAN.x0 + (APP_CAM_PAN.x1 - APP_CAM_PAN.x0) * e;
+    APP_CAM_Y = APP_CAM_PAN.y0 + (APP_CAM_PAN.y1 - APP_CAM_PAN.y0) * e;
+    APP_CAM_READY = 1;
+    if (t >= 1.0f) {
+        APP_CAM_PAN.active = 0;
+        fprintf(stderr, "dsun: camera pan complete at (%.0f,%.0f)\n",
+                APP_CAM_X, APP_CAM_Y);
+        return 0;
+    }
+    return 1;
+}
+
 static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
                                     dsun_context_stack *ctx)
 {
-    int32_t party[GPL_WORLD_MAX_PARTY], foes[3];
-    int nparty, nfoes = 0;
-    gpl_party_member *mainp;
+    int32_t party[1], foes[3];
+    int nparty = 0, nfoes = 0, saved_nparty;
+    gpl_party_member *mainp, *ally;
     gpl_object *mainobj, *mage;
     gpl_combat *c;
     int px = 31, py = 20;
@@ -517,12 +608,11 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
     mainobj = mainp ? gpl_world_find_object(world, mainp->object) : NULL;
     if (mainobj)
         px = mainobj->x, py = mainobj->y;
-    nparty = place_party_around(world, px, py, party);
-    mage = stage_actor(world, -296, 296, px - 3, py + 1);
+    mage = stage_actor(world, -296, 296, px - 3, py + 18);
     {
-        gpl_object *r = stage_actor(world, -171, 171, px + 3, py + 1);
-        gpl_object *s1 = stage_actor(world, -40001, 269, px + 3, py + 2);
-        gpl_object *s2 = stage_actor(world, -40002, 269, px + 4, py + 3);
+        gpl_object *r = stage_actor(world, -171, 171, px + 3, py + 18);
+        gpl_object *s1 = stage_actor(world, -40001, 269, px + 3, py + 16);
+        gpl_object *s2 = stage_actor(world, -40002, 269, px + 3, py + 20);
         if (r)
             foes[nfoes++] = r->id;
         if (s1)
@@ -530,14 +620,33 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
         if (s2)
             foes[nfoes++] = s2->id;
     }
-    if (nparty == 0 || nfoes == 0)
+    if (!mage || nfoes == 0)
         return NULL;
+    saved_nparty = world->nparty;
+    ally = gpl_world_add_party(world, mage->id, 0, 0, 180);
+    if (ally) {
+        snprintf(ally->name, sizeof(ally->name), "Celgor");
+        ally->ac = 2;
+        ally->stats[0] = 20;
+        ally->stats[1] = 18;
+        party[nparty++] = ally->object;
+    }
     c = gpl_combat_create(game, world);
-    if (!c || gpl_combat_begin(c, party, nparty, foes, nfoes) != 1)
+    if (!c || gpl_combat_begin(c, party, nparty, foes, nfoes) != 1) {
+        world->nparty = saved_nparty;
         return NULL;
+    }
+    world->nparty = saved_nparty;
     APP_CAMERA_FOCUS = mage ? mage->id : 0;
     APP_BOUT_AUTO = 1;
-    APP_BOUT_DONE_FRAMES = 0;
+    APP_BOUT_PHASE = APP_BOUT_PAN_IN;
+    APP_BOUT_SINCE = APP_NOW_MS;
+    APP_BOUT_LAST_TURN = APP_NOW_MS;
+    if (mage) {
+        float tx, ty;
+        camera_object_target(mage, &tx, &ty);
+        camera_pan_start(tx, ty, 1200);
+    }
     dsun_context_enter(ctx, DSUN_CTX_COMBAT, -1, 0);
     fprintf(stderr, "dsun: arena bout: %d party vs %d foes, focus=%d\n",
             nparty, nfoes, (int)APP_CAMERA_FOCUS);
@@ -1194,7 +1303,7 @@ int main(int argc, char **argv)
     int debug_open = 0;
     unsigned frame_no = 0;
     engine_palette pal;
-    uint8_t *frame;
+    uint8_t *frame, *pan_frame;
     char datadir[512];
     const char *backend = "sdl3";
     const char *datadir_in = "~/Games/DOS/DarkSun/SL/data";
@@ -1415,6 +1524,10 @@ int main(int argc, char **argv)
     if (!frame)
         return 2;
     memset(frame, 0, (size_t)FRAME_W * FRAME_H);
+    pan_frame = (uint8_t *)engine_arena_alloc(
+        scratch, (size_t)(FRAME_W + TILE) * (FRAME_H + TILE), 16);
+    if (!pan_frame)
+        return 2;
 
     /* UI + VM: the bridge owns the VM callbacks, the app drives the panels */
     ui_init(&ui_ctx, frame, FRAME_W, FRAME_H, FRAME_W);
@@ -1617,6 +1730,7 @@ int main(int argc, char **argv)
     while (1) {
         engine_input input;
         plat->input_poll(plat, &input);
+        APP_NOW_MS = plat->ticks_ms(plat);
         /* the scripted fight holds the headless loop until it completes
          * (the null backend quits after a few frames otherwise) */
         if ((input.buttons & ENGINE_BTN_QUIT) && !scriptfight)
@@ -1635,26 +1749,48 @@ int main(int argc, char **argv)
         /* combat owns the frame while it runs: player input drives the
          * current party member; the console shows the combat log */
         if (battle && APP_BOUT_AUTO) {
-            if (gpl_combat_active(battle)) {
-                if ((frame_no % 12) == 0)
-                    gpl_combat_auto_turn(battle);
-            } else {
-                APP_BOUT_DONE_FRAMES++;
-                if (APP_BOUT_DONE_FRAMES > 60) {
+            if (APP_BOUT_PHASE == APP_BOUT_PAN_IN) {
+                if (!APP_CAM_PAN.active) {
+                    APP_BOUT_PHASE = APP_BOUT_FIGHT;
+                    APP_BOUT_LAST_TURN = APP_NOW_MS - 400;
+                }
+            } else if (APP_BOUT_PHASE == APP_BOUT_FIGHT) {
+                if (gpl_combat_active(battle)) {
+                    if (APP_NOW_MS - APP_BOUT_LAST_TURN >= 350) {
+                        gpl_combat_auto_turn(battle);
+                        APP_BOUT_LAST_TURN = APP_NOW_MS;
+                    }
+                } else {
+                    APP_BOUT_PHASE = APP_BOUT_RESULT;
+                    APP_BOUT_SINCE = APP_NOW_MS;
+                }
+            } else if (APP_BOUT_PHASE == APP_BOUT_RESULT) {
+                if (APP_NOW_MS - APP_BOUT_SINCE >= 1400) {
+                    gpl_party_member *mainp = gpl_world_main(world);
+                    gpl_object *mainobj =
+                        mainp ? gpl_world_find_object(world, mainp->object)
+                              : NULL;
+                    float tx, ty;
                     ui_combat_close(&ui_ctx, &combat_panel);
                     dsun_context_leave(&ctx);
+                    APP_CAMERA_FOCUS = 0;
+                    camera_object_target(mainobj, &tx, &ty);
+                    camera_pan_start(tx, ty, 1000);
+                    APP_BOUT_PHASE = APP_BOUT_PAN_OUT;
+                }
+            } else if (APP_BOUT_PHASE == APP_BOUT_PAN_OUT) {
+                if (!APP_CAM_PAN.active) {
                     battle = NULL;
+                    APP_BOUT_PHASE = APP_BOUT_NONE;
+                    APP_BOUT_AUTO = 0;
+                    arena_intro_done = 0;
+                    if (vm && gpl_vm_host_suspend_pending(vm))
+                        gpl_vm_supply_host(vm, 1);
                 }
             }
             combat_log_to_console(&gui, battle, &combat_log_seen);
-            combat_panel_update(&combat_panel, battle);
-            if (!battle) {
-                arena_intro_done = 0;
-                APP_CAMERA_FOCUS = 0;
-                APP_BOUT_AUTO = 0;
-                if (vm && gpl_vm_host_suspend_pending(vm))
-                    gpl_vm_supply_host(vm, 1);
-            }
+            if (battle)
+                combat_panel_update(&combat_panel, battle);
             goto render;
         }
         if (battle) {
@@ -1877,26 +2013,28 @@ int main(int argc, char **argv)
             }
         }
         render:
-        /* camera follow: centre the view on the main character */
+        /* camera: eased pixel pans, otherwise follow the actor */
         if (world) {
             gpl_object *focus = APP_CAMERA_FOCUS
                                     ? gpl_world_find_object(world, APP_CAMERA_FOCUS)
                                     : NULL;
-            if (focus) {
-                int tx = focus->x - (FRAME_W / TILE) / 2;
-                int ty = focus->y - (FRAME_H / TILE) / 2;
-                int dx = tx - vx, dy = ty - vy;
-                vx += dx > 2 ? 2 : (dx < -2 ? -2 : dx);
-                vy += dy > 2 ? 2 : (dy < -2 ? -2 : dy);
-            } else {
-                gpl_party_member *mainp = gpl_world_main(world);
-                gpl_object *mainobj =
-                    mainp ? gpl_world_find_object(world, mainp->object) : NULL;
-                if (mainobj) {
-                    vx = mainobj->x - (FRAME_W / TILE) / 2;
-                    vy = mainobj->y - (FRAME_H / TILE) / 2;
-                }
+            gpl_party_member *mainp = gpl_world_main(world);
+            gpl_object *mainobj =
+                mainp ? gpl_world_find_object(world, mainp->object) : NULL;
+            gpl_object *follow = focus ? focus : mainobj;
+            float tx, ty;
+            camera_object_target(follow, &tx, &ty);
+            if (!APP_CAM_READY) {
+                APP_CAM_X = tx;
+                APP_CAM_Y = ty;
+                APP_CAM_READY = 1;
+            } else if (!camera_pan_update(APP_NOW_MS) &&
+                       APP_BOUT_PHASE != APP_BOUT_PAN_OUT) {
+                APP_CAM_X = tx;
+                APP_CAM_Y = ty;
             }
+            vx = (int)(APP_CAM_X / TILE);
+            vy = (int)(APP_CAM_Y / TILE);
         }
         if (vx > MAP_W - FRAME_W / TILE)
             vx = MAP_W - FRAME_W / TILE;
@@ -1908,10 +2046,25 @@ int main(int argc, char **argv)
             vy = 0;
 
         if (have_region) {
-            region_view_render(view, frame, FRAME_W, FRAME_H, vx, vy);
-            if (world) /* actors and NPCs over the region */
-                region_view_render_objects(view, world, frame, FRAME_W,
-                                           FRAME_H, vx, vy);
+            int ox = (int)APP_CAM_X - vx * TILE;
+            int oy = (int)APP_CAM_Y - vy * TILE;
+            if (ox || oy) {
+                int px, py;
+                int pw = FRAME_W + TILE, ph = FRAME_H + TILE;
+                memset(pan_frame, 0, (size_t)pw * ph);
+                region_view_render(view, pan_frame, pw, ph, vx, vy);
+                if (world)
+                    region_view_render_objects(view, world, pan_frame, pw, ph,
+                                               vx, vy);
+                for (py = 0; py < FRAME_H; py++)
+                    memcpy(frame + py * FRAME_W,
+                           pan_frame + (py + oy) * pw + ox, FRAME_W);
+            } else {
+                region_view_render(view, frame, FRAME_W, FRAME_H, vx, vy);
+                if (world) /* actors and NPCs over the region */
+                    region_view_render_objects(view, world, frame, FRAME_W,
+                                               FRAME_H, vx, vy);
+            }
         } else
             frame_pattern(frame, FRAME_W);
         /* the speaker's portrait: a script's `showpic <id>` names GPLDATA

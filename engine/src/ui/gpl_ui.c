@@ -160,6 +160,10 @@ static int gate_cb(void *ud, unsigned reason, long pc)
     (void)pc;
     if (!b->console || b->gate_auto)
         return 0;
+    if (reason == GPL_GATE_END) {
+        gpl_ui_flush(b);
+        return ui_console_lines(b->console) > 0;
+    }
     if (reason == GPL_GATE_SPEECH)
         return ui_console_lines(b->console) > 0;
     if (ui_console_lines(b->console) <= b->text_entry_lines)
