@@ -89,6 +89,24 @@ static app_camera_pan APP_CAM_PAN;
 static float APP_CAM_X, APP_CAM_Y;
 static int APP_CAM_READY;
 static uint32_t APP_NOW_MS;
+
+typedef struct app_color_cycle {
+    int first, count;
+    int reload, counter;
+} app_color_cycle;
+
+static app_color_cycle APP_CYCLES[4] = {
+    {1, 5, 2, 2},
+    {6, 5, 2, 2},
+    {11, 5, 2, 2},
+    {240, 9, 2, 2}
+};
+static engine_palette APP_CYCLE_PAL;
+static int APP_CYCLE_READY;
+static uint32_t APP_CYCLE_LAST_MS;
+static uint32_t APP_CYCLE_ACC_MS;
+
+static void palette_cycle_reset(const engine_palette *pal);
 static engine_arena *APP_GAME; /* for arena-owned combat objects */
 static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
@@ -493,8 +511,10 @@ static int app_region_travel(engine_arena **region_arena,
     dsun_context_enter(ctx, DSUN_CTX_EXPLORATION, -1, 0);
 
     *have_region = region_view_palette(next_view, 300, pal) == 0;
-    if (*have_region)
+    if (*have_region) {
         plat->palette_upload(plat, pal);
+        palette_cycle_reset(pal);
+    }
     rc = gpl_vm_run_master(vm, (int32_t)destination);
     fprintf(stderr, "dsun: travel %d -> %d at (%d,%d): master rc=%d steps=%ld "
                     "triggers=%d\n",
@@ -526,6 +546,68 @@ static gpl_object *stage_actor(gpl_world *world, int32_t handle, int sprite,
     o->y = sy;
     o->sprite = sprite;
     return o;
+}
+
+static void palette_cycle_reset(const engine_palette *pal)
+{
+    int i;
+    if (!pal)
+        return;
+    APP_CYCLE_PAL = *pal;
+    APP_CYCLE_READY = 1;
+    APP_CYCLE_LAST_MS = APP_NOW_MS;
+    APP_CYCLE_ACC_MS = 0;
+    for (i = 0; i < 4; i++)
+        APP_CYCLES[i].counter = APP_CYCLES[i].reload;
+}
+
+static void palette_cycle_rotate(engine_palette *pal, int first, int count)
+{
+    int last = first + count - 1;
+    int i;
+    uint8_t r, g, b;
+    if (!pal || count <= 0 || first < 0 || last > 255)
+        return;
+    r = pal->r[last];
+    g = pal->g[last];
+    b = pal->b[last];
+    for (i = last; i > first; i--) {
+        pal->r[i] = pal->r[i - 1];
+        pal->g[i] = pal->g[i - 1];
+        pal->b[i] = pal->b[i - 1];
+    }
+    pal->r[first] = r;
+    pal->g[first] = g;
+    pal->b[first] = b;
+}
+
+static void palette_cycle_advance(engine_platform *plat, uint32_t now)
+{
+    uint32_t dt;
+    int changed = 0, i;
+    if (!APP_CYCLE_READY)
+        return;
+    dt = now - APP_CYCLE_LAST_MS;
+    APP_CYCLE_LAST_MS = now;
+    if (dt > 250)
+        dt = 250;
+    APP_CYCLE_ACC_MS += dt;
+    while (APP_CYCLE_ACC_MS >= 83) {
+        APP_CYCLE_ACC_MS -= 83;
+        for (i = 0; i < 4; i++) {
+            app_color_cycle *c = &APP_CYCLES[i];
+            if (--c->counter > 0)
+                continue;
+            c->counter = c->reload;
+            palette_cycle_rotate(&APP_CYCLE_PAL, c->first, c->count);
+            changed = 1;
+            if (getenv("DSUN_PALETTE_DEBUG"))
+                fprintf(stderr, "dsun: palette cycle range %d+%d at %ums\n",
+                        c->first, c->count, now);
+        }
+    }
+    if (changed && plat->palette_upload)
+        plat->palette_upload(plat, &APP_CYCLE_PAL);
 }
 
 static float ease_in_out_quad(float t)
@@ -1226,7 +1308,8 @@ static void debug_fill(engine_debug *d, const debug_view *v)
     if (v->gui)
         DL("panels: menu=%d input=%d yn=%d wait=%d req=%d pic=%d",
            gpl_ui_menu_pending(v->gui), gpl_ui_input_pending(v->gui),
-           gpl_ui_yn_pending(v->gui), gpl_ui_wait_pending(v->gui),
+           gpl_ui_yn_pending(v->gui),
+           v->vm ? gpl_vm_wait_pending(v->vm) : 0,
            gpl_ui_request_pending(v->gui),
            gpl_ui_picture_pending(v->gui));
     if (v->world) {
@@ -1516,8 +1599,10 @@ int main(int argc, char **argv)
         fprintf(stderr, "video init failed\n");
         return 2;
     }
-    if (have_region)
+    if (have_region) {
         plat->palette_upload(plat, &pal);
+        palette_cycle_reset(&pal);
+    }
     plat->debug = &dbg; /* app-filled snapshot; SDL3 draws it when open */
 
     frame = (uint8_t *)engine_arena_alloc(scratch, (size_t)FRAME_W * FRAME_H, 16);
@@ -1731,6 +1816,7 @@ int main(int argc, char **argv)
         engine_input input;
         plat->input_poll(plat, &input);
         APP_NOW_MS = plat->ticks_ms(plat);
+        palette_cycle_advance(plat, APP_NOW_MS);
         /* the scripted fight holds the headless loop until it completes
          * (the null backend quits after a few frames otherwise) */
         if ((input.buttons & ENGINE_BTN_QUIT) && !scriptfight)
@@ -1946,8 +2032,6 @@ int main(int argc, char **argv)
                 active_entry = 0;
                 dsun_context_leave(&ctx);
             }
-            if (gpl_ui_wait_pending(&gui))
-                gpl_ui_wait_tick(&gui);
             if (gpl_ui_transition_pending(&gui))
                 gpl_ui_transition_tick(&gui);
         }
@@ -2002,6 +2086,11 @@ int main(int argc, char **argv)
             while (tick_acc >= TICK_MS) {
                 dsun_context_tick(&ctx, world);
                 tick_acc -= TICK_MS;
+                /* wait (0x62): the script's tick countdown runs at the
+                 * engine's fixed world rate, like the original's pass
+                 * scheduler; completion resumes the script. */
+                if (have_vm && gpl_vm_wait_pending(vm))
+                    gpl_vm_tick_wait(vm);
                 if (new_game && have_vm && !battle && !script_suspended &&
                     dsun_context_depth(&ctx) == 1 &&
                     dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION) {

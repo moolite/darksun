@@ -97,14 +97,26 @@ int main(void)
     assert(!gpl_vm_suspended(v));
     n = gpl_encode_text(0x05, "CLOSE", tok, sizeof(tok));
     assert(run_print(v, code, &o, 0x4f, tok, n, 0) == 0);
+    assert(ui_console_lines(p) == 0);
     assert(ui_signal_count(&u) == 6);
+
+    o = 0;
+    code[o++] = 0x19;
+    code[o++] = 0x2b;
+    code[o++] = 0x31;
+    assert(gpl_vm_run_code(v, code, o, 1) == 1);
+    assert(gpl_vm_page_pending(v));
+    assert(strcmp(ui_console_line(p, ui_console_lines(p) - 1),
+                  "Press continue") == 0);
+    assert(gpl_ui_console_advance(&b));
+    assert(!gpl_vm_suspended(v));
 
     /* multi-line text splits; long lines wrap instead of truncating */
     gpl_ui_write(&b, "a\nb");
-    assert(ui_console_lines(p) == 3);
-    assert(strcmp(ui_console_line(p, 2), "a") == 0);
+    assert(ui_console_lines(p) == 2);
+    assert(strcmp(ui_console_line(p, 1), "a") == 0);
     gpl_ui_newline(&b);
-    assert(strcmp(ui_console_line(p, 3), "b") == 0);
+    assert(strcmp(ui_console_line(p, 2), "b") == 0);
     {
         char longline[UI_CONSOLE_MAX_COLS + 8];
         int i;
@@ -113,9 +125,9 @@ int main(void)
         longline[sizeof(longline) - 1] = '\0';
         gpl_ui_write(&b, longline);
         gpl_ui_newline(&b);
-        assert(ui_console_lines(p) == 4 + 2); /* wrapped into two lines */
-        assert(strlen(ui_console_line(p, 4)) == UI_CONSOLE_MAX_COLS);
-        assert(strlen(ui_console_line(p, 5)) == 7);
+        assert(ui_console_lines(p) == 3 + 2); /* wrapped into two lines */
+        assert(strlen(ui_console_line(p, 3)) == UI_CONSOLE_MAX_COLS);
+        assert(strlen(ui_console_line(p, 4)) == 7);
     }
 
     /* a new speaker replaces the box: showpic flushes the pending line and
@@ -373,7 +385,7 @@ int main(void)
     }
 
     /* getyn suspends the script and its answer reaches the accumulator;
-     * wait shows a countdown for the script's own operand */
+     * wait is an engine-tick yield, not a UI panel */
     {
         /* 0x38 getyn; if accum==0 jump to the "no" path */
         uint8_t yn[] = {0x19, 0x38, 0x3e, 0x00, 0x0a, 0x18, 0x8f, 0x07,
@@ -419,22 +431,21 @@ int main(void)
         assert(gpl_vm_suspended(v) == 0);
         assert(gpl_vm_accum(v) == 7);
 
-        /* wait uses the operand for its countdown (5 frames, not 30) and
-         * suspends the script until the countdown finishes */
+        /* wait yields for the operand's engine ticks (5, not 30); no UI
+         * panel opens and the script resumes on the fifth tick */
         assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 1);
         assert(gpl_vm_suspended(v) == 1);
-        assert(gpl_ui_wait_pending(&b) == 1);
-        assert(b.wait.total == 5 && b.wait.frames == 5);
-        assert(ui_top(&u)->kind == UI_PANEL_STATUS);
+        assert(gpl_vm_wait_pending(v) == 1);
+        assert(gpl_vm_wait_ticks(v) == 5);
+        assert(u.wait == NULL);
         {
             int guard = 0;
-            while (!gpl_ui_wait_tick(&b) && guard++ < 1000)
-                ; /* countdown */
-            assert(guard < 1000);
+            while (gpl_vm_wait_pending(v) && guard++ < 1000)
+                assert(gpl_vm_tick_wait(v) >= 0);
+            assert(guard == 5);
         }
-        assert(gpl_ui_wait_pending(&b) == 0);
-        assert(u.wait == NULL);
         assert(gpl_vm_suspended(v) == 0);
+        assert(u.wait == NULL);
     }
 
     /* showpic opens a card with its id; clearpic closes it. With a speech

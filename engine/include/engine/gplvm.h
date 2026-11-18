@@ -81,6 +81,7 @@ typedef void (*gpl_vm_fight_fn)(void *ud, long pc);
 #define GPL_GATE_TEXT 1
 #define GPL_GATE_SPEECH 2
 #define GPL_GATE_END 3
+#define GPL_GATE_CONTINUE 4
 typedef int (*gpl_vm_gate_fn)(void *ud, unsigned reason, long pc);
 
 /* getyn (0x38): a yes/no question. Return 1 for yes, 0 for no, or -1 to
@@ -88,10 +89,6 @@ typedef int (*gpl_vm_gate_fn)(void *ud, unsigned reason, long pc);
  * writes it to the accumulator and resumes after the instruction. The
  * accumulator result is probable, not confirmed (see wiki/exe/subsystems.md). */
 typedef int (*gpl_vm_yn_fn)(void *ud, long pc);
-
-/* wait (0x62): the pause operand (frames). The VM never blocks; the app
- * plays the countdown. The unit is unverified, see the wiki note. */
-typedef void (*gpl_vm_wait_fn)(void *ud, long frames, long pc);
 
 /* Media service for sound (0x5D), tport (0x5E) and music (0x5F): the raw
  * decoded fixed parameters (ids for sound/music, destination for tport). */
@@ -129,7 +126,6 @@ void gpl_vm_set_input(gpl_vm *v, void *ud, gpl_vm_input_fn fn);
 void gpl_vm_set_picture(gpl_vm *v, void *ud, gpl_vm_picture_fn fn);
 void gpl_vm_set_media(gpl_vm *v, void *ud, gpl_vm_media_fn fn);
 void gpl_vm_set_yn(gpl_vm *v, void *ud, gpl_vm_yn_fn fn);
-void gpl_vm_set_wait(gpl_vm *v, void *ud, gpl_vm_wait_fn fn);
 void gpl_vm_set_fight(gpl_vm *v, void *ud, gpl_vm_fight_fn fn);
 void gpl_vm_set_gate(gpl_vm *v, void *ud, gpl_vm_gate_fn fn);
 
@@ -150,8 +146,16 @@ int gpl_vm_supply_page(gpl_vm *v);
  * (0 exit, 1 suspended again, -1 error). */
 int gpl_vm_supply_menu(gpl_vm *v, int pick);
 
-/* Resume a run suspended by wait (0x62) once its countdown is over. */
-int gpl_vm_supply_wait(gpl_vm *v);
+/* wait (0x62): the script yields for as many engine ticks as the operand
+ * says. The original decrements a per-object pass counter and calls the
+ * object's AI once it goes negative (a schedule delay, not a UI pause).
+ * gpl_vm_tick_wait advances the countdown once per fixed world tick;
+ * gpl_vm_wait_ticks reports the remaining ticks. */
+int gpl_vm_wait_pending(const gpl_vm *v);
+long gpl_vm_wait_ticks(const gpl_vm *v);
+/* One engine tick. Returns 0 when the script ran to completion, 1 while the
+ * wait is still pending or the script suspended again, -1 when not waiting. */
+int gpl_vm_tick_wait(gpl_vm *v);
 
 /* Host-driven suspension: a request/service callback may ask the VM to stop
  * after the current instruction, then resume it with a result value. */

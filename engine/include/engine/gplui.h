@@ -32,10 +32,9 @@ typedef struct gpl_ui {
     /* input (0x42..0x44): deferred, the value is supplied by the app */
     ui_input input;
     int input_pending;
-    /* getyn (0x38) and wait (0x62) placeholders */
+    /* getyn (0x38) placeholder */
     ui_input yn;
     int yn_pending;
-    ui_wait wait;
     /* picture (0x54/0x2A) */
     ui_picture picture;
     /* media: sound (0x5D), tport (0x5E), music (0x5F) */
@@ -99,15 +98,13 @@ int gpl_ui_input_char(gpl_ui *b, int ch);
 int gpl_ui_input_submit(gpl_ui *b, const char *text);
 const char *gpl_ui_input_text(const gpl_ui *b);
 
-/* getyn (0x38) and wait (0x62). The effects callback opens a yes/no panel
- * and a countdown; both are placeholders that record the call and let the
- * app answer or tick. gpl_ui_yn_key returns 1 when answered (answer 1/0). */
+/* getyn (0x38). The effects callback opens a yes/no panel that records the
+ * call and lets the app answer. gpl_ui_yn_key returns 1 when answered
+ * (answer 1/0). wait (0x62) is an engine-tick delay owned by the VM. */
 int gpl_ui_yn_pending(const gpl_ui *b);
 int gpl_ui_yn_key(gpl_ui *b, int key);
 int gpl_ui_yn_click(gpl_ui *b, int x, int y);
 int gpl_ui_yn_answer(const gpl_ui *b);
-int gpl_ui_wait_pending(const gpl_ui *b);
-int gpl_ui_wait_tick(gpl_ui *b);
 
 /* Picture card (showpic 0x54 / clearpic 0x2A). The VM callback opens or
  * clears the card; gpl_ui_picture_id is -1 when nothing is shown. */

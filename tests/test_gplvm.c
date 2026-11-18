@@ -66,8 +66,6 @@ static int pick_second(void *ud, const char *title, const char *const *labels,
 
 static int yn_answer = 1;
 static int yn_calls;
-static long wait_frames = -1;
-static int wait_calls;
 
 static int on_yn(void *ud, long pc)
 {
@@ -75,14 +73,6 @@ static int on_yn(void *ud, long pc)
     (void)pc;
     yn_calls++;
     return yn_answer;
-}
-
-static void on_wait(void *ud, long frames, long pc)
-{
-    (void)ud;
-    (void)pc;
-    wait_calls++;
-    wait_frames = frames;
 }
 
 static int on_input(void *ud, unsigned opcode, char *out, size_t cap,
@@ -907,7 +897,7 @@ int main(void)
         gpl_vm_set_input(v, NULL, NULL);
     }
 
-    /* --- getyn / wait hooks --- */
+    /* --- getyn / wait scheduling --- */
     {
         /* getyn; if accum==0 jump to the "no" path (accum 9, else 7) */
         uint8_t yn[] = {0x19, 0x38, 0x3e, 0x00, 0x0a, 0x18, 0x8f, 0x07,
@@ -915,7 +905,6 @@ int main(void)
         uint8_t wt[] = {0x19, 0x62, 0x8f, 0x05, 0x31};
 
         gpl_vm_set_yn(v, NULL, on_yn);
-        gpl_vm_set_wait(v, NULL, on_wait);
 
         yn_answer = 1;
         assert(gpl_vm_run_code(v, yn, sizeof(yn), 1) == 0);
@@ -942,17 +931,22 @@ int main(void)
         assert(gpl_vm_accum(v) == 7);
         assert(gpl_vm_supply_yn(v, 0) == -1); /* nothing suspended */
 
-        /* wait reports the operand and suspends until supplied */
-        wait_calls = 0;
-        wait_frames = -1;
+        /* wait yields for the operand's engine ticks and never opens UI */
         assert(gpl_vm_run_code(v, wt, sizeof(wt), 1) == 1);
         assert(gpl_vm_suspended(v) == 1);
-        assert(wait_calls == 1 && wait_frames == 5);
-        assert(gpl_vm_supply_wait(v) == 0);
+        assert(gpl_vm_wait_pending(v) == 1);
+        assert(gpl_vm_wait_ticks(v) == 5);
+        {
+            int guard = 0;
+            while (gpl_vm_wait_pending(v) && guard++ < 1000)
+                assert(gpl_vm_tick_wait(v) >= 0);
+            assert(guard == 5);
+        }
+        assert(gpl_vm_wait_ticks(v) == 0);
         assert(gpl_vm_suspended(v) == 0);
+        assert(gpl_vm_tick_wait(v) == -1); /* nothing waiting */
 
         gpl_vm_set_yn(v, NULL, NULL);
-        gpl_vm_set_wait(v, NULL, NULL);
     }
 
     /* --- host interface: request, services, search, setrecord --- */

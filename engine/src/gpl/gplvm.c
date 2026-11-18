@@ -76,8 +76,6 @@ struct gpl_vm {
     void *media_ud;
     gpl_vm_yn_fn yn_fn;
     void *yn_ud;
-    gpl_vm_wait_fn wait_fn;
-    void *wait_ud;
     gpl_vm_fight_fn fight_fn;
     void *fight_ud;
     gpl_vm_gate_fn gate_fn;
@@ -92,7 +90,7 @@ struct gpl_vm {
     int menu_n;
     int menu_target[24];
     uint8_t menu_enabled[24];
-    long wait_frames;
+    long wait_ticks;
     /* Deferred input (0x42..0x44): remembered sink, written by
      * gpl_vm_supply_input once the UI has the value. */
     int in_pending;
@@ -190,12 +188,6 @@ void gpl_vm_set_yn(gpl_vm *v, void *ud, gpl_vm_yn_fn fn)
 {
     v->yn_fn = fn;
     v->yn_ud = ud;
-}
-
-void gpl_vm_set_wait(gpl_vm *v, void *ud, gpl_vm_wait_fn fn)
-{
-    v->wait_fn = fn;
-    v->wait_ud = ud;
 }
 
 void gpl_vm_set_fight(gpl_vm *v, void *ud, gpl_vm_fight_fn fn)
@@ -1477,16 +1469,14 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         }
         break;
     }
-    case 0x62: /* wait N: suspend until the app's countdown finishes */
-        if (v->wait_fn) {
-            v->wait_fn(v->wait_ud, vals[0], (long)pc);
-            v->suspend_kind = GPL_SUSPEND_WAIT;
-            v->suspend_pc = p; /* the operand was consumed above */
-            v->wait_frames = vals[0];
-            *halt = 2;
-        } else if (v->effect) {
+    case 0x62: /* wait N: yield the script for N engine ticks (an order/AI
+                * schedule delay in the original, not a UI pause) */
+        if (v->effect)
             v->effect(v->effect_ud, op, "gpl wait", (long)pc);
-        }
+        v->wait_ticks = vals[0] > 0 ? vals[0] : 0;
+        v->suspend_kind = GPL_SUSPEND_WAIT;
+        v->suspend_pc = p; /* the operand was consumed above */
+        *halt = 2;
         break;
     case 0x5D: /* sound: one id */
     case 0x5F: /* music: one id */
@@ -1546,6 +1536,11 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         v->gstate[3] = 0;
         break;
     }
+    case 0x2B: /* continue: press-any-key page break */
+        gate_stop(v, GPL_GATE_CONTINUE, pc, p, halt);
+        if (!*halt && v->effect)
+            v->effect(v->effect_ud, op, "gpl continue", (long)pc);
+        break;
     case 0x30: /* passtime N: add N*60 seconds to the game clock */
         v->game_clock += (uint32_t)(vals[0] * 60);
         break;
@@ -1787,10 +1782,25 @@ int gpl_vm_supply_menu(gpl_vm *v, int pick)
     return vm_exec(v, target);
 }
 
-int gpl_vm_supply_wait(gpl_vm *v)
+int gpl_vm_wait_pending(const gpl_vm *v)
+{
+    return v && v->suspend_kind == GPL_SUSPEND_WAIT;
+}
+
+long gpl_vm_wait_ticks(const gpl_vm *v)
+{
+    return gpl_vm_wait_pending(v) ? v->wait_ticks : 0;
+}
+
+int gpl_vm_tick_wait(gpl_vm *v)
 {
     if (!v || v->suspend_kind != GPL_SUSPEND_WAIT)
         return -1;
+    if (v->wait_ticks > 0) {
+        v->wait_ticks--;
+        if (v->wait_ticks > 0)
+            return 1;
+    }
     v->suspend_kind = GPL_SUSPEND_NONE;
     return vm_exec(v, v->suspend_pc);
 }

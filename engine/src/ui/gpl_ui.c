@@ -157,12 +157,24 @@ int gpl_ui_console_advance(gpl_ui *b)
 static int gate_cb(void *ud, unsigned reason, long pc)
 {
     gpl_ui *b = ud;
-    (void)pc;
     if (!b->console || b->gate_auto)
         return 0;
     if (reason == GPL_GATE_END) {
+        int n;
         gpl_ui_flush(b);
-        return ui_console_lines(b->console) > 0;
+        n = ui_console_lines(b->console);
+        if (n <= 0)
+            return 0;
+        /* durable marker: the reader's beat is where the page text ends */
+        fprintf(stderr, "gplui: end gate holds on \"%s\"\n",
+                ui_console_line(b->console, n - 1));
+        return 1;
+    }
+    if (reason == GPL_GATE_CONTINUE) {
+        gpl_ui_write(b, "Press continue");
+        gpl_ui_newline(b);
+        fprintf(stderr, "gplui: continue gate holds at pc=%ld\n", pc);
+        return 1;
     }
     if (reason == GPL_GATE_SPEECH)
         return ui_console_lines(b->console) > 0;
@@ -192,8 +204,15 @@ static int text_cb(void *ud, unsigned opcode, long style, const char *text,
         write_filtered(b, text);
         break;
     case 0x4F: /* print string */
-        if (strcmp(text, "END") == 0 || strcmp(text, "CLOSE") == 0)
+        if (strcmp(text, "END") == 0)
             break;
+        if (strcmp(text, "CLOSE") == 0) {
+            gpl_ui_clear(b);
+            if (b->u && b->picture.open)
+                ui_picture_close(b->u, &b->picture);
+            b->page_break = 0;
+            break;
+        }
         b->style = style; /* the line carries the style of its text */
         write_filtered(b, text);
         break;
@@ -413,21 +432,6 @@ static int yn_cb(void *ud, long pc)
     return -1; /* modal */
 }
 
-/* wait (0x62): show the countdown for the script's own operand. The VM does
- * not block, so the script keeps running while the panel ticks down. */
-static void wait_cb(void *ud, long frames, long pc)
-{
-    gpl_ui *b = ud;
-    if (!b->u)
-        return;
-    if (frames < 0)
-        frames = 0;
-    if (frames > 600) /* keep a runaway operand from stalling the panel */
-        frames = 600;
-    ui_wait_open(b->u, &b->wait, "WAIT", (int)frames);
-    ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x62, frames, 0, 0, pc, "wait");
-}
-
 static int effect_cb(void *ud, unsigned opcode, const char *name, long pc)
 {
     gpl_ui *b = ud;
@@ -523,7 +527,6 @@ ui_panel *gpl_ui_attach(gpl_ui *b, ui *u, gpl_vm *vm)
         gpl_vm_set_picture(vm, b, picture_cb);
         gpl_vm_set_media(vm, b, media_cb);
         gpl_vm_set_yn(vm, b, yn_cb);
-        gpl_vm_set_wait(vm, b, wait_cb);
         gpl_vm_set_gate(vm, b, gate_cb);
         gpl_vm_set_effects(vm, b, effect_cb);
         b->effects_installed = 1;
@@ -543,7 +546,6 @@ void gpl_ui_detach(gpl_ui *b)
         gpl_vm_set_picture(b->vm, NULL, NULL);
         gpl_vm_set_media(b->vm, NULL, NULL);
         gpl_vm_set_yn(b->vm, NULL, NULL);
-        gpl_vm_set_wait(b->vm, NULL, NULL);
         gpl_vm_set_gate(b->vm, NULL, NULL);
         if (b->effects_installed)
             gpl_vm_set_effects(b->vm, NULL, NULL);
@@ -559,8 +561,6 @@ void gpl_ui_detach(gpl_ui *b)
     if (b->yn_pending && b->u)
         ui_input_close(b->u, &b->yn);
     b->yn_pending = 0;
-    if (b->wait.open && b->u)
-        ui_wait_close(b->u, &b->wait);
     if (b->picture.open && b->u)
         ui_picture_close(b->u, &b->picture);
     b->picture.id = -1;
@@ -715,27 +715,6 @@ int gpl_ui_yn_key(gpl_ui *b, int key)
     /* the suspended run continues with the answer in the accumulator */
     if (b->vm && gpl_vm_suspended(b->vm))
         gpl_vm_supply_yn(b->vm, answer);
-    return 1;
-}
-
-int gpl_ui_wait_pending(const gpl_ui *b)
-{
-    return b->wait.open;
-}
-
-int gpl_ui_wait_tick(gpl_ui *b)
-{
-    if (!b->wait.open)
-        return 1;
-    if (!ui_wait_tick(&b->wait))
-        return 0;
-    if (b->u) {
-        ui_signal_add(b->u, UI_SIGNAL_MEDIA, 0x62, 0, 0, 0, 0, "wait done");
-        ui_wait_close(b->u, &b->wait);
-    }
-    /* the countdown is over: let the suspended script continue */
-    if (b->vm && gpl_vm_suspended(b->vm))
-        gpl_vm_supply_wait(b->vm);
     return 1;
 }
 

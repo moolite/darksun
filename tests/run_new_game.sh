@@ -30,7 +30,7 @@ for text in \
         exit 1
     fi
 done
-if ! grep -q "Gladiators: Step forward" "$out"; then
+if ! grep -q 'end gate holds on "Gladiators: Step forward, into the arena!' "$log"; then
     echo "new_game: FAIL (post-bout dialogue missing)"
     exit 1
 fi

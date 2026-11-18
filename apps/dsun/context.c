@@ -97,7 +97,7 @@ int dsun_context_click(dsun_context_stack *s, gpl_ui *ui, int x, int y)
         return 1;
     }
     return gpl_ui_input_pending(ui) || gpl_ui_transition_pending(ui) ||
-           gpl_ui_wait_pending(ui) || gpl_ui_request_pending(ui);
+           gpl_ui_request_pending(ui);
 }
 
 int dsun_context_input(dsun_context_stack *s, gpl_ui *ui, int key)
@@ -123,8 +123,7 @@ int dsun_context_input(dsun_context_stack *s, gpl_ui *ui, int key)
         }
         return 1;
     }
-    if (gpl_ui_transition_pending(ui) || gpl_ui_wait_pending(ui) ||
-        gpl_ui_request_pending(ui)) {
+    if (gpl_ui_transition_pending(ui) || gpl_ui_request_pending(ui)) {
         return 1; /* placeholder screens swallow keys until dismissed */
     }
     /* a dialogue page waiting below the console window: Enter advances it
