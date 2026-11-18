@@ -165,15 +165,19 @@ on each side. Inside it:
 | `EBOX 4500` | `BMP 4002`, the 243x47 stone face | **(58,6)** |
 | `BUTN 2090` | `BMP 12000` / `ICON 2090` (byte-identical), the 48x47 plaque | **(8,6)** |
 | showpic face | `PORT <id>`, 32x32 | plaque + **(8,7)** = (16,13) |
-| `BUTN 2093`/`2094` | `ICON 2093` up / `2094` down | **(305,4)** / **(305,18)** |
+| `BUTN 2093` | `ICON 2093`, the 14x10 up arrow | **(305,4)** |
+| `BUTN 2094` | the **14x35 MORE indicator**: the button's art field (+100) points at `ICON 12100`, not at `ICON 2094` | **(305,18)** |
 
 The text's ink line is at **(58,8)**: the EBOX face is at (58,6) and the
 game's FONT carries a 2 px top bearing, so the font cell origin is the
 EBOX's top-left **(58,6)**. The engine draws `BMP 3007` with index 0
 transparent, then `BMP 4002`, the plaque and the PORT face. Its Bitty
 fallback inks from the cell top, so it is anchored at **(58,8)** to land on
-the same ink line. The pager arrows replace the old vertical "MORE" scratch
-(kept as the no-art fallback).
+the same ink line. The pager column follows the buttons: the up arrow when a
+page is above (`p->page > 0`), and the vertical MORE (`ICON 12100`) when text
+continues below. `ICON 2094`, the 14x14 down arrow, is the art of `BUTN
+10315` in other windows and is only the band's fallback when `12100` is
+missing; the old drawn "MORE" scratch stays the no-art fallback.
 
 Pixel check against the capture: the EBOX area (rows 24–51, x 60–299) is
 **100%** identical; the frame margins are 97–99%. The residual is game
