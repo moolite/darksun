@@ -29,19 +29,22 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   `setother v` stores the OTHER-object register (accum 1), `lockdoor` sets
   its VM flag.
 - **Flow / input opcodes**: `wait` (`0x62`) is FIXED with one expression
-  operand and no result channel; 7 sites execute in the DS1 corpus (GPLDATA
-  chunk sweep), operands decoded as 0, -9, -191, -192, ... . Disassembly of
-  the handler (`DSUN.EXE:0xb7d5`) shows it is not a UI pause: it decrements
-  a byte at `377C:0003` and, when the value goes negative, far-calls
-  `4251:00B1` (the object's AI/order pass). The engine models it as an
-  engine-tick yield: one countdown step per fixed 100 ms world tick, no
-  panel, and a non-positive operand yields a single pass. The exact unit of
-  the original counter is still inferred (byte at `377C:0003`, not the
-  operand, was dumped). `getyn` (`0x38`) is FIXED with no operands and
-  returns 1/0 in the accumulator. Both its statement form and nested
-  `RET(GETYN)` suspend for UI input; the nested form resumes and completes
-  its enclosing expression. The arena escape handler `GPL3@1716` exercises
-  the nested form before party travel.
+  operand and no result channel; 7+ sites execute in the DS1 corpus (GPLDATA
+  chunk sweep). The operands are object/AI references (`GNAM[38]`,
+  `GNAM[40]`, `GSTR[3]`, `-12`, `-41`, `3738`, `3833`), and the common
+  pattern is `goxy obj, x, y` followed by `wait obj` (the script waits for
+  the walk), or `wait GNAM[40]` as the else-branch of an in-LOS check.
+  Disassembly of the handler (`DSUN.EXE:0xb7d5`) shows it is not a UI pause:
+  it decrements a byte at `377C:0003` and, when the value goes negative,
+  far-calls `4251:00B1` (the object's AI pass). The engine therefore yields
+  the script on the fixed 100 ms world tick and resumes once
+  `readorders(object)` reports no order (one pass minimum, 600-tick safety
+  cap); there is no countdown panel. The original AI dispatch itself is not
+  modeled, so this is an inferred approximation. `getyn` (`0x38`) is FIXED
+  with no operands and returns 1/0 in the accumulator. Both its statement
+  form and nested `RET(GETYN)` suspend for UI input; the nested form resumes
+  and completes its enclosing expression. The arena escape handler
+  `GPL3@1716` exercises the nested form before party travel.
 - **Expression operands**: accumulator (`0x80`), immediate word (`0x90`),
   packed strings (`0x92`) and complex accesses (`0xB1..0xBF`) are all
   consumed. Complex accesses call `gpl_vm_set_fields` (object, field ids)

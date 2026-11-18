@@ -284,9 +284,10 @@ runs. Runtime trigger registrations are accepted/logged but not armed.
 **W4 — VM suspend/resume.** Done: `Menu`, `InputString/Number/Money`,
 `getyn` and `wait` stop the run with a resume PC; `gpl_vm_supply_menu/input/
 yn` continue at the chosen target/value, and `gpl_vm_tick_wait` advances a
-wait by one fixed world tick (the original `0x62` is an order/AI pass
-counter, not a UI pause — see [subsystems](../exe/subsystems.md)). Input
-resumes after the instruction's operands, not at `pc+1`.
+wait by one fixed world tick, resuming when the waited object's order clears
+(the original `0x62` hands the pass to that object's AI, not to a UI
+countdown — see [subsystems](../exe/subsystems.md)). Input resumes after the
+instruction's operands, not at `pc+1`.
 
 **W5 — Dialogue UI.** Done: console pages with `[MORE]` and Enter paging; a
 compact menu above the console; prompt/yes-no above it; picture cards leave
