@@ -1514,8 +1514,13 @@ static int browser_run(catalog *c, const char *shot_path,
                     quit = 1; /* shift+Q and q both quit */
                     break;
                 case SDL_SCANCODE_UP:
-                case SDL_SCANCODE_DOWN: {
-                    int step = ev.key.scancode == SDL_SCANCODE_DOWN ? 1 : -1;
+                case SDL_SCANCODE_K:
+                case SDL_SCANCODE_DOWN:
+                case SDL_SCANCODE_J: {
+                    int step = (ev.key.scancode == SDL_SCANCODE_DOWN ||
+                                ev.key.scancode == SDL_SCANCODE_J)
+                                   ? 1
+                                   : -1;
                     if (st.focus == FOCUS_SRC) {
                         st.src_sel += step;
                         if (st.src_sel < 0)
