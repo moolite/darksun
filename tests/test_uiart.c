@@ -40,6 +40,16 @@ int main(void)
     printf("test_uiart: BMP 14000 = %dx%d, %d frame(s)\n", sp->bm.w, sp->bm.h,
            sp->frames);
 
+    /* the dialogue band's pager column: the up arrow and the MORE art
+     * (BUTN 2093 -> ICON 2093 14x10, BUTN 2094 -> ICON 12100 14x35; the
+     * 14x14 down arrow ICON 2094 belongs to other windows) */
+    sp = uiart_get(&art, UIART_ICON, 2093);
+    assert(sp && sp->ok && sp->bm.w == 14 && sp->bm.h == 10);
+    sp = uiart_get(&art, UIART_ICON, 12100);
+    assert(sp && sp->ok && sp->bm.w == 14 && sp->bm.h == 35);
+    sp = uiart_get(&art, UIART_ICON, 2094);
+    assert(sp && sp->ok && sp->bm.w == 14 && sp->bm.h == 14);
+
     /* a multi-frame icon decodes its first frame */
     sp = uiart_get(&art, UIART_ICON, 100);
     assert(sp && sp->ok);
