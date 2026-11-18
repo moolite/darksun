@@ -45,9 +45,9 @@ The idle trigger is registered on that door, so the MVP fires idle triggers
 once when the scene starts. The announcement's name comes from a field read
 in `GPL 2` (PC `0x2599`); the current resolver leaves it blank.
 
-## Status (2026-11-15)
+## Status (2026-11-18)
 
-The slice is implemented and covered by headless tests (28/28 in `ctest`):
+The slice is implemented and covered by headless tests (34/34 in `ctest`):
 
 ```
 build/dsun -p null --scene arena                     # scene + opening intro
@@ -60,8 +60,10 @@ build/dsun -p null --scene arena -x 4,1 \
   (31,20), idle intro `GPL 2` runs.
 - `replay_arena`: the console + signal transcript
   (`tests/scenes/arena.golden`) is byte-identical on repeat runs.
-- `replay_branch`: first vs second menu answer gives different transcripts
-  ("You can't buy and sell me." vs "I won't work on Tectuktitlay's sandcastle.").
+- `replay_branch`: keyboard and pointer runs select available responses and
+  assert the NPC's actual follow-up text ("Release more monsters" vs the
+  blasphemer warning), not merely the echoed choice. The arena master exposes
+  five responses after the `0x16` variable-write fix.
 - `fight_scene`: `--fight` resolves the 4-vs-2 encounter in a deterministic
   victory; `test_combat` also covers a forced defeat.
 - **Debug console**: `F1`/backquote or `--debug` opens a Nuklear overlay with

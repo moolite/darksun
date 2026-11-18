@@ -18,6 +18,11 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
 - **Compare chains**: `compare` pushes a value and clears the case mark;
   `ifcompare v,len` jumps on mismatch and sets the mark on a match;
   `orelse` jumps when marked; `cmpend` pops (7-deep).
+- **Variable writes**: `load-variable` (`0x16`) evaluates its value and writes
+  the typed variable sink; datatype bytes `>= 0x10` introduce a complex record
+  write through `host->setrecord`. Treating the simple form as a read used to
+  discard every `LFLG[n] = 1` in the arena-master compare chains, leaving only
+  the unconditional exit response in its 15-entry menu.
 - **Value ops**: `bitsnoop`, `nametonum`/`numtoname` (both negate),
   `rand N` = Borland LCG `seed*0x15A4E35+1`, output `(seed>>16)&0x7FFF`,
   result `0..N` inclusive; `passtime N` advances a game clock by `N*60`,
@@ -41,8 +46,10 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
 - **UI / print**: `print string` (`0x4F`), `print number` (`0x50`) and
   `printnl` (`0x51`) report text through the same callback; `MatchString`
   (`0x5B`) does glob matching (`*`, `?`); `Menu` (`0x48`) parses the title
-  and up to 24 entries, asks `gpl_vm_set_menu` (default: first enabled
-  entry) and resumes through a LocalSub-style return; `Search` (`0x33`) and
+  and up to 24 entries, evaluates each enabled expression and presents only
+  the available responses (default: first available entry). Callback indices
+  and saved jump targets use that filtered order; the selected branch resumes
+  through a LocalSub-style return. `Search` (`0x33`) and
   `SetRecord` (`0x40`) consume their documented shapes and dispatch to the
   effects callback. InputString/InputNumber/InputMoney (`0x42..0x44`) write
   into their variable sinks through `gpl_vm_set_input`.

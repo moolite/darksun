@@ -56,3 +56,9 @@ ENGINE_SDL_HIDDEN=1 SDL_VIDEODRIVER=wayland build/dsexplore DIR \
 `ENGINE_SDL_SCREENSHOT=out.bmp` still saves a rendered frame (see
 [the debug console](debug-console.md)). `SDL_VIDEODRIVER=dummy` remains the
 CI-safe choice for `dsexplore --shot`.
+
+Primary-button presses use `SDL_ConvertEventToRenderCoordinates` and the same
+integer-scale/letterbox rectangle as `sdl3_present`, yielding logical 320x200
+coordinates for dialogue hit-testing. Null replays express the same event as
+`CLICK@x,y N` (hold for N polls); `tests/scenes/branch_pointer.txt` pins an
+actual GPL menu branch through this path.

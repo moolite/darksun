@@ -55,6 +55,10 @@ cover. VM callbacks: `text_fn`, `menu_fn`, `input_fn`, `effects`,
   pc, chunk). Toggle overlay in the app; always fed by the bridge.
 - **Placeholders**: text lines, list rows, input prompt, picture rectangle
   with the picture ID, media status, transition card. No real media yet.
+- **Recorded dialogue widgets**: `WIND 3007` is the top speech band; `WIND
+  3008` is the bottom response window (318x58 at (1,140)). Menus and Yes/No
+  prompts share its five option slots and pager art. Mouse coordinates are
+  converted back to the 320x200 framebuffer before row hit-testing.
 
 `gpl_ui` bridge (`engine/src/ui/gpl_ui.c`) implements/installs:
 

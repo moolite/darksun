@@ -33,7 +33,7 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 
 ## Modern engine status (2026-11-15)
 
-The arena MVP is implemented and covered by headless tests (`ctest`, 30/30):
+The arena MVP is implemented and covered by headless tests (`ctest`, 34/34):
 
 - **Entity placements**: `ETAB` is the entity table (OpenDS layout); the
   engine seeds world objects from it (RGN2A 103, RGN02 465 on-grid). The old
@@ -44,9 +44,11 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 30/30):
   idle script (`GPL 2`) automatically.
 - **Scripts/events**: fixed 100 ms tick; area/entity/attack/idle dispatch;
   menu/input/getyn/wait genuinely suspend and resume the VM.
-- **Dialogue UI**: wrapped console pages + `[MORE]`, compact menu, prompt,
-  yes/no, panel layout that keeps text visible; text is drawn with the game's
-  own bitmap font (`RESOURCE.GFF` `FONT` 100, 6x9 glyphs).
+- **Dialogue UI**: wrapped console pages + `[MORE]`; GPL choices and getyn
+  use the recorded `WIND 3008` response window at the bottom (318x58 at
+  (1,140), five option rows, up/down pager), with keyboard and mouse input.
+  Unavailable menu entries are evaluated and omitted before selection. Text
+  uses the game's bitmap font (`RESOURCE.GFF` `FONT` 100, 6x9 glyphs).
 - **UI art**: `engine/uiart.h` decodes every `RESOURCE.GFF` `BMP `/`ICON`
   chunk into a by-id table (frame 0 + frame count), drawn through
   `uiart_blit`; `tools/dsui --decode bmp:14000` prints one by eye. See
@@ -59,10 +61,9 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 30/30):
 
 Still open: combat formulas are placeholders; `noorders` semantics fire once
 at scene start; the award amounts the fight scripts print are `0` (the xp
-computation sits in the operand range the disassembler cannot walk yet, see
-[Objects](../formats/objects.md)); the interface's `WIND`/`BUTN`/`EBOX`
-frame art is decoded but not yet drawn (panels are still primitives) and
-the screen layout that places those widgets is EXE-side, not in the data.
+computation's runtime semantics are unresolved, see
+[Objects](../formats/objects.md)). Generic request/status panels remain
+primitives; the dialogue band and response window use their recorded art.
 
 Resolved 2026-11-17: the arena encounter's original start trigger — the
 gladiator sequence runs through the GPL scripts now (`--scriptfight`):
