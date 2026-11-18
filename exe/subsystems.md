@@ -238,6 +238,37 @@ complex record access in custom operands. A C-like or Pascal-like source
 compiler could also emit these shapes, so the BASIC reading should be treated
 as a useful mental model, not established provenance.
 
+This presentation is implemented as `gpl_ast_write_basic`
+(`engine/src/gpl/gplast_basic.c`), and the whole corpus decodes through it:
+after modelling the payload shapes below, all 217 `GPL ` chunks (~64k
+instructions) decompile with **zero** raw fallback bytes (previously 21.6k
+bytes of raw instructions — mostly mis-sync debris the walk produced after
+a payload it could not read).
+
+Payload shapes that had to be modelled (operand encodings per the VM,
+`engine/gplvm.c`):
+
+- **`0x48 menu`** (582 sites): title string operand, then `(label string,
+  target expr, enabled expr)*` until the `0x4A` terminator. The AST keeps
+  the tail as exact raw bytes (round-trip-safe) plus a decoded label
+  summary for the listings.
+- **`0x33 search`** (175): condition expr, 2-byte range, then field
+  entries — the first entry has no `0x53` qualifier, later ones need one;
+  types 4..6 carry a condition expr. Tail kept as exact bytes.
+- **`0x40 setrecord`** (166): bare `[obj16][depth][field ids]` access block
+  (no `cx` token!) then an optional value expr — fully structured.
+- **`0x16 load-variable` complex write** (181): `[value][dt byte >= 0x10]
+  [access block]` — the write side serializes through a `(wcx EXPR)`
+  s-expression clause and renders as `<access> = value`.
+
+Binary operators are established by the VM (`apply_op`): `0xD1 +`,
+`0xD2 -`, `0xD3 *`, `0xD4 /`, `0xD5 &&`, `0xD6 ||`, `0xD7 =`, `0xD8 !=`,
+`0xD9 >`, `0xDA <`, `0xDB >=`, `0xDC <=`, `0xDD &`, `0xDE |`, `0xDF &~` —
+the BASIC listing prints them infix, so conditions read
+`IF GNUM[42] = 1 THEN`. The old `opdN` tokens are gone. `gpldis` still
+stops at menu/search/setrecord (its simple operand walker predates this);
+use `gplast basic/dump` or the dsexplore preview for full listings.
+
 Packed-string payloads are editable: markers 2 (uncompressed, rotated bytes,
 0xC0 terminator) and 5 (7-bit window codec, 0x03 terminator) are decoded and
 re-encoded when the text changes; marker 1 (INTRODUCE) has no payload and
