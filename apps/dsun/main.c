@@ -1212,13 +1212,20 @@ int main(int argc, char **argv)
             if (p)
                 APP_CHROME.portrait = &p->bm;
         }
-        /* the WIND's pager buttons at the band's right edge */
+        /* the WIND's pager buttons at the band's right edge: BUTN 2093 is
+         * the 14x10 up arrow (ICON 2093); BUTN 2094 is 14x35 and its art
+         * field points at ICON 12100, the vertical MORE indicator. ICON
+         * 2094 (the 14x14 down arrow) is BUTN 10315's art in other windows;
+         * it stays the fallback if 12100 is missing. */
         {
             const uiart_sprite *up = uiart_get(&APP_ART, UIART_ICON, 2093);
+            const uiart_sprite *more = uiart_get(&APP_ART, UIART_ICON, 12100);
             const uiart_sprite *down = uiart_get(&APP_ART, UIART_ICON, 2094);
             if (up)
                 APP_CHROME.page_up = &up->bm;
-            if (down)
+            if (more)
+                APP_CHROME.page_down = &more->bm;
+            else if (down)
                 APP_CHROME.page_down = &down->bm;
         }
         APP_CHROME.window_x = BAND_WINDOW_X;
@@ -1238,14 +1245,17 @@ int main(int argc, char **argv)
         ui_set_chrome(&ui_ctx, &APP_CHROME);
         fprintf(stderr,
                 "dsun: chrome: window %dx%d, box %dx%d, portrait %dx%d, "
-                "pager %d/%d\n",
+                "pager %dx%d/%dx%d\n",
                 APP_CHROME.window ? APP_CHROME.window->w : 0,
                 APP_CHROME.window ? APP_CHROME.window->h : 0,
                 APP_CHROME.box ? APP_CHROME.box->w : 0,
                 APP_CHROME.box ? APP_CHROME.box->h : 0,
                 APP_CHROME.portrait ? APP_CHROME.portrait->w : 0,
                 APP_CHROME.portrait ? APP_CHROME.portrait->h : 0,
-                APP_CHROME.page_up != NULL, APP_CHROME.page_down != NULL);
+                APP_CHROME.page_up ? APP_CHROME.page_up->w : 0,
+                APP_CHROME.page_up ? APP_CHROME.page_up->h : 0,
+                APP_CHROME.page_down ? APP_CHROME.page_down->w : 0,
+                APP_CHROME.page_down ? APP_CHROME.page_down->h : 0);
     }
     if (view && world) {
         gpl_world_host_init(&host, world);

@@ -129,7 +129,9 @@ typedef struct ui_input {
  *   EBOX 4500 -> BMP 4002, the text-box face, at (58,6) on screen;
  *   BUTN 2090 -> BMP 12000/ICON 2090 (same art), the portrait plaque, at
  *   (8,6), with the 32x32 showpic face inset (8,7);
- *   BUTN 2093/2094 -> ICON 2093/2094, the pager arrows, at (305,4)/(305,18).
+ *   BUTN 2093 -> ICON 2093, the up pager arrow, at (305,4); BUTN 2094 is
+ *   the 14x35 MORE button at (305,18) and its art field points at ICON
+ *   12100 (ICON 2094, the 14x14 down arrow, is another window's art).
  * The window/box/text offsets are panel-relative, the plaque is placed by the
  * picture panel in screen coordinates. All art may be NULL (primitives). */
 typedef struct ui_chrome {

@@ -372,6 +372,37 @@ int main(void)
                 pic.art = NULL;
             }
 
+            /* pager art: BUTN 2093's up arrow at the column top and the
+             * 14x35 MORE art below it (BUTN 2094 -> ICON 12100 in the data) */
+            {
+                uint8_t up[3 * 2], more[2 * 3];
+                res_bitmap um, dm;
+                memset(up, 21, sizeof(up));
+                memset(more, 22, sizeof(more));
+                um.w = 3;
+                um.h = 2;
+                um.px = up;
+                dm.w = 2;
+                dm.h = 3;
+                dm.px = more;
+                c.page_up = &um;
+                c.page_up_x = 304;
+                c.page_up_y = 4;
+                c.page_down = &dm;
+                c.page_down_x = 304;
+                c.page_down_y = 18;
+                for (int k = 0; k < 25; k++)
+                    ui_console_add(con, "line");
+                ui_console_advance(con); /* page > 0, with more below */
+                ui_clear(&u, 0);
+                ui_render(&u);
+                assert(frame[4 * 320 + 1 + 304] == 21);  /* up arrow */
+                assert(frame[18 * 320 + 1 + 304] == 22); /* MORE */
+                c.page_up = NULL;
+                c.page_down = NULL;
+                ui_console_clear(con);
+            }
+
             /* an empty box with no picture is not drawn at all */
             {
                 int lit2 = 0, k;

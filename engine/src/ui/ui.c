@@ -1218,9 +1218,8 @@ static void render_console(ui *u, ui_panel *p)
             y += u->lh;
         }
         if (start + rows < p->nlines || p->page > 0) {
-            /* the pager: the WIND places two arrow buttons at the band's
-             * right edge (BUTN 2093 @(305,4) up, 2094 @(305,18) down); the
-             * down one marks text below, the up one a page above */
+            /* the pager: BUTN 2093 (up arrow) at (305,4) and the 14x35
+             * MORE indicator at (305,18), which marks text below */
             if (u->chrome && u->chrome->page_down) {
                 if (p->page > 0 && u->chrome->page_up)
                     uiart_blit(u, u->chrome->page_up,
