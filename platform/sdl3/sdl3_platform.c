@@ -47,9 +47,14 @@ static int sdl3_window_init(engine_platform *p, int w, int h)
             win_h = h * scale;
         }
     }
-    s->win = SDL_CreateWindow("DarkSun", win_w, win_h,
-                              SDL_WINDOW_RESIZABLE |
-                                  SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    {
+        Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        /* ENGINE_SDL_HIDDEN: create the window unmapped (CI and video-driver
+         * checks; the game still runs and renders offscreen) */
+        if (getenv("ENGINE_SDL_HIDDEN"))
+            flags |= SDL_WINDOW_HIDDEN;
+        s->win = SDL_CreateWindow("DarkSun", win_w, win_h, flags);
+    }
     if (!s->win)
         return -1;
     /* auto renderer, then explicit software (Wayland w/o EGL case) */
@@ -60,6 +65,13 @@ static int sdl3_window_init(engine_platform *p, int w, int h)
     }
     if (!s->ren)
         return -1;
+    {
+        int v = SDL_GetVersion();
+        fprintf(stderr, "sdl3: SDL %d.%d.%d, video %s, renderer %s\n",
+                SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v),
+                SDL_VERSIONNUM_MICRO(v), SDL_GetCurrentVideoDriver(),
+                SDL_GetRendererName(s->ren));
+    }
     /* No logical presentation: that would scale the debug font and blur it.
      * The game texture is drawn into an integer-scaled, centred rectangle;
      * Nuklear draws in the window's native output pixels. */
@@ -112,11 +124,14 @@ static int sdl3_video_init(engine_platform *p, int w, int h,
     sdl3_state *s = (sdl3_state *)calloc(1, sizeof(*s));
     if (!s)
         return -1;
-    /* This system's Wayland has no working EGL/Vulkan renderer and the
-     * software renderer cannot attach to Wayland windows; XWayland is
-     * always available. Default to x11 unless the user pins a driver. */
-    if (!forced_driver)
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
+    /* Let SDL pick the session's driver (Wayland first, X11 under XWayland).
+     * SDL before 3.4.18 could not create any renderer on this Wayland/Mesa
+     * stack (EGL "Could not get EGL display", Vulkan init failure, and its
+     * software renderer has no Wayland window support), which is why the
+     * old default was x11. A build that is still linked to the stale SDL
+     * keeps that behaviour; from 3.4.18 the Wayland renderers work. If the
+     * window or renderer still fails, sdl3_window_init's error path below
+     * retries once with X11 (unless the user pinned SDL_VIDEODRIVER). */
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         fprintf(stderr, "sdl3: SDL_Init failed: %s\n", SDL_GetError());
         free(s);

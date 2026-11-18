@@ -849,18 +849,20 @@ static int browser_run(catalog *c, const char *shot_path,
     const int pane_y = BAR_H, pane_h = UI_H - 2 * BAR_H;
 
     memset(&b, 0, sizeof(b));
-    /* This system's Wayland has no working EGL/Vulkan renderer and the
-     * software renderer cannot attach to Wayland windows (the game's
-     * platform defaults to X11/XWayland for the same reason). Default to
-     * x11 unless the user pinned SDL_VIDEODRIVER. */
-    if (!getenv("SDL_VIDEODRIVER"))
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
+    /* Let SDL pick the session's driver (Wayland in a Wayland session). If
+     * the renderer still cannot attach, the explicit driver walk below
+     * catches it; SDL_VIDEODRIVER=x11 is the manual escape hatch. */
     if (SDL_Init(SDL_INIT_VIDEO) == 0) {
         fprintf(stderr, "dsexplore: SDL_Init: %s\n", SDL_GetError());
         return 2;
     }
-    b.win = SDL_CreateWindow("dsexplore", WIN_W, WIN_H,
-                             SDL_WINDOW_RESIZABLE);
+    {
+        Uint32 flags = SDL_WINDOW_RESIZABLE;
+        /* ENGINE_SDL_HIDDEN: CI/video checks without a visible window */
+        if (getenv("ENGINE_SDL_HIDDEN"))
+            flags |= SDL_WINDOW_HIDDEN;
+        b.win = SDL_CreateWindow("dsexplore", WIN_W, WIN_H, flags);
+    }
     if (b.win)
         SDL_SetWindowMinimumSize(b.win, UI_W, UI_H);
     b.ren = SDL_CreateRenderer(b.win, NULL);
@@ -887,6 +889,8 @@ static int browser_run(catalog *c, const char *shot_path,
         SDL_Quit();
         return 2;
     }
+    fprintf(stderr, "dsexplore: video %s, renderer %s\n",
+            SDL_GetCurrentVideoDriver(), SDL_GetRendererName(b.ren));
     /* The browser is laid out in a 640x400 space (the art's own pixel
      * sizes); let SDL scale that to the window so the drawing and the
      * mouse hit-testing share one coordinate system. Integer scaling keeps
