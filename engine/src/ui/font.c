@@ -59,36 +59,51 @@ int gpl_font_load(gpl_font *f, gff_file *res)
     return gpl_font_bind(f, gff_file_bytes(res) + c->location, c->length);
 }
 
-int gpl_font_glyph(const gpl_font *f, unsigned char ch, int *width,
-                   const uint8_t **pixels)
+/* Resolve a character to its glyph header offset and width. */
+static int glyph_at(const gpl_font *f, unsigned char ch, unsigned *off,
+                    unsigned *w)
 {
-    unsigned idx, off, w;
-    if (!f || !width || !pixels)
+    unsigned idx;
+    if (!f || !off || !w)
         return -1;
     idx = f->charmap[ch];
     if (idx >= (unsigned)f->glyph_count)
         return -1;
-    off = rd16(f->offsets + idx * 2);
-    if ((size_t)off + 2 > f->len)
+    *off = rd16(f->offsets + idx * 2);
+    if ((size_t)*off + 2 > f->len)
         return -1;
-    w = f->data[off];
-    if (w > 64 || (size_t)off + 2 + w * (unsigned)f->height > f->len)
+    *w = f->data[*off];
+    if (*w > 64 || (size_t)*off + 2 + *w * (unsigned)f->height > f->len)
+        return -1;
+    return 0;
+}
+
+int gpl_font_glyph(const gpl_font *f, unsigned char ch, int *width,
+                   const uint8_t **pixels)
+{
+    unsigned off, w;
+    if (!width || !pixels || glyph_at(f, ch, &off, &w) != 0)
         return -1;
     *width = (int)w;
     *pixels = f->data + off + 2;
     return 0;
 }
 
+int gpl_font_advance(const gpl_font *f, unsigned char ch)
+{
+    unsigned off, w;
+    if (glyph_at(f, ch, &off, &w) != 0)
+        return 4;
+    return (int)w + (int)f->data[off + 1];
+}
+
 int gpl_font_width(const gpl_font *f, const char *text)
 {
-    int total = 0, w;
-    const uint8_t *pixels;
+    int total = 0;
     if (!f || !text)
         return 0;
     while (*text) {
-        if (gpl_font_glyph(f, (unsigned char)*text, &w, &pixels) != 0)
-            w = 4;
-        total += w + 1;
+        total += gpl_font_advance(f, (unsigned char)*text);
         text++;
     }
     return total;
@@ -128,7 +143,7 @@ void gpl_font_draw(const gpl_font *f, uint8_t *frame, int fw, int fh, int x,
                 frame[dy * fw + dx] = color;
             }
         }
-        cx += width + 1;
+        cx += gpl_font_advance(f, (unsigned char)*text);
         text++;
     }
 }

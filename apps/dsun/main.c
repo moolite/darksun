@@ -83,7 +83,8 @@ static ui_chrome APP_CHROME; /* recorded dialogue chrome, when resolved */
 #define BAND_BOX_X 57
 #define BAND_BOX_Y 6
 #define BAND_TEXT_X 57
-#define BAND_TEXT_Y 8
+#define BAND_TEXT_Y 6 /* the game FONT's cell origin (its glyphs ink 2 rows down) */
+#define BAND_TEXT_Y_BITTY 8 /* Bitty inks from the cell top: same ink line */
 #define BAND_PLAQUE_X 8
 #define BAND_PLAQUE_Y 6
 #define BAND_FACE_X 8
@@ -940,6 +941,7 @@ int main(int argc, char **argv)
     ui ui_ctx;
     dsun_fields field_ctx;
     int have_vm = 0;
+    int game_font = 0;
     long active_script = -1;
     size_t active_entry = 0;
     int script_suspended = 0;
@@ -1158,20 +1160,35 @@ int main(int argc, char **argv)
         ui_ctx.border = 25;
         ui_ctx.title_fg = 45;
     }
-    /* the interface typefaces: Bitty for body text (small letterforms in an
-     * 8x8 cell, about the density of the original dialogue text), Anvil for
-     * headings and large labels. Both are baked into the engine; the 3x5
-     * placeholder stays as the fallback if binding ever fails. */
-    if (gpl_font_bind(&APP_BODY, dsun_font_bitty, dsun_font_bitty_len) == 0) {
+    /* body text is the game's own RESOURCE.GFF FONT when the install has it:
+     * its glyphs carry the 0xFE ink / 0x14 shade pair and abut (advance =
+     * width), so the band text reproduces the capture. The baked Bitty face
+     * is the fallback (it has no shade pixels, so it is outlined instead);
+     * Anvil stays the heading face and the 3x5 placeholder remains below
+     * that. */
+    {
+        /* DSUN_FONT=bitty forces the baked fallback (layout checks) */
+        const char *font_mode = getenv("DSUN_FONT");
+        int want_game =
+            !(font_mode && strcmp(font_mode, "bitty") == 0);
+        if (want_game && view && view->res &&
+            gpl_font_load(&APP_BODY, view->res) == 0) {
+            game_font = 1;
         ui_set_font(&ui_ctx, &APP_BODY);
-        /* the game's dialogue text is drawn with a dark outline under the ink */
-        ui_set_text_outline(&ui_ctx, have_region ? 17 : 0, 8);
-        if (gpl_font_bind(&APP_TITLE, dsun_font_anvil,
-                          dsun_font_anvil_len) == 0)
-            ui_set_title_font(&ui_ctx, &APP_TITLE);
-        fprintf(stderr, "dsun: fonts: body %d px, heading %d px\n",
-                APP_BODY.height, APP_TITLE.height);
+            ui_set_text_outline(&ui_ctx, UI_TEXT_NO_OUTLINE,
+                                have_region ? 17 : 0);
+        } else if (gpl_font_bind(&APP_BODY, dsun_font_bitty,
+                                 dsun_font_bitty_len) == 0) {
+            ui_set_font(&ui_ctx, &APP_BODY);
+            /* Bitty has no shade pixels: the dark outline stands in for it */
+            ui_set_text_outline(&ui_ctx, have_region ? 17 : 0, 8);
+        }
     }
+    if (gpl_font_bind(&APP_TITLE, dsun_font_anvil, dsun_font_anvil_len) == 0)
+        ui_set_title_font(&ui_ctx, &APP_TITLE);
+    fprintf(stderr, "dsun: fonts: %s body %d px, heading %d px\n",
+            game_font ? "game" : "fallback", APP_BODY.height,
+            APP_TITLE.height);
     /* the recorded dialogue chrome: window -> text box -> art */
     if (view && uiart_load(&APP_ART, game, view->res) > 0) {
         uiwidget wind, ebox;
@@ -1209,7 +1226,7 @@ int main(int argc, char **argv)
         APP_CHROME.box_x = BAND_BOX_X;
         APP_CHROME.box_y = BAND_BOX_Y;
         APP_CHROME.text_x = BAND_TEXT_X;
-        APP_CHROME.text_y = BAND_TEXT_Y;
+        APP_CHROME.text_y = game_font ? BAND_TEXT_Y : BAND_TEXT_Y_BITTY;
         APP_CHROME.portrait_x = BAND_PLAQUE_X;
         APP_CHROME.portrait_y = BAND_PLAQUE_Y;
         APP_CHROME.face_x = BAND_FACE_X;

@@ -174,26 +174,24 @@ int ui_text_width(const char *s)
     return (int)strlen(s) * UI_TEXT_ADVANCE;
 }
 
-/* Width of one glyph once the text scale is applied. */
-static int glyph_advance(const ui *u, int w)
+/* Advance of one character once the text scale is applied. The font format
+ * carries its own spacing: the game FONT's glyphs abut (leading 0), the baked
+ * faces include the gap in their widths. */
+static int glyph_advance(const ui *u, const gpl_font *f, unsigned char ch)
 {
-    int sw = (w * u->scale_n + u->scale_d - 1) / u->scale_d;
-    return sw + 1;
+    int a = gpl_font_advance(f, ch);
+    return (a * u->scale_n + u->scale_d - 1) / u->scale_d;
 }
 
 int ui_text_measure(const ui *u, const char *s)
 {
-    int total = 0, w;
-    const uint8_t *px;
+    int total = 0;
     if (!s)
         return 0;
     if (u && u->font) {
-        for (; *s; s++) {
-            if (gpl_font_glyph(u->font, (unsigned char)*s, &w, &px) != 0)
-                w = 4;
-            total += glyph_advance(u, w);
-        }
-        return total > 0 ? total - 1 : 0; /* no trailing inter-glyph gap */
+        for (; *s; s++)
+            total += glyph_advance(u, u->font, (unsigned char)*s);
+        return total;
     }
     return (int)strlen(s) * UI_TEXT_ADVANCE;
 }
@@ -291,11 +289,11 @@ void ui_text(ui *u, int x, int y, const char *s, uint8_t fg)
                 continue;
             }
             if (gpl_font_glyph(u->font, (unsigned char)*s, &w, &px) != 0) {
-                x += glyph_advance(u, 4);
+                x += glyph_advance(u, u->font, (unsigned char)*s);
                 continue;
             }
             put_glyph(u, x, y, w, px, u->font->height, fg);
-            x += glyph_advance(u, w);
+            x += glyph_advance(u, u->font, (unsigned char)*s);
         }
         return;
     }

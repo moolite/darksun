@@ -98,6 +98,10 @@ add_executable(test_uiart tests/test_uiart.c)
 target_link_libraries(test_uiart PRIVATE darksun)
 add_test(NAME uiart COMMAND test_uiart)
 
+add_executable(test_font tests/test_font.c)
+target_link_libraries(test_font PRIVATE darksun)
+add_test(NAME font COMMAND test_font)
+
 add_executable(test_gplui tests/test_gplui.c)
 target_link_libraries(test_gplui PRIVATE darksun)
 add_test(NAME gplui COMMAND test_gplui)

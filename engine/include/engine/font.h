@@ -6,8 +6,10 @@
  *   +4   u16, u16 reserved (0)
  *   +8   glyph_count-byte character map (code -> glyph index; identity)
  *   +8+N N x u16 glyph offsets, relative to the chunk start
- *   glyph: u8 width, u8 leading/flags, width*height bytes of palette indices
+ *   glyph: u8 width, u8 leading, width*height bytes of palette indices
  *          (0xFE foreground, 0x14 shadow, 0x00 transparent), one trailer byte.
+ *          The advance is width + leading; the shipped FONT has leading 0 for
+ *          every glyph, so its cells abut.
  */
 #ifndef ENGINE_FONT_H
 #define ENGINE_FONT_H
@@ -39,7 +41,11 @@ int gpl_font_bind(gpl_font *f, const uint8_t *data, size_t len);
 int gpl_font_glyph(const gpl_font *f, unsigned char ch, int *width,
                    const uint8_t **pixels);
 
-/* Advance width of a single line (glyph widths + one pixel between them). */
+/* Advance of one character: its width plus the per-glyph leading byte.
+ * Returns 4 for an unresolved glyph. */
+int gpl_font_advance(const gpl_font *f, unsigned char ch);
+
+/* Advance width of a single line (sum of the per-glyph advances). */
 int gpl_font_width(const gpl_font *f, const char *text);
 
 /* Draw `text` into an 8-bit framebuffer. 0xFE maps to `fg`, 0x14 to
