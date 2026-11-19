@@ -59,6 +59,7 @@ typedef struct gpl_party_member {
     int ac;
     uint8_t stats[6]; /* str, dex, con, int, wis, cha */
     uint8_t main;     /* the character shown and driven outside combat */
+    int portrait_id;  /* GPLDATA PORT id for the party strip (0 = none) */
     char name[GPL_WORLD_NAME_LEN];
     uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */
     long xp;          /* accumulated experience (GPL award, chunk 74) */

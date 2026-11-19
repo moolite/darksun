@@ -118,6 +118,7 @@ static uint32_t APP_CYCLE_LAST_MS;
 static uint32_t APP_CYCLE_ACC_MS;
 
 static void palette_cycle_reset(const engine_palette *pal);
+static void party_strip_reset(void);
 static engine_arena *APP_GAME; /* for arena-owned combat objects */
 static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
@@ -488,6 +489,7 @@ static int app_region_travel(engine_arena **region_arena,
     /* the followers arrive with the leader, grouped at the entry tile */
     gpl_world_party_gather(next_world);
 
+    party_strip_reset(); /* the old GPL portraits belong to the old region */
     gpl_ui_detach(gui);
     engine_arena_destroy(*region_arena);
     *region_arena = next_arena;
@@ -763,6 +765,113 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
     fprintf(stderr, "dsun: arena bout: %d party vs %d foes, focus=%d\n",
             nparty, nfoes, (int)APP_CAMERA_FOCUS);
     return c;
+}
+
+/* --- modern party strip -------------------------------------------------
+ * A Baldur's-Gate-like column of portrait slots on the left, shown only
+ * while exploration has no other chrome (no dialogue band, picture, menu,
+ * request or combat card). Clicking a slot makes that member the leader;
+ * the follow trail is reset so the party re-ranks around the choice. */
+#define PARTY_STRIP_X 2
+#define PARTY_STRIP_Y 16
+#define PARTY_SLOT_W 36
+#define PARTY_SLOT_H 40
+#define PARTY_SLOT_MAX 4
+
+static res_bitmap APP_FACE[PARTY_SLOT_MAX];
+static int APP_FACE_ID[PARTY_SLOT_MAX];
+static int APP_FACE_LOADED[PARTY_SLOT_MAX];
+
+static void party_strip_reset(void)
+{
+    memset(APP_FACE_ID, 0, sizeof(APP_FACE_ID));
+    memset(APP_FACE_LOADED, 0, sizeof(APP_FACE_LOADED));
+}
+
+static const res_bitmap *party_face(const dsun_region_view *view, int slot,
+                                    int id)
+{
+    if (!view || !view->gpl || id <= 0 || slot < 0 || slot >= PARTY_SLOT_MAX)
+        return NULL;
+    if (APP_FACE_LOADED[slot] && APP_FACE_ID[slot] == id)
+        return &APP_FACE[slot];
+    memset(&APP_FACE[slot], 0, sizeof(APP_FACE[slot]));
+    if (res_portrait_load(view->gpl, id, &APP_FACE[slot]) != 0) {
+        APP_FACE_LOADED[slot] = 0;
+        return NULL;
+    }
+    APP_FACE_LOADED[slot] = 1;
+    APP_FACE_ID[slot] = id;
+    return &APP_FACE[slot];
+}
+
+static int party_strip_active(const dsun_context_stack *ctx, gpl_world *w,
+                              gpl_ui *gui, gpl_combat *battle)
+{
+    if (!w || w->nparty <= 0)
+        return 0;
+    if (APP_BOUT_PHASE != APP_BOUT_NONE || battle)
+        return 0;
+    if (!ctx || dsun_context_kind_of(ctx) != DSUN_CTX_EXPLORATION)
+        return 0;
+    if (!gui)
+        return 0;
+    if (gui->console && !gui->console->hidden)
+        return 0; /* the dialogue band is open */
+    if (gui->picture.open || gui->menu_pending || gui->input_pending ||
+        gui->yn_pending || gui->request.open || gui->transition.open)
+        return 0;
+    return 1;
+}
+
+static void party_strip_render(ui *u, gpl_world *w,
+                               const dsun_region_view *view)
+{
+    int i;
+    if (!u || !w)
+        return;
+    for (i = 0; i < w->nparty && i < PARTY_SLOT_MAX; i++) {
+        gpl_party_member *m = &w->party[i];
+        int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
+        const res_bitmap *face = party_face(view, i, m->portrait_id);
+        ui_rect(u, x, y, PARTY_SLOT_W, PARTY_SLOT_H - 2, 0);
+        ui_rect_frame(u, x, y, PARTY_SLOT_W, PARTY_SLOT_H - 2,
+                      m->main ? u->title_fg : u->border);
+        if (face)
+            uiart_blit(u, face, x + 2, y + 2, -1);
+        else {
+            char id[16];
+            snprintf(id, sizeof(id), "%d", m->portrait_id);
+            ui_text(u, x + 2, y + (PARTY_SLOT_H - 2) / 2 - 3, id, u->fg);
+        }
+        if (m->main)
+            ui_rect(u, x - 1, y + (PARTY_SLOT_H - 2) / 2 - 2, 2, 5,
+                    u->title_fg);
+    }
+}
+
+static int party_strip_click(gpl_world *w, int mx, int my)
+{
+    int i;
+    if (!w)
+        return 0;
+    for (i = 0; i < w->nparty && i < PARTY_SLOT_MAX; i++) {
+        int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
+        if (mx < x || mx >= x + PARTY_SLOT_W || my < y ||
+            my >= y + PARTY_SLOT_H - 2)
+            continue;
+        {
+            gpl_party_member *m = &w->party[i];
+            if (m->main || m->hp <= 0)
+                return 1;
+            if (!gpl_world_set_main(w, m->object))
+                return 0;
+            gpl_world_party_trail_reset(w);
+            fprintf(stderr, "dsun: leader -> %s\n", m->name);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* DSUN_PARTY_DEBUG: dump positions and the leader's follow trail after
@@ -1967,7 +2076,12 @@ int main(int argc, char **argv)
         /* the context stack owns input routing and world ticking */
         {
             int key = 0, consumed = 0;
-            if (input.mouse_clicked)
+            if (input.mouse_clicked &&
+                party_strip_active(&ctx, world, have_vm ? &gui : NULL,
+                                   battle) &&
+                party_strip_click(world, input.mouse_x, input.mouse_y))
+                consumed = 1;
+            if (input.mouse_clicked && !consumed)
                 consumed = dsun_context_click(&ctx, have_vm ? &gui : NULL,
                                               input.mouse_x, input.mouse_y);
             if (!consumed) {
@@ -2262,6 +2376,9 @@ int main(int argc, char **argv)
         }
         if (have_vm) /* panels overlay the region */
             ui_render(&ui_ctx);
+        if (view && party_strip_active(&ctx, world,
+                                       have_vm ? &gui : NULL, battle))
+            party_strip_render(&ui_ctx, world, view);
         {
             debug_view dv;
             memset(&dv, 0, sizeof(dv));

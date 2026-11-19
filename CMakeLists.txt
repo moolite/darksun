@@ -197,6 +197,12 @@ add_test(NAME follow_scene
                  $<TARGET_FILE:dsun>
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/follow_backtrack.txt)
 
+# the modern party strip switches the leader from a portrait click
+add_test(NAME party_strip
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_party_strip.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/party_click.txt)
+
 # the scripted fight: the gladiator sequence runs through the GPL scripts
 # (mobilization fields, inlos-armed wrapper, award names)
 add_test(NAME scriptfight_scene

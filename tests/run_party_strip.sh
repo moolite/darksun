@@ -1,0 +1,31 @@
+#!/bin/sh
+# run_party_strip.sh — the party strip selects a new leader.
+#
+# Usage: run_party_strip.sh APP REPLAY
+# After the arena opening, click the third portrait slot (Seneca at x=2,
+# y=2*40+16); the app must switch the dynamic main member and log it.
+set -u
+app="${1:?usage: run_party_strip.sh APP REPLAY}"
+replay="${2:?usage: run_party_strip.sh APP REPLAY}"
+dir="${DARKSUN_SL:-$HOME/Games/DOS/DarkSun/SL/data}"
+
+if [ ! -f "$dir/CHARSAVE.GFF" ] || [ ! -f "$dir/RGN2A.GFF" ]; then
+    echo "party_strip: SKIP (no game data in $dir)"
+    exit 0
+fi
+
+out=$("$app" -p null -d "$dir" --new-game --replay "$replay" 2>&1)
+rc=$?
+printf '%s\n' "$out"
+
+if [ "$rc" -ne 0 ]; then
+    echo "party_strip: FAIL (exit $rc)"
+    exit 1
+fi
+if ! printf '%s\n' "$out" | grep -q "dsun: leader -> Seneca"; then
+    echo "party_strip: FAIL (portrait click did not change the leader)"
+    exit 1
+fi
+
+echo "party_strip: OK"
+exit 0
