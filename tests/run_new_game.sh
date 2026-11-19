@@ -44,7 +44,7 @@ if ! grep -q "dsun: fx cast -296 spell 28" "$log"; then
     echo "new_game: FAIL (Celgor's cast was not shown on the timeline)"
     exit 1
 fi
-if ! grep -q "dsun: fx: hit art BMP 5014, 5 frame(s)" "$log"; then
+if ! grep -q "dsun: fx: hit art BMP 5014, 5 damage icon(s)" "$log"; then
     echo "new_game: FAIL (hit animation art did not load)"
     exit 1
 fi

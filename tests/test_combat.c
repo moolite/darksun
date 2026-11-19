@@ -156,6 +156,7 @@ int main(void)
                     assert(e->spell == 28);
                 } else if (cast && e->type == COMBAT_EV_HIT) {
                     assert(e->amount > 0);
+                    assert(e->spell == 28); /* carries the spell's damage type */
                     hits++;
                 }
                 if (e->type == COMBAT_EV_FALL)

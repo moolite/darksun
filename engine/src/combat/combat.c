@@ -238,7 +238,7 @@ int gpl_combat_move_step(gpl_combat *c, int dx, int dy)
 }
 
 static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
-                         int damage)
+                         int damage, int spell)
 {
     gpl_party_member *m;
     if (damage < 1)
@@ -252,13 +252,13 @@ static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
             m->hp = target->hp;
     }
     event_push(c, COMBAT_EV_HIT, source ? source->object : 0, target->object,
-               damage, 0, 0, 0);
+               damage, spell, 0, 0);
     if (target->hp > 0)
         return;
     target->alive = 0;
     logf(c, "%s falls.", target->name);
     event_push(c, COMBAT_EV_FALL, source ? source->object : 0, target->object,
-               damage, 0, 0, 0);
+               damage, spell, 0, 0);
     check_result(c);
 }
 
@@ -296,7 +296,7 @@ int gpl_combat_attack(gpl_combat *c, int32_t target)
     }
     damage = roll_damage(c, a);
     logf(c, "%s hits %s for %d.", a->name, b->name, damage);
-    apply_damage(c, a, b, damage);
+    apply_damage(c, a, b, damage, 0);
     return 1;
 }
 
@@ -438,7 +438,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         if (dmg < 1)
             dmg = 1;
         logf(c, "%s takes %d damage.", t->name, dmg);
-        apply_damage(c, a, t, dmg);
+        apply_damage(c, a, t, dmg, spell_id);
         hits++;
         if (c->result != COMBAT_ONGOING)
             break;

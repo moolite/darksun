@@ -1160,15 +1160,17 @@ static void print_combat_log(gpl_combat *c, int *seen)
  * the same call). The app replays the combat_events it recorded, one action
  * beat at a time, so a casting mage is visible instead of the fight ending
  * between two frames. Each beat has a wall-clock duration; hits spawn the
- * original hit art (RESOURCE.GFF BMP 5014, five frames of a growing blood
- * splat) over the target plus a floating damage number, and attacks flash
- * the struck sprite. */
+ * original damage icon (RESOURCE.GFF BMP 5014, five separate icons: light
+ * and heavy physical blood, acid, cold/lightning, and the gold star burst
+ * for spells) over the target plus a floating damage number, and attacks
+ * flash the struck sprite. The icon is chosen by damage type, not
+ * animated. */
 #define APP_SPLAT_BMP 5014
 #define APP_SPLAT_MAX 8
 #define APP_FX_MAX 16
 
 enum {
-    APP_FX_BLOOD = 1,
+    APP_FX_HIT = 1,
     APP_FX_NUMBER,
     APP_FX_FLASH
 };
@@ -1178,6 +1180,7 @@ typedef struct app_fx {
     int kind;
     int32_t target;
     int amount;
+    int icon;   /* APP_SPLAT index for a hit icon */
     int px, py; /* world pixels: effect centre, captured when spawned */
     uint32_t start, duration;
 } app_fx;
@@ -1214,8 +1217,8 @@ static void app_splat_load(void)
         if (res_bitmap_decode_frame(APP_ART.res, c, i, &APP_SPLAT[i], 0) != 0)
             break;
     APP_SPLAT_N = i;
-    fprintf(stderr, "dsun: fx: hit art BMP %d, %d frame(s)\n", APP_SPLAT_BMP,
-            APP_SPLAT_N);
+    fprintf(stderr, "dsun: fx: hit art BMP %d, %d damage icon(s)\n",
+            APP_SPLAT_BMP, APP_SPLAT_N);
 }
 
 /* The effect sits on the target's body, not its feet: sprite anchors put the
@@ -1235,11 +1238,11 @@ static void app_fx_anchor(int32_t target, int *px, int *py)
     }
 }
 
-static void app_fx_spawn(int kind, int32_t target, int amount, uint32_t now,
-                         uint32_t duration)
+static void app_fx_spawn(int kind, int32_t target, int amount, int icon,
+                         uint32_t now, uint32_t duration)
 {
     int i, slot = -1;
-    if (kind == APP_FX_BLOOD)
+    if (kind == APP_FX_HIT)
         app_splat_load();
     for (i = 0; i < APP_FX_MAX; i++) {
         if (!APP_FX[i].active) {
@@ -1254,6 +1257,7 @@ static void app_fx_spawn(int kind, int32_t target, int amount, uint32_t now,
     APP_FX[slot].kind = kind;
     APP_FX[slot].target = target;
     APP_FX[slot].amount = amount;
+    APP_FX[slot].icon = icon;
     APP_FX[slot].start = now;
     APP_FX[slot].duration = duration ? duration : 1;
     app_fx_anchor(target, &APP_FX[slot].px, &APP_FX[slot].py);
@@ -1330,11 +1334,11 @@ static void app_fx_render_world(uint8_t *frame, int fw, int fh, int vx, int vy,
             f->active = 0;
             continue;
         }
-        if (f->kind == APP_FX_BLOOD && APP_SPLAT_N > 0) {
-            int idx = (int)((uint64_t)t * (uint32_t)APP_SPLAT_N / f->duration);
+        if (f->kind == APP_FX_HIT && APP_SPLAT_N > 0) {
+            int idx = f->icon;
             const res_bitmap *bm;
-            if (idx >= APP_SPLAT_N)
-                idx = APP_SPLAT_N - 1;
+            if (idx < 0 || idx >= APP_SPLAT_N)
+                idx = 0;
             bm = &APP_SPLAT[idx];
             app_fx_blit(frame, fw, fh, bm, f->px - vx * TILE - bm->w / 2,
                         f->py - vy * TILE - bm->h / 2);
@@ -1397,6 +1401,24 @@ static uint32_t app_event_duration(int type)
     }
 }
 
+/* BMP 5014 stores five separate damage icons, not an animation: 0 light
+ * physical blood, 1 heavy physical, 2 acid/poison, 3 cold/lightning cloud,
+ * 4 the gold star burst for spells. Our three spells map to the star
+ * (fire/magic) and the cloud (lightning). */
+static int app_hit_icon(int spell, int amount)
+{
+    switch (spell) {
+    case 0:
+        return amount >= 15 ? 1 : 0;
+    case 33: /* LIGHTNING BOLT */
+        return 3;
+    case 9:  /* MAGIC MISSILE */
+    case 28: /* FIREBALL */
+    default:
+        return 4;
+    }
+}
+
 static const char *combat_name(const gpl_combat *c, int32_t object)
 {
     int i;
@@ -1429,20 +1451,23 @@ static void app_event_apply(gpl_combat *c, const combat_event *e, uint32_t now)
                 e->target ? region_view_facing_to(APP_WORLD, e->actor, e->target)
                           : -1,
                 now);
-        app_fx_spawn(APP_FX_FLASH, e->actor, 0, now, 200);
+        app_fx_spawn(APP_FX_FLASH, e->actor, 0, 0, now, 200);
         fprintf(stderr, "dsun: fx cast %ld spell %d at %ums\n",
                 (long)e->actor, e->spell, now);
         break;
     }
-    case COMBAT_EV_HIT:
+    case COMBAT_EV_HIT: {
+        int icon;
         snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE),
                  "%s takes %d damage.", combat_name(c, e->target), e->amount);
-        app_fx_spawn(APP_FX_FLASH, e->target, 0, now, 200);
-        app_fx_spawn(APP_FX_BLOOD, e->target, 0, now, 650);
-        app_fx_spawn(APP_FX_NUMBER, e->target, e->amount, now, 1100);
-        fprintf(stderr, "dsun: fx hit %ld for %d at %ums\n", (long)e->target,
-                e->amount, now);
+        icon = app_hit_icon(e->spell, e->amount);
+        app_fx_spawn(APP_FX_FLASH, e->target, 0, 0, now, 200);
+        app_fx_spawn(APP_FX_HIT, e->target, 0, icon, now, 600);
+        app_fx_spawn(APP_FX_NUMBER, e->target, e->amount, 0, now, 1100);
+        fprintf(stderr, "dsun: fx hit %ld for %d icon %d at %ums\n",
+                (long)e->target, e->amount, icon, now);
         break;
+    }
     case COMBAT_EV_MISS:
         snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s misses %s.",
                  combat_name(c, e->actor), combat_name(c, e->target));
