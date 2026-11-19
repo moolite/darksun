@@ -130,6 +130,9 @@ registration statements arm real triggers (see
   decoded: it is the entity-placement table, not an event table.)
 - **Engine slice**: 8-directional/wall-follow movement, combat rounds, trigger
   dispatch.
+- **Retained UI**: the party strip is synced from the world party once per
+  frame and cached; further chrome (party/details panels) should follow the
+  same model rather than querying the VM context.
 - **Party follow UI**: the leader can be switched at runtime
   (`gpl_world_set_main` resets the trail and re-ranks the followers); the
   modern portrait strip's mouse click is wired, but the manual's `1`-`4`

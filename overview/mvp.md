@@ -367,7 +367,14 @@ hidden while the dialogue band is open, while a picture/menu/request/input
 panel is up, and during the combat/bout card. The leader's slot is
 gold-framed with a left marker; clicking another living member calls
 `gpl_world_set_main` and resets the follow trail, and the camera follows the
-new main.
+new main. The strip is a retained model: `party_ui_sync` copies the shared
+world party into the app once per frame, the portrait bitmaps are cached, and
+visibility depends only on *visible* chrome (dialogue band, picture, menu,
+request/input, combat/bout). A noorders script running in a dialogue context
+with nothing on screen does not touch the strip — the earlier context-driven
+check hid and rebuilt it for one frame on every idle tick, which flickered.
+`DSUN_UI_DEBUG=1` logs strip on/off transitions; `party_strip` asserts there
+is no `off` after the first `on`.
 
 Still open: leader selection via the manual's `1`-`4` keys needs the platform
 input hook (mouse selection works), and the `5`/`6` icon-visibility toggle
