@@ -372,6 +372,10 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
             o->sprite = template_id < 0 ? -template_id : template_id;
             o->flags = r[5];
             o->zpos = (int8_t)r[4];
+            /* ETAB places at arbitrary region pixels; the tile part drives
+             * collision, the remainder keeps the sprite pixel-exact. */
+            o->x_off = (int16_t)(px % TILE);
+            o->y_off = (int16_t)(py % TILE);
             added++;
         }
     }
@@ -750,6 +754,30 @@ void region_view_play_action(dsun_region_view *v, gpl_world *w, int32_t object,
     object_start_action(o, s, action, now_ms);
 }
 
+/* Draw one object at its pixel-exact anchor. The ETAB placement gives the
+ * anchor pixel (tile*16 + sub-tile remainder), and the sprite's hot point is
+ * subtracted from it. */
+static void draw_object(const dsun_region_view *v, const gpl_object *o,
+                        uint8_t *frame, int fw, int fh, int vx, int vy)
+{
+    dsun_sprite sp;
+    int sx, sy;
+    if (!o || o->sprite == 0)
+        return;
+    if (region_view_sprite_frame(v, o->sprite, o->frame, &sp) != 0)
+        return;
+    sx = o->x * TILE + o->x_off - sp.xoff - vx * TILE;
+    sy = o->y * TILE + o->y_off - o->zpos - sp.yoff - vy * TILE;
+    if (sx + sp.bm.w <= 0 || sy + sp.bm.h <= 0 || sx >= fw || sy >= fh)
+        return;
+    blit(frame, fw, fh, &sp.bm, sx, sy, (o->flags & 0x80) || o->mirrored);
+}
+
+static int object_level(const gpl_object *o)
+{
+    return o->y * TILE + o->y_off - o->zpos;
+}
+
 void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
                                 uint8_t *frame, int fw, int fh, int vx,
                                 int vy)
@@ -762,30 +790,85 @@ void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
     for (i = 0; i < w->nobjects; i++)
         if (w->objects[i].sprite != 0)
             order[n++] = i;
-    /* painter's order: objects lower on the map draw last */
+    /* painter's order: objects lower on the map draw last; the sub-tile
+     * anchor keeps ETAB props ordered by their exact ground line */
     for (i = 1; i < n; i++) {
         int key = order[i];
         k = i - 1;
-        while (k >= 0 && w->objects[order[k]].y > w->objects[key].y) {
+        while (k >= 0 && object_level(&w->objects[order[k]]) >
+                              object_level(&w->objects[key])) {
             order[k + 1] = order[k];
             k--;
         }
         order[k + 1] = key;
     }
-    for (i = 0; i < n; i++) {
-        const gpl_object *o = &w->objects[order[i]];
-        dsun_sprite sp;
-        int sx, sy;
-        if (region_view_sprite_frame(v, o->sprite, o->frame, &sp) != 0)
+    for (i = 0; i < n; i++)
+        draw_object(v, &w->objects[order[i]], frame, fw, fh, vx, vy);
+}
+
+/* Walls on one map row, drawn before that row's entities: a wall sprite is
+ * anchored on the tile in front of the solid geometry, so an entity on the
+ * same tile stands in front of it, while entities on the row behind are
+ * covered (row-major painter's order). */
+static void draw_wall_row(const dsun_region_view *v, uint8_t *frame, int fw,
+                          int fh, int vx, int vy, int my)
+{
+    int tx;
+    if (!v->gmap || v->region_number <= 0 || my < 0 || my >= MAP_H)
+        return;
+    for (tx = 0; tx * TILE < fw; tx++) {
+        int mx = vx + tx;
+        const uint8_t *bytes = gff_file_bytes(v->rgn);
+        uint8_t g, widx;
+        if (mx < 0 || mx >= MAP_W)
             continue;
-        /* anchor at the tile's bottom-centre, like the ETAB records; the
-         * walkable sprite resolver supplies the per-frame bottom-centre */
-        sx = o->x * TILE + TILE / 2 - sp.xoff - vx * TILE;
-        sy = o->y * TILE + TILE - sp.yoff - o->zpos - vy * TILE;
-        if (sx + sp.bm.w <= 0 || sy + sp.bm.h <= 0 || sx >= fw || sy >= fh)
+        g = bytes[v->gmap->location + (size_t)my * MAP_W + (size_t)mx];
+        widx = GMAP_WALL_INDEX(g);
+        if (widx == 0 || !v->wall_ok[widx])
             continue;
-        blit(frame, fw, fh, &sp.bm, sx, sy,
-             (o->flags & 0x80) || o->mirrored);
+        blit(frame, fw, fh, &v->walls[widx],
+             tx * TILE + 8 - v->walls[widx].w / 2,
+             (my - vy) * TILE + TILE - v->walls[widx].h, 0);
+    }
+}
+
+static void draw_objects_row(const dsun_region_view *v, const gpl_world *w,
+                             uint8_t *frame, int fw, int fh, int vx, int vy,
+                             int my)
+{
+    int order[GPL_WORLD_MAX_OBJECTS];
+    int n = 0, i, k;
+    for (i = 0; i < w->nobjects && n < GPL_WORLD_MAX_OBJECTS; i++)
+        if (w->objects[i].sprite != 0 && w->objects[i].y == my)
+            order[n++] = i;
+    for (i = 1; i < n; i++) {
+        int key = order[i];
+        k = i - 1;
+        while (k >= 0 && object_level(&w->objects[order[k]]) >
+                              object_level(&w->objects[key])) {
+            order[k + 1] = order[k];
+            k--;
+        }
+        order[k + 1] = key;
+    }
+    for (i = 0; i < n; i++)
+        draw_object(v, &w->objects[order[i]], frame, fw, fh, vx, vy);
+}
+
+void region_view_render_scene(const dsun_region_view *v, const gpl_world *w,
+                              uint8_t *frame, int fw, int fh, int vx, int vy)
+{
+    int sy;
+    if (!v || !frame)
+        return;
+    region_view_render_layers(v, frame, fw, fh, vx, vy, REGION_RENDER_FLOORS);
+    /* one screen tile row at a time: walls, then that row's entities. The
+     * next row draws later, so a wall covers entities behind it. */
+    for (sy = 0; sy * TILE < fh; sy++) {
+        int my = vy + sy;
+        draw_wall_row(v, frame, fw, fh, vx, vy, my);
+        if (w)
+            draw_objects_row(v, w, frame, fw, fh, vx, vy, my);
     }
 }
 

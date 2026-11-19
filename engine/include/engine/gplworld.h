@@ -45,6 +45,10 @@ typedef struct gpl_object {
     int32_t dest_x, dest_y; /* go/goxy destination */
     int32_t target; /* movement-order target */
     int16_t zpos;   /* vertical nudge from the ETAB placement */
+    /* Anchor pixel inside the object's tile: ETAB records place at arbitrary
+     * pixel x/y, so the sub-tile remainder (x%16, y%16) is kept; dynamic
+     * objects use the tile centre/bottom (TILE/2, TILE). */
+    int16_t x_off, y_off;
     uint8_t type;
     uint8_t flags;
     uint8_t state;

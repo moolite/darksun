@@ -3040,19 +3040,15 @@ int main(int argc, char **argv)
                 int px, py;
                 int pw = FRAME_W + TILE, ph = FRAME_H + TILE;
                 memset(pan_frame, 0, (size_t)pw * ph);
-                region_view_render(view, pan_frame, pw, ph, vx, vy);
-                if (world)
-                    region_view_render_objects(view, world, pan_frame, pw, ph,
-                                               vx, vy);
+                region_view_render_scene(view, world, pan_frame, pw, ph, vx,
+                                         vy);
                 app_fx_render_world(pan_frame, pw, ph, vx, vy, APP_NOW_MS);
                 for (py = 0; py < FRAME_H; py++)
                     memcpy(frame + py * FRAME_W,
                            pan_frame + (py + oy) * pw + ox, FRAME_W);
             } else {
-                region_view_render(view, frame, FRAME_W, FRAME_H, vx, vy);
-                if (world) /* actors and NPCs over the region */
-                    region_view_render_objects(view, world, frame, FRAME_W,
-                                               FRAME_H, vx, vy);
+                region_view_render_scene(view, world, frame, FRAME_W, FRAME_H,
+                                         vx, vy);
                 app_fx_render_world(frame, FRAME_W, FRAME_H, vx, vy,
                                     APP_NOW_MS);
             }

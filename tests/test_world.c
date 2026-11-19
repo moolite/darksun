@@ -74,6 +74,15 @@ int main(void)
     assert(mismatch == 0);
     assert(blocked > 0); /* solid geometry exists */
     assert(walls > 0);   /* the 0x80 flag is forwarded */
+    /* ETAB places at arbitrary region pixels: the sub-tile remainder must
+     * survive the fill or every prop snaps to the tile centre/bottom */
+    {
+        int i, sub = 0;
+        for (i = 0; i < w->nobjects; i++)
+            if (w->objects[i].x_off != 8 || w->objects[i].y_off != 16)
+                sub++;
+        assert(sub > 0);
+    }
     /* outside the grid reads as open */
     assert(gpl_world_gmap(w, -1, 0) == 0);
     assert(gpl_world_gmap(w, w->width, 0) == 0);

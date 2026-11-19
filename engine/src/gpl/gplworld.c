@@ -34,6 +34,10 @@ gpl_object *gpl_world_add_object(gpl_world *w, int32_t id, int x, int y,
     o->x = x;
     o->y = y;
     o->type = type;
+    /* tile anchor: centre in x, bottom of the tile in y. ETAB placements
+     * overwrite these with their exact sub-tile pixel remainder. */
+    o->x_off = 8;
+    o->y_off = 16;
     /* region entities and party members both resolve as OJFF[abs(handle)] */
     o->sprite = id < 0 ? -id : id;
     o->facing = GPL_FACING_S;

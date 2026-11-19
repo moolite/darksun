@@ -150,11 +150,18 @@ void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
                                 uint8_t *frame, int fw, int fh, int vx,
                                 int vy);
 
+/* Draw floors, walls and the world's objects in one painter's-order pass:
+ * screen rows top to bottom, each row's walls then its entities, so a wall
+ * covers the entities standing behind it (the original's draw order). */
+void region_view_render_scene(const dsun_region_view *v, const gpl_world *w,
+                              uint8_t *frame, int fw, int fh, int vx, int vy);
+
 /* Populate a gpl_world from the loaded region: the GMAP grid becomes the
- * world obstacle map (blocked bit 0x40 where the tile carries a wall, 0x80
- * forwarded) and every ETAB entity becomes an object at its tile. The active
- * party is not seeded from here; load it from the save (engine/save.h,
- * ds1_party_load). Returns the number of objects added, -1 on bad input. */
+ * world obstacle map (0x40 blocked / 0x80 special bits copied verbatim, the
+ * low five bits are a render-only wall index) and every ETAB entity becomes
+ * an object at its exact pixel placement. The active party is not seeded from
+ * here; load it from the save (engine/save.h, ds1_party_load). Returns the
+ * number of objects added, -1 on bad input. */
 int region_view_world_fill(const dsun_region_view *v, gpl_world *w);
 
 #endif

@@ -183,9 +183,8 @@ int main(int argc, char **argv)
     frame = (uint8_t *)engine_arena_alloc(arena, (size_t)OUT_W * OUT_H, 16);
     if (!frame)
         return 2;
-    region_view_render(view, frame, OUT_W, OUT_H, vx, vy);
-    if (!no_actors)
-        region_view_render_objects(view, world, frame, OUT_W, OUT_H, vx, vy);
+    region_view_render_scene(view, no_actors ? NULL : world, frame, OUT_W,
+                             OUT_H, vx, vy);
 
     if (write_ppm(out, frame, OUT_W, OUT_H, have_pal ? &pal : NULL) != 0)
         return 2;
