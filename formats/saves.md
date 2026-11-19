@@ -66,14 +66,20 @@ records**, **SAVE/6 = character records**. `SAVE/5` is a flat array of
 | 34 | 6 | `u8 stats[6]` str, dex, con, int, wis, cha |
 | 40 | 18 | `char name[18]`, NUL-terminated |
 
-The `icon` field is the **portrait index**: `GPLDATA PORT id = icon + 1`.
-The live party's icons 8/13/0/7 resolve to P9/P14/P1/P8 (a large man, a
-woman, a man and a kreen-like face), matching the default-party archetypes.
-The shipped `CHARSAVE` pool templates carry template defaults in that byte
-(0/0/1/0), so the modern `--new-game` party uses a slot table instead: Garn
-P9, Aticus P8, Seneca P14, Deestan P1 (Shandra P13); the `--scene` fixture
-uses the live party's values. Portraits are 32x32 `PORT` chunks in
-`GPLDATA.GFF`; the combat record itself carries no art.
+The `icon` field is the **base-figure index**, not a PORT id: the
+character-generation race/gender cycler stores `index = (race-1)*2 +
+(gender-1)` (0 human male, 1 human female, 2 dwarf male, 3 dwarf female,
+4 elf male, 5 elf female, 6 half-elf male, 7 half-elf female, 8 half-giant
+male, 9 half-giant female, 10 halfling male, 11 halfling female, 12 mul
+male, 13 thri-kreen female). `RESOURCE.GFF` `BMP` 20000+index is the 14-piece
+standing-figure portrait set the View Character screen draws. The live
+party's icons 8/13/0/7 are therefore half-giant male, thri-kreen female,
+human male, half-elf female, matching the preset-party archetypes. The
+shipped `CHARSAVE` pool templates carry 0/0/1/0: Garn/Aticus/Deestan are
+human males and Seneca a human female (the fifth template, Shandra, is 9 =
+half-giant female), so no portrait override is needed; the `--scene` fixture
+uses the live save's figures 8/13/0/7. The 112 32x32 `PORT` chunks in
+`GPLDATA.GFF` are dialogue/NPC faces, not character portraits.
 
 `CHARSAVE` also carries per-slot `SPST`/`PSST`/`PSIN` chunks keyed by the
 same id as the `CHAR` slot. `SPST` is 138 bytes (one per spell id 1-138),

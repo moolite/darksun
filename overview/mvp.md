@@ -380,28 +380,32 @@ with the arena's rampager/slig art (171/269) instead of the earlier effect
 placeholders. The gated-intro resume path now also arms the step-forward
 encounter (`arena_intro_done` was only set on an ungated exit).
 
-**Party strip and portraits (2026-11-19).** `GPLDATA.GFF` carries the
-character portraits as `PORT` chunks (112 chunks, ids 1-120, 32x32); the
-party/character window itself is native engine code — the GPL corpus has no
-party-window script. The combat record's `icon` field (u16 at +24) is the
-portrait index for saved parties: `PORT id = icon + 1`. The live party maps
-8/13/0/7 -> P9 (large man), P14 (woman), P1 (man), P8 (kreen/mantis), which
-matches the remembered default-party archetypes. The shipped CHARSAVE pool
-templates carry defaults in that byte (0/0/1/0), so the modern default party
-maps by slot: Garn P9 large man, Aticus P8 kreen, Seneca P14 woman, Deestan
-P1 man, Shandra P13; the `--scene` fixture uses the live save's values. The
-app draws a Baldur's-Gate-like strip of four 32x32 portraits on the left
-(36x40 slots at x=2, y=16) only in exploration with no other chrome: it is
-hidden while the dialogue band is open, while a picture/menu/request/input
-panel is up, and during the combat/bout card. The leader's slot is
-gold-framed with a left marker; clicking another living member calls
-`gpl_world_set_main` and resets the follow trail, and the camera follows the
-new main. The strip is a retained model: `party_ui_sync` copies the shared
-world party into the app once per frame, the portrait bitmaps are cached, and
-visibility depends only on *visible* chrome (dialogue band, picture, menu,
-request/input, combat/bout). A noorders script running in a dialogue context
-with nothing on screen does not touch the strip — the earlier context-driven
-check hid and rebuilt it for one frame on every idle tick, which flickered.
+**Party strip and portraits (2026-11-19).** The party/character window is
+native engine code — the GPL corpus has no party-window script. The combat
+record's `icon` field (u16 at +24) is the **base-figure index** 0..13, not a
+PORT id: it is the race/gender appearance `(race-1)*2 + (gender-1)` (with the
+tail indices 12 mul male / 13 thri-kreen female), and `RESOURCE.GFF` `BMP`
+20000+index is the 14-piece standing-figure set the original View Character
+screen draws. The live party's 8/13/0/7 are half-giant male, thri-kreen
+female, human male and half-elf female. The CHARSAVE pool templates carry
+0/0/1/0: Garn/Aticus/Deestan are human males and Seneca a human female
+(Shandra, the fifth template, is 9 = half-giant female); `--scene` uses the
+live save's figures 8/13/0/7. The app draws a Baldur's-Gate-like strip of
+four 36x40 slots at x=2, y=16 on the left. Each slot shows the top-centre
+32x32 of its race/gender figure, cropped from `BMP 20000+figure` — the same
+standing portrait as the original character screen — rather than a 32x32
+`PORT` face; `PORT` chunks are dialogue/NPC faces. The strip is visible only
+in exploration with no other chrome: hidden while the dialogue band is open,
+while a picture/menu/request/input panel is up, and during the combat/bout
+card. The leader's slot is gold-framed with a left marker; clicking another
+living member calls `gpl_world_set_main` and resets the follow trail, and
+the camera follows the new main. The strip is a retained model:
+`party_ui_sync` copies the shared world party into the app once per frame and
+the figure art is the preloaded UI table, so visibility depends only on
+*visible* chrome (dialogue band, picture, menu, request/input, combat/bout).
+A noorders script running in a dialogue context with nothing on screen does
+not touch the strip — the earlier context-driven check hid and rebuilt it for
+one frame on every idle tick, which flickered.
 `DSUN_UI_DEBUG=1` logs strip on/off transitions; `party_strip` asserts there
 is no `off` after the first `on`.
 

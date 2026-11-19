@@ -140,9 +140,12 @@ registration statements arm real triggers (see
   modern portrait strip's mouse click is wired, but the manual's `1`-`4`
   selection keys are not (the platform input lacks digit events) and the
   `5`/`6` icon-visibility toggle is missing.
-- **Portrait mapping**: saved parties use combat `icon + 1` -> PORT id; the
-  pool/template party uses a modern slot table (Garn P9, Aticus P8, Seneca
-  P14, Deestan P1, Shandra P13) because the pool records carry icon defaults.
+- **Portrait mapping**: the combat `icon` is the base-figure index 0..13
+  (race/gender), and the strip crops RESOURCE `BMP 20000+figure`; the pool
+  templates are Garn/Aticus/Deestan human males (0) and Seneca a human
+  female (1). The 112 `PORT` faces are dialogue/NPC art. The exact original
+  figure box crop (the game shows the standing figure clipped by a wider
+  box) is approximated by the 32x32 top-centre crop.
 - **Casting**: the intro defiler uses the first native spell slice
   (`gpl_combat_cast`: fireball/lightning/magic missile, damage/save/area,
   AI casts before melee). The action bar lists known spells/psionics from
