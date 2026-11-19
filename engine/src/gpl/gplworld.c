@@ -246,8 +246,8 @@ static int32_t party_sprite(const gpl_party_member *m)
  * toward the resting distance. The roles are assigned from the current main
  * member, never from a fixed handle/slot. */
 static const int FOLLOW_MIN[3] = {1, 2, 3};
-static const int FOLLOW_REST[3] = {2, 4, 6};
-static const int FOLLOW_MAX[3] = {3, 5, 7};
+static const int FOLLOW_REST[3] = {2, 3, 4};
+static const int FOLLOW_MAX[3] = {3, 4, 5};
 
 static void trail_push(gpl_world *w, int x, int y)
 {
@@ -510,6 +510,76 @@ static int follower_try_move(gpl_world *w, gpl_object *o, int x, int y)
     return 1;
 }
 
+/* Shortest walkable path from (sx,sy) to (tx,ty), 4-directional. Party
+ * members are ignored for the search (the mover's own step still checks
+ * occupancy); walls and the map border are respected. On success returns the
+ * first step and the path length. This is what lets a follower in the pen
+ * route through the door instead of grinding against the wall. */
+int gpl_world_path_step(gpl_world *w, int sx, int sy, int tx, int ty,
+                        int *nx, int *ny, int *dist)
+{
+    int *parent, *queue, n, head = 0, tail = 0, target, start, i;
+    static const int dx[4] = {0, 0, -1, 1};
+    static const int dy[4] = {-1, 1, 0, 0};
+    if (!w || !w->follow_parent || !w->follow_queue)
+        return 0;
+    if (sx < 0 || sy < 0 || sx >= w->width || sy >= w->height)
+        return 0;
+    if (tx < 0 || ty < 0 || tx >= w->width || ty >= w->height)
+        return 0;
+    if (!gpl_world_walkable(w, tx, ty))
+        return 0;
+    if (sx == tx && sy == ty) {
+        *nx = sx;
+        *ny = sy;
+        if (dist)
+            *dist = 0;
+        return 1;
+    }
+    parent = w->follow_parent;
+    queue = w->follow_queue;
+    n = w->width * w->height;
+    for (i = 0; i < n; i++)
+        parent[i] = -2;
+    start = sy * w->width + sx;
+    target = ty * w->width + tx;
+    parent[start] = -1;
+    queue[tail++] = start;
+    while (head < tail) {
+        int cur = queue[head++];
+        int cx = cur % w->width, cy = cur / w->width;
+        if (cur == target)
+            break;
+        for (i = 0; i < 4; i++) {
+            int ax = cx + dx[i], ay = cy + dy[i], idx;
+            if (ax < 0 || ay < 0 || ax >= w->width || ay >= w->height)
+                continue;
+            if (!gpl_world_walkable(w, ax, ay))
+                continue;
+            idx = ay * w->width + ax;
+            if (parent[idx] != -2)
+                continue;
+            parent[idx] = cur;
+            queue[tail++] = idx;
+        }
+    }
+    if (parent[target] == -2)
+        return 0; /* no path */
+    {
+        int cur = target, first = target, steps = 0;
+        while (cur != start) {
+            first = cur;
+            cur = parent[cur];
+            steps++;
+        }
+        *nx = first % w->width;
+        *ny = first / w->width;
+        if (dist)
+            *dist = steps;
+    }
+    return 1;
+}
+
 static gpl_party_member *party_by_object(gpl_world *w, int32_t object)
 {
     int i;
@@ -539,18 +609,22 @@ static int step_follower(gpl_world *w, int32_t handle, int rank)
     k = trail_index_of(w, o->x, o->y);
 
     if (k < 0) {
-        int dx, dy;
-        /* off the trail (gather, leader switch): close in only when the
-         * follower is outside its band; greedy x then y */
-        if (tile_distance(o->x, o->y, maino->x, maino->y) <= mx)
+        int nx, ny, path = 0, tx2, ty2;
+        /* off the trail (gather, leader switch, a wall split the party).
+         * Once the trail reaches this member's resting index, walk to that
+         * trail tile so the chain lines up; the search is wall-aware, so a
+         * follower behind a wall heads for the door instead of the wall. */
+        if (rest < w->trail_n && trail_get(w, rest, &tx2, &ty2) &&
+            gpl_world_path_step(w, o->x, o->y, tx2, ty2, &nx, &ny, &path))
+            return path > 0 && follower_try_move(w, o, nx, ny);
+        /* the trail is still short: close in only when the walkable path to
+         * the leader is longer than this member's band */
+        if (!gpl_world_path_step(w, o->x, o->y, maino->x, maino->y, &nx,
+                                 &ny, &path))
             return 0;
-        dx = maino->x - o->x;
-        dy = maino->y - o->y;
-        if (dx && follower_try_move(w, o, o->x + (dx > 0 ? 1 : -1), o->y))
-            return 1;
-        if (dy && follower_try_move(w, o, o->x, o->y + (dy > 0 ? 1 : -1)))
-            return 1;
-        return 0;
+        if (path <= mx)
+            return 0;
+        return follower_try_move(w, o, nx, ny);
     }
     if (k < mn) {
         /* too close (includes a leader overrun, k=0): step back along the
@@ -1234,6 +1308,12 @@ gpl_world *gpl_world_create(engine_arena *arena, int width, int height)
     if (!w->gmap)
         return NULL;
     memset(w->gmap, 0, (size_t)width * (size_t)height);
+    w->follow_parent = (int *)engine_arena_alloc(
+        arena, (size_t)width * (size_t)height * sizeof(int), 4);
+    w->follow_queue = (int *)engine_arena_alloc(
+        arena, (size_t)width * (size_t)height * sizeof(int), 4);
+    if (!w->follow_parent || !w->follow_queue)
+        return NULL;
     w->rng = 1;
     w->game = 1;
     return w;

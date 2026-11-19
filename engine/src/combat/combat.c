@@ -44,11 +44,6 @@ static int stat_mod(int stat)
     return (stat - 10) / 2;
 }
 
-static int sgn(int v)
-{
-    return (v > 0) - (v < 0);
-}
-
 static int roll(gpl_combat *c, int sides)
 {
     if (sides < 1)
@@ -346,22 +341,26 @@ static void ai_actor(gpl_combat *c)
     if (!oa || !ob)
         return;
     for (step = 0; step < COMBAT_MOVE_ALLOWANCE; step++) {
-        int mx = sgn(ob->x - oa->x);
-        int my = sgn(ob->y - oa->y);
-        int moved;
-        if (!mx && !my)
-            break;
-        moved = move_step(c, a, mx, my);
-        if (!moved && mx)
-            moved = move_step(c, a, mx, 0);
-        if (!moved && my)
-            moved = move_step(c, a, 0, my);
-        if (!moved)
-            break;
+        int nx, ny, path = 0;
+        int dx, dy;
         if (is_adjacent(c, a, target)) {
             gpl_combat_attack(c, target->object);
             return;
         }
+        /* wall-aware step: route through a doorway instead of pressing
+         * against the wall (the path search ignores actors; move_step
+         * still enforces the tile occupancy) */
+        if (!gpl_world_path_step(c->world, oa->x, oa->y, ob->x, ob->y, &nx,
+                                 &ny, &path))
+            break;
+        if (path <= 1)
+            break; /* adjacent, but is_adjacent above should have caught it */
+        dx = (nx > oa->x) - (nx < oa->x);
+        dy = (ny > oa->y) - (ny < oa->y);
+        if (!dx && !dy)
+            break;
+        if (!move_step(c, a, dx, dy))
+            break;
     }
     if (is_adjacent(c, a, target))
         gpl_combat_attack(c, target->object);

@@ -116,6 +116,8 @@ typedef struct gpl_world {
     int trail_n;
     int32_t followers[GPL_WORLD_MAX_PARTY];
     int nfollowers;
+    int *follow_parent; /* width*height BFS scratch for wall-aware follow */
+    int *follow_queue;
 } gpl_world;
 
 typedef struct gpl_campaign_state {
@@ -185,6 +187,13 @@ void gpl_world_party_trail_reset(gpl_world *w);
  * sharing a tile with the leader or another living member. Returns the
  * number of followers that moved. */
 int gpl_world_party_step(gpl_world *w);
+
+/* Shortest walkable 4-directional path from (sx,sy) to (tx,ty): on success
+ * stores the first step and the path length in tiles. Walls and the map
+ * border only; callers enforce occupancy. Shared by party following and the
+ * combat AI so neither grinds into a wall. */
+int gpl_world_path_step(gpl_world *w, int sx, int sy, int tx, int ty,
+                        int *nx, int *ny, int *dist);
 long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item);
 uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
 /* Advance movement orders by one tile; returns the number of objects that

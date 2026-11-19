@@ -83,6 +83,36 @@ int main(void)
         assert(gpl_combat_result_of(c2) == COMBAT_DEFEAT);
     }
 
+    /* wall-aware movement: the foe must route to the doorway, not press
+     * against the wall between it and the party member */
+    {
+        gpl_world *w3 = gpl_world_create(a, 16, 16);
+        gpl_combat *c3;
+        gpl_object *foe;
+        int32_t p1[1], f1[1];
+        assert(w3);
+        for (i = 0; i < 16; i++)
+            if (i != 6)
+                w3->gmap[i * w3->width + 6] = 0x40; /* wall x=6, door y=6 */
+        member(w3, -32100, 30, 12, 14, 14);
+        assert(gpl_world_add_object(w3, -32100, 3, 3, 0));
+        assert(gpl_world_add_object(w3, -2035, 10, 3, 0));
+        p1[0] = -32100;
+        f1[0] = -2035;
+        c3 = gpl_combat_create(a, w3);
+        assert(c3);
+        assert(gpl_combat_begin(c3, p1, 1, f1, 1) == 1);
+        /* hand the turn to the foe and let its AI move */
+        for (i = 0; i < 8 && gpl_combat_is_party_turn(c3); i++)
+            gpl_combat_end_turn(c3);
+        assert(!gpl_combat_is_party_turn(c3));
+        foe = gpl_world_find_object(w3, -2035);
+        assert(foe);
+        gpl_combat_run_enemies(c3);
+        assert(foe->y == 6); /* walked down to the door row */
+        assert(foe->x == 10);
+    }
+
     /* hp is reported and updated by damage */
     assert(gpl_combat_actor_hp(c, -32000) >= 0);
     assert(gpl_combat_actor_hp(c, 1234) == -1);

@@ -4,16 +4,6 @@
 #include <assert.h>
 #include <stdio.h>
 
-static int test_tile_distance(const gpl_object *a, const gpl_object *b)
-{
-    int dx = a->x - b->x, dy = a->y - b->y;
-    if (dx < 0)
-        dx = -dx;
-    if (dy < 0)
-        dy = -dy;
-    return dx + dy;
-}
-
 /* Living party members must never share a tile. */
 static int test_party_distinct(gpl_world *w)
 {
@@ -327,18 +317,22 @@ int main(void)
         assert(mo->x == 7 && mo->y == 13);
         assert(w5->trail_n >= 2);
         /* each ranked follower is on the trail inside its path band, or
-         * off-trail but no farther than its max (Chebyshev/Manhattan) */
+         * off-trail but no farther than its max on the walkable path */
         for (i = 0; i < w5->nfollowers; i++) {
             gpl_object *fo = gpl_world_find_object(w5, w5->followers[i]);
             int k = test_trail_index(w5, fo);
-            int lo = i == 0 ? 1 : 2;
-            int hi = i == 0 ? 3 : 5;
+            int lo = i == 0 ? 1 : (i == 1 ? 2 : 3);
+            int hi = i == 0 ? 3 : (i == 1 ? 4 : 5);
             assert(fo);
             assert(!(fo->x == mo->x && fo->y == mo->y));
-            if (k >= 0)
+            if (k >= 0) {
                 assert(k >= lo && k <= hi);
-            else
-                assert(test_tile_distance(fo, mo) <= hi);
+            } else {
+                int nx, ny, d = 0;
+                assert(gpl_world_path_step(w5, fo->x, fo->y, mo->x, mo->y,
+                                           &nx, &ny, &d));
+                assert(d <= hi);
+            }
         }
 
         /* reversal: the leader walks back onto a follower's tile; the
@@ -367,6 +361,30 @@ int main(void)
             gpl_world_party_step(w5);
         assert(test_party_distinct(w5));
         assert(w5->follow_leader == -32001);
+    }
+
+    /* --- followers route around walls to the door, not into the wall ---
+     * The leader is east of a wall with a single door at (5,5); the
+     * follower starts west of it. A greedy step would press against x=4. */
+    {
+        gpl_world *w6 = gpl_world_create(a, 12, 12);
+        gpl_object *o;
+        int i, t;
+        assert(w6);
+        for (i = 0; i < 12; i++)
+            if (i != 5)
+                w6->gmap[i * w6->width + 5] = 0x40;
+        assert(gpl_world_add_party(w6, -32000, 0, 0, 10));
+        assert(gpl_world_add_party(w6, -32001, 0, 0, 10));
+        assert(gpl_world_set_main(w6, -32000) != NULL);
+        assert(gpl_world_add_object(w6, -32000, 8, 5, 0) != NULL);
+        o = gpl_world_add_object(w6, -32001, 3, 3, 0);
+        assert(o != NULL);
+        gpl_world_party_trail_reset(w6);
+        for (t = 0; t < 40; t++)
+            gpl_world_party_step(w6);
+        assert(o->x == 5 && o->y == 5);
+        assert(test_party_distinct(w6));
     }
 
     /* --- scene actions: place creates, spawn carries a sprite, clone, and
