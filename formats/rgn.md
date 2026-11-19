@@ -110,8 +110,24 @@ static scene renderer (`dsscene --stats`) reports this as `N missing` tiles.
 - `RMAP`: **128×98 u8**, each cell = heap record index. Rendering the map as
   characters produces coherent rooms/walls; consecutive indices (N, N+1, …)
   appear in runs — wall facings/variants are stored in adjacent heap records.
-- `GMAP`: **128×98 u8**, values 0x40 (empty, ~50%), 0x00 (~43%), 0xc0, small
-  values — second layer (walls/overlays), semantics TBD.
+- `GMAP`: **128×98 u8**, bit-packed:
+  | bits | field |
+  |---:|---|
+  | 0–4 (`0x1F`) | DS1 wall/overlay sprite index (0 = none) |
+  | 5 (`0x20`) | runtime actor occupancy (one stray tile on disk) |
+  | 6 (`0x40`) | **MAP_BLOCK** — impassable |
+  | 7 (`0x80`) | script "special" flag (OpenDS calls it LOS) |
+
+  The low five bits are render-only: the `WALL[region*100 + index - 1]`
+  sprite is bottom-anchored on the tile *in front of* the solid geometry,
+  so wall presence does **not** imply collision. Collision and
+  script-toggled state are the two high bits: the DS1 GPL arm exposes
+  OR/AND-NOT on `0x40` and `0x80` (host codes 10–13) and the original
+  line test stops on `0x40` (`wiki/exe/gpl-host-api.md`). Engine:
+  `region_view_world_fill` forwards `src & 0xC0` verbatim, and
+  `gpl_world_walkable` tests `0x40`. Verified on the corpus: every region
+  borders with `0x40`/`0xC0` except Limbo's staging void, and ETAB
+  placements split by the flags (props/stands sit on blocked cells).
 
 **Stride (verified 2026-11-15):** both grids are 12,544 bytes, which factorises
 as 112×112 *or* 128×98. The stride is **128×98**: the mean absolute difference
@@ -141,6 +157,7 @@ reference tilesets suggest door/wall state changes triggered by events.
 
 - [ ] Per-row `param` byte in heap records (0x00–0x1e).
 - [ ] Bytes < 0x10 inside pixel data: dark palette or RLE?
-- [ ] GMAP value semantics (0x40/0x00/0xc0).
+- [x] GMAP value semantics (0x40 = blocked, 0x80 = script special; wall
+      index is render-only) — see above.
 - [ ] ETAB draw-priority flags (bits 0-2) against captures.
 - [ ] WoTR: full field list + PAL role.

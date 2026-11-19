@@ -326,6 +326,11 @@ the entity-placement table (x/y pixels, z, flags, signed OJFF id), skips
 off-grid staging records, keeps the first instance of a duplicate OJFF id as
 the GPL handle and gives duplicates synthetic handles. RGN2A loads 103
 objects, RGN02 465 on-grid. `w_place` creates missing script actors.
+Collision is the region `GMAP`, not the sprite: the fill forwards bit
+`0x40` (MAP_BLOCK) and `0x80` verbatim, while the low five bits are only
+the render wall index (walls are anchored in front of the solid tile).
+Props on blocked tiles become impassable exactly as in the original; the
+GPL `map flag` arm (host codes 10–13) toggles the same bits at runtime.
 
 **W3 — Fixed-step tick + events.** Done: 100 ms fixed tick in exploration;
 idle triggers fire once at scene start; area, entity (talk/use/pickup/
