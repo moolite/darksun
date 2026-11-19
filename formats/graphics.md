@@ -124,6 +124,25 @@ Every bitmap frame is decoded once at region load. Tests: `test_sprite` pins
 the OJFF script ids and the N/S/E/W walk/attack/mirror frames; the arena/new
 game captures show the party's north back view and side profiles.
 
+### Cursor / action icons
+
+The original's mouse cursor art is in the same ICON space (verified by
+decoding the chunks):
+
+| icon | art |
+|---:|---|
+| `ICON 6001` | walk/interact arrow (10x13) |
+| `ICON 6003` | attack sword (16x17) |
+| `ICON 6004` | red no-entry slash overlay, drawn over the sword when the target cannot be attacked |
+| `ICON 6002/6006/6008/6010` | the other action/no-entry pairs (aim, inspect, item) |
+| `ICON 10103` | eye (inspect menu art, used as the look cursor) |
+| `ICON 21000 + spell_id - 1` | spell/power icon (catalogue order) |
+
+The engine draws the cursor as a software sprite over the final frame and
+hides the OS pointer; the icon is chosen by the three-mode state (walk /
+attack / look), and the attack mode adds the `6004` overlay when the hovered
+enemy is out of reach or already attacked.
+
 Engine side: `engine/uiart.h` decodes all `BMP `/`ICON` chunks once into a
 sparse by-id table (`uiart_load`), looked up with `uiart_get` and drawn with
 `uiart_blit`.

@@ -312,9 +312,14 @@ D6. **The fight is real.** Combat has initiative, movement, to-hit and damage
     rolls, HP loss, death, and victory/defeat; both outcomes are reachable in
     the headless tests and the result is deterministic for a fixed seed.
 
-D7. **Combat UI.** A combat cursor selects a combatant and a tile, offers
-    move/attack/end-turn, shows the active combatant and HP, and reports
-    victory or defeat before the context pops.
+D7. **Combat UI.** The card shows the active character's base-figure
+    portrait, HP/AC and the remaining move/attack budget; the bottom action
+    bar lists ATTACK, MOVE, LOOK, WAIT, END and the character's known powers
+    with their icons. The mouse cursor has walk/attack/look modes (right
+    click cycles them, the bar selects them); the attack cursor is the sword
+    and gets the red-slash overlay when the hovered enemy is not attackable
+    (already attacked, or further away than the remaining walk actions).
+    Victory/defeat still resolves before the context pops.
 
 D8. **Regression.** `ctest` is green, including the scene, branch and combat
     tests.
@@ -368,12 +373,30 @@ when absent). Formulas remain placeholders.
 **W8 — Encounter + combat UI.** Done: the encounter starts when the party
 moves into the arena (y <= 12) after the intro, or immediately with
 `--fight`; the COMBAT status card is the only combat window (round/actor,
-HP/AC, controls/result and the latest combat log line), because the dialogue
-band closes on `CLOSE` and reopens with the next speech. `ui_combat_open`
-also hides the band defensively. Arrows move, Enter attacks the nearest
-adjacent foe, Esc ends the turn and runs the enemies; the full combat log
-streams to stderr (readable in the debug console) instead of the dialogue
-band.
+HP/AC, move/attack pips and the latest combat log line), because the
+dialogue band closes on `CLOSE` and reopens with the next speech.
+`ui_combat_open` also hides the band defensively. The card carries the
+active party member's base-figure portrait (`BMP 20000+figure`). Arrows move,
+Enter attacks the nearest adjacent foe, Esc ends the turn and runs the
+enemies; the full combat log streams to stderr (readable in the debug
+console) instead of the dialogue band.
+
+**Mouse UI (2026-11-19 late).** The action bar is icon+label (6 visible
+buttons, MORE pages): ATTACK (`ICON 6003`), MOVE (`6001`), LOOK (`10103`,
+the eyes), WAIT, END, then the character's psi/spell list with the catalogue
+icons (`ICON 21000 + spell_id - 1`); spells the combat engine does not model
+report "cannot be cast here". The software cursor follows the pointer and
+has the original's three modes (walk arrow, attack sword, look eyes), cycled
+by the right button or selected from the bar. In attack mode, hovering an
+enemy runs the same test the click does: adjacent, or reachable within the
+remaining 3 walk actions, with the attack action unused. Valid → sword;
+otherwise the sword gets the adjacent `ICON 6004` red-slash overlay.
+Clicking a valid enemy walks up to the target with the remaining actions and
+then attacks; clicking ground in walk mode paths up to 3 tiles in combat
+(one step in exploration). Look/attack in exploration run the 0x66/0x6C/0x6D
+and 0x65 triggers on the object under the pointer. The action bar and party
+strip do not intercept world clicks; in combat the strip is replaced by the
+card and only the bar is shown.
 
 **Combat actors and the original model (2026-11-19).** The manual confirms
 the original keeps every party member as a separate map icon (`5` shows all
