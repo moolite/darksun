@@ -89,9 +89,15 @@ The opening now continues through the actual arena sequence. `END` is a real
 dialogue gate: the script stops with the page on screen and cannot reach the
 next action until the reader dismisses it. `GPL2@1` then calls `REQUEST 14`
 with the event object (`GNAM[39]` = `-2059`); the request is a host-suspended
-arena bout. Celgor (`OJFF` 296) is staged at `(x-3,y+18)`, the rampager (171)
-at `(x+3,y+18)`, and the sligs (269) at `(x+3,y+16)` / `(x+3,y+20)`, exactly
-in map cells. Celgor joins the allied side for the exhibition.
+arena bout. The original handler stages its actors relative to the active
+member: Celgor (`OJFF` 296) at `(x-3,y+18)`, the rampager (171) at
+`(x+3,y+18)`, and the sligs (269) at `(x+3,y+16)` / `(x+3,y+20)`. The MVP
+entry tile is nine rows north of the arena's dark central platform (map
+cells `(31,29)`), so the layout is anchored on the platform instead of the
+entry: Celgor `(28,29)`, rampager `(34,29)`, sligs `(34,27)` / `(34,31)` —
+the fight plays in the middle of the arena, on the dark square. Celgor joins
+the allied side for the exhibition. The staged clones are hidden when the
+bout ends, so the winning mage no longer stays on his last combat tile.
 
 The camera uses a real-time pixel controller: a 1200 ms `easeInOutQuad` pan
 to Celgor, combat turns spaced by 350 ms, a 1400 ms result hold, then a 1000 ms
