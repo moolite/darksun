@@ -58,12 +58,14 @@ build/dsui ~/Games/DOS/DarkSun/SL/data --decode bmp:3007    # 320x200, 1 frame
 
 The containers really are animations, and every frame is reachable with
 `res_bitmap_frame_count` / `res_bitmap_decode_frame` (the UI art table still
-preloads frame 0 only). The **combat hit art** is `BMP 5014`: five frames
-(29x22, 38x30, 34x27, 32x33, 38x31) of a growing blood splat. `BMP 13007`
-has 23 frames, and the rest of the animated family is mostly small state art
-(5012/5013 two frames each, 12000 two, 13000 four, 20088 nine). The hit splat
-is drawn centred on the struck creature's sprite bbox for ~650 ms, followed in
-time by the target's fall; see the combat presentation timeline in
+preloads frame 0 only). The **combat hit art** is `BMP 5014`, but its five
+frames are **separate damage-type icons**, not an animation: 0/1 light/heavy
+physical blood (29x22 / 38x30), 2 acid/poison (34x27), 3 a cold/lightning
+cloud (32x33), 4 the gold star burst for spells (38x31). The original picks
+one by the damage element and holds it 40 ticks (~417 ms); our app holds the
+selected icon for the 600 ms hit beat. `BMP 13007` has 23 frames and the rest
+of the animated family is small state art (5012/5013 two frames each, 12000
+two, 13000 four, 20088 nine). See the combat presentation timeline in
 [mvp](../overview/mvp.md).
 
 ## Sprite animation: SCMD

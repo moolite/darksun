@@ -237,9 +237,10 @@ played does the next auto turn run.
 Durations are wall-clock (not frame counts): round 450 ms, turn 300, move
 150, attack 180, cast 500, hit 650, miss 350, fall 250, end 400. On a `CAST`
 the caster flashes white and the card shows “Celgor casts FIREBALL!”; on a
-`HIT` the original hit art `BMP 5014` (five blood-splat frames) animates over
-the target, its sprite flips to a white silhouette for 200 ms and a yellow
-damage number floats up for 1100 ms. The effect anchor is the sprite bbox
+`HIT` one of `BMP 5014`'s five **damage-type icons** (light/heavy physical
+blood for melee, acid, a cold/lightning cloud, gold stars for spells) is held
+over the target for 600 ms, its sprite flips to a white silhouette for 200 ms
+and a yellow damage number floats up for 1100 ms. The effect anchor is the sprite bbox
 centre, so splats land on the body rather than the feet. The result card is
 withheld until the last beat has played. The combat card itself is text-only
 — unlike the other `STATUS` panels it has no filled rectangle or border, so
