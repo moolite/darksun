@@ -1,6 +1,8 @@
 # let the arena opening and bout finish, then click the third portrait slot
-# (Seneca) in the modern party strip
+# (Seneca) and the fourth action-bar slot (DETONATE)
 CONFIRM 700
 NONE 100
 CLICK@20,112 1
-NONE 50
+NONE 4
+CLICK@130,190 1
+NONE 30

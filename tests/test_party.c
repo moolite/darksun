@@ -117,6 +117,8 @@ int main(void)
         assert(w->party[1].portrait_id == 14);
         assert(w->party[2].portrait_id == 1);
         assert(w->party[3].portrait_id == 8);
+        assert(w->party[0].psi_known[0] == 0x08);
+        assert(w->party[0].psi_known[30] == 0x08);
         /* the synthesized 58-byte combat record: fields the scripts read
          * resolve through the decoded type-2 map (dsun_field_read) */
         {
@@ -188,6 +190,15 @@ int main(void)
                 assert(w->party[1].portrait_id == 8);
                 assert(w->party[2].portrait_id == 14);
                 assert(w->party[3].portrait_id == 1);
+                /* the pool's wild psionics: five known powers, no spells */
+                assert(w->party[0].psi_known[0] == 0x08);
+                assert(w->party[0].psi_known[3] == 0x08);
+                assert(w->party[0].psi_known[4] == 0x08);
+                assert(w->party[0].psi_known[5] == 0x08);
+                assert(w->party[0].psi_known[30] == 0x08);
+                assert(w->party[0].psi_known[1] == 0);
+                assert(w->party[0].spell_known[0] == 0);
+                assert(w->party[0].psi_spheres[0] == 0x01);
                 assert(w->party[0].object == DS1_PARTY_HANDLE_BASE);
                 assert(w->party[3].object == DS1_PARTY_HANDLE_BASE - 3);
                 assert(w->party[0].hp == 27);

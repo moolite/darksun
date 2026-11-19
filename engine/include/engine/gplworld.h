@@ -15,6 +15,9 @@
 #define GPL_WORLD_MAX_OBJECTS 1024
 #define GPL_WORLD_MAX_PARTY 16
 #define GPL_WORLD_TRAIL_MAX 32
+#define GPL_SPELL_SLOTS 138 /* SPST: one byte per spell id 1..138 */
+#define GPL_PSI_SLOTS 34     /* PSST: one byte per power id 139..172 */
+#define GPL_PSI_SPHERES 7    /* PSIN: discipline selection bytes */
 #define GPL_WORLD_MAX_INV 128
 #define GPL_WORLD_MAX_CHUNK_FLAGS 256
 
@@ -61,6 +64,12 @@ typedef struct gpl_party_member {
     uint8_t main;     /* the character shown and driven outside combat */
     int portrait_id;  /* GPLDATA PORT id for the party strip (0 = none) */
     char name[GPL_WORLD_NAME_LEN];
+    /* known powers from CHARSAVE: SPST/PSST are arrays of per-power bytes
+     * (0x08 = known; the byte index is the power id offset), PSIN selects
+     * the psionic disciplines. See docs/spell-catalogue for the id space. */
+    uint8_t spell_known[GPL_SPELL_SLOTS];
+    uint8_t psi_known[GPL_PSI_SLOTS];
+    uint8_t psi_spheres[GPL_PSI_SPHERES];
     uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */
     long xp;          /* accumulated experience (GPL award, chunk 74) */
 } gpl_party_member;

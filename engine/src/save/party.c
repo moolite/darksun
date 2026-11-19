@@ -169,6 +169,25 @@ int ds1_charsave_load(gff_file *charsave, gpl_world *w, int max_members)
         }
         if (!party_add_record(w, &r, rec, added == 0))
             break;
+        {
+            /* the same slot id names SPST/PSST/PSIN in the pool */
+            gpl_party_member *m = &w->party[w->nparty - 1];
+            const gff_chunk *sp = gff_find(charsave, "SPST", c->id);
+            const gff_chunk *ps = gff_find(charsave, "PSST", c->id);
+            const gff_chunk *pn = gff_find(charsave, "PSIN", c->id);
+            if (sp && sp->length >= GPL_SPELL_SLOTS)
+                memcpy(m->spell_known,
+                       gff_file_bytes(charsave) + sp->location,
+                       GPL_SPELL_SLOTS);
+            if (ps && ps->length >= GPL_PSI_SLOTS)
+                memcpy(m->psi_known,
+                       gff_file_bytes(charsave) + ps->location,
+                       GPL_PSI_SLOTS);
+            if (pn && pn->length >= GPL_PSI_SPHERES)
+                memcpy(m->psi_spheres,
+                       gff_file_bytes(charsave) + pn->location,
+                       GPL_PSI_SPHERES);
+        }
         added++;
     }
     return added;
@@ -205,6 +224,17 @@ int ds1_party_fixture(gpl_world *w)
         {
             static const int fixture_portraits[] = {9, 14, 1, 8};
             m->portrait_id = fixture_portraits[i];
+        }
+        /* the template pool's wild psionics: DETONATE (139), BALLISTIC
+         * ATTACK (142), CONTROL BODY (143), INERTIAL BARRIER (144), MIND
+         * BLANK (169); the byte value 0x08 marks a known power */
+        {
+            static const int psi[] = {0, 3, 4, 5, 30};
+            size_t k;
+            for (k = 0; k < sizeof(psi) / sizeof(psi[0]); k++)
+                m->psi_known[psi[k]] = 0x08;
+            m->psi_spheres[0] = 0x01;
+            m->psi_spheres[GPL_PSI_SPHERES - 1] = 0xff;
         }
         /* synthesize the 58-byte combat record at the save-schema offsets so
          * party field reads resolve (names/docs: wiki/formats/saves.md; the

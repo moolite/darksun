@@ -26,6 +26,10 @@ if ! printf '%s\n' "$out" | grep -q "dsun: leader -> Seneca"; then
     echo "party_strip: FAIL (portrait click did not change the leader)"
     exit 1
 fi
+if ! printf '%s\n' "$out" | grep -q "dsun: action DETONATE"; then
+    echo "party_strip: FAIL (action-bar click did not select the power)"
+    exit 1
+fi
 if ! printf '%s\n' "$out" | grep -q "dsun: party strip on"; then
     echo "party_strip: FAIL (party strip never became visible)"
     exit 1

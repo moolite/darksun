@@ -119,6 +119,7 @@ static uint32_t APP_CYCLE_ACC_MS;
 
 static void palette_cycle_reset(const engine_palette *pal);
 static void party_strip_reset(void);
+static void action_bar_reset(void);
 static engine_arena *APP_GAME; /* for arena-owned combat objects */
 static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
@@ -490,6 +491,7 @@ static int app_region_travel(engine_arena **region_arena,
     gpl_world_party_gather(next_world);
 
     party_strip_reset(); /* the old GPL portraits belong to the old region */
+    action_bar_reset();
     gpl_ui_detach(gui);
     engine_arena_destroy(*region_arena);
     *region_arena = next_arena;
@@ -903,6 +905,194 @@ static int party_strip_click(gpl_world *w, int mx, int my)
         fprintf(stderr, "dsun: leader -> %s\n",
                 gpl_world_main(w) ? gpl_world_main(w)->name : "?");
         return 1;
+    }
+    return 0;
+}
+
+/* --- modern action bar --------------------------------------------------
+ * Bottom strip (16 px high) listing the selected character's actions and
+ * known powers. UI-first: buttons log the selected action; casting effects
+ * are not implemented yet (the spell catalogue/machinery is documented in
+ * OpenDS docs/spell-catalogue-ds1.md and spell-effects.md). */
+typedef enum {
+    APP_ACT_ACTION = 0,
+    APP_ACT_PSI,
+    APP_ACT_SPELL
+} app_action_kind;
+
+typedef struct app_action {
+    char label[8];
+    char name[48];
+    app_action_kind kind;
+    int id;
+} app_action;
+
+#define APP_ACTION_MAX 24
+#define APP_ACTION_VISIBLE 8
+#define APP_ACTION_BAR_Y (FRAME_H - 16)
+#define APP_ACTION_BTN_W 39
+#define APP_ACTION_BTN_H 14
+
+static app_action APP_ACTIONS[APP_ACTION_MAX];
+static int APP_ACTION_N;
+static int APP_ACTION_PAGE;
+static int32_t APP_ACTION_LEADER;
+static int APP_ACTION_READY;
+
+static void action_bar_reset(void)
+{
+    APP_ACTION_N = 0;
+    APP_ACTION_PAGE = 0;
+    APP_ACTION_LEADER = 0;
+    APP_ACTION_READY = 0;
+}
+
+static void spin_name(const dsun_region_view *view, int id, char *out,
+                      size_t cap)
+{
+    const gff_chunk *c;
+    const uint8_t *b;
+    size_t i, n = 0;
+    if (!out || cap == 0)
+        return;
+    out[0] = '\0';
+    c = view && view->res ? gff_find(view->res, "SPIN", id) : NULL;
+    if (!c) {
+        snprintf(out, cap, "POWER %d", id);
+        return;
+    }
+    b = gff_file_bytes(view->res) + c->location;
+    for (i = 0; i < c->length && n + 1 < cap; i++) {
+        unsigned char ch = b[i];
+        if (ch == ':' || ch == '\r' || ch == '\n')
+            break;
+        if (ch >= 32 && ch < 127)
+            out[n++] = (char)ch;
+    }
+    while (n > 0 && out[n - 1] == ' ')
+        n--;
+    out[n] = '\0';
+    if (!n)
+        snprintf(out, cap, "POWER %d", id);
+}
+
+/* 6-character button label: the first word, or its head when too long. */
+static void action_label(const char *name, char *out, size_t cap)
+{
+    size_t n = 0;
+    if (!out || cap == 0)
+        return;
+    while (*name == ' ')
+        name++;
+    while (*name && *name != ' ' && n + 1 < cap)
+        out[n++] = *name++;
+    out[n] = '\0';
+}
+
+static void action_push(const char *name, app_action_kind kind, int id)
+{
+    app_action *a;
+    if (APP_ACTION_N >= APP_ACTION_MAX)
+        return;
+    a = &APP_ACTIONS[APP_ACTION_N++];
+    memset(a, 0, sizeof(*a));
+    snprintf(a->name, sizeof(a->name), "%s", name);
+    action_label(name, a->label, sizeof(a->label));
+    a->kind = kind;
+    a->id = id;
+}
+
+static void action_bar_sync(const dsun_region_view *view, gpl_world *w)
+{
+    gpl_party_member *leader;
+    int i;
+    if (!w)
+        return;
+    leader = gpl_world_main(w);
+    if (!leader)
+        return;
+    if (APP_ACTION_READY && APP_ACTION_LEADER == leader->object)
+        return;
+    APP_ACTION_LEADER = leader->object;
+    APP_ACTION_READY = 1;
+    APP_ACTION_PAGE = 0;
+    APP_ACTION_N = 0;
+    action_push("ATTACK", APP_ACT_ACTION, 1);
+    action_push("WAIT", APP_ACT_ACTION, 2);
+    action_push("END TURN", APP_ACT_ACTION, 3);
+    for (i = 0; i < GPL_PSI_SLOTS; i++) {
+        char name[48];
+        if (!leader->psi_known[i])
+            continue;
+        spin_name(view, 139 + i, name, sizeof(name));
+        action_push(name, APP_ACT_PSI, 139 + i);
+    }
+    for (i = 0; i < GPL_SPELL_SLOTS; i++) {
+        char name[48];
+        if (!leader->spell_known[i])
+            continue;
+        spin_name(view, 1 + i, name, sizeof(name));
+        action_push(name, APP_ACT_SPELL, 1 + i);
+    }
+}
+
+static void action_bar_render(ui *u)
+{
+    int i, shown;
+    if (!u || APP_ACTION_N <= 0)
+        return;
+    ui_rect(u, 0, APP_ACTION_BAR_Y, FRAME_W, 16, 0);
+    ui_rect(u, 0, APP_ACTION_BAR_Y, FRAME_W, 1, u->border);
+    shown = APP_ACTION_N > APP_ACTION_VISIBLE ? APP_ACTION_VISIBLE - 1
+                                              : APP_ACTION_N;
+    for (i = 0; i < APP_ACTION_VISIBLE; i++) {
+        int x = 2 + i * APP_ACTION_BTN_W;
+        int y = APP_ACTION_BAR_Y + 1;
+        const app_action *a = NULL;
+        int more = 0;
+        if (i < shown)
+            a = &APP_ACTIONS[APP_ACTION_PAGE + i];
+        else if (APP_ACTION_N > APP_ACTION_VISIBLE && i == shown)
+            more = 1;
+        else
+            continue;
+        ui_rect(u, x, y, APP_ACTION_BTN_W - 1, APP_ACTION_BTN_H, 0);
+        ui_rect_frame(u, x, y, APP_ACTION_BTN_W - 1, APP_ACTION_BTN_H,
+                      more || a->kind == APP_ACT_ACTION ? u->border
+                                                        : u->title_fg);
+        if (more)
+            ui_text(u, x + 8, y + 3, "MORE", u->fg);
+        else
+            ui_text(u, x + 1, y + 3, a->label,
+                    a->kind == APP_ACT_ACTION ? u->fg : u->title_fg);
+    }
+}
+
+static int action_bar_click(int mx, int my)
+{
+    int i, shown;
+    if (APP_ACTION_N <= 0)
+        return 0;
+    if (my < APP_ACTION_BAR_Y || my >= APP_ACTION_BAR_Y + 16)
+        return 0;
+    shown = APP_ACTION_N > APP_ACTION_VISIBLE ? APP_ACTION_VISIBLE - 1
+                                              : APP_ACTION_N;
+    for (i = 0; i < APP_ACTION_VISIBLE; i++) {
+        int x = 2 + i * APP_ACTION_BTN_W;
+        if (mx < x || mx >= x + APP_ACTION_BTN_W - 1)
+            continue;
+        if (APP_ACTION_N > APP_ACTION_VISIBLE && i == shown) {
+            APP_ACTION_PAGE += shown;
+            if (APP_ACTION_PAGE >= APP_ACTION_N)
+                APP_ACTION_PAGE = 0;
+            return 1;
+        }
+        if (i < shown) {
+            const app_action *a = &APP_ACTIONS[APP_ACTION_PAGE + i];
+            fprintf(stderr, "dsun: action %s\n", a->name);
+            return 1;
+        }
+        return 0;
     }
     return 0;
 }
@@ -2110,9 +2300,12 @@ int main(int argc, char **argv)
         {
             int key = 0, consumed = 0;
             if (input.mouse_clicked &&
-                party_strip_active(world, have_vm ? &gui : NULL, battle) &&
-                party_strip_click(world, input.mouse_x, input.mouse_y))
-                consumed = 1;
+                party_strip_active(world, have_vm ? &gui : NULL, battle)) {
+                if (party_strip_click(world, input.mouse_x, input.mouse_y))
+                    consumed = 1;
+                else if (action_bar_click(input.mouse_x, input.mouse_y))
+                    consumed = 1;
+            }
             if (input.mouse_clicked && !consumed)
                 consumed = dsun_context_click(&ctx, have_vm ? &gui : NULL,
                                               input.mouse_x, input.mouse_y);
@@ -2421,8 +2614,11 @@ int main(int argc, char **argv)
                         dsun_context_depth(&ctx));
                 strip_last = strip_on;
             }
-            if (strip_on)
+            if (strip_on) {
                 party_strip_render(&ui_ctx, view);
+                action_bar_sync(view, world);
+                action_bar_render(&ui_ctx);
+            }
         }
         {
             debug_view dv;
