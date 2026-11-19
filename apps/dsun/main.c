@@ -745,6 +745,16 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
         ally->ac = 2;
         ally->stats[0] = 20;
         ally->stats[1] = 18;
+        /* The arena intro is a very powerful defiler: the first casting
+         * slice gives him fireball/lightning/magic missile at level 9, so
+         * the auto bout is spell-driven instead of melee. The native
+         * engine picks spells from the defiler class list; a full power-
+         * table AI comes later. */
+        ally->level = 9;
+        ally->spells[0] = 28; /* FIREBALL */
+        ally->spells[1] = 33; /* LIGHTNING BOLT */
+        ally->spells[2] = 9;  /* MAGIC MISSILE */
+        ally->nspells = 3;
         party[nparty++] = ally->object;
     }
     c = gpl_combat_create(game, world);

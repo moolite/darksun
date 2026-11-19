@@ -34,6 +34,8 @@ typedef struct combatant {
     int moved;    /* tiles moved this turn */
     int attacked; /* attack used this turn */
     int initiative;
+    int spells[4]; /* supported offensive spell ids (fireball etc.) */
+    int nspells;
     char name[GPL_WORLD_NAME_LEN];
 } combatant;
 
@@ -72,6 +74,11 @@ int gpl_combat_move_step(gpl_combat *c, int dx, int dy);
 int gpl_combat_attack(gpl_combat *c, int32_t target);
 /* Attack the first adjacent opponent, if any; returns 1 when attacked. */
 int gpl_combat_attack_nearest(gpl_combat *c);
+
+/* Cast a supported offensive spell (fireball/lightning/magic missile) from
+ * the current actor. target is the preferred opponent for single-target
+ * spells; area spells hit every living opponent. Returns 1 when cast. */
+int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target);
 
 /* Finish the current turn; opponents then act automatically until it is a
  * living party member's turn again (or the fight ends). */

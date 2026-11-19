@@ -321,6 +321,118 @@ static combatant *nearest_opponent(gpl_combat *c, combatant *a)
     return best;
 }
 
+/* --- native spell casting (first slice) -------------------------------
+ * The game's power table is the source of truth (DSUN.EXE file 0x41f70,
+ * 32-byte records; OpenDS spell-catalogue-ds1.md derives the formulas).
+ * This slice implements the offensive spells the intro defiler uses:
+ *   9  MAGIC MISSILE  ((lvl+1)/2)d4+1, one target
+ *   28 FIREBALL       lvl d6, save for half, all opponents
+ *   33 LIGHTNING BOLT lvl d6, save for half, one target
+ * Casting is engine-native in the original; there is no GPL cast opcode. */
+typedef struct combat_spell {
+    int id;
+    const char *name;
+    int dice_per_level; /* 1 = one die per caster level */
+    int dice, sides, bonus;
+    int save_half;
+    int all_targets;
+} combat_spell;
+
+static const combat_spell SPELLS[] = {
+    {9, "MAGIC MISSILE", 0, 1, 4, 1, 0, 0},
+    {28, "FIREBALL", 1, 0, 6, 0, 1, 1},
+    {33, "LIGHTNING BOLT", 1, 0, 6, 0, 1, 0},
+};
+
+static const combat_spell *find_spell(int id)
+{
+    size_t i;
+    for (i = 0; i < sizeof(SPELLS) / sizeof(SPELLS[0]); i++)
+        if (SPELLS[i].id == id)
+            return &SPELLS[i];
+    return NULL;
+}
+
+static int spell_dice(const combatant *a, const combat_spell *s)
+{
+    int level = a->level > 0 ? a->level : 1;
+    if (s->dice_per_level)
+        return level;
+    if (s->id == 9) /* magic missile: one missile per two levels, min 1 */
+        return (level + 1) / 2;
+    return s->dice;
+}
+
+int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
+{
+    combatant *a, *chosen, *single;
+    const combat_spell *s;
+    int i, hits = 0;
+    if (!c || c->result != COMBAT_ONGOING || c->current < 0)
+        return 0;
+    a = &c->actors[c->current];
+    if (!a->alive)
+        return 0;
+    for (i = 0; i < a->nspells; i++)
+        if (a->spells[i] == spell_id)
+            break;
+    if (i >= a->nspells)
+        return 0;
+    s = find_spell(spell_id);
+    if (!s)
+        return 0;
+    chosen = actor_of(c, target);
+    single = chosen && chosen->alive && chosen->side != a->side ? chosen
+                                                               : NULL;
+    if (!s->all_targets && !single)
+        single = nearest_opponent(c, a);
+    if (!s->all_targets && !single)
+        return 0;
+    a->attacked = 1;
+    logf(c, "%s casts %s!", a->name, s->name);
+    for (i = 0; i < c->nactors; i++) {
+        combatant *t = &c->actors[i];
+        int dmg, n, k;
+        if (!t->alive || t->side == a->side)
+            continue;
+        if (!s->all_targets && t != single)
+            continue;
+        n = spell_dice(a, s);
+        dmg = s->bonus;
+        for (k = 0; k < n; k++)
+            dmg += roll(c, s->sides);
+        if (s->save_half && roll(c, 20) >= 15)
+            dmg /= 2;
+        if (dmg < 1)
+            dmg = 1;
+        logf(c, "%s takes %d damage.", t->name, dmg);
+        apply_damage(c, t, dmg);
+        hits++;
+        if (c->result != COMBAT_ONGOING)
+            break;
+    }
+    return hits > 0;
+}
+
+/* The caster's spell choice: area damage when several opponents are up,
+ * otherwise the first supported spell. */
+static const combat_spell *pick_spell(gpl_combat *c, combatant *a)
+{
+    int i, opponents = 0;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].alive && c->actors[i].side != a->side)
+            opponents++;
+    for (i = 0; i < a->nspells; i++) {
+        const combat_spell *s = find_spell(a->spells[i]);
+        if (!s)
+            continue;
+        if (s->all_targets && opponents < 2)
+            continue;
+        return s;
+    }
+    return NULL;
+}
+
 static void ai_actor(gpl_combat *c)
 {
     combatant *a = gpl_combat_current(c);
@@ -332,6 +444,11 @@ static void ai_actor(gpl_combat *c)
     target = nearest_opponent(c, a);
     if (!target)
         return;
+    {
+        const combat_spell *s = pick_spell(c, a);
+        if (s && gpl_combat_cast(c, s->id, target->object))
+            return;
+    }
     if (is_adjacent(c, a, target)) {
         gpl_combat_attack(c, target->object);
         return;
@@ -419,7 +536,11 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->ac = m->ac ? m->ac : 10;
         a->str = m->stats[0] ? m->stats[0] : 12;
         a->dex = m->stats[1] ? m->stats[1] : 12;
-        a->level = 1;
+        a->level = m->level > 0 ? m->level : 1;
+        a->nspells = m->nspells;
+        if (a->nspells > 4)
+            a->nspells = 4;
+        memcpy(a->spells, m->spells, sizeof(a->spells));
         a->alive = a->hp > 0;
         snprintf(a->name, sizeof(a->name), "%s",
                  m->name[0] ? m->name : "Party");

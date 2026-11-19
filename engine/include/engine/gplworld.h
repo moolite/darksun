@@ -70,6 +70,9 @@ typedef struct gpl_party_member {
     uint8_t spell_known[GPL_SPELL_SLOTS];
     uint8_t psi_known[GPL_PSI_SLOTS];
     uint8_t psi_spheres[GPL_PSI_SPHERES];
+    int level;      /* class level (combat casting; 1 when unset) */
+    int spells[4];  /* combat spell ids the actor can cast */
+    int nspells;
     uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */
     long xp;          /* accumulated experience (GPL award, chunk 74) */
 } gpl_party_member;

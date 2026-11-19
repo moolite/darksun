@@ -113,6 +113,36 @@ int main(void)
         assert(foe->x == 10);
     }
 
+    /* a caster's AI casts its offensive spell instead of meleeing */
+    {
+        gpl_world *w4 = gpl_world_create(a, 16, 16);
+        gpl_combat *c4;
+        gpl_party_member *caster;
+        int32_t p1[1], f2[2];
+        int found = 0;
+        assert(w4);
+        caster = member(w4, -32110, 40, 12, 14, 14);
+        caster->level = 9;
+        caster->spells[0] = 28; /* FIREBALL */
+        caster->nspells = 1;
+        assert(gpl_world_add_object(w4, -32110, 3, 5, 0));
+        assert(gpl_world_add_object(w4, -2034, 9, 5, 0));
+        assert(gpl_world_add_object(w4, -2033, 9, 7, 0));
+        p1[0] = -32110;
+        f2[0] = -2034;
+        f2[1] = -2033;
+        c4 = gpl_combat_create(a, w4);
+        assert(c4);
+        assert(gpl_combat_begin(c4, p1, 1, f2, 2) == 1);
+        for (i = 0; i < 100 && gpl_combat_active(c4); i++)
+            gpl_combat_auto_turn(c4);
+        for (i = 0; i < gpl_combat_log_count(c4); i++)
+            if (strstr(gpl_combat_log_line(c4, i), "casts FIREBALL!"))
+                found = 1;
+        assert(found);
+        assert(gpl_combat_result_of(c4) == COMBAT_VICTORY);
+    }
+
     /* hp is reported and updated by damage */
     assert(gpl_combat_actor_hp(c, -32000) >= 0);
     assert(gpl_combat_actor_hp(c, 1234) == -1);
