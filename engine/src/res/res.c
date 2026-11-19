@@ -40,8 +40,23 @@ int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out)
     return res_bitmap_decode_ex(f, c, out, 0);
 }
 
+int res_bitmap_frame_count(gff_file *f, const gff_chunk *c)
+{
+    const uint8_t *seg;
+    if (!f || !c || c->length < 6)
+        return 0;
+    seg = gff_file_bytes(f) + c->location;
+    return (int)rd_u16(seg + 4);
+}
+
 int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
                          int bottom_up)
+{
+    return res_bitmap_decode_frame(f, c, 0, out, bottom_up);
+}
+
+int res_bitmap_decode_frame(gff_file *f, const gff_chunk *c, int frame,
+                            res_bitmap *out, int bottom_up)
 {
     const uint8_t *seg = gff_file_bytes(f) + c->location;
     uint32_t s = c->length;
@@ -51,12 +66,14 @@ int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
     uint16_t w, h;
     uint32_t p;
     int rows = 0;
-    if (s < 10)
+    if (s < 10 || !out)
         return -1;
     frame_count = rd_u16(seg + 4);
-    if (frame_count == 0)
+    if (frame_count == 0 || frame < 0 || frame >= (int)frame_count)
         return -1;
-    frame_off = rd_u32(seg + 6);
+    if (6 + (uint32_t)frame * 4 + 4 > s)
+        return -1;
+    frame_off = rd_u32(seg + 6 + (uint32_t)frame * 4);
     if (frame_off + 4 > s)
         return -1;
     fp = c->location + frame_off;

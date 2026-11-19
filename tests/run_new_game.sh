@@ -38,6 +38,32 @@ if ! grep -q "arena bout stage: Celgor (28,29), rampager (34,29), sligs (34,27)/
     echo "new_game: FAIL (bout not staged on the arena platform)"
     exit 1
 fi
+# the bout is paced by the presentation timeline: the caster acts first,
+# then each hit is shown with the hit art and a damage label
+if ! grep -q "dsun: fx cast -296 spell 28" "$log"; then
+    echo "new_game: FAIL (Celgor's cast was not shown on the timeline)"
+    exit 1
+fi
+if ! grep -q "dsun: fx: hit art BMP 5014, 5 frame(s)" "$log"; then
+    echo "new_game: FAIL (hit animation art did not load)"
+    exit 1
+fi
+hits=$(grep -c "dsun: fx hit" "$log")
+if [ "${hits:-0}" -lt 3 ]; then
+    echo "new_game: FAIL (expected 3 paced hits, got ${hits:-0})"
+    exit 1
+fi
+if [ "$(grep -c "dsun: fx fall" "$log")" -lt 3 ]; then
+    echo "new_game: FAIL (falls not shown on the timeline)"
+    exit 1
+fi
+# the beats must be spread over wall-clock time, not all in one frame
+cast_ms=$(sed -n 's/.*dsun: fx cast -296 .* at \([0-9]*\)ms/\1/p' "$log" | head -1)
+last_ms=$(sed -n 's/.*dsun: fx hit .* at \([0-9]*\)ms/\1/p' "$log" | tail -1)
+if [ -z "$cast_ms" ] || [ -z "$last_ms" ] || [ $((last_ms - cast_ms)) -lt 1000 ]; then
+    echo "new_game: FAIL (the bout was not paced over time)"
+    exit 1
+fi
 if ! grep -q "arena bout cleanup: 4 actors removed" "$log"; then
     echo "new_game: FAIL (bout actors not cleaned up)"
     exit 1

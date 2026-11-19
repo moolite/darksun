@@ -69,6 +69,7 @@ static const struct {
  * then runs the native arm. The bridge is a single instance per process. */
 static gpl_ui *APP_UI;
 static gpl_world *APP_WORLD;
+static dsun_region_view *APP_VIEW; /* current view, for effect anchors */
 static gpl_vm *APP_VM;
 static int APP_NEW_GAME;
 static int APP_BOUT_PENDING;
@@ -1141,6 +1142,349 @@ static void print_combat_log(gpl_combat *c, int *seen)
     *seen = n;
 }
 
+/* --- combat effects and the action timeline -----------------------------
+ * The engine applies a whole action at once (a fireball hits every target in
+ * the same call). The app replays the combat_events it recorded, one action
+ * beat at a time, so a casting mage is visible instead of the fight ending
+ * between two frames. Each beat has a wall-clock duration; hits spawn the
+ * original hit art (RESOURCE.GFF BMP 5014, five frames of a growing blood
+ * splat) over the target plus a floating damage number, and attacks flash
+ * the struck sprite. */
+#define APP_SPLAT_BMP 5014
+#define APP_SPLAT_MAX 8
+#define APP_FX_MAX 16
+
+enum {
+    APP_FX_BLOOD = 1,
+    APP_FX_NUMBER,
+    APP_FX_FLASH
+};
+
+typedef struct app_fx {
+    int active;
+    int kind;
+    int32_t target;
+    int amount;
+    int px, py; /* world pixels: effect centre, captured when spawned */
+    uint32_t start, duration;
+} app_fx;
+
+static app_fx APP_FX[APP_FX_MAX];
+static res_bitmap APP_SPLAT[APP_SPLAT_MAX];
+static int APP_SPLAT_N;
+static int APP_SPLAT_TRIED;
+
+/* Timeline state for gpl_combat's presentation events. */
+static const gpl_combat *APP_EV_BATTLE;
+static int APP_EV_INDEX;
+static uint32_t APP_EV_NEXT;
+/* the message of the event currently being shown (the engine's own log has
+ * already run past the whole action, sometimes to the verdict) */
+static char APP_EV_MESSAGE[COMBAT_LOG_LEN];
+
+static void app_splat_load(void)
+{
+    const gff_chunk *c;
+    int n, i;
+    if (APP_SPLAT_TRIED)
+        return;
+    APP_SPLAT_TRIED = 1;
+    if (!APP_ART.res)
+        return;
+    c = gff_find(APP_ART.res, "BMP ", APP_SPLAT_BMP);
+    if (!c)
+        return;
+    n = res_bitmap_frame_count(APP_ART.res, c);
+    if (n > APP_SPLAT_MAX)
+        n = APP_SPLAT_MAX;
+    for (i = 0; i < n; i++)
+        if (res_bitmap_decode_frame(APP_ART.res, c, i, &APP_SPLAT[i], 0) != 0)
+            break;
+    APP_SPLAT_N = i;
+    fprintf(stderr, "dsun: fx: hit art BMP %d, %d frame(s)\n", APP_SPLAT_BMP,
+            APP_SPLAT_N);
+}
+
+/* The effect sits on the target's body, not its feet: sprite anchors put the
+ * bitmap's bottom-centre on the tile's bottom edge, so the bbox centre is the
+ * visual centre (and the tile centre when the sprite is gone). */
+static void app_fx_anchor(int32_t target, int *px, int *py)
+{
+    gpl_object *o =
+        APP_WORLD ? gpl_world_find_object(APP_WORLD, target) : NULL;
+    dsun_sprite sp;
+    *px = o ? o->x * TILE + TILE / 2 : 0;
+    *py = o ? o->y * TILE + TILE / 2 : 0;
+    if (o && o->sprite && APP_VIEW &&
+        region_view_sprite(APP_VIEW, o->sprite, &sp) == 0) {
+        *px = o->x * TILE + TILE / 2 - sp.xoff + sp.bm.w / 2;
+        *py = o->y * TILE + TILE - sp.yoff - o->zpos + sp.bm.h / 2;
+    }
+}
+
+static void app_fx_spawn(int kind, int32_t target, int amount, uint32_t now,
+                         uint32_t duration)
+{
+    int i, slot = -1;
+    if (kind == APP_FX_BLOOD)
+        app_splat_load();
+    for (i = 0; i < APP_FX_MAX; i++) {
+        if (!APP_FX[i].active) {
+            slot = i;
+            break;
+        }
+        /* no free slot: recycle the oldest effect */
+        if (slot < 0 || APP_FX[i].start < APP_FX[slot].start)
+            slot = i;
+    }
+    APP_FX[slot].active = 1;
+    APP_FX[slot].kind = kind;
+    APP_FX[slot].target = target;
+    APP_FX[slot].amount = amount;
+    APP_FX[slot].start = now;
+    APP_FX[slot].duration = duration ? duration : 1;
+    app_fx_anchor(target, &APP_FX[slot].px, &APP_FX[slot].py);
+}
+
+static void app_fx_reset(void)
+{
+    memset(APP_FX, 0, sizeof(APP_FX));
+    APP_EV_BATTLE = NULL;
+    APP_EV_INDEX = 0;
+    APP_EV_NEXT = 0;
+    APP_EV_MESSAGE[0] = '\0';
+}
+
+static void app_fx_blit(uint8_t *dst, int fw, int fh, const res_bitmap *bm,
+                        int x, int y)
+{
+    int r, c;
+    if (!dst || !bm || !bm->px)
+        return;
+    for (r = 0; r < bm->h; r++) {
+        int dy = y + r;
+        if (dy < 0 || dy >= fh)
+            continue;
+        for (c = 0; c < bm->w; c++) {
+            int dx = x + c;
+            uint8_t p = bm->px[(size_t)r * bm->w + c];
+            if (p == 0 || dx < 0 || dx >= fw)
+                continue;
+            dst[(size_t)dy * fw + dx] = p;
+        }
+    }
+}
+
+/* White silhouette of the target's sprite: the visible "hit" flash. */
+static void app_fx_flash(uint8_t *dst, int fw, int fh, int vx, int vy,
+                         int32_t target)
+{
+    gpl_object *o =
+        APP_WORLD ? gpl_world_find_object(APP_WORLD, target) : NULL;
+    dsun_sprite sp;
+    int sx, sy, r, c;
+    if (!o || !o->sprite || !APP_VIEW ||
+        region_view_sprite(APP_VIEW, o->sprite, &sp) != 0)
+        return;
+    sx = o->x * TILE + TILE / 2 - sp.xoff - vx * TILE;
+    sy = o->y * TILE + TILE - sp.yoff - o->zpos - vy * TILE;
+    for (r = 0; r < sp.bm.h; r++) {
+        int dy = sy + r;
+        if (dy < 0 || dy >= fh)
+            continue;
+        for (c = 0; c < sp.bm.w; c++) {
+            int dx = sx + c;
+            if (sp.bm.px[(size_t)r * sp.bm.w + c] == 0 || dx < 0 || dx >= fw)
+                continue;
+            dst[(size_t)dy * fw + dx] = 46; /* PAL 41 white */
+        }
+    }
+}
+
+/* Draw blood/flash effects into the same buffer as the region and its
+ * objects, so the fractional pan offset applies to them too. */
+static void app_fx_render_world(uint8_t *frame, int fw, int fh, int vx, int vy,
+                                uint32_t now)
+{
+    int i;
+    for (i = 0; i < APP_FX_MAX; i++) {
+        app_fx *f = &APP_FX[i];
+        uint32_t t;
+        if (!f->active)
+            continue;
+        t = now - f->start;
+        if (t >= f->duration) {
+            f->active = 0;
+            continue;
+        }
+        if (f->kind == APP_FX_BLOOD && APP_SPLAT_N > 0) {
+            int idx = (int)((uint64_t)t * (uint32_t)APP_SPLAT_N / f->duration);
+            const res_bitmap *bm;
+            if (idx >= APP_SPLAT_N)
+                idx = APP_SPLAT_N - 1;
+            bm = &APP_SPLAT[idx];
+            app_fx_blit(frame, fw, fh, bm, f->px - vx * TILE - bm->w / 2,
+                        f->py - vy * TILE - bm->h / 2);
+        } else if (f->kind == APP_FX_FLASH) {
+            app_fx_flash(frame, fw, fh, vx, vy, f->target);
+        }
+    }
+}
+
+/* Floating damage labels draw in screen space after the camera shift; they
+ * rise and vanish over the effect's lifetime. */
+static void app_fx_render_numbers(ui *u, uint32_t now)
+{
+    int i;
+    if (!u)
+        return;
+    for (i = 0; i < APP_FX_MAX; i++) {
+        app_fx *f = &APP_FX[i];
+        uint32_t t;
+        char txt[16];
+        int sx, sy, w;
+        if (!f->active || f->kind != APP_FX_NUMBER)
+            continue;
+        t = now - f->start;
+        if (t >= f->duration) {
+            f->active = 0;
+            continue;
+        }
+        sx = f->px - (int)APP_CAM_X;
+        sy = f->py - (int)APP_CAM_Y - 18 - (int)(t * 10 / f->duration);
+        snprintf(txt, sizeof(txt), "%d", f->amount);
+        w = ui_text_measure(u, txt);
+        ui_text(u, sx - w / 2, sy, txt, 47); /* PAL 41 yellow */
+    }
+}
+
+static uint32_t app_event_duration(int type)
+{
+    switch (type) {
+    case COMBAT_EV_ROUND:
+        return 400;
+    case COMBAT_EV_TURN:
+        return 250;
+    case COMBAT_EV_MOVE:
+        return 120;
+    case COMBAT_EV_ATTACK:
+        return 140;
+    case COMBAT_EV_CAST:
+        return 350;
+    case COMBAT_EV_HIT:
+        return 380;
+    case COMBAT_EV_MISS:
+        return 300;
+    case COMBAT_EV_FALL:
+        return 200;
+    case COMBAT_EV_END:
+        return 300;
+    default:
+        return 100;
+    }
+}
+
+static const char *combat_name(const gpl_combat *c, int32_t object)
+{
+    int i;
+    if (c)
+        for (i = 0; i < c->nactors; i++)
+            if (c->actors[i].object == object)
+                return c->actors[i].name;
+    return "?";
+}
+
+static void app_event_apply(gpl_combat *c, const combat_event *e, uint32_t now)
+{
+    if (!e)
+        return;
+    switch (e->type) {
+    case COMBAT_EV_CAST: {
+        char spell[40];
+        spin_name(APP_VIEW, e->spell, spell, sizeof(spell));
+        snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s casts %s!",
+                 combat_name(c, e->actor), spell);
+        app_fx_spawn(APP_FX_FLASH, e->actor, 0, now, 260);
+        fprintf(stderr, "dsun: fx cast %ld spell %d at %ums\n",
+                (long)e->actor, e->spell, now);
+        break;
+    }
+    case COMBAT_EV_HIT:
+        snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE),
+                 "%s takes %d damage.", combat_name(c, e->target), e->amount);
+        app_fx_spawn(APP_FX_FLASH, e->target, 0, now, 120);
+        app_fx_spawn(APP_FX_BLOOD, e->target, 0, now, 380);
+        app_fx_spawn(APP_FX_NUMBER, e->target, e->amount, now, 700);
+        fprintf(stderr, "dsun: fx hit %ld for %d at %ums\n", (long)e->target,
+                e->amount, now);
+        break;
+    case COMBAT_EV_MISS:
+        snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s misses %s.",
+                 combat_name(c, e->actor), combat_name(c, e->target));
+        break;
+    case COMBAT_EV_FALL: {
+        gpl_object *o =
+            APP_WORLD ? gpl_world_find_object(APP_WORLD, e->target) : NULL;
+        snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s falls.",
+                 combat_name(c, e->target));
+        if (o)
+            o->sprite = 0;
+        fprintf(stderr, "dsun: fx fall %ld\n", (long)e->target);
+        break;
+    }
+    case COMBAT_EV_END:
+        APP_EV_MESSAGE[0] = '\0';
+        gpl_combat_reap(c);
+        fprintf(stderr, "dsun: fx end %d\n", e->amount);
+        break;
+    default:
+        break;
+    }
+}
+
+/* Start playing the events of a freshly executed action. */
+static void app_events_start(gpl_combat *c, uint32_t now)
+{
+    APP_EV_BATTLE = c;
+    APP_EV_INDEX = 0;
+    APP_EV_NEXT = now;
+    APP_EV_MESSAGE[0] = '\0';
+}
+
+/* Advance the timeline; one beat is shown per duration, so a multi-target
+ * spell lands target by target. */
+static void app_events_pump(gpl_combat *c, uint32_t now)
+{
+    int n;
+    if (!c)
+        return;
+    if (c != APP_EV_BATTLE) {
+        APP_EV_BATTLE = c;
+        APP_EV_INDEX = 0;
+        APP_EV_NEXT = now;
+    }
+    n = gpl_combat_event_count(c);
+    while (APP_EV_INDEX < n && now >= APP_EV_NEXT) {
+        const combat_event *e = gpl_combat_event_at(c, APP_EV_INDEX);
+        app_event_apply(c, e, now);
+        APP_EV_INDEX++;
+        if (e)
+            APP_EV_NEXT = now + app_event_duration(e->type);
+    }
+}
+
+static int app_events_busy(const gpl_combat *c)
+{
+    int n;
+    if (!c)
+        return 0;
+    n = gpl_combat_event_count(c);
+    if (c != APP_EV_BATTLE)
+        return n > 0;
+    return APP_EV_INDEX < n ||
+           (APP_EV_INDEX > 0 && APP_NOW_MS < APP_EV_NEXT);
+}
+
 static void combat_panel_update(ui_combat *p, gpl_combat *c)
 {
     char l1[80], l2[80], l3[80];
@@ -1150,8 +1494,26 @@ static void combat_panel_update(ui_combat *p, gpl_combat *c)
         return;
     /* the card is the only combat window: show the latest log line too */
     n = gpl_combat_log_count(c);
-    ui_combat_set_message(p, n > 0 ? gpl_combat_log_line(c, n - 1) : NULL);
-    if (!gpl_combat_active(c)) {
+    if (app_events_busy(c) && APP_EV_MESSAGE[0]) {
+        /* the event currently being played, not the engine's finished log */
+        ui_combat_set_message(p, APP_EV_MESSAGE);
+    } else if (!gpl_combat_active(c) && app_events_busy(c)) {
+        /* the engine already decided the fight, but the last blows are
+         * still playing: show the blow, not the verdict */
+        int k = n - 1;
+        while (k > 0) {
+            const char *s = gpl_combat_log_line(c, k);
+            if (!strstr(s, "Victory!") &&
+                !strstr(s, "The party is defeated."))
+                break;
+            k--;
+        }
+        ui_combat_set_message(p,
+                              k >= 0 ? gpl_combat_log_line(c, k) : NULL);
+    } else
+        ui_combat_set_message(p,
+                              n > 0 ? gpl_combat_log_line(c, n - 1) : NULL);
+    if (!gpl_combat_active(c) && !app_events_busy(c)) {
         snprintf(l1, sizeof(l1), "%s",
                  gpl_combat_result_of(c) == COMBAT_VICTORY ? "VICTORY"
                                                            : "DEFEAT");
@@ -1162,7 +1524,12 @@ static void combat_panel_update(ui_combat *p, gpl_combat *c)
     }
     a = gpl_combat_current(c);
     if (!a) {
-        ui_combat_set(p, "COMBAT", "", "");
+        /* the rules are done but the action timeline is still playing the
+         * last blows: keep the fight card instead of announcing the result */
+        snprintf(l1, sizeof(l1), "Round %d", gpl_combat_round(c));
+        snprintf(l2, sizeof(l2), "%s", "");
+        snprintf(l3, sizeof(l3), "%s", "");
+        ui_combat_set(p, l1, l2, l3);
         return;
     }
     snprintf(l1, sizeof(l1), "Round %d - %s (%s)", gpl_combat_round(c),
@@ -1181,16 +1548,31 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
     const char *notice = NULL;
     if (!c || !panel || !panel->open || !in)
         return;
+    app_events_pump(c, APP_NOW_MS);
     if (!gpl_combat_active(c)) {
+        /* play the last blow out before accepting the continue key */
+        if (app_events_busy(c)) {
+            print_combat_log(c, seen);
+            combat_panel_update(panel, c);
+            return;
+        }
         print_combat_log(c, seen);
         combat_panel_update(panel, c);
         if (in->buttons & (ENGINE_BTN_CONFIRM | ENGINE_BTN_CANCEL)) {
+            gpl_combat_reap(c);
             ui_combat_close(u, panel);
             dsun_context_leave(ctx);
             *battlep = NULL;
             /* the party regroups around the leader after the fight */
             gpl_world_party_gather(c->world);
+            app_fx_reset();
         }
+        return;
+    }
+    /* one visible action at a time: the timeline owns the current turn */
+    if (app_events_busy(c)) {
+        print_combat_log(c, seen);
+        combat_panel_update(panel, c);
         return;
     }
     if (in->buttons & ENGINE_BTN_UP)
@@ -1201,17 +1583,25 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
         dx--;
     if (in->buttons & ENGINE_BTN_RIGHT)
         dx++;
-    if ((dx || dy) && gpl_combat_is_party_turn(c))
-        gpl_combat_move_step(c, dx, dy);
-    if ((in->buttons & ENGINE_BTN_CONFIRM) && gpl_combat_is_party_turn(c)) {
-        if (!gpl_combat_attack_nearest(c)) {
+    if ((dx || dy) && gpl_combat_is_party_turn(c)) {
+        gpl_combat_events_clear(c);
+        if (gpl_combat_move_step(c, dx, dy))
+            app_events_start(c, APP_NOW_MS);
+    } else if ((in->buttons & ENGINE_BTN_CONFIRM) &&
+               gpl_combat_is_party_turn(c)) {
+        gpl_combat_events_clear(c);
+        if (gpl_combat_attack_nearest(c))
+            app_events_start(c, APP_NOW_MS);
+        else {
             notice = "No adjacent enemy.";
             fprintf(stderr, "dsun: combat: %s\n", notice);
         }
-    }
-    if ((in->buttons & ENGINE_BTN_CANCEL) && gpl_combat_is_party_turn(c)) {
+    } else if ((in->buttons & ENGINE_BTN_CANCEL) &&
+               gpl_combat_is_party_turn(c)) {
+        gpl_combat_events_clear(c);
         gpl_combat_end_turn(c);
         gpl_combat_run_enemies(c);
+        app_events_start(c, APP_NOW_MS);
     }
     print_combat_log(c, seen);
     combat_panel_update(panel, c);
@@ -2204,6 +2594,7 @@ int main(int argc, char **argv)
         if (battle) {
             while (gpl_combat_active(battle))
                 gpl_combat_auto_turn(battle);
+            gpl_combat_reap(battle);
             print_combat_log(battle, &combat_log_seen);
             fprintf(stderr, "dsun: combat result: %s after %d rounds\n",
                     gpl_combat_result_of(battle) == COMBAT_VICTORY
@@ -2218,6 +2609,7 @@ int main(int argc, char **argv)
         engine_input input;
         plat->input_poll(plat, &input);
         APP_NOW_MS = plat->ticks_ms(plat);
+        APP_VIEW = view;
         palette_cycle_advance(plat, APP_NOW_MS);
         /* the scripted fight holds the headless loop until it completes
          * (the null backend quits after a few frames otherwise) */
@@ -2241,14 +2633,22 @@ int main(int argc, char **argv)
                 if (!APP_CAM_PAN.active) {
                     APP_BOUT_PHASE = APP_BOUT_FIGHT;
                     APP_BOUT_LAST_TURN = APP_NOW_MS - 400;
+                    /* begin() already queued the opening round/turn beat */
+                    app_events_start(battle, APP_NOW_MS);
                 }
             } else if (APP_BOUT_PHASE == APP_BOUT_FIGHT) {
+                app_events_pump(battle, APP_NOW_MS);
                 if (gpl_combat_active(battle)) {
-                    if (APP_NOW_MS - APP_BOUT_LAST_TURN >= 350) {
+                    if (!app_events_busy(battle) &&
+                        APP_NOW_MS - APP_BOUT_LAST_TURN >= 350) {
+                        /* one engine action per timeline, so the fight is
+                         * played back beat by beat */
+                        gpl_combat_events_clear(battle);
                         gpl_combat_auto_turn(battle);
+                        app_events_start(battle, APP_NOW_MS);
                         APP_BOUT_LAST_TURN = APP_NOW_MS;
                     }
-                } else {
+                } else if (!app_events_busy(battle)) {
                     APP_BOUT_PHASE = APP_BOUT_RESULT;
                     APP_BOUT_SINCE = APP_NOW_MS;
                 }
@@ -2283,6 +2683,7 @@ int main(int argc, char **argv)
                             APP_BOUT_NACTORS);
                     APP_BOUT_NACTORS = 0;
                     gpl_world_party_gather(world);
+                    app_fx_reset();
                     APP_BOUT_PHASE = APP_BOUT_NONE;
                     APP_BOUT_AUTO = 0;
                     arena_intro_done = 0;
@@ -2584,6 +2985,7 @@ int main(int argc, char **argv)
                 if (world)
                     region_view_render_objects(view, world, pan_frame, pw, ph,
                                                vx, vy);
+                app_fx_render_world(pan_frame, pw, ph, vx, vy, APP_NOW_MS);
                 for (py = 0; py < FRAME_H; py++)
                     memcpy(frame + py * FRAME_W,
                            pan_frame + (py + oy) * pw + ox, FRAME_W);
@@ -2592,9 +2994,14 @@ int main(int argc, char **argv)
                 if (world) /* actors and NPCs over the region */
                     region_view_render_objects(view, world, frame, FRAME_W,
                                                FRAME_H, vx, vy);
+                app_fx_render_world(frame, FRAME_W, FRAME_H, vx, vy,
+                                    APP_NOW_MS);
             }
         } else
             frame_pattern(frame, FRAME_W);
+        /* hit and cast effects have already drawn into the frame with the
+         * region; the floating damage labels are screen-space text */
+        app_fx_render_numbers(&ui_ctx, APP_NOW_MS);
         /* the speaker's portrait: a script's `showpic <id>` names GPLDATA
          * PORT <id> — 32x32, stored top-down. Decode it once per id and hand
          * it to the picture panel, which draws it inside the frame. */

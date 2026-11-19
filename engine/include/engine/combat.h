@@ -16,12 +16,40 @@
 #define COMBAT_MAX_LOG 32
 #define COMBAT_LOG_LEN 96
 #define COMBAT_MOVE_ALLOWANCE 3
+#define COMBAT_MAX_EVENTS 64
 
 typedef enum {
     COMBAT_ONGOING = 0,
     COMBAT_VICTORY,
     COMBAT_DEFEAT
 } combat_result;
+
+/* Presentation events of the last actions the engine performed. The engine
+ * applies rules instantly (deterministic), but records what visibly happened
+ * so a caller can pace the action out: cast/attack wind-up, per-target hits,
+ * deaths. A caller clears the queue before asking for a new action, then
+ * plays the events back over time. */
+typedef enum {
+    COMBAT_EV_NONE = 0,
+    COMBAT_EV_TURN,   /* actor's turn begins */
+    COMBAT_EV_ROUND,  /* a new round was rolled */
+    COMBAT_EV_MOVE,   /* actor stepped to (x,y) */
+    COMBAT_EV_ATTACK, /* actor swings at target */
+    COMBAT_EV_CAST,   /* actor casts `spell`; target may be 0 for area */
+    COMBAT_EV_HIT,    /* target took `amount` damage */
+    COMBAT_EV_MISS,   /* actor's attack missed target */
+    COMBAT_EV_FALL,   /* target died (its sprite stays until reaped) */
+    COMBAT_EV_END     /* fight ended; amount is the combat_result */
+} combat_event_type;
+
+typedef struct combat_event {
+    int type;
+    int32_t actor;  /* acting object */
+    int32_t target; /* affected object */
+    int amount;     /* damage, or the combat_result for COMBAT_EV_END */
+    int spell;      /* spell id for COMBAT_EV_CAST */
+    int x, y;       /* destination tile for COMBAT_EV_MOVE */
+} combat_event;
 
 typedef struct combatant {
     int32_t object; /* world object handle */
@@ -52,6 +80,8 @@ typedef struct gpl_combat {
     uint32_t rng;
     char log[COMBAT_MAX_LOG][COMBAT_LOG_LEN];
     int nlog;
+    combat_event events[COMBAT_MAX_EVENTS];
+    int nevents;
 } gpl_combat;
 
 gpl_combat *gpl_combat_create(engine_arena *arena, gpl_world *world);
@@ -92,5 +122,18 @@ void gpl_combat_auto_turn(gpl_combat *c);
 int gpl_combat_log_count(const gpl_combat *c);
 const char *gpl_combat_log_line(const gpl_combat *c, int i);
 int gpl_combat_actor_hp(const gpl_combat *c, int32_t object);
+
+/* Presentation event queue (see combat_event). The queue holds every event
+ * since the last gpl_combat_events_clear; the caller clears it once it has
+ * played everything back, before asking for the next action. */
+int gpl_combat_event_count(const gpl_combat *c);
+const combat_event *gpl_combat_event_at(const gpl_combat *c, int i);
+void gpl_combat_events_clear(gpl_combat *c);
+
+/* Hide the sprites of fallen combatants. Deaths no longer clear the sprite in
+ * apply_damage: the event playback can show the hit and the fall while the
+ * body is still on the map, then reap it. Call after the last event played
+ * (and after a headless auto fight) so corpses do not linger. */
+void gpl_combat_reap(gpl_combat *c);
 
 #endif

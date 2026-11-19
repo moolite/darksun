@@ -41,6 +41,16 @@ int res_bitmap_decode(gff_file *f, const gff_chunk *c, res_bitmap *out);
 int res_bitmap_decode_ex(gff_file *f, const gff_chunk *c, res_bitmap *out,
                          int bottom_up);
 
+/* Frames in a bitmap container (0 when the chunk is not one). The containers
+ * really are animations: RESOURCE.GFF BMP 5014 (the combat blood splat) has
+ * five frames, 13007 has 23. */
+int res_bitmap_frame_count(gff_file *f, const gff_chunk *c);
+
+/* Decode one frame of a bitmap container. Same result and row order as
+ * res_bitmap_decode_ex; `frame` 0 is the still all older callers use. */
+int res_bitmap_decode_frame(gff_file *f, const gff_chunk *c, int frame,
+                            res_bitmap *out, int bottom_up);
+
 /* DS1 portraits: GPLDATA.GFF `PORT` chunks, 32x32, top-down like the other
  * DS1-RLE bitmaps. A script's `showpic <id>` names `PORT <id>` directly — the
  * arena intro asks for 118 and 119 and those chunks are the speakers' faces.

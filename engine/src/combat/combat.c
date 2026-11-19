@@ -63,6 +63,22 @@ static void logf(gpl_combat *c, const char *fmt, ...)
     c->nlog++;
 }
 
+static void event_push(gpl_combat *c, int type, int32_t actor, int32_t target,
+                       int amount, int spell, int x, int y)
+{
+    combat_event *e;
+    if (!c || c->nevents >= COMBAT_MAX_EVENTS)
+        return;
+    e = &c->events[c->nevents++];
+    e->type = type;
+    e->actor = actor;
+    e->target = target;
+    e->amount = amount;
+    e->spell = spell;
+    e->x = x;
+    e->y = y;
+}
+
 static int is_adjacent(gpl_combat *c, const combatant *a, const combatant *b)
 {
     gpl_object *oa = gpl_world_find_object(c->world, a->object);
@@ -110,10 +126,12 @@ static void check_result(gpl_combat *c)
         c->result = COMBAT_VICTORY;
         c->current = -1;
         logf(c, "Victory! The arena falls silent.");
+        event_push(c, COMBAT_EV_END, -1, 0, COMBAT_VICTORY, 0, 0, 0);
     } else if (side_alive(c, 0) == 0) {
         c->result = COMBAT_DEFEAT;
         c->current = -1;
         logf(c, "The party is defeated.");
+        event_push(c, COMBAT_EV_END, -1, 0, COMBAT_DEFEAT, 0, 0, 0);
     }
 }
 
@@ -144,11 +162,15 @@ static void roll_initiative(gpl_combat *c)
            !c->actors[c->order[c->turn_pos]].alive)
         c->turn_pos++;
     c->current = c->turn_pos < c->nactors ? c->order[c->turn_pos] : -1;
+    if (c->current >= 0)
+        event_push(c, COMBAT_EV_TURN, c->actors[c->current].object, 0, 0, 0, 0,
+                   0);
 }
 
 static void new_round(gpl_combat *c)
 {
     c->round++;
+    event_push(c, COMBAT_EV_ROUND, -1, 0, c->round, 0, 0, 0);
     roll_initiative(c);
     logf(c, "Round %d.", c->round);
     if (c->current >= 0) {
@@ -171,6 +193,7 @@ void gpl_combat_end_turn(gpl_combat *c)
     c->current = c->order[c->turn_pos];
     c->actors[c->current].moved = 0;
     c->actors[c->current].attacked = 0;
+    event_push(c, COMBAT_EV_TURN, c->actors[c->current].object, 0, 0, 0, 0, 0);
 }
 
 static int move_step(gpl_combat *c, combatant *a, int dx, int dy)
@@ -191,6 +214,7 @@ static int move_step(gpl_combat *c, combatant *a, int dx, int dy)
     if (!gpl_world_move_step(c->world, a->object, dx, dy))
         return 0;
     a->moved++;
+    event_push(c, COMBAT_EV_MOVE, a->object, 0, 0, 0, nx, ny);
     return 1;
 }
 
@@ -213,9 +237,9 @@ int gpl_combat_move_step(gpl_combat *c, int dx, int dy)
     return move_step(c, a, dx, dy);
 }
 
-static void apply_damage(gpl_combat *c, combatant *target, int damage)
+static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
+                         int damage)
 {
-    gpl_object *o;
     gpl_party_member *m;
     if (damage < 1)
         damage = 1;
@@ -227,13 +251,14 @@ static void apply_damage(gpl_combat *c, combatant *target, int damage)
         if (m)
             m->hp = target->hp;
     }
+    event_push(c, COMBAT_EV_HIT, source ? source->object : 0, target->object,
+               damage, 0, 0, 0);
     if (target->hp > 0)
         return;
     target->alive = 0;
-    o = gpl_world_find_object(c->world, target->object);
-    if (o)
-        o->sprite = 0; /* remove the corpse from the map */
     logf(c, "%s falls.", target->name);
+    event_push(c, COMBAT_EV_FALL, source ? source->object : 0, target->object,
+               damage, 0, 0, 0);
     check_result(c);
 }
 
@@ -262,14 +287,16 @@ int gpl_combat_attack(gpl_combat *c, int32_t target)
     if (!is_adjacent(c, a, b))
         return 0;
     a->attacked = 1;
+    event_push(c, COMBAT_EV_ATTACK, a->object, b->object, 0, 0, 0, 0);
     hit = roll_attack(c, a, b);
     if (!hit) {
         logf(c, "%s misses %s.", a->name, b->name);
+        event_push(c, COMBAT_EV_MISS, a->object, b->object, 0, 0, 0, 0);
         return 1;
     }
     damage = roll_damage(c, a);
     logf(c, "%s hits %s for %d.", a->name, b->name, damage);
-    apply_damage(c, b, damage);
+    apply_damage(c, a, b, damage);
     return 1;
 }
 
@@ -390,6 +417,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         return 0;
     a->attacked = 1;
     logf(c, "%s casts %s!", a->name, s->name);
+    event_push(c, COMBAT_EV_CAST, a->object, single ? single->object : 0, 0,
+               spell_id, 0, 0);
     for (i = 0; i < c->nactors; i++) {
         combatant *t = &c->actors[i];
         int dmg, n, k;
@@ -406,7 +435,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         if (dmg < 1)
             dmg = 1;
         logf(c, "%s takes %d damage.", t->name, dmg);
-        apply_damage(c, t, dmg);
+        apply_damage(c, a, t, dmg);
         hits++;
         if (c->result != COMBAT_ONGOING)
             break;
@@ -518,6 +547,7 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         return -1;
     c->nactors = 0;
     c->nlog = 0;
+    c->nevents = 0;
     c->round = 1;
     c->result = COMBAT_ONGOING;
     c->current = -1;
@@ -639,4 +669,37 @@ int gpl_combat_actor_hp(const gpl_combat *c, int32_t object)
         if (c->actors[i].object == object)
             return c->actors[i].hp;
     return -1;
+}
+
+int gpl_combat_event_count(const gpl_combat *c)
+{
+    return c ? c->nevents : 0;
+}
+
+const combat_event *gpl_combat_event_at(const gpl_combat *c, int i)
+{
+    if (!c || i < 0 || i >= c->nevents)
+        return NULL;
+    return &c->events[i];
+}
+
+void gpl_combat_events_clear(gpl_combat *c)
+{
+    if (c)
+        c->nevents = 0;
+}
+
+void gpl_combat_reap(gpl_combat *c)
+{
+    int i;
+    if (!c)
+        return;
+    for (i = 0; i < c->nactors; i++) {
+        gpl_object *o;
+        if (c->actors[i].alive)
+            continue;
+        o = gpl_world_find_object(c->world, c->actors[i].object);
+        if (o)
+            o->sprite = 0;
+    }
 }

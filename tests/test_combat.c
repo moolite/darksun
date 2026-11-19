@@ -113,34 +113,73 @@ int main(void)
         assert(foe->x == 10);
     }
 
-    /* a caster's AI casts its offensive spell instead of meleeing */
+    /* a caster's AI casts its offensive spell instead of meleeing; the
+     * engine also records the presentation events the app paces out */
     {
         gpl_world *w4 = gpl_world_create(a, 16, 16);
         gpl_combat *c4;
         gpl_party_member *caster;
+        gpl_object *foe0;
         int32_t p1[1], f2[2];
         int found = 0;
+        int cast_batches = 0, hits_after_cast = 0, total_falls = 0;
         assert(w4);
         caster = member(w4, -32110, 40, 12, 14, 14);
         caster->level = 9;
         caster->spells[0] = 28; /* FIREBALL */
         caster->nspells = 1;
         assert(gpl_world_add_object(w4, -32110, 3, 5, 0));
-        assert(gpl_world_add_object(w4, -2034, 9, 5, 0));
-        assert(gpl_world_add_object(w4, -2033, 9, 7, 0));
+        foe0 = gpl_world_add_object(w4, -2034, 9, 5, 0);
+        assert(foe0);
+        foe0->sprite = 269;
+        {
+            gpl_object *foe1 = gpl_world_add_object(w4, -2033, 9, 7, 0);
+            assert(foe1);
+            foe1->sprite = 269;
+        }
         p1[0] = -32110;
         f2[0] = -2034;
         f2[1] = -2033;
         c4 = gpl_combat_create(a, w4);
         assert(c4);
         assert(gpl_combat_begin(c4, p1, 1, f2, 2) == 1);
-        for (i = 0; i < 100 && gpl_combat_active(c4); i++)
+        for (i = 0; i < 100 && gpl_combat_active(c4); i++) {
+            int j, n, cast = 0, hits = 0;
+            gpl_combat_events_clear(c4);
             gpl_combat_auto_turn(c4);
+            n = gpl_combat_event_count(c4);
+            for (j = 0; j < n; j++) {
+                const combat_event *e = gpl_combat_event_at(c4, j);
+                assert(e);
+                if (e->type == COMBAT_EV_CAST) {
+                    cast = 1;
+                    assert(e->spell == 28);
+                } else if (cast && e->type == COMBAT_EV_HIT) {
+                    assert(e->amount > 0);
+                    hits++;
+                }
+                if (e->type == COMBAT_EV_FALL)
+                    total_falls++;
+            }
+            if (cast) {
+                cast_batches++;
+                hits_after_cast += hits;
+            }
+        }
         for (i = 0; i < gpl_combat_log_count(c4); i++)
             if (strstr(gpl_combat_log_line(c4, i), "casts FIREBALL!"))
                 found = 1;
         assert(found);
+        assert(cast_batches >= 1);
+        assert(hits_after_cast >= 2); /* the area spell hit every foe */
+        assert(total_falls >= 2);
         assert(gpl_combat_result_of(c4) == COMBAT_VICTORY);
+        /* death is deferred: the app plays the fall event first, then reaps */
+        assert(foe0->sprite == 269);
+        gpl_combat_reap(c4);
+        assert(foe0->sprite == 0);
+        assert(gpl_combat_event_at(c4, -1) == NULL);
+        assert(gpl_combat_event_at(c4, gpl_combat_event_count(c4)) == NULL);
     }
 
     /* hp is reported and updated by damage */

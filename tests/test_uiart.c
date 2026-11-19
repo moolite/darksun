@@ -95,6 +95,23 @@ int main(void)
         assert(frame[0] == 0);
     }
 
+    /* the combat hit art is a real animation: BMP 5014 has five blood-splat
+     * frames, growing from the point of impact; the frame decoder reaches
+     * every one, not just frame 0 */
+    {
+        const gff_chunk *chunk = gff_find(res, "BMP ", 5014);
+        res_bitmap fr;
+        assert(chunk);
+        assert(res_bitmap_frame_count(res, chunk) == 5);
+        assert(res_bitmap_decode_frame(res, chunk, 4, &fr, 0) == 0);
+        assert(fr.w == 38 && fr.h == 31 && fr.px);
+        assert(res_bitmap_decode_frame(res, chunk, 5, &fr, 0) != 0);
+        assert(res_bitmap_decode_frame(res, chunk, -1, &fr, 0) != 0);
+        sp = uiart_get(&art, UIART_BMP, 5014);
+        assert(sp && sp->ok && sp->frames == 5);
+        printf("test_uiart: hit art BMP 5014 frame 4 = %dx%d\n", fr.w, fr.h);
+    }
+
     engine_arena_destroy(arena);
     printf("test_uiart: ok\n");
     return 0;
