@@ -4,6 +4,53 @@
 #include <assert.h>
 #include <stdio.h>
 
+static int test_tile_distance(const gpl_object *a, const gpl_object *b)
+{
+    int dx = a->x - b->x, dy = a->y - b->y;
+    if (dx < 0)
+        dx = -dx;
+    if (dy < 0)
+        dy = -dy;
+    return dx + dy;
+}
+
+/* Living party members must never share a tile. */
+static int test_party_distinct(gpl_world *w)
+{
+    int i, j;
+    for (i = 0; i < w->nparty; i++) {
+        gpl_party_member *a = &w->party[i];
+        gpl_object *oa;
+        if (a->hp <= 0)
+            continue;
+        oa = gpl_world_find_object(w, a->object);
+        if (!oa)
+            continue;
+        for (j = i + 1; j < w->nparty; j++) {
+            gpl_party_member *b = &w->party[j];
+            gpl_object *ob;
+            if (b->hp <= 0)
+                continue;
+            ob = gpl_world_find_object(w, b->object);
+            if (ob && oa->x == ob->x && oa->y == ob->y)
+                return 0;
+        }
+    }
+    return 1;
+}
+
+static int test_trail_index(const gpl_world *w, const gpl_object *o)
+{
+    int k;
+    for (k = 0; k < w->trail_n; k++) {
+        int idx = (w->trail_head - k + GPL_WORLD_TRAIL_MAX * 2) %
+                  GPL_WORLD_TRAIL_MAX;
+        if (w->trail_x[idx] == o->x && w->trail_y[idx] == o->y)
+            return k;
+    }
+    return -1;
+}
+
 int main(void)
 {
     engine_arena *a = engine_arena_create(4 * 1024 * 1024);
@@ -244,14 +291,13 @@ int main(void)
         assert(gpl_world_combat_place(NULL) == -1);
     }
 
-    /* --- the party walks as separate icons ---
-     * combat_place only creates missing member objects (no repositioning);
-     * gather spreads them around the leader, and moving the leader slides
-     * the living followers into the vacated chain tiles. */
+    /* --- party following: trail, bands, unique tiles, dynamic leader ---
+     * The leader moves immediately; followers are dragged on the follow
+     * tick, path-follow the leader's trail and never share a tile. */
     {
         gpl_world *w5 = gpl_world_create(a, 16, 16);
-        gpl_object *o, *o2, *mo;
-        int ex, ey;
+        gpl_object *mo, *o1, *o2;
+        int i, t;
         assert(w5);
         assert(gpl_world_add_party(w5, -32000, 0, 0, 10));
         assert(gpl_world_add_party(w5, -32001, 0, 0, 10));
@@ -259,23 +305,68 @@ int main(void)
         assert(gpl_world_set_main(w5, -32000) != NULL);
         mo = gpl_world_add_object(w5, -32000, 7, 7, 0);
         assert(mo != NULL);
-        /* creation happens at the leader's tile, without moving anyone */
+        /* creation only: no repositioning at combat start */
         assert(gpl_world_combat_place(w5) == 2);
-        o = gpl_world_find_object(w5, -32001);
-        assert(o && o->x == 7 && o->y == 7 && o->sprite == 32001);
-        assert(gpl_world_combat_place(w5) == 0); /* idempotent */
         gpl_world_party_gather(w5);
-        assert(o->x != 7 || o->y != 7);
-        assert(o->x >= 4 && o->x <= 10 && o->y >= 4 && o->y <= 10);
-        ex = o->x;
-        ey = o->y;
-        o2 = gpl_world_find_object(w5, -32002);
-        assert(o2 && (o2->x != ex || o2->y != ey));
-        /* the leader steps south; followers slide into the chain tiles */
-        assert(gpl_world_move_party(w5, -32000, 0, 1) == 1);
-        assert(mo->x == 7 && mo->y == 8);
-        assert(o->x == 7 && o->y == 7);
-        assert(o2->x == ex && o2->y == ey);
+        assert(w5->follow_leader == -32000);
+        assert(w5->trail_n == 1 && w5->nfollowers == 2);
+        assert(w5->trail_x[w5->trail_head] == 7);
+        assert(w5->trail_y[w5->trail_head] == 7);
+        o1 = gpl_world_find_object(w5, w5->followers[0]);
+        o2 = gpl_world_find_object(w5, w5->followers[1]);
+        assert(o1 && o2 && o1 != o2);
+        assert(test_party_distinct(w5));
+
+        /* walk south: the leader is immediate, followers lag on the tick */
+        for (i = 0; i < 6; i++) {
+            assert(gpl_world_move_party(w5, -32000, 0, 1) == 1);
+            for (t = 0; t < 6; t++)
+                gpl_world_party_step(w5);
+            assert(test_party_distinct(w5));
+        }
+        assert(mo->x == 7 && mo->y == 13);
+        assert(w5->trail_n >= 2);
+        /* each ranked follower is on the trail inside its path band, or
+         * off-trail but no farther than its max (Chebyshev/Manhattan) */
+        for (i = 0; i < w5->nfollowers; i++) {
+            gpl_object *fo = gpl_world_find_object(w5, w5->followers[i]);
+            int k = test_trail_index(w5, fo);
+            int lo = i == 0 ? 1 : 2;
+            int hi = i == 0 ? 3 : 5;
+            assert(fo);
+            assert(!(fo->x == mo->x && fo->y == mo->y));
+            if (k >= 0)
+                assert(k >= lo && k <= hi);
+            else
+                assert(test_tile_distance(fo, mo) <= hi);
+        }
+
+        /* reversal: the leader walks back onto a follower's tile; the
+         * follow ticks must separate them again */
+        assert(gpl_world_move_party(w5, -32000, 0, -1) == 1);
+        for (t = 0; t < 12; t++)
+            gpl_world_party_step(w5);
+        assert(test_party_distinct(w5));
+
+        /* the leader is dynamic: switching the main member rebuilds the
+         * trail and reranks the followers (the old leader becomes one) */
+        assert(gpl_world_set_main(w5, -32001) != NULL);
+        for (t = 0; t < 4; t++)
+            gpl_world_party_step(w5);
+        assert(w5->follow_leader == -32001);
+        assert(w5->nfollowers == 2);
+        for (i = 0; i < w5->nfollowers; i++)
+            assert(w5->followers[i] != -32001);
+        /* the old leader is now one of the followers */
+        for (i = 0; i < w5->nfollowers; i++)
+            if (w5->followers[i] == -32000)
+                break;
+        assert(i < w5->nfollowers);
+        assert(gpl_world_move_party(w5, -32001, 0, 1) == 1);
+        for (t = 0; t < 12; t++)
+            gpl_world_party_step(w5);
+        assert(test_party_distinct(w5));
+        assert(w5->follow_leader == -32001);
     }
 
     /* --- scene actions: place creates, spawn carries a sprite, clone, and

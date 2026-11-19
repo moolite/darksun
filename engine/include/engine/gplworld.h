@@ -14,6 +14,7 @@
 
 #define GPL_WORLD_MAX_OBJECTS 1024
 #define GPL_WORLD_MAX_PARTY 16
+#define GPL_WORLD_TRAIL_MAX 32
 #define GPL_WORLD_MAX_INV 128
 #define GPL_WORLD_MAX_CHUNK_FLAGS 256
 
@@ -102,6 +103,19 @@ typedef struct gpl_world {
     long last_picture;
     int picture_visible;
     int last_apply;
+
+    /* Party following. The leader is whichever member carries the main
+     * flag; the trail is the leader's recent path (index 0 = current tile)
+     * and the follower list holds the living non-leaders ranked P1..P3.
+     * Both are rebuilt when the main member changes, so the leader can be
+     * switched at runtime. */
+    int32_t follow_leader;
+    int32_t trail_x[GPL_WORLD_TRAIL_MAX];
+    int32_t trail_y[GPL_WORLD_TRAIL_MAX];
+    int trail_head;
+    int trail_n;
+    int32_t followers[GPL_WORLD_MAX_PARTY];
+    int nfollowers;
 } gpl_world;
 
 typedef struct gpl_campaign_state {
@@ -156,9 +170,21 @@ int gpl_world_combat_place(gpl_world *w);
  * fight), restoring their icons; dead members stay hidden where they fell. */
 void gpl_world_party_gather(gpl_world *w);
 
-/* Move the leader one step and slide the living followers into the tiles
- * the party chain just vacated. Returns 1 when the leader moved. */
+/* Move the leader one step and push the new tile onto the follow trail.
+ * Followers do not move here: gpl_world_party_step drags them with inertia
+ * on the world tick. Returns 1 when the leader moved. */
 int gpl_world_move_party(gpl_world *w, int32_t leader, int dx, int dy);
+
+/* Rebuild the follow state around the current main member: trail = its tile,
+ * follower roles ranked by distance (P1 closest .. P3 farthest). Called by
+ * gpl_world_party_gather and automatically when the main member changes. */
+void gpl_world_party_trail_reset(gpl_world *w);
+
+/* One follow tick: each living follower (P1..P3) may advance one tile
+ * toward its distance band, path-following the leader's trail and never
+ * sharing a tile with the leader or another living member. Returns the
+ * number of followers that moved. */
+int gpl_world_party_step(gpl_world *w);
 long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item);
 uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
 /* Advance movement orders by one tile; returns the number of objects that

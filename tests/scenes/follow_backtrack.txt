@@ -1,0 +1,8 @@
+# walk away and back: the leader steps onto follower tiles, so the follow
+# tick must keep every living member on a distinct tile
+CONFIRM 500
+NONE 10
+DOWN 10
+NONE 60
+UP 6
+NONE 80

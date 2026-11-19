@@ -191,6 +191,12 @@ add_test(NAME fight_scene
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_fight_scene.sh
                  $<TARGET_FILE:dsun>)
 
+# the party follows the leader on the tick and never shares a tile
+add_test(NAME follow_scene
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_follow_scene.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/follow_backtrack.txt)
+
 # the scripted fight: the gladiator sequence runs through the GPL scripts
 # (mobilization fields, inlos-armed wrapper, award names)
 add_test(NAME scriptfight_scene

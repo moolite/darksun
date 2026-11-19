@@ -239,11 +239,167 @@ static int32_t party_sprite(const gpl_party_member *m)
     return m->object < 0 ? -m->object : m->object;
 }
 
+/* --- party following --------------------------------------------------- */
+
+/* Path-distance bands for the ranked followers (P1 closest, then P2, P3):
+ * the follower may sit between min and max leader steps behind and drifts
+ * toward the resting distance. The roles are assigned from the current main
+ * member, never from a fixed handle/slot. */
+static const int FOLLOW_MIN[3] = {1, 2, 3};
+static const int FOLLOW_REST[3] = {2, 4, 6};
+static const int FOLLOW_MAX[3] = {3, 5, 7};
+
+static void trail_push(gpl_world *w, int x, int y)
+{
+    int head;
+    if (!w)
+        return;
+    if (w->trail_n == 0) {
+        w->trail_head = 0;
+        w->trail_x[0] = x;
+        w->trail_y[0] = y;
+        w->trail_n = 1;
+        return;
+    }
+    if (w->trail_x[w->trail_head] == x && w->trail_y[w->trail_head] == y)
+        return;
+    head = (w->trail_head + 1) % GPL_WORLD_TRAIL_MAX;
+    w->trail_head = head;
+    w->trail_x[head] = x;
+    w->trail_y[head] = y;
+    if (w->trail_n < GPL_WORLD_TRAIL_MAX)
+        w->trail_n++;
+}
+
+static int trail_get(const gpl_world *w, int k, int *x, int *y)
+{
+    int idx;
+    if (!w || k < 0 || k >= w->trail_n)
+        return 0;
+    idx = (w->trail_head - k + GPL_WORLD_TRAIL_MAX * 2) % GPL_WORLD_TRAIL_MAX;
+    *x = w->trail_x[idx];
+    *y = w->trail_y[idx];
+    return 1;
+}
+
+static int trail_index_of(const gpl_world *w, int x, int y)
+{
+    int k, tx, ty;
+    for (k = 0; k < w->trail_n; k++)
+        if (trail_get(w, k, &tx, &ty) && tx == x && ty == y)
+            return k;
+    return -1;
+}
+
+static int tile_distance(int x0, int y0, int x1, int y1)
+{
+    int dx = x0 - x1, dy = y0 - y1;
+    if (dx < 0)
+        dx = -dx;
+    if (dy < 0)
+        dy = -dy;
+    return dx + dy;
+}
+
+/* Rank the living non-leaders relative to the current main member. On the
+ * trail, the path index is the key, so P1 is the closest to the leader and
+ * P3 the farthest and the chain order always matches the labels; off-trail
+ * members rank by their tile distance (deterministic tie-break by handle).
+ * Re-ranked every follow tick so the labels cannot invert after a blocked
+ * step or a loop. */
+static void rank_followers(gpl_world *w)
+{
+    gpl_party_member *mainm = gpl_world_main(w);
+    gpl_object *maino;
+    int32_t order[GPL_WORLD_MAX_PARTY];
+    int dist[GPL_WORLD_MAX_PARTY];
+    int n = 0, i, j;
+    w->nfollowers = 0;
+    if (!mainm)
+        return;
+    maino = gpl_world_find_object(w, mainm->object);
+    if (!maino)
+        return;
+    for (i = 0; i < w->nparty; i++) {
+        gpl_party_member *m = &w->party[i];
+        gpl_object *o;
+        int k;
+        if (m == mainm || m->hp <= 0)
+            continue;
+        o = gpl_world_find_object(w, m->object);
+        if (!o)
+            continue;
+        k = trail_index_of(w, o->x, o->y);
+        order[n] = m->object;
+        dist[n] = k >= 0 ? k
+                         : 100 + tile_distance(o->x, o->y, maino->x,
+                                               maino->y);
+        n++;
+    }
+    for (i = 1; i < n; i++) {
+        int32_t key = order[i];
+        int kd = dist[i];
+        j = i - 1;
+        while (j >= 0 && (dist[j] > kd ||
+                          (dist[j] == kd && order[j] > key))) {
+            order[j + 1] = order[j];
+            dist[j + 1] = dist[j];
+            j--;
+        }
+        order[j + 1] = key;
+        dist[j + 1] = kd;
+    }
+    if (n > 3)
+        n = 3;
+    for (i = 0; i < n; i++)
+        w->followers[i] = order[i];
+    w->nfollowers = n;
+}
+
+void gpl_world_party_trail_reset(gpl_world *w)
+{
+    gpl_party_member *mainm;
+    gpl_object *maino;
+    if (!w)
+        return;
+    mainm = gpl_world_main(w);
+    w->trail_n = 0;
+    w->nfollowers = 0;
+    w->follow_leader = mainm ? mainm->object : 0;
+    if (!mainm)
+        return;
+    maino = gpl_world_find_object(w, mainm->object);
+    if (!maino)
+        return;
+    trail_push(w, maino->x, maino->y);
+    rank_followers(w);
+}
+
+/* Detect a leader switch or a leader moved outside move_party (a script
+ * order, a teleport): start a fresh trail at its tile and re-rank. */
+static gpl_party_member *ensure_follow_state(gpl_world *w)
+{
+    gpl_party_member *mainm;
+    gpl_object *maino;
+    if (!w)
+        return NULL;
+    mainm = gpl_world_main(w);
+    if (!mainm)
+        return NULL;
+    maino = gpl_world_find_object(w, mainm->object);
+    if (!maino)
+        return mainm;
+    if (w->follow_leader != mainm->object || w->trail_n <= 0 ||
+        w->trail_x[w->trail_head] != maino->x ||
+        w->trail_y[w->trail_head] != maino->y)
+        gpl_world_party_trail_reset(w);
+    return mainm;
+}
+
 /* Gather the living party around the leader: one member per free walkable
- * tile on rings 1..4, in party order, restoring each icon. Called at region
- * entry and after a fight; exploration then trails them with
- * gpl_world_move_party. Dead members stay where they are, hidden. The
- * placement is deterministic (a second call finds the same tiles). */
+ * tile on rings 1..4, restoring each icon. Called at region entry and after
+ * a fight; the follow trail is restarted from the leader's tile. Dead
+ * members stay where they are, hidden. Deterministic. */
 void gpl_world_party_gather(gpl_world *w)
 {
     gpl_party_member *mainm;
@@ -294,6 +450,7 @@ void gpl_world_party_gather(gpl_world *w)
             }
         }
     }
+    gpl_world_party_trail_reset(w);
 }
 
 /* Combat placement: give every party member a map object. Positions are not
@@ -326,47 +483,145 @@ int gpl_world_combat_place(gpl_world *w)
     return placed;
 }
 
-/* Exploration move for the leader: after the step, the living followers
- * slide into the tiles the chain just vacated (party order, leader first).
- * This is the original's walking party of separate icons; a non-leader move
- * (a script order or a combat step) never drags the group. */
+static int party_tile_taken(gpl_world *w, int x, int y, int32_t except)
+{
+    int i;
+    for (i = 0; i < w->nparty; i++) {
+        gpl_party_member *m = &w->party[i];
+        gpl_object *o;
+        if (m->object == except || m->hp <= 0)
+            continue;
+        o = gpl_world_find_object(w, m->object);
+        if (o && o->x == x && o->y == y)
+            return 1;
+    }
+    return 0;
+}
+
+static int follower_try_move(gpl_world *w, gpl_object *o, int x, int y)
+{
+    if (!o || !gpl_world_walkable(w, x, y))
+        return 0;
+    if (party_tile_taken(w, x, y, o->id))
+        return 0;
+    o->x = x;
+    o->y = y;
+    o->order = GPL_ORDER_NONE;
+    return 1;
+}
+
+static gpl_party_member *party_by_object(gpl_world *w, int32_t object)
+{
+    int i;
+    for (i = 0; i < w->nparty; i++)
+        if (w->party[i].object == object)
+            return &w->party[i];
+    return NULL;
+}
+
+static int step_follower(gpl_world *w, int32_t handle, int rank)
+{
+    gpl_party_member *m = party_by_object(w, handle);
+    gpl_party_member *mainm;
+    gpl_object *o, *maino;
+    int k, tx, ty, mn, rest, mx;
+
+    if (!m || m->hp <= 0 || rank < 0 || rank > 2)
+        return 0;
+    o = gpl_world_find_object(w, handle);
+    mainm = gpl_world_main(w);
+    maino = mainm ? gpl_world_find_object(w, mainm->object) : NULL;
+    if (!o || !maino)
+        return 0;
+    mn = FOLLOW_MIN[rank];
+    rest = FOLLOW_REST[rank];
+    mx = FOLLOW_MAX[rank];
+    k = trail_index_of(w, o->x, o->y);
+
+    if (k < 0) {
+        int dx, dy;
+        /* off the trail (gather, leader switch): close in only when the
+         * follower is outside its band; greedy x then y */
+        if (tile_distance(o->x, o->y, maino->x, maino->y) <= mx)
+            return 0;
+        dx = maino->x - o->x;
+        dy = maino->y - o->y;
+        if (dx && follower_try_move(w, o, o->x + (dx > 0 ? 1 : -1), o->y))
+            return 1;
+        if (dy && follower_try_move(w, o, o->x, o->y + (dy > 0 ? 1 : -1)))
+            return 1;
+        return 0;
+    }
+    if (k < mn) {
+        /* too close (includes a leader overrun, k=0): step back along the
+         * trail, else to any free adjacent tile if we share the leader's */
+        if (trail_get(w, k + 1, &tx, &ty) &&
+            follower_try_move(w, o, tx, ty))
+            return 1;
+        if (k == 0) {
+            static const int nx[8] = {0, 0, -1, 1, -1, 1, -1, 1};
+            static const int ny[8] = {-1, 1, 0, 0, -1, -1, 1, 1};
+            int i;
+            for (i = 0; i < 8; i++)
+                if (follower_try_move(w, o, o->x + nx[i], o->y + ny[i]))
+                    return 1;
+        }
+        return 0;
+    }
+    if (k > mx) {
+        /* too far behind: catch up one trail step */
+        if (trail_get(w, k - 1, &tx, &ty) &&
+            follower_try_move(w, o, tx, ty))
+            return 1;
+        return 0;
+    }
+    if (k == rest)
+        return 0;
+    if (k > rest) {
+        /* drift toward the resting distance */
+        if (trail_get(w, k - 1, &tx, &ty) &&
+            follower_try_move(w, o, tx, ty))
+            return 1;
+        return 0;
+    }
+    /* k < rest: drift farther back along the path */
+    if (trail_get(w, k + 1, &tx, &ty) &&
+        follower_try_move(w, o, tx, ty))
+        return 1;
+    return 0;
+}
+
+int gpl_world_party_step(gpl_world *w)
+{
+    int i, moved = 0;
+    if (!w || !ensure_follow_state(w))
+        return 0;
+    rank_followers(w);
+    for (i = 0; i < w->nfollowers; i++)
+        moved += step_follower(w, w->followers[i], i);
+    return moved;
+}
+
+/* Exploration move for the leader: the step is immediate, the new tile is
+ * pushed onto the trail, and the followers are dragged by
+ * gpl_world_party_step on the world tick (inertia). A non-leader move (a
+ * script order or a combat step) never touches the trail. */
 int gpl_world_move_party(gpl_world *w, int32_t leader, int dx, int dy)
 {
-    int32_t chain[GPL_WORLD_MAX_PARTY];
-    int xs[GPL_WORLD_MAX_PARTY], ys[GPL_WORLD_MAX_PARTY];
-    int n = 0, i;
     gpl_party_member *mainm;
+    gpl_object *o;
     if (!w)
         return 0;
     mainm = gpl_world_main(w);
     if (!mainm || mainm->object != leader)
         return gpl_world_move_step(w, leader, dx, dy);
-    chain[n++] = leader;
-    for (i = 0; i < w->nparty; i++) {
-        gpl_party_member *m = &w->party[i];
-        if (m == mainm || m->hp <= 0)
-            continue;
-        chain[n++] = m->object;
-    }
-    for (i = 0; i < n; i++) {
-        gpl_object *o = gpl_world_find_object(w, chain[i]);
-        if (!o) {
-            n = i;
-            break;
-        }
-        xs[i] = o->x;
-        ys[i] = o->y;
-    }
-    if (!n || !gpl_world_move_step(w, leader, dx, dy))
+    if (!ensure_follow_state(w))
         return 0;
-    for (i = 1; i < n; i++) {
-        gpl_object *o = gpl_world_find_object(w, chain[i]);
-        if (!o)
-            continue;
-        o->x = xs[i - 1];
-        o->y = ys[i - 1];
-        o->order = GPL_ORDER_NONE;
-    }
+    if (!gpl_world_move_step(w, leader, dx, dy))
+        return 0;
+    o = gpl_world_find_object(w, leader);
+    if (o)
+        trail_push(w, o->x, o->y);
     return 1;
 }
 

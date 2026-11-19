@@ -765,6 +765,29 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
     return c;
 }
 
+/* DSUN_PARTY_DEBUG: dump positions and the leader's follow trail after
+ * each follow tick (10 Hz), so duplicate tiles and band distances can be
+ * checked from a headless replay. */
+static void app_party_debug(gpl_world *w)
+{
+    int i, k;
+    if (!w || !getenv("DSUN_PARTY_DEBUG"))
+        return;
+    for (i = 0; i < w->nparty; i++) {
+        gpl_party_member *m = &w->party[i];
+        gpl_object *o = gpl_world_find_object(w, m->object);
+        fprintf(stderr, "dsun: party %s at (%d,%d)%s\n", m->name,
+                o ? o->x : -1, o ? o->y : -1, m->main ? " (leader)" : "");
+    }
+    fprintf(stderr, "dsun: follow trail %d:", w->trail_n);
+    for (k = 0; k < w->trail_n; k++) {
+        int idx = (w->trail_head - k + GPL_WORLD_TRAIL_MAX * 2) %
+                  GPL_WORLD_TRAIL_MAX;
+        fprintf(stderr, " (%d,%d)", w->trail_x[idx], w->trail_y[idx]);
+    }
+    fprintf(stderr, "\n");
+}
+
 static void print_combat_log(gpl_combat *c, int *seen)
 {
     int i, n;
@@ -1985,18 +2008,6 @@ int main(int argc, char **argv)
                     if ((dx || dy) &&
                         dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION) {
                         if (gpl_world_move_party(world, mainobj->id, dx, dy)) {
-                            if (getenv("DSUN_PARTY_DEBUG")) {
-                                int pi;
-                                for (pi = 0; pi < world->nparty; pi++) {
-                                    gpl_party_member *pm = &world->party[pi];
-                                    gpl_object *po = gpl_world_find_object(
-                                        world, pm->object);
-                                    fprintf(stderr,
-                                            "dsun: party %s at (%d,%d)\n",
-                                            pm->name, po ? po->x : -1,
-                                            po ? po->y : -1);
-                                }
-                            }
                             if (have_vm)
                                 dispatch_area(&ctx, vm, mainobj->x,
                                               mainobj->y);
@@ -2150,6 +2161,13 @@ int main(int argc, char **argv)
             while (tick_acc >= TICK_MS) {
                 dsun_context_tick(&ctx, world);
                 tick_acc -= TICK_MS;
+                /* the party is dragged behind the leader on the tick, not
+                 * on the input frame: each follower may advance one tile */
+                if (world &&
+                    dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION) {
+                    gpl_world_party_step(world);
+                    app_party_debug(world);
+                }
                 /* wait (0x62): the script's tick countdown runs at the
                  * engine's fixed world rate, like the original's pass
                  * scheduler; completion resumes the script. */
