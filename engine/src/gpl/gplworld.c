@@ -232,19 +232,77 @@ int gpl_world_find_open(const gpl_world *w, int cx, int cy, int *x, int *y)
     return 0;
 }
 
+/* Combat re-forms the party around the main character: the original keeps
+ * every member as a separate map icon (manual: "5: All character icons
+ * shown when moving"), but our explorer only moves the leader, so the other
+ * members have no meaningful position of their own. One per free walkable
+ * tile on rings 1..4, in party order. Deterministic: a second call finds the
+ * same tiles. */
+static void form_party_around_main(gpl_world *w)
+{
+    gpl_party_member *mainm;
+    gpl_object *maino;
+    int i, r, dx, dy;
+    if (!w)
+        return;
+    mainm = gpl_world_main(w);
+    maino = mainm ? gpl_world_find_object(w, mainm->object) : NULL;
+    if (!maino)
+        return;
+    for (i = 0; i < w->nparty; i++) {
+        gpl_party_member *m = &w->party[i];
+        gpl_object *o;
+        int done = 0;
+        if (m == mainm)
+            continue;
+        o = gpl_world_find_object(w, m->object);
+        if (!o)
+            continue;
+        for (r = 1; r <= 4 && !done; r++) {
+            for (dy = -r; dy <= r && !done; dy++) {
+                for (dx = -r; dx <= r && !done; dx++) {
+                    int x, y;
+                    if (dx > -r && dx < r && dy > -r && dy < r)
+                        continue; /* ring only */
+                    x = maino->x + dx;
+                    y = maino->y + dy;
+                    if (!gpl_world_walkable(w, x, y))
+                        continue;
+                    if (gpl_world_object_at(w, x, y, o->id) != 0)
+                        continue;
+                    o->x = x;
+                    o->y = y;
+                    done = 1;
+                }
+            }
+        }
+    }
+}
+
 int gpl_world_combat_place(gpl_world *w)
 {
     int i, placed = 0;
+    gpl_party_member *mainm;
+    gpl_object *maino;
+    int mx = 0, my = 0;
     if (!w)
         return -1;
+    mainm = gpl_world_main(w);
+    maino = mainm ? gpl_world_find_object(w, mainm->object) : NULL;
+    if (maino) {
+        mx = maino->x;
+        my = maino->y;
+    }
     for (i = 0; i < w->nparty; i++) {
         gpl_party_member *m = &w->party[i];
         if (gpl_world_find_object(w, m->object))
             continue;
-        if (!gpl_world_add_object(w, m->object, 0, 0, m->type))
+        if (!gpl_world_add_object(w, m->object, mx, my, m->type))
             return placed;
         placed++;
     }
+    /* split the party around the leader (combat actors on the field) */
+    form_party_around_main(w);
     return placed;
 }
 

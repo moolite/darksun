@@ -244,6 +244,33 @@ int main(void)
         assert(gpl_world_combat_place(NULL) == -1);
     }
 
+    /* --- combat splits the party around the leader ---
+     * Every member becomes a separate map icon near the main character
+     * (the manual's "5: All character icons shown when moving"); the
+     * formation is deterministic, so a second combat start keeps it. */
+    {
+        gpl_world *w5 = gpl_world_create(a, 16, 16);
+        gpl_object *o;
+        int ex, ey;
+        assert(w5);
+        assert(gpl_world_add_party(w5, -32000, 0, 0, 10));
+        assert(gpl_world_add_party(w5, -32001, 0, 0, 10));
+        assert(gpl_world_add_party(w5, -32002, 0, 0, 10));
+        assert(gpl_world_set_main(w5, -32000) != NULL);
+        assert(gpl_world_add_object(w5, -32000, 7, 7, 0) != NULL);
+        assert(gpl_world_combat_place(w5) == 2);
+        o = gpl_world_find_object(w5, -32001);
+        assert(o && !(o->x == 0 && o->y == 0));
+        assert(o->x >= 6 && o->x <= 8 && o->y >= 6 && o->y <= 8);
+        ex = o->x;
+        ey = o->y;
+        assert(gpl_world_combat_place(w5) == 0);
+        assert(o->x == ex && o->y == ey);
+        o = gpl_world_find_object(w5, -32002);
+        assert(o && (o->x != ex || o->y != ey));
+        assert(o->x >= 6 && o->x <= 8 && o->y >= 6 && o->y <= 8);
+    }
+
     /* --- scene actions: place creates, spawn carries a sprite, clone, and
      * runtime trigger registration is accepted --- */
     assert(h.request(h.ud, 17, -8302, 14, 65) == 1);

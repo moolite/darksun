@@ -34,6 +34,19 @@ if ! printf '%s\n' "$out" | grep -q "dsun: combat: .* falls\."; then
     echo "fight_scene: FAIL (no combatant died)"
     exit 1
 fi
+# the whole party is split onto the field and the foes stage in view
+if [ "$(printf '%s\n' "$out" | grep -c 'dsun: combat stage: party ')" -ne 4 ]; then
+    echo "fight_scene: FAIL (party not split into four actors)"
+    exit 1
+fi
+if [ "$(printf '%s\n' "$out" | grep -c 'dsun: combat stage: foe ')" -ne 2 ]; then
+    echo "fight_scene: FAIL (foes not staged)"
+    exit 1
+fi
+if printf '%s\n' "$out" | grep 'dsun: combat stage:' | grep -q '(0,0)'; then
+    echo "fight_scene: FAIL (actor left at the map corner)"
+    exit 1
+fi
 
 echo "fight_scene: OK"
 exit 0

@@ -530,7 +530,7 @@ static int app_region_travel(engine_arena **region_arena,
     return 1;
 }
 
-static int place_party_around(gpl_world *world, int px, int py, int32_t *party);
+static int place_party_around(gpl_world *world, int32_t *party);
 
 static gpl_object *stage_actor(gpl_world *world, int32_t handle, int sprite,
                                int x, int y)
@@ -824,37 +824,62 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
         ui_combat_set_message(panel, notice);
 }
 
-/* Place every party member on walkable tiles around (px, py) — the
- * gladiators stepping onto the floor. Fills `party` when non-NULL. Returns
- * the number of members placed. */
-static int place_party_around(gpl_world *world, int px, int py, int32_t *party)
+/* Hand every party member to combat and log the split; the engine's
+ * gpl_world_combat_place forms the members around the leader (the original
+ * keeps them as separate map icons and fights with those positions). */
+static int place_party_around(gpl_world *world, int32_t *party)
 {
     int nparty = 0, i;
+    if (!world)
+        return 0;
+    gpl_world_combat_place(world);
     for (i = 0; i < world->nparty; i++) {
-        gpl_object *o = gpl_world_find_object(world, world->party[i].object);
-        if (!o)
-            o = gpl_world_add_object(world, world->party[i].object, px, py, 0);
+        gpl_party_member *m = &world->party[i];
+        gpl_object *o = gpl_world_find_object(world, m->object);
         if (!o)
             continue;
-        if (!world->party[i].main && o->x == px && o->y == py) {
-            static const int dx[] = {-1, 1, 0, 0, -1, 1};
-            static const int dy[] = {0, 0, -1, -1, -1, -1};
-            int k;
-            for (k = 0; k < 6; k++) {
-                int nx = px + dx[k], ny = py + dy[k];
-                if (gpl_world_walkable(world, nx, ny) &&
-                    gpl_world_object_at(world, nx, ny, o->id) == 0) {
-                    o->x = nx;
-                    o->y = ny;
-                    break;
-                }
-            }
-        }
         if (party)
             party[nparty] = o->id;
         nparty++;
+        fprintf(stderr, "dsun: combat stage: party %s at (%d,%d) sprite %d\n",
+                m->name[0] ? m->name : "?", o->x, o->y, o->sprite);
     }
     return nparty;
+}
+
+/* A foe staged for a native encounter: the original's creatures enter on
+ * the arena floor around the party, so pick a free walkable tile in front
+ * (south) rather than a fixed offset that can land behind the UI window. */
+static gpl_object *stage_foe(gpl_world *world, int32_t handle, int sprite,
+                             int px, int py)
+{
+    static const int dx[] = {0, -2, 2, -1, 1, -3, 3, 0, -2, 2};
+    static const int dy[] = {3, 3, 3, 2, 2, 4, 4, 4, 5, 5};
+    gpl_object *o = gpl_world_find_object(world, handle);
+    int k, x = px, y = py, found = 0;
+    for (k = 0; k < (int)(sizeof(dx) / sizeof(dx[0])); k++) {
+        int cx = px + dx[k], cy = py + dy[k];
+        if (!gpl_world_walkable(world, cx, cy))
+            continue;
+        if (gpl_world_object_at(world, cx, cy, o ? o->id : 0) != 0)
+            continue;
+        x = cx;
+        y = cy;
+        found = 1;
+        break;
+    }
+    if (!found && !gpl_world_find_open(world, px, py, &x, &y))
+        return NULL;
+    if (!o)
+        o = gpl_world_add_object(world, handle, x, y, 0);
+    if (!o)
+        return NULL;
+    o->x = x;
+    o->y = y;
+    o->sprite = sprite;
+    fprintf(stderr, "dsun: combat stage: foe %ld at (%d,%d) sprite %d\n",
+            (long)o->id, o->x, o->y, o->sprite);
+    return o;
 }
 
 /* Start the arena encounter: place every party member, spawn two beasts, roll
@@ -878,25 +903,13 @@ static gpl_combat *start_arena_combat(engine_arena *game, gpl_world *world,
         px = mainobj->x;
         py = mainobj->y;
     }
-    nparty = place_party_around(world, px, py, party);
+    nparty = place_party_around(world, party);
     for (i = 0; i < 2; i++) {
         int32_t id = -30001 - i;
-        int ex = px + (i ? 2 : -2);
-        int ey = py > 8 ? py - 4 : py + 4;
-        gpl_object *o;
-        if (!gpl_world_walkable(world, ex, ey)) {
-            ex = px;
-            ey = py > 6 ? py - 2 : py + 2;
-        }
-        o = gpl_world_find_object(world, id);
-        if (!o)
-            o = gpl_world_add_object(world, id, ex, ey, 0);
-        if (!o)
-            continue;
-        o->x = ex;
-        o->y = ey;
-        o->sprite = i == 0 ? 2039 : 1269;
-        foes[nfoes++] = o->id;
+        gpl_object *o =
+            stage_foe(world, id, i == 0 ? 171 : 269, px, py);
+        if (o)
+            foes[nfoes++] = o->id;
     }
     if (nparty == 0 || nfoes == 0)
         return NULL;
@@ -992,10 +1005,7 @@ static void scriptfight_strike(dsun_context_stack *ctx, gpl_vm *vm,
                                gpl_world *w)
 {
     gpl_party_member *mainp = gpl_world_main(w);
-    gpl_object *mainobj = mainp ? gpl_world_find_object(w, mainp->object)
-                                : NULL;
     int32_t attackers[3];
-    int px = mainobj ? mainobj->x : 31, py = mainobj ? mainobj->y : 20;
     int psp_off = dsun_field_offset(DSUN_FIELD_TYPE_COMBAT, 0x49);
     int i, nparty;
 
@@ -1013,10 +1023,10 @@ static void scriptfight_strike(dsun_context_stack *ctx, gpl_vm *vm,
         } else if (gpl_world_find_open(w, bx, by, &sx, &sy)) {
             o = gpl_world_add_object(w, SF.beast[i], sx, sy, 0);
             if (o)
-                /* sprites 2039/1269: the natives the native-fight path
-                 * uses (the raw template ids 87/229 have no OJFF record
-                 * in this region's heap) */
-                o->sprite = i == 0 ? 2039 : 1269;
+                /* sprites 171/269: the rampager and slig art the
+                 * arena bout uses (the raw template ids 87/229 have no
+                 * OJFF record in this region's heap) */
+                o->sprite = i == 0 ? 171 : 269;
         }
         fprintf(stderr,
                 "dsun: scriptfight: beast %d (%ld) at %ld,%ld\n", i,
@@ -1025,7 +1035,7 @@ static void scriptfight_strike(dsun_context_stack *ctx, gpl_vm *vm,
     }
 
     gpl_world_combat_place(w);
-    nparty = place_party_around(w, px, py, NULL);
+    nparty = place_party_around(w, NULL);
     fprintf(stderr, "dsun: scriptfight: gladiators forward: %d on the floor\n",
             nparty);
     /* the sequence gates on the party psionic's psp; the no-save fixture
@@ -2017,6 +2027,11 @@ int main(int argc, char **argv)
                 /* the answer resumed and finished the run */
                 gpl_ui_flush(&gui);
                 fprintf(stderr, "dsun: script resumed and finished\n");
+                /* a gated script still counts as finished: the arena intro
+                 * arms the step-forward encounter here too */
+                if (scene && strcmp(scene, "arena") == 0 &&
+                    (active_script == 2 || active_script == 4))
+                    arena_intro_done = 1;
                 script_suspended = 0;
                 active_script = -1;
                 active_entry = 0;
@@ -2095,6 +2110,14 @@ int main(int argc, char **argv)
             gpl_object *focus = APP_CAMERA_FOCUS
                                     ? gpl_world_find_object(world, APP_CAMERA_FOCUS)
                                     : NULL;
+            /* player-controlled combat: center on the character whose turn
+             * it is (the original centers the view on the active icon) */
+            if (!focus && battle && !APP_BOUT_AUTO &&
+                gpl_combat_active(battle)) {
+                combatant *cur = gpl_combat_current(battle);
+                if (cur)
+                    focus = gpl_world_find_object(world, cur->object);
+            }
             gpl_party_member *mainp = gpl_world_main(world);
             gpl_object *mainobj =
                 mainp ? gpl_world_find_object(world, mainp->object) : NULL;
