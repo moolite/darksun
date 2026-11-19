@@ -30,6 +30,7 @@ typedef struct engine_input {
     uint32_t buttons_prev;
     int mouse_x, mouse_y; /* logical framebuffer coordinates */
     int mouse_clicked;    /* primary button pressed this poll */
+    int mouse_right_clicked; /* secondary button pressed this poll */
 } engine_input;
 
 typedef struct engine_platform engine_platform;

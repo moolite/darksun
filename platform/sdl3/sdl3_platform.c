@@ -79,6 +79,9 @@ static int sdl3_window_init(engine_platform *p, int w, int h)
                                SDL_TEXTUREACCESS_STREAMING, w, h);
     if (!s->tex)
         return -1;
+    /* the game draws its own software cursor (the original's arrow/sword/eye
+     * sprites), so hide the OS pointer over the play field */
+    SDL_HideCursor();
     scale_mode = getenv("ENGINE_GAME_SCALE");
     SDL_SetTextureScaleMode(s->tex,
                             (scale_mode && strcmp(scale_mode, "linear") == 0)
@@ -243,35 +246,73 @@ static void sdl3_palette(engine_platform *p, const engine_palette *pal)
     s->pal = *pal;
 }
 
+/* Map a window-space pointer position into the game's logical framebuffer.
+ * Returns 0 when the pointer is outside the integer-scaled game rectangle. */
+static int sdl3_map_pointer(engine_platform *p, float x, float y, int *mx,
+                            int *my)
+{
+    sdl3_state *s = (sdl3_state *)p->priv;
+    int out_w, out_h, scale, dst_w, dst_h;
+    float ox, oy;
+    SDL_GetRenderOutputSize(s->ren, &out_w, &out_h);
+    scale = out_w / p->frame_w;
+    if (out_h / p->frame_h < scale)
+        scale = out_h / p->frame_h;
+    if (scale < 1)
+        scale = 1;
+    dst_w = p->frame_w * scale;
+    dst_h = p->frame_h * scale;
+    ox = (float)(out_w - dst_w) / 2.0f;
+    oy = (float)(out_h - dst_h) / 2.0f;
+    if (x < ox || x >= ox + dst_w || y < oy || y >= oy + dst_h)
+        return 0;
+    *mx = (int)(x - ox) / scale;
+    *my = (int)(y - oy) / scale;
+    if (*mx < 0)
+        *mx = 0;
+    if (*my < 0)
+        *my = 0;
+    if (*mx >= p->frame_w)
+        *mx = p->frame_w - 1;
+    if (*my >= p->frame_h)
+        *my = p->frame_h - 1;
+    return 1;
+}
+
 static void sdl3_poll(engine_platform *p, engine_input *out)
 {
     SDL_Event ev;
     sdl3_state *s = (sdl3_state *)p->priv;
     uint32_t b = out->buttons & ENGINE_BTN_QUIT;
+    int have_mouse = out->mouse_x || out->mouse_y;
     out->mouse_clicked = 0;
+    out->mouse_right_clicked = 0;
+    if (!have_mouse) {
+        out->mouse_x = p->frame_w / 2;
+        out->mouse_y = p->frame_h / 2;
+    }
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_QUIT)
             b |= ENGINE_BTN_QUIT;
-        else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-                 ev.button.button == SDL_BUTTON_LEFT) {
-            int out_w, out_h, scale, dst_w, dst_h;
-            float ox, oy;
+        else if (ev.type == SDL_EVENT_MOUSE_MOTION) {
+            int mx, my;
             SDL_ConvertEventToRenderCoordinates(s->ren, &ev);
-            SDL_GetRenderOutputSize(s->ren, &out_w, &out_h);
-            scale = out_w / p->frame_w;
-            if (out_h / p->frame_h < scale)
-                scale = out_h / p->frame_h;
-            if (scale < 1)
-                scale = 1;
-            dst_w = p->frame_w * scale;
-            dst_h = p->frame_h * scale;
-            ox = (float)(out_w - dst_w) / 2.0f;
-            oy = (float)(out_h - dst_h) / 2.0f;
-            if (ev.button.x >= ox && ev.button.x < ox + dst_w &&
-                ev.button.y >= oy && ev.button.y < oy + dst_h) {
-                out->mouse_x = (int)(ev.button.x - ox) / scale;
-                out->mouse_y = (int)(ev.button.y - oy) / scale;
-                out->mouse_clicked = 1;
+            if (sdl3_map_pointer(p, ev.motion.x, ev.motion.y, &mx, &my)) {
+                out->mouse_x = mx;
+                out->mouse_y = my;
+            }
+        } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                   (ev.button.button == SDL_BUTTON_LEFT ||
+                    ev.button.button == SDL_BUTTON_RIGHT)) {
+            int mx, my;
+            SDL_ConvertEventToRenderCoordinates(s->ren, &ev);
+            if (sdl3_map_pointer(p, ev.button.x, ev.button.y, &mx, &my)) {
+                out->mouse_x = mx;
+                out->mouse_y = my;
+                if (ev.button.button == SDL_BUTTON_LEFT)
+                    out->mouse_clicked = 1;
+                else
+                    out->mouse_right_clicked = 1;
             }
         }
         else if (ev.type == SDL_EVENT_KEY_DOWN) {

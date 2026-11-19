@@ -186,12 +186,16 @@ typedef struct ui_wait {
     int open;
 } ui_wait;
 
-/* Combat status panel: three lines (round/actor, HP, controls/result). */
+/* Combat status panel: three lines (round/actor, HP, controls/result),
+ * plus the active character's portrait and remaining action budget. */
 typedef struct ui_combat {
     char line1[UI_CONSOLE_MAX_COLS + 1];
     char line2[UI_CONSOLE_MAX_COLS + 1];
     char line3[UI_CONSOLE_MAX_COLS + 1];
     char message[UI_CONSOLE_MAX_COLS + 1]; /* latest combat log line */
+    const res_bitmap *figure; /* optional portrait: base figure art */
+    int move_left, move_max;  /* walk actions remaining */
+    int attack_left;          /* 1 while the attack action is unused */
     int open;
 } ui_combat;
 

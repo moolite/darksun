@@ -954,18 +954,51 @@ void ui_combat_close(ui *u, ui_combat *c)
     c->open = 0;
 }
 
+/* Top-centre crop of the base figure into a 32x32 portrait slot: the same
+ * view the party strip uses, so the active fighter is recognisable. */
+static void combat_portrait(ui *u, const res_bitmap *bm, int x, int y)
+{
+    int w = 32, h = 32;
+    int sx = bm->w > w ? (bm->w - w) / 2 : 0;
+    int ox = bm->w < w ? (w - bm->w) / 2 : 0;
+    int r, c;
+    for (r = 0; r < bm->h && r < h; r++) {
+        for (c = 0; c < bm->w - sx && c < w; c++) {
+            uint8_t p = bm->px[(size_t)r * bm->w + sx + c];
+            int dx = x + ox + c, dy = y + r;
+            if (p == 0 || dx < 0 || dx >= u->w || dy < 0 || dy >= u->h)
+                continue;
+            u->frame[(size_t)dy * u->pitch + dx] = p;
+        }
+    }
+}
+
 void ui_combat_render(ui *u, const ui_combat *c)
 {
     ui_panel *p = ui_top(u);
+    int tx;
     if (!p || p->kind != UI_PANEL_STATUS || !c)
         return;
-    ui_text(u, p->x + 3, p->y + 8, c->line1, u->fg);
-    ui_text(u, p->x + 3, p->y + 8 + u->lh, c->line2, u->fg);
+    tx = p->x + 3;
+    if (c->figure && c->figure->px) {
+        ui_rect(u, p->x + 2, p->y + 6, 34, 34, 0);
+        ui_rect_frame(u, p->x + 2, p->y + 6, 34, 34, u->border);
+        combat_portrait(u, c->figure, p->x + 3, p->y + 7);
+        tx = p->x + 40;
+    }
+    ui_text(u, tx, p->y + 8, c->line1, u->fg);
+    ui_text(u, tx, p->y + 8 + u->lh, c->line2, u->fg);
     /* no panel fill behind the card any more: keep every line in the text
      * ink so it stays legible over sand and stone */
-    ui_text(u, p->x + 3, p->y + 8 + 2 * u->lh, c->line3, u->fg);
+    ui_text(u, tx, p->y + 8 + 2 * u->lh, c->line3, u->fg);
     if (c->message[0])
-        ui_text(u, p->x + 3, p->y + 8 + 3 * u->lh, c->message, u->fg);
+        ui_text(u, tx, p->y + 8 + 3 * u->lh, c->message, u->fg);
+    if (c->move_max > 0) {
+        int i;
+        for (i = 0; i < c->move_max; i++)
+            ui_rect(u, p->x + p->w - 8 - (i + 1) * 5, p->y + p->h - 8, 4,
+                    4, i < c->move_left ? u->title_fg : u->border);
+    }
 }
 
 int ui_wait_done(const ui_wait *w)

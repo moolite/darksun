@@ -21,6 +21,7 @@ typedef struct null_state {
         int frames;
         int mouse_x, mouse_y;
         int mouse_clicked;
+        int mouse_right_clicked;
     } *steps;
     int nsteps, step, left, grace;
 } null_state;
@@ -67,6 +68,7 @@ static void null_load_script(null_state *s)
     while (fgets(line, sizeof(line), f)) {
         char names[128], *hash, *tok;
         int frames, i, mouse_x = 0, mouse_y = 0, mouse_clicked = 0;
+        int mouse_right_clicked = 0;
         unsigned buttons = 0;
         hash = strchr(line, '#');
         if (hash)
@@ -78,6 +80,10 @@ static void null_load_script(null_state *s)
             continue;
         if (sscanf(names, "CLICK@%d,%d", &mouse_x, &mouse_y) == 2)
             mouse_clicked = 1;
+        else if (sscanf(names, "RCLICK@%d,%d", &mouse_x, &mouse_y) == 2)
+            mouse_right_clicked = 1;
+        else if (sscanf(names, "MOVE@%d,%d", &mouse_x, &mouse_y) == 2)
+            (void)0; /* motion only: hold the cursor here */
         else
             for (tok = strtok(names, "+,"); tok; tok = strtok(NULL, "+,"))
                 buttons |= button_mask(tok);
@@ -90,6 +96,7 @@ static void null_load_script(null_state *s)
         s->steps[s->nsteps].mouse_x = mouse_x;
         s->steps[s->nsteps].mouse_y = mouse_y;
         s->steps[s->nsteps].mouse_clicked = mouse_clicked;
+        s->steps[s->nsteps].mouse_right_clicked = mouse_right_clicked;
         s->nsteps++;
     }
     fclose(f);
@@ -163,9 +170,18 @@ static void null_poll(engine_platform *p, engine_input *out)
             out->mouse_x = s->steps[s->step].mouse_x;
             out->mouse_y = s->steps[s->step].mouse_y;
             out->mouse_clicked = s->steps[s->step].mouse_clicked;
+            out->mouse_right_clicked =
+                s->steps[s->step].mouse_right_clicked;
             if (--s->left <= 0)
                 s->step++;
         } else {
+            /* hold the last scripted pointer position while the grace
+             * frames drain, so a capture keeps the cursor where the
+             * script left it */
+            if (s->nsteps > 0) {
+                out->mouse_x = s->steps[s->nsteps - 1].mouse_x;
+                out->mouse_y = s->steps[s->nsteps - 1].mouse_y;
+            }
             s->grace++;
             if (s->grace > 5)
                 out->buttons |= ENGINE_BTN_QUIT;
