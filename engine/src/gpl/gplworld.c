@@ -232,13 +232,19 @@ int gpl_world_find_open(const gpl_world *w, int cx, int cy, int *x, int *y)
     return 0;
 }
 
-/* Combat re-forms the party around the main character: the original keeps
- * every member as a separate map icon (manual: "5: All character icons
- * shown when moving"), but our explorer only moves the leader, so the other
- * members have no meaningful position of their own. One per free walkable
- * tile on rings 1..4, in party order. Deterministic: a second call finds the
- * same tiles. */
-static void form_party_around_main(gpl_world *w)
+/* The icon id of a party member: the save-side handle is negative
+ * (-32000 - slot) and the region OJFF table carries the same positive id. */
+static int32_t party_sprite(const gpl_party_member *m)
+{
+    return m->object < 0 ? -m->object : m->object;
+}
+
+/* Gather the living party around the leader: one member per free walkable
+ * tile on rings 1..4, in party order, restoring each icon. Called at region
+ * entry and after a fight; exploration then trails them with
+ * gpl_world_move_party. Dead members stay where they are, hidden. The
+ * placement is deterministic (a second call finds the same tiles). */
+void gpl_world_party_gather(gpl_world *w)
 {
     gpl_party_member *mainm;
     gpl_object *maino;
@@ -249,6 +255,8 @@ static void form_party_around_main(gpl_world *w)
     maino = mainm ? gpl_world_find_object(w, mainm->object) : NULL;
     if (!maino)
         return;
+    if (mainm->hp > 0)
+        maino->sprite = party_sprite(mainm);
     for (i = 0; i < w->nparty; i++) {
         gpl_party_member *m = &w->party[i];
         gpl_object *o;
@@ -256,8 +264,17 @@ static void form_party_around_main(gpl_world *w)
         if (m == mainm)
             continue;
         o = gpl_world_find_object(w, m->object);
-        if (!o)
+        if (!o) {
+            o = gpl_world_add_object(w, m->object, maino->x, maino->y,
+                                     m->type);
+            if (!o)
+                continue;
+        }
+        if (m->hp <= 0) {
+            o->sprite = 0; /* the fallen stay where they fell */
             continue;
+        }
+        o->sprite = party_sprite(m);
         for (r = 1; r <= 4 && !done; r++) {
             for (dy = -r; dy <= r && !done; dy++) {
                 for (dx = -r; dx <= r && !done; dx++) {
@@ -279,6 +296,11 @@ static void form_party_around_main(gpl_world *w)
     }
 }
 
+/* Combat placement: give every party member a map object. Positions are not
+ * changed — the party already walks the map as separate icons (the manual's
+ * "all character icons shown") — so combat starts from the actors' real
+ * tiles. Missing members are created on the leader's tile; a following
+ * gather spreads them. Returns the number of objects created. */
 int gpl_world_combat_place(gpl_world *w)
 {
     int i, placed = 0;
@@ -301,9 +323,51 @@ int gpl_world_combat_place(gpl_world *w)
             return placed;
         placed++;
     }
-    /* split the party around the leader (combat actors on the field) */
-    form_party_around_main(w);
     return placed;
+}
+
+/* Exploration move for the leader: after the step, the living followers
+ * slide into the tiles the chain just vacated (party order, leader first).
+ * This is the original's walking party of separate icons; a non-leader move
+ * (a script order or a combat step) never drags the group. */
+int gpl_world_move_party(gpl_world *w, int32_t leader, int dx, int dy)
+{
+    int32_t chain[GPL_WORLD_MAX_PARTY];
+    int xs[GPL_WORLD_MAX_PARTY], ys[GPL_WORLD_MAX_PARTY];
+    int n = 0, i;
+    gpl_party_member *mainm;
+    if (!w)
+        return 0;
+    mainm = gpl_world_main(w);
+    if (!mainm || mainm->object != leader)
+        return gpl_world_move_step(w, leader, dx, dy);
+    chain[n++] = leader;
+    for (i = 0; i < w->nparty; i++) {
+        gpl_party_member *m = &w->party[i];
+        if (m == mainm || m->hp <= 0)
+            continue;
+        chain[n++] = m->object;
+    }
+    for (i = 0; i < n; i++) {
+        gpl_object *o = gpl_world_find_object(w, chain[i]);
+        if (!o) {
+            n = i;
+            break;
+        }
+        xs[i] = o->x;
+        ys[i] = o->y;
+    }
+    if (!n || !gpl_world_move_step(w, leader, dx, dy))
+        return 0;
+    for (i = 1; i < n; i++) {
+        gpl_object *o = gpl_world_find_object(w, chain[i]);
+        if (!o)
+            continue;
+        o->x = xs[i - 1];
+        o->y = ys[i - 1];
+        o->order = GPL_ORDER_NONE;
+    }
+    return 1;
 }
 
 long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item)

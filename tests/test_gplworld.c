@@ -244,32 +244,42 @@ int main(void)
         assert(gpl_world_combat_place(NULL) == -1);
     }
 
-    /* --- combat splits the party around the leader ---
-     * Every member becomes a separate map icon near the main character
-     * (the manual's "5: All character icons shown when moving"); the
-     * formation is deterministic, so a second combat start keeps it. */
+    /* --- the party walks as separate icons ---
+     * combat_place only creates missing member objects (no repositioning);
+     * gather spreads them around the leader, and moving the leader slides
+     * the living followers into the vacated chain tiles. */
     {
         gpl_world *w5 = gpl_world_create(a, 16, 16);
-        gpl_object *o;
+        gpl_object *o, *o2, *mo;
         int ex, ey;
         assert(w5);
         assert(gpl_world_add_party(w5, -32000, 0, 0, 10));
         assert(gpl_world_add_party(w5, -32001, 0, 0, 10));
         assert(gpl_world_add_party(w5, -32002, 0, 0, 10));
         assert(gpl_world_set_main(w5, -32000) != NULL);
-        assert(gpl_world_add_object(w5, -32000, 7, 7, 0) != NULL);
+        mo = gpl_world_add_object(w5, -32000, 7, 7, 0);
+        assert(mo != NULL);
+        /* creation happens at the leader's tile, without moving anyone */
         assert(gpl_world_combat_place(w5) == 2);
         o = gpl_world_find_object(w5, -32001);
-        assert(o && !(o->x == 0 && o->y == 0));
-        assert(o->x >= 6 && o->x <= 8 && o->y >= 6 && o->y <= 8);
+        assert(o && o->x == 7 && o->y == 7 && o->sprite == 32001);
+        assert(gpl_world_combat_place(w5) == 0); /* idempotent */
+        gpl_world_party_gather(w5);
+        assert(o->x != 7 || o->y != 7);
+        assert(o->x >= 4 && o->x <= 10 && o->y >= 4 && o->y <= 10);
         ex = o->x;
         ey = o->y;
-        assert(gpl_world_combat_place(w5) == 0);
-        assert(o->x == ex && o->y == ey);
-        o = gpl_world_find_object(w5, -32002);
-        assert(o && (o->x != ex || o->y != ey));
-        assert(o->x >= 6 && o->x <= 8 && o->y >= 6 && o->y <= 8);
+        o2 = gpl_world_find_object(w5, -32002);
+        assert(o2 && (o2->x != ex || o2->y != ey));
+        /* the leader steps south; followers slide into the chain tiles */
+        assert(gpl_world_move_party(w5, -32000, 0, 1) == 1);
+        assert(mo->x == 7 && mo->y == 8);
+        assert(o->x == 7 && o->y == 7);
+        assert(o2->x == ex && o2->y == ey);
     }
+
+    /* --- scene actions: place creates, spawn carries a sprite, clone, and
+     * runtime trigger registration is accepted --- */
 
     /* --- scene actions: place creates, spawn carries a sprite, clone, and
      * runtime trigger registration is accepted --- */

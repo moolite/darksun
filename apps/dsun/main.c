@@ -474,6 +474,8 @@ static int app_region_travel(engine_arena **region_arena,
         engine_arena_destroy(next_arena);
         return 0;
     }
+    /* the followers arrive with the leader, grouped at the entry tile */
+    gpl_world_party_gather(next_world);
 
     gpl_ui_detach(gui);
     engine_arena_destroy(*region_arena);
@@ -795,6 +797,8 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
             ui_combat_close(u, panel);
             dsun_context_leave(ctx);
             *battlep = NULL;
+            /* the party regroups around the leader after the fight */
+            gpl_world_party_gather(c->world);
         }
         return;
     }
@@ -832,7 +836,8 @@ static int place_party_around(gpl_world *world, int32_t *party)
     int nparty = 0, i;
     if (!world)
         return 0;
-    gpl_world_combat_place(world);
+    if (gpl_world_combat_place(world) > 0)
+        gpl_world_party_gather(world);
     for (i = 0; i < world->nparty; i++) {
         gpl_party_member *m = &world->party[i];
         gpl_object *o = gpl_world_find_object(world, m->object);
@@ -1578,6 +1583,10 @@ int main(int argc, char **argv)
             mo->y = sy;
             fprintf(stderr, "dsun: party spawn: (%d,%d)\n", sx, sy);
         }
+        /* the party walks as separate icons: gather the followers around
+         * the leader before any script runs */
+        if (mo)
+            gpl_world_party_gather(world);
     }
 
     /* the app starts in exploration until a script pushes another context */
@@ -1869,6 +1878,7 @@ int main(int argc, char **argv)
             } else if (APP_BOUT_PHASE == APP_BOUT_PAN_OUT) {
                 if (!APP_CAM_PAN.active) {
                     battle = NULL;
+                    gpl_world_party_gather(world);
                     APP_BOUT_PHASE = APP_BOUT_NONE;
                     APP_BOUT_AUTO = 0;
                     arena_intro_done = 0;
@@ -1935,7 +1945,19 @@ int main(int argc, char **argv)
                         dy--;
                     if ((dx || dy) &&
                         dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION) {
-                        if (gpl_world_move_step(world, mainobj->id, dx, dy)) {
+                        if (gpl_world_move_party(world, mainobj->id, dx, dy)) {
+                            if (getenv("DSUN_PARTY_DEBUG")) {
+                                int pi;
+                                for (pi = 0; pi < world->nparty; pi++) {
+                                    gpl_party_member *pm = &world->party[pi];
+                                    gpl_object *po = gpl_world_find_object(
+                                        world, pm->object);
+                                    fprintf(stderr,
+                                            "dsun: party %s at (%d,%d)\n",
+                                            pm->name, po ? po->x : -1,
+                                            po ? po->y : -1);
+                                }
+                            }
                             if (have_vm)
                                 dispatch_area(&ctx, vm, mainobj->x,
                                               mainobj->y);

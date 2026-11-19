@@ -146,10 +146,19 @@ gpl_party_member *gpl_world_main(gpl_world *w);
  * u16). Returns NULL for objects that are not party members. */
 gpl_party_member *gpl_world_party_for_object(gpl_world *w, unsigned object);
 
-/* Combat placement: give every party member a map object (they only have
- * positions during combat). Returns the number of objects created, or -1 on
- * bad arguments. Exploration uses only the main character's object. */
+/* Party placement: give every member a map object. The party walks the map
+ * as separate icons (gpl_world_move_party trails them), so combat starts
+ * from their real positions. Missing members are created on the leader's
+ * tile. Returns the number of objects created, or -1 on bad arguments. */
 int gpl_world_combat_place(gpl_world *w);
+
+/* Gather the living members around the leader (region entry, after a
+ * fight), restoring their icons; dead members stay hidden where they fell. */
+void gpl_world_party_gather(gpl_world *w);
+
+/* Move the leader one step and slide the living followers into the tiles
+ * the party chain just vacated. Returns 1 when the leader moved. */
+int gpl_world_move_party(gpl_world *w, int32_t leader, int dx, int dy);
 long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item);
 uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
 /* Advance movement orders by one tile; returns the number of objects that
