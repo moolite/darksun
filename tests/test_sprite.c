@@ -98,9 +98,9 @@ int main(void)
         assert(o->action == GPL_ACTION_ATTACK);
         assert(o->facing == GPL_FACING_S);
         assert(o->frame == 0);
-        region_view_animate(view, w, 4400);
+        region_view_animate(view, w, 4800);
         assert(o->frame == 1);
-        region_view_animate(view, w, 6000);
+        region_view_animate(view, w, 7000);
         assert(o->action == GPL_ACTION_STAND);
         assert(o->frame == 0);
     }

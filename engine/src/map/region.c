@@ -579,13 +579,17 @@ int region_view_sprite_frame(const dsun_region_view *v, int32_t oid, int frame,
 
 /* --- SCMD creature animation ------------------------------------------- */
 
+/* The original's 96 Hz SCMD delays read too briskly on a modern screen and
+ * the user asked for double length: every record (and each 0-delay record)
+ * stays twice as long, so the frame sequences take twice the time. */
+#define SCMD_TIME_SCALE 2
 static int scmd_delay_ms(uint8_t delay)
 {
     int ms;
     if (delay == 0)
-        return 16; /* the original stepped 0-delay records per frame */
-    ms = (int)delay * 1000 / 96;
-    return ms < 16 ? 16 : ms;
+        return 16 * SCMD_TIME_SCALE;
+    ms = (int)delay * 1000 * SCMD_TIME_SCALE / 96;
+    return ms < 16 * SCMD_TIME_SCALE ? 16 * SCMD_TIME_SCALE : ms;
 }
 
 static int facing_of_delta(int dx, int dy)
