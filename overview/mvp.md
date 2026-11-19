@@ -351,9 +351,27 @@ with the arena's rampager/slig art (171/269) instead of the earlier effect
 placeholders. The gated-intro resume path now also arms the step-forward
 encounter (`arena_intro_done` was only set on an ungated exit).
 
+**Party strip and portraits (2026-11-19).** `GPLDATA.GFF` carries the
+character portraits as `PORT` chunks (112 chunks, ids 1-120, 32x32); the
+party/character window itself is native engine code — the GPL corpus has no
+party-window script. The combat record's `icon` field (u16 at +24) is the
+portrait index for saved parties: `PORT id = icon + 1`. The live party maps
+8/13/0/7 -> P9 (large man), P14 (woman), P1 (man), P8 (kreen/mantis), which
+matches the remembered default-party archetypes. The shipped CHARSAVE pool
+templates carry defaults in that byte (0/0/1/0), so the modern default party
+maps by slot: Garn P9 large man, Aticus P8 kreen, Seneca P14 woman, Deestan
+P1 man, Shandra P13; the `--scene` fixture uses the live save's values. The
+app draws a Baldur's-Gate-like strip of four 32x32 portraits on the left
+(36x40 slots at x=2, y=16) only in exploration with no other chrome: it is
+hidden while the dialogue band is open, while a picture/menu/request/input
+panel is up, and during the combat/bout card. The leader's slot is
+gold-framed with a left marker; clicking another living member calls
+`gpl_world_set_main` and resets the follow trail, and the camera follows the
+new main.
+
 Still open: leader selection via the manual's `1`-`4` keys needs the platform
-input hook (the follow state and `gpl_world_set_main` already handle a
-runtime switch), and the `5`/`6` icon-visibility toggle is not implemented.
+input hook (mouse selection works), and the `5`/`6` icon-visibility toggle
+is not implemented.
 The path bands use the smallest trail index when the leader's path repeats a
 tile, so loops measure shorter than the physical distance. Request 14's
 "party allegiance 4" suggests the whole party joins the arena bout, while

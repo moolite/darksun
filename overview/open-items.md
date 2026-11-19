@@ -130,10 +130,14 @@ registration statements arm real triggers (see
   decoded: it is the entity-placement table, not an event table.)
 - **Engine slice**: 8-directional/wall-follow movement, combat rounds, trigger
   dispatch.
-- **Party follow UI**: the leader can already be switched at runtime
-  (`gpl_world_set_main` resets the trail and re-ranks the followers), but the
-  manual's `1`-`4` selection keys are not wired to the platform input, and
-  the `5`/`6` icon-visibility toggle is missing.
+- **Party follow UI**: the leader can be switched at runtime
+  (`gpl_world_set_main` resets the trail and re-ranks the followers); the
+  modern portrait strip's mouse click is wired, but the manual's `1`-`4`
+  selection keys are not (the platform input lacks digit events) and the
+  `5`/`6` icon-visibility toggle is missing.
+- **Portrait mapping**: saved parties use combat `icon + 1` -> PORT id; the
+  pool/template party uses a modern slot table (Garn P9, Aticus P8, Seneca
+  P14, Deestan P1, Shandra P13) because the pool records carry icon defaults.
 - **Party follow bands**: followers path-follow the leader's trail at rest
   distances 2/3/4 with caps 3/4/5; a repeated tile in the leader's path is
   measured by its smallest trail index, so loops can look shorter than the

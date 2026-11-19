@@ -66,6 +66,15 @@ records**, **SAVE/6 = character records**. `SAVE/5` is a flat array of
 | 34 | 6 | `u8 stats[6]` str, dex, con, int, wis, cha |
 | 40 | 18 | `char name[18]`, NUL-terminated |
 
+The `icon` field is the **portrait index**: `GPLDATA PORT id = icon + 1`.
+The live party's icons 8/13/0/7 resolve to P9/P14/P1/P8 (a large man, a
+woman, a man and a kreen-like face), matching the default-party archetypes.
+The shipped `CHARSAVE` pool templates carry template defaults in that byte
+(0/0/1/0), so the modern `--new-game` party uses a slot table instead: Garn
+P9, Aticus P8, Seneca P14, Deestan P1 (Shandra P13); the `--scene` fixture
+uses the live party's values. Portraits are 32x32 `PORT` chunks in
+`GPLDATA.GFF`; the combat record itself carries no art.
+
 ### Main character (party-screen selection) — verified 2026-11-15
 
 Outside combat only the **main character** is on the map and acts; the
