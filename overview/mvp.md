@@ -246,6 +246,20 @@ withheld until the last beat has played. The combat card itself is text-only
 the arena and the hit animation stay visible behind the log lines. See
 [graphics](../formats/graphics.md) for the art.
 
+### Sprite animation
+
+Party members, humanoids and monsters play their original `SCMD` animation
+scripts (`OJFF +0x0E`), not a generic frame flip. Each has a stand, walk,
+attack and missile sequence for the three drawn views — south (front), north
+(back) and east/west (one side profile, mirrored by the SCMD record flag).
+`region_view_animate` runs on the wall clock: a tile change starts the walk
+for the movement's facing, an idle turn re-applies the stand frame, and the
+sequence returns to standing when its stop record's delay expires.
+`region_view_play_action` starts the attack (action 4) or cast/missile
+(action 5) beat when a combat event plays, facing the target. Walkable
+sprites anchor at each frame's bottom centre; scenery keeps its `OJFF` anchor.
+`test_sprite` pins the script ids and the N/S/E/W walk/attack/mirror frames.
+
 ## Out of scope
 
 - Combat beyond the arena fight: player spell targeting, the full

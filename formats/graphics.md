@@ -66,6 +66,55 @@ is drawn centred on the struck creature's sprite bbox for ~650 ms, followed in
 time by the target's fall; see the combat presentation timeline in
 [mvp](../overview/mvp.md).
 
+## Sprite animation: SCMD
+
+Creature/humanoid sprites do not animate by cycling their bitmap frames in
+order. The object file carries 256 `SCMD` animation scripts and `OJFF +0x0E`
+is a `u16` script id (0 = none). A script is a `0x48`-byte header of 32 `u16`
+slot offsets followed by 8-byte records:
+
+```
+record: u8 frame, u8 delay, u8 flags, s8 dx, s8 dy, u8 hotx, u8 hoty, u8 sound
+flags:  0x01 jump (frame byte is the next record), 0x02 stop, 0x04 mirror,
+        0x40 take the hot spot from this record
+delay:  96 Hz ticks; values > 99 are multiplied by 10
+```
+
+Slot = facing × 8 + action. Facings run clockwise from north (N, NE, E, SE,
+S, SW, W, NW); actions are 0 stand, 1 walk, 4 attack, 5 missile/shoot (the
+intermediate action slots are unused). The engine's stand/walk slot tables
+(DS:118C / DS:1184) collapse diagonals onto three drawn views:
+
+```
+stand slots [0, 8, 8, 8, 16, 24, 24, 24]   # N, E/NE/SE, S, W/SW/NW
+walk  slots [1, 7, 9, 15, 17, 23, 25, 31]
+```
+
+`SCMD 2` is the humanoid script used by Celgor (OJFF 296) and the sligs
+(269); its sequences are frame numbers in the 15-frame bitmap:
+
+| facing | stand | walk | attack | missile |
+|---|---:|---|---|---|
+| N | 1 | 7, 8, 9, 10 | 3, 4, 5, 1 | 10, 1 |
+| S | 0 | 3, 4, 5, 6 | 0, 1, 2, 0 | 9, 0 |
+| E | 2 | 11, 12, 13, 14 | 6, 7, 8, 2 | 11, 2 |
+| W | E mirrored (flag 0x04) | | | |
+
+`SCMD 174` is the party sprite script (OJFF 32000+slot) and is nearly
+identical; `SCMD 175` is the 24-frame rampager (171): N stand 4 / walk
+16-19 / attack 5-7, S stand 12 / walk 12-15 / attack 1-3, E stand 20 / walk
+20-23 / attack 9-11. The party/monster sprites are all bottom-centre
+anchored frames (the original creature animator's hot spot), unlike static
+scenery which keeps its OJFF anchor.
+
+Engine side: `engine/map.h` exposes the parsed `dsun_scmd`,
+`region_view_animate` (wall-clock walk/stand/attack sequencing; a tile change
+starts a walk, an idle turn re-applies the stand frame) and
+`region_view_play_action` (combat attack/missile beats facing the target).
+Every bitmap frame is decoded once at region load. Tests: `test_sprite` pins
+the OJFF script ids and the N/S/E/W walk/attack/mirror frames; the arena/new
+game captures show the party's north back view and side profiles.
+
 Engine side: `engine/uiart.h` decodes all `BMP `/`ICON` chunks once into a
 sparse by-id table (`uiart_load`), looked up with `uiart_get` and drawn with
 `uiart_blit`.

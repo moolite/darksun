@@ -161,6 +161,12 @@ registration statements arm real triggers (see
   not the original's per-spell art (the five RESOURCE effect BMPs are the
   only effect art found). Spell-specific effects, sounds and the original's exact
   beat timings remain open.
+- **Sprite animation**: humanoid/monster walk, attack and missile sequences
+  come from the SCMD scripts (`OJFF +0x0E`, three drawn views, east/west
+  mirrored) and run on the wall clock (`region_view_animate` /
+  `region_view_play_action`). Equipment overlays, projectiles and the
+  original's per-record sound effects are not drawn/played yet; static
+  scenery still uses frame 0.
 - **Action bar chrome**: 6-character labels and a basic MORE pager; spell
   icons, context-sensitive actions (exploration vs combat) and target
   selection remain.
