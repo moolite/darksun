@@ -21,6 +21,24 @@
 #define GPL_WORLD_MAX_INV 128
 #define GPL_WORLD_MAX_CHUNK_FLAGS 256
 
+/* SCMD facing/action codes (see engine/map.h's dsun_scmd). */
+enum {
+    GPL_FACING_N = 0,
+    GPL_FACING_NE,
+    GPL_FACING_E,
+    GPL_FACING_SE,
+    GPL_FACING_S,
+    GPL_FACING_SW,
+    GPL_FACING_W,
+    GPL_FACING_NW
+};
+enum {
+    GPL_ACTION_STAND = 0,
+    GPL_ACTION_WALK = 1,
+    GPL_ACTION_ATTACK = 4,
+    GPL_ACTION_MISSILE = 5
+};
+
 typedef struct gpl_object {
     int32_t id;  /* object handle as passed by GPL (often negative) */
     int32_t x, y;
@@ -33,6 +51,15 @@ typedef struct gpl_object {
     uint8_t byte;
     uint8_t order;
     int32_t sprite; /* OJFF id for rendering (abs(handle) by default) */
+    /* SCMD animation state (region_view_animate owns these) */
+    uint8_t facing;        /* GPL_FACING_* */
+    uint8_t action;        /* GPL_ACTION_* */
+    uint8_t frame;         /* current BMP frame */
+    uint8_t mirrored;      /* draw the frame mirrored (west) */
+    int anim_index;        /* next SCMD record, -1 = stand after delay */
+    int anim_facing;       /* facing the current stand frame was chosen for */
+    uint32_t anim_next_ms; /* wall clock of the next record step */
+    int32_t anim_last_x, anim_last_y; /* tile at the last animation tick */
 } gpl_object;
 
 /* Movement orders (GPL hunt/fetch/follow/go/goxy/flee). */

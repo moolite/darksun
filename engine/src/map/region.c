@@ -120,6 +120,32 @@ static uint32_t heap_record_len(const dsun_region_view *v, int i)
     return len;
 }
 
+/* SCMD slot tables from DSUN.EXE (DS:118C standing, DS:1184 walking): slot
+ * = facing * 8 + action. The 8 facings collapse to the 3 drawn views (N,
+ * E/W mirrored, S); diagonals reuse one of them. */
+static const uint8_t SCMD_STAND_SLOT[8] = {0, 8, 8, 8, 16, 24, 24, 24};
+static const uint8_t SCMD_WALK_SLOT[8] = {1, 7, 9, 15, 17, 23, 25, 31};
+
+/* A creature animation has a walk sequence for every facing that starts
+ * elsewhere than the stand frame and actually moves (the OpenDS rule). */
+static int scmd_can_walk(const dsun_scmd *s)
+{
+    int d;
+    if (!s || !s->ok || s->nrecords <= 0)
+        return 0;
+    for (d = 0; d < 8; d++) {
+        int stand = s->slots[SCMD_STAND_SLOT[d]];
+        int walk = s->slots[SCMD_WALK_SLOT[d]];
+        const uint8_t *r;
+        if (walk == stand || walk < 0 || walk >= s->nrecords)
+            return 0;
+        r = s->records + (size_t)walk * 8;
+        if (r[3] == 0 && r[4] == 0)
+            return 0;
+    }
+    return 1;
+}
+
 /* Decode every texture the region can draw: each heap tile record, this
  * region's GMAP walls and all OJFF/BMP sprites of the object file. Called once
  * at load time; the draw paths only look the results up. */
@@ -127,7 +153,7 @@ int region_view_preload(dsun_region_view *v)
 {
     engine_arena *arena;
     int i, n, nchunks, total = 0;
-    int32_t max_ojff = 0, max_bmp = 0;
+    int32_t max_ojff = 0, max_bmp = 0, max_scmd = -1;
 
     if (!v || !v->rgn || !v->obj)
         return -1;
@@ -143,6 +169,8 @@ int region_view_preload(dsun_region_view *v)
             max_ojff = c->id;
         else if (strncmp(c->kind, "BMP ", 4) == 0 && c->id > max_bmp)
             max_bmp = c->id;
+        else if (strncmp(c->kind, "SCMD", 4) == 0 && c->id > max_scmd)
+            max_scmd = c->id;
     }
 
     /* heap tiles are stored top-down (row_num = y); decoding them with the
@@ -198,27 +226,78 @@ int region_view_preload(dsun_region_view *v)
     v->max_sprite = max_ojff;
     for (i = 0; i < nchunks; i++) {
         const gff_chunk *c = gff_chunk_at(v->obj, i);
+        dsun_bmp_asset *b;
+        int nf, f;
         if (!c || strncmp(c->kind, "BMP ", 4) != 0 || c->id < 0 ||
             c->id > max_bmp)
             continue;
-        if (res_bitmap_decode_ex(v->obj, c, &v->bmps[c->id].bm, 0) == 0) {
-            v->bmps[c->id].ok = 1;
-            v->nbmp++;
+        b = &v->bmps[c->id];
+        nf = res_bitmap_frame_count(v->obj, c);
+        if (nf < 1)
+            nf = 1;
+        b->frames = (res_bitmap *)engine_arena_alloc(
+            arena, sizeof(res_bitmap) * (size_t)nf, 8);
+        if (!b->frames)
+            continue;
+        memset(b->frames, 0, sizeof(res_bitmap) * (size_t)nf);
+        for (f = 0; f < nf; f++)
+            if (res_bitmap_decode_frame(v->obj, c, f, &b->frames[f], 0) != 0)
+                break;
+        if (f == 0)
+            continue;
+        b->nframes = f; /* only decoded frames; bad references fall to 0 */
+        b->bm = b->frames[0];
+        b->ok = 1;
+        v->nbmp++;
+    }
+    /* SCMD animation scripts (the OJFF script id selects one) */
+    if (max_scmd >= 0) {
+        v->scmds = (dsun_scmd *)engine_arena_alloc(
+            arena, sizeof(dsun_scmd) * (size_t)(max_scmd + 1), 8);
+        if (!v->scmds)
+            return -1;
+        memset(v->scmds, 0, sizeof(dsun_scmd) * (size_t)(max_scmd + 1));
+        v->nscmd = (int)max_scmd + 1;
+        for (i = 0; i < nchunks; i++) {
+            const gff_chunk *c = gff_chunk_at(v->obj, i);
+            dsun_scmd *sc;
+            int k;
+            if (!c || strncmp(c->kind, "SCMD", 4) != 0 || c->id < 0 ||
+                c->id > max_scmd || c->length < 0x48)
+                continue;
+            sc = &v->scmds[c->id];
+            for (k = 0; k < 32; k++)
+                sc->slots[k] = (uint16_t)(gff_file_bytes(v->obj)[c->location +
+                                        k * 2] |
+                                   (gff_file_bytes(v->obj)[c->location + k * 2 +
+                                                           1]
+                                    << 8));
+            sc->records = gff_file_bytes(v->obj) + c->location + 0x48;
+            sc->nrecords = (int)((c->length - 0x48) / 8);
+            sc->ok = 1;
         }
     }
     for (i = 0; i < nchunks; i++) {
         const gff_chunk *c = gff_chunk_at(v->obj, i);
         const uint8_t *ob;
         int32_t bmp;
+        int script;
+        dsun_scmd *sc;
         if (!c || strncmp(c->kind, "OJFF", 4) != 0 || c->length < 0x0E)
             continue;
         if (c->id < 0 || c->id > max_ojff)
             continue;
         ob = gff_file_bytes(v->obj) + c->location;
         bmp = (int32_t)rd_u32(ob + 0x0C) & 0xFFFF;
+        script = (int)(uint16_t)(ob[0x0E] | (ob[0x0F] << 8));
         v->sprites[c->id].bmp = bmp;
         v->sprites[c->id].xoff = rd_s16(ob + 0x02);
         v->sprites[c->id].yoff = rd_s16(ob + 0x04);
+        v->sprites[c->id].script = script;
+        sc = (v->scmds && script >= 0 && script < v->nscmd)
+                 ? &v->scmds[script]
+                 : NULL;
+        v->sprites[c->id].walkable = scmd_can_walk(sc);
         if (bmp >= 0 && bmp <= max_bmp && v->bmps[bmp].ok) {
             v->sprites[c->id].ok = 1;
             v->nsprites++;
@@ -442,21 +521,216 @@ int region_view_triggers(const dsun_region_view *v, gpl_vm *vm)
         v->region_number);
 }
 
-int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
+static const dsun_sprite_asset *sprite_asset(const dsun_region_view *v,
+                                             int32_t oid)
 {
-    const dsun_sprite_asset *a;
-
-    if (!v || !out || !v->sprites)
-        return -1;
+    if (!v || !v->sprites)
+        return NULL;
     if (oid < 0)
         oid = -oid; /* objects may be referenced by their signed handle */
     if (oid > v->max_sprite || !v->sprites[oid].ok)
+        return NULL;
+    return &v->sprites[oid];
+}
+
+static const dsun_scmd *sprite_scmd(const dsun_region_view *v,
+                                    const dsun_sprite_asset *a)
+{
+    if (!v || !a || !v->scmds || a->script < 0 || a->script >= v->nscmd)
+        return NULL;
+    return v->scmds[a->script].ok ? &v->scmds[a->script] : NULL;
+}
+
+int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
+{
+    const dsun_sprite_asset *a = sprite_asset(v, oid);
+    if (!a || !out)
         return -1;
-    a = &v->sprites[oid];
     out->xoff = a->xoff;
     out->yoff = a->yoff;
     out->bm = v->bmps[a->bmp].bm;
     return 0;
+}
+
+int region_view_sprite_frame(const dsun_region_view *v, int32_t oid, int frame,
+                             dsun_sprite *out)
+{
+    const dsun_sprite_asset *a = sprite_asset(v, oid);
+    const dsun_bmp_asset *b;
+    if (!a || !out || !v->bmps)
+        return -1;
+    b = &v->bmps[a->bmp];
+    if (!b->ok || !b->frames || b->nframes <= 0)
+        return -1;
+    if (frame < 0 || frame >= b->nframes)
+        frame = 0;
+    out->bm = b->frames[frame];
+    if (a->walkable) {
+        /* creatures are drawn from the bottom centre of the frame; the
+         * original SCMD animator sets that anchor for every record */
+        out->xoff = out->bm.w / 2;
+        out->yoff = out->bm.h;
+    } else {
+        out->xoff = a->xoff;
+        out->yoff = a->yoff;
+    }
+    return 0;
+}
+
+/* --- SCMD creature animation ------------------------------------------- */
+
+static int scmd_delay_ms(uint8_t delay)
+{
+    int ms;
+    if (delay == 0)
+        return 16; /* the original stepped 0-delay records per frame */
+    ms = (int)delay * 1000 / 96;
+    return ms < 16 ? 16 : ms;
+}
+
+static int facing_of_delta(int dx, int dy)
+{
+    if (dy < 0)
+        return dx > 0 ? GPL_FACING_NE
+                      : dx < 0 ? GPL_FACING_NW : GPL_FACING_N;
+    if (dy > 0)
+        return dx > 0 ? GPL_FACING_SE
+                      : dx < 0 ? GPL_FACING_SW : GPL_FACING_S;
+    if (dx > 0)
+        return GPL_FACING_E;
+    if (dx < 0)
+        return GPL_FACING_W;
+    return GPL_FACING_S;
+}
+
+static void object_apply_record(gpl_object *o, const dsun_scmd *s, int idx)
+{
+    const uint8_t *r;
+    if (!o || !s || idx < 0 || idx >= s->nrecords)
+        return;
+    r = s->records + (size_t)idx * 8;
+    if (r[0] != 0xFF)
+        o->frame = r[0];
+    o->mirrored = (r[2] & 0x04) != 0;
+}
+
+static void object_set_stand(gpl_object *o, const dsun_scmd *s)
+{
+    int idx = s->slots[SCMD_STAND_SLOT[o->facing & 7]];
+    o->action = GPL_ACTION_STAND;
+    o->anim_facing = o->facing & 7;
+    o->anim_index = idx;
+    o->anim_next_ms = 0xFFFFFFFFu;
+    object_apply_record(o, s, idx);
+}
+
+static void object_start_action(gpl_object *o, const dsun_scmd *s, int action,
+                                uint32_t now)
+{
+    int standing = s->slots[SCMD_STAND_SLOT[o->facing & 7]];
+    int slot = SCMD_STAND_SLOT[o->facing & 7] + action;
+    int idx = (slot >= 0 && slot < 32) ? s->slots[slot] : standing;
+    if (idx < 0 || idx >= s->nrecords || idx == standing) {
+        object_set_stand(o, s);
+        return;
+    }
+    o->action = (uint8_t)action;
+    o->anim_index = idx;
+    o->anim_next_ms = now;
+    o->anim_facing = o->facing & 7;
+}
+
+void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms)
+{
+    int i;
+    if (!v || !w)
+        return;
+    for (i = 0; i < w->nobjects; i++) {
+        gpl_object *o = &w->objects[i];
+        const dsun_sprite_asset *a = sprite_asset(v, o->sprite);
+        const dsun_scmd *s;
+        if (!a || !a->walkable || o->sprite == 0)
+            continue;
+        s = sprite_scmd(v, a);
+        if (!s)
+            continue;
+        if (o->anim_last_x < 0) {
+            /* first sight: south-facing stand, the game's default */
+            o->anim_last_x = o->x;
+            o->anim_last_y = o->y;
+            o->facing = GPL_FACING_S;
+            object_set_stand(o, s);
+            continue;
+        }
+        if (o->x != o->anim_last_x || o->y != o->anim_last_y) {
+            int dx = o->x - o->anim_last_x;
+            int dy = o->y - o->anim_last_y;
+            int facing = facing_of_delta(dx, dy);
+            int turned = facing != (int)o->facing;
+            o->anim_last_x = o->x;
+            o->anim_last_y = o->y;
+            o->facing = (uint8_t)facing;
+            /* a walk that changes direction restarts on the new facing's
+             * frames; attacks/missiles are not interrupted */
+            if (o->action == GPL_ACTION_STAND ||
+                (turned && o->action == GPL_ACTION_WALK))
+                object_start_action(o, s, GPL_ACTION_WALK, now_ms);
+        }
+        if (o->action == GPL_ACTION_STAND) {
+            if (o->anim_facing != o->facing)
+                object_set_stand(o, s);
+            continue;
+        }
+        while (now_ms >= o->anim_next_ms) {
+            const uint8_t *r;
+            if (o->anim_index < 0 || o->anim_index >= s->nrecords) {
+                object_set_stand(o, s);
+                break;
+            }
+            r = s->records + (size_t)o->anim_index * 8;
+            object_apply_record(o, s, o->anim_index);
+            o->anim_next_ms = now_ms + (uint32_t)scmd_delay_ms(r[1]);
+            if (r[2] & 0x01) /* jump to the byte in the frame column */
+                o->anim_index = r[0];
+            else if (r[2] & 0x02) /* stop: stand after this delay */
+                o->anim_index = -1;
+            else
+                o->anim_index++;
+        }
+    }
+}
+
+int region_view_facing_to(const gpl_world *w, int32_t from, int32_t to)
+{
+    const gpl_object *a = gpl_world_find_object(w, from);
+    const gpl_object *b = gpl_world_find_object(w, to);
+    if (!a || !b)
+        return GPL_FACING_S;
+    return facing_of_delta(b->x - a->x, b->y - a->y);
+}
+
+void region_view_play_action(dsun_region_view *v, gpl_world *w, int32_t object,
+                             int action, int facing, uint32_t now_ms)
+{
+    gpl_object *o;
+    const dsun_sprite_asset *a;
+    const dsun_scmd *s;
+    if (!v || !w)
+        return;
+    o = gpl_world_find_object(w, object);
+    if (!o)
+        return;
+    a = sprite_asset(v, o->sprite);
+    if (!a || !a->walkable)
+        return;
+    s = sprite_scmd(v, a);
+    if (!s)
+        return;
+    if (facing >= 0 && facing < 8)
+        o->facing = (uint8_t)facing;
+    o->anim_last_x = o->x;
+    o->anim_last_y = o->y;
+    object_start_action(o, s, action, now_ms);
 }
 
 void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
@@ -485,14 +759,16 @@ void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
         const gpl_object *o = &w->objects[order[i]];
         dsun_sprite sp;
         int sx, sy;
-        if (region_view_sprite(v, o->sprite, &sp) != 0)
+        if (region_view_sprite_frame(v, o->sprite, o->frame, &sp) != 0)
             continue;
-        /* anchor at the tile's bottom-centre, like the ETAB records */
+        /* anchor at the tile's bottom-centre, like the ETAB records; the
+         * walkable sprite resolver supplies the per-frame bottom-centre */
         sx = o->x * TILE + TILE / 2 - sp.xoff - vx * TILE;
         sy = o->y * TILE + TILE - sp.yoff - o->zpos - vy * TILE;
         if (sx + sp.bm.w <= 0 || sy + sp.bm.h <= 0 || sx >= fw || sy >= fh)
             continue;
-        blit(frame, fw, fh, &sp.bm, sx, sy, (o->flags & 0x80) != 0);
+        blit(frame, fw, fh, &sp.bm, sx, sy,
+             (o->flags & 0x80) || o->mirrored);
     }
 }
 

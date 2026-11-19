@@ -36,6 +36,10 @@ gpl_object *gpl_world_add_object(gpl_world *w, int32_t id, int x, int y,
     o->type = type;
     /* region entities and party members both resolve as OJFF[abs(handle)] */
     o->sprite = id < 0 ? -id : id;
+    o->facing = GPL_FACING_S;
+    o->anim_last_x = -1;
+    o->anim_last_y = -1;
+    o->anim_next_ms = 0xFFFFFFFFu;
     return o;
 }
 

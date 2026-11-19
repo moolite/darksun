@@ -50,6 +50,61 @@ int main(void)
     assert(sp.bm.w > 0 && sp.bm.px != NULL);
     assert(region_view_sprite(view, 13, &sp) == 0);
 
+    /* OJFF +0x0E is the SCMD script id; 296/269 use the humanoid walk
+     * script 2, the rampager 171 script 175 */
+    assert(view->sprites[296].script == 2);
+    assert(view->sprites[296].walkable);
+    assert(view->sprites[269].script == 2);
+    assert(view->sprites[171].script == 175);
+    assert(view->sprites[171].walkable);
+
+    /* SCMD animation: 3 drawn facings (N/E/W/S), walk and attack frames.
+     * Celgor's OJFF 296 uses SCMD 2, the humanoid script. */
+    {
+        gpl_world *w = gpl_world_create(arena, 64, 64);
+        gpl_object *o;
+        assert(w);
+        o = gpl_world_add_object(w, -296, 20, 20, 0);
+        assert(o && o->sprite == 296);
+        /* first sight: south stand (frame 0) */
+        region_view_animate(view, w, 1000);
+        assert(o->facing == GPL_FACING_S);
+        assert(o->action == GPL_ACTION_STAND);
+        assert(o->frame == 0);
+        /* step north: the back frames 7..10 */
+        o->y -= 1;
+        region_view_animate(view, w, 1100);
+        assert(o->facing == GPL_FACING_N);
+        assert(o->action == GPL_ACTION_WALK);
+        assert(o->frame >= 7 && o->frame <= 10);
+        region_view_animate(view, w, 2000);
+        assert(o->action == GPL_ACTION_STAND);
+        assert(o->frame == 1); /* north stand */
+        /* step east: side frames 11..14 */
+        o->x += 1;
+        region_view_animate(view, w, 3000);
+        assert(o->facing == GPL_FACING_E);
+        assert(o->frame >= 11 && o->frame <= 14);
+        /* step west: the same frames mirrored */
+        o->x -= 1;
+        region_view_animate(view, w, 3500);
+        assert(o->facing == GPL_FACING_W);
+        assert(o->mirrored == 1);
+        assert(o->frame >= 11 && o->frame <= 14);
+        /* attack south: frames 0,1,2 of the south sequence */
+        region_view_play_action(view, w, o->id, GPL_ACTION_ATTACK,
+                                GPL_FACING_S, 4000);
+        region_view_animate(view, w, 4000);
+        assert(o->action == GPL_ACTION_ATTACK);
+        assert(o->facing == GPL_FACING_S);
+        assert(o->frame == 0);
+        region_view_animate(view, w, 4400);
+        assert(o->frame == 1);
+        region_view_animate(view, w, 6000);
+        assert(o->action == GPL_ACTION_STAND);
+        assert(o->frame == 0);
+    }
+
     /* missing objects fail instead of returning garbage */
     assert(region_view_sprite(view, 2, &sp) == -1);    /* below the OJFF range */
     assert(region_view_sprite(view, -2, &sp) == -1);

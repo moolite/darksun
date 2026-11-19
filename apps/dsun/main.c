@@ -1229,7 +1229,7 @@ static void app_fx_anchor(int32_t target, int *px, int *py)
     *px = o ? o->x * TILE + TILE / 2 : 0;
     *py = o ? o->y * TILE + TILE / 2 : 0;
     if (o && o->sprite && APP_VIEW &&
-        region_view_sprite(APP_VIEW, o->sprite, &sp) == 0) {
+        region_view_sprite_frame(APP_VIEW, o->sprite, o->frame, &sp) == 0) {
         *px = o->x * TILE + TILE / 2 - sp.xoff + sp.bm.w / 2;
         *py = o->y * TILE + TILE - sp.yoff - o->zpos + sp.bm.h / 2;
     }
@@ -1297,7 +1297,7 @@ static void app_fx_flash(uint8_t *dst, int fw, int fh, int vx, int vy,
     dsun_sprite sp;
     int sx, sy, r, c;
     if (!o || !o->sprite || !APP_VIEW ||
-        region_view_sprite(APP_VIEW, o->sprite, &sp) != 0)
+        region_view_sprite_frame(APP_VIEW, o->sprite, o->frame, &sp) != 0)
         return;
     sx = o->x * TILE + TILE / 2 - sp.xoff - vx * TILE;
     sy = o->y * TILE + TILE - sp.yoff - o->zpos - vy * TILE;
@@ -1412,12 +1412,24 @@ static void app_event_apply(gpl_combat *c, const combat_event *e, uint32_t now)
     if (!e)
         return;
     switch (e->type) {
+    case COMBAT_EV_ATTACK:
+        if (APP_VIEW && APP_WORLD)
+            region_view_play_action(
+                APP_VIEW, APP_WORLD, e->actor, GPL_ACTION_ATTACK,
+                region_view_facing_to(APP_WORLD, e->actor, e->target), now);
+        break;
     case COMBAT_EV_CAST: {
         char spell[40];
         spin_name(APP_VIEW, e->spell, spell, sizeof(spell));
         snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s casts %s!",
                  combat_name(c, e->actor), spell);
-        app_fx_spawn(APP_FX_FLASH, e->actor, 0, now, 500);
+        if (APP_VIEW && APP_WORLD)
+            region_view_play_action(
+                APP_VIEW, APP_WORLD, e->actor, GPL_ACTION_MISSILE,
+                e->target ? region_view_facing_to(APP_WORLD, e->actor, e->target)
+                          : -1,
+                now);
+        app_fx_spawn(APP_FX_FLASH, e->actor, 0, now, 200);
         fprintf(stderr, "dsun: fx cast %ld spell %d at %ums\n",
                 (long)e->actor, e->spell, now);
         break;
@@ -1858,6 +1870,11 @@ static void scriptfight_strike(dsun_context_stack *ctx, gpl_vm *vm,
          * back through field 0x48; all three take the same beast */
         gpl_world_order_hunt(w, attackers[i], SF.beast[0]);
         w->self = attackers[i];
+        if (APP_VIEW)
+            region_view_play_action(
+                APP_VIEW, w, attackers[i], GPL_ACTION_ATTACK,
+                region_view_facing_to(w, attackers[i], SF.beast[0]),
+                APP_NOW_MS);
         trigger_start(ctx, t->chunk, t->entry, "scriptfight: strike");
         SF.strikes++;
     }
@@ -2988,6 +3005,9 @@ int main(int argc, char **argv)
         if (vy < 0)
             vy = 0;
 
+        /* advance the SCMD stand/walk/attack frames before drawing */
+        if (have_region && view && world)
+            region_view_animate(view, world, APP_NOW_MS);
         if (have_region) {
             int ox = (int)APP_CAM_X - vx * TILE;
             int oy = (int)APP_CAM_Y - vy * TILE;

@@ -16,15 +16,30 @@
 #define DSUN_WALL_ASSETS 32 /* the GMAP wall index is 5 bits */
 
 typedef struct dsun_bmp_asset {
-    res_bitmap bm;
+    res_bitmap bm;       /* frame 0 (kept for existing callers) */
+    res_bitmap *frames;  /* every frame, decoded once at load */
+    int nframes;
     int ok;
 } dsun_bmp_asset;
 
 typedef struct dsun_sprite_asset {
     int32_t bmp; /* index into the BMP asset table */
     int xoff, yoff;
+    int script;   /* OJFF +0x0E: SCMD animation id (0 = none) */
+    int walkable; /* script has a moving walk in every facing */
     int ok;
 } dsun_sprite_asset;
+
+/* One SCMD animation script: a 0x48-byte header of 32 u16 slot offsets
+ * (facing*8 + action) and 8-byte records {frame, delay, flags, dx, dy,
+ * hotx, hoty, sound}. Directions: 0 N .. 7 NW; actions 0 stand, 1 walk,
+ * 4 attack, 5 missile. */
+typedef struct dsun_scmd {
+    uint16_t slots[32];
+    const uint8_t *records;
+    int nrecords;
+    int ok;
+} dsun_scmd;
 
 typedef struct dsun_region_view {
     gff_file *rgn, *res, *gpl, *obj;
@@ -46,6 +61,8 @@ typedef struct dsun_region_view {
     dsun_sprite_asset *sprites; /* [highest OJFF id + 1] */
     int32_t max_sprite;
     int nsprites;
+    dsun_scmd *scmds; /* [highest SCMD id + 1] */
+    int nscmd;
 } dsun_region_view;
 
 /* Decode the region's tiles, walls and object sprites once (called by
@@ -77,6 +94,23 @@ typedef struct dsun_sprite {
  * ETAB handle (the sign is dropped) and party members their combat-record
  * icon. Returns 0 on success, -1 when the object or its bitmap is missing. */
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out);
+
+/* Resolve one animation frame of an object's sprite. Walking creatures anchor
+ * at the frame's bottom centre (as the original SCMD animator does); other
+ * objects keep the OJFF anchor and frame 0. */
+int region_view_sprite_frame(const dsun_region_view *v, int32_t oid, int frame,
+                             dsun_sprite *out);
+
+/* SCMD-backed creature animation. region_view_animate starts a walk cycle
+ * when an object changed tile, advances the stand/walk/attack/missile
+ * sequence on the wall clock, and returns to the stand frame when the
+ * sequence stops. region_view_play_action starts an explicit attack/missile
+ * beat for an object (the actor faces `facing`, 0 N .. 7 NW; -1 keeps it). */
+void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms);
+void region_view_play_action(dsun_region_view *v, gpl_world *w, int32_t object,
+                             int action, int facing, uint32_t now_ms);
+/* GPL_FACING_* from one object's tile to another's (S when they coincide). */
+int region_view_facing_to(const gpl_world *w, int32_t from, int32_t to);
 
 /* The region's palette: the region's own PAL block when present (DS2/WoTR),
  * otherwise GPLDATA's per-region PAL/<region number>, otherwise the shared

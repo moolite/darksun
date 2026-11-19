@@ -417,8 +417,11 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         return 0;
     a->attacked = 1;
     logf(c, "%s casts %s!", a->name, s->name);
-    event_push(c, COMBAT_EV_CAST, a->object, single ? single->object : 0, 0,
-               spell_id, 0, 0);
+    {
+        combatant *primary = single ? single : nearest_opponent(c, a);
+        event_push(c, COMBAT_EV_CAST, a->object,
+                   primary ? primary->object : 0, 0, spell_id, 0, 0);
+    }
     for (i = 0; i < c->nactors; i++) {
         combatant *t = &c->actors[i];
         int dmg, n, k;
