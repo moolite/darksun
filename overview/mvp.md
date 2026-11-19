@@ -325,24 +325,36 @@ the original keeps every party member as a separate map icon (`5` shows all
 icons while moving, `6` only the leader) and gives each character its own
 combat turn (`Q` ends the turn, `G`/`W` guard/wait, `N`/`P` cycle opponents,
 Space toggles computer control). The engine now walks the party the same way:
-every member has a map object from region entry, and `gpl_world_move_party`
-slides the living followers into the tiles the party chain just vacated after
-the leader steps. Combat therefore starts from the actors' real positions, not
-from a teleport into formation; the camera follows the active character
-during a player-controlled fight. `gpl_world_party_gather` (region entry,
-after a fight) spreads the living members on free walkable tiles around the
-leader and restores their icons; dead members stay hidden where they fell.
-Opponents stage on free walkable tiles two to five tiles south of the party,
-in view below the top window, with the arena's rampager/slig art (171/269)
-instead of the earlier effect placeholders. The gated-intro resume path now
-also arms the step-forward encounter (`arena_intro_done` was only set on an
-ungated exit).
+every member has a map object from region entry, and the leader's recent path
+is kept as a breadcrumb trail. `gpl_world_move_party` moves the leader one
+tile immediately and pushes the trail; `gpl_world_party_step` runs on the
+fixed 100 ms tick and drags each ranked follower at most one tile per tick.
+Roles are relative to the current main member and re-ranked every tick by
+trail index, so P1/P2/P3 always mean closest/middle/farthest: P1 sits 1-3
+steps behind (rest 2), P2 2-5 (rest 4), P3 3-7 (rest 6). A follower prefers
+the trail tile; when it is occupied it stays put, and when the leader has
+just overrun it (sharing a tile) it steps to a free neighbour, so living
+members never share a tile. Switching the main member automatically resets
+the trail and re-ranks the others — the old leader becomes a follower; no
+handle or slot is hardcoded, so the leader is a runtime choice.
+`gpl_world_party_gather` still spreads the living members around the leader
+at region entry/after a fight and restarts the trail; dead members stay
+hidden where they fell. Combat therefore starts from the actors' real
+positions, not from a teleport into formation; the camera follows the active
+character during a player-controlled fight. Opponents stage on free walkable
+tiles two to five tiles south of the party, in view below the top window,
+with the arena's rampager/slig art (171/269) instead of the earlier effect
+placeholders. The gated-intro resume path now also arms the step-forward
+encounter (`arena_intro_done` was only set on an ungated exit).
 
-Still open: the followers form a single-file chain (tall sprites overlap while
-walking; the original's loose formation and the `5`/`6` icon-visibility toggle
-are not implemented), and request 14's "party allegiance 4" suggests the whole
-party joins the arena bout, while the MVP bout still stages Celgor alone
-(1 vs 3). The latter needs a live capture before changing the flow.
+Still open: leader selection via the manual's `1`-`4` keys needs the platform
+input hook (the follow state and `gpl_world_set_main` already handle a
+runtime switch), and the `5`/`6` icon-visibility toggle is not implemented.
+The path bands use the smallest trail index when the leader's path repeats a
+tile, so loops measure shorter than the physical distance. Request 14's
+"party allegiance 4" suggests the whole party joins the arena bout, while
+the MVP bout still stages Celgor alone (1 vs 3); the latter needs a live
+capture before changing the flow.
 
 **W9 — Replay harness and tests.** Done: the null backend reads
 `ENGINE_NULL_INPUT` scripts (`BUTTON N`, `+` combinations), `--replay` wires

@@ -130,10 +130,14 @@ registration statements arm real triggers (see
   decoded: it is the entity-placement table, not an event table.)
 - **Engine slice**: 8-directional/wall-follow movement, combat rounds, trigger
   dispatch.
-- **Party formation details**: followers now walk as separate icons in a
-  single-file chain (`gpl_world_move_party`); tall sprites overlap and the
-  original's loose formation plus the `5`/`6` icon-visibility toggle are not
-  implemented.
+- **Party follow UI**: the leader can already be switched at runtime
+  (`gpl_world_set_main` resets the trail and re-ranks the followers), but the
+  manual's `1`-`4` selection keys are not wired to the platform input, and
+  the `5`/`6` icon-visibility toggle is missing.
+- **Party follow bands**: followers path-follow the leader's trail at rest
+  distances 2/4/6 with caps 3/5/7; a repeated tile in the leader's path is
+  measured by its smallest trail index, so loops can look shorter than the
+  physical distance.
 - **Arena bout composition**: request 14 sets the party's allegiance to 4,
   which implies the party joins the bout; the MVP still stages Celgor alone
   (1 vs 3). Verify with a live capture before changing the bout flow.
