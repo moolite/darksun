@@ -806,6 +806,14 @@ void region_view_render_objects(const dsun_region_view *v, const gpl_world *w,
         draw_object(v, &w->objects[order[i]], frame, fw, fh, vx, vy);
 }
 
+/* Sprites are wider and taller than their 16x16 anchor tile: WALL frames
+ * reach 96x63 px and object frames 96x64 px, the hot point can sit anywhere
+ * inside, and ETAB z offsets reach 85 px upward. Iterate the grid with this
+ * margin so a sprite anchored just outside the viewport still contributes
+ * its visible part instead of popping out whole. */
+#define SCENE_COL_MARGIN 6  /* 96 px */
+#define SCENE_ROW_MARGIN 10 /* 64 px frame + 85 px z */
+
 /* Walls on one map row, drawn before that row's entities: a wall sprite is
  * anchored on the tile in front of the solid geometry, so an entity on the
  * same tile stands in front of it, while entities on the row behind are
@@ -816,7 +824,8 @@ static void draw_wall_row(const dsun_region_view *v, uint8_t *frame, int fw,
     int tx;
     if (!v->gmap || v->region_number <= 0 || my < 0 || my >= MAP_H)
         return;
-    for (tx = 0; tx * TILE < fw; tx++) {
+    for (tx = -SCENE_COL_MARGIN; tx <= (fw + TILE - 1) / TILE + SCENE_COL_MARGIN;
+         tx++) {
         int mx = vx + tx;
         const uint8_t *bytes = gff_file_bytes(v->rgn);
         uint8_t g, widx;
@@ -863,8 +872,11 @@ void region_view_render_scene(const dsun_region_view *v, const gpl_world *w,
         return;
     region_view_render_layers(v, frame, fw, fh, vx, vy, REGION_RENDER_FLOORS);
     /* one screen tile row at a time: walls, then that row's entities. The
-     * next row draws later, so a wall covers entities behind it. */
-    for (sy = 0; sy * TILE < fh; sy++) {
+     * next row draws later, so a wall covers entities behind it. Rows beyond
+     * the viewport are included by SCENE_ROW_MARGIN because a sprite anchored
+     * there can still overlap the visible area. */
+    for (sy = -SCENE_ROW_MARGIN; sy <= (fh + TILE - 1) / TILE + SCENE_ROW_MARGIN;
+         sy++) {
         int my = vy + sy;
         draw_wall_row(v, frame, fw, fh, vx, vy, my);
         if (w)

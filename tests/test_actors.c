@@ -113,6 +113,18 @@ int main(void)
         assert(!differs(plain, far));
     }
 
+    /* a sprite anchored just below the visible rows still shows its top:
+     * culling by anchor row alone would pop it out whole */
+    {
+        gpl_world *w4 = gpl_world_create(arena, 128, 98);
+        static uint8_t base[FW * FH], near[FW * FH];
+        assert(w4);
+        region_view_render_scene(view, w4, base, FW, FH, 0, 0);
+        assert(gpl_world_add_object(w4, 171, 10, 13, 0));
+        region_view_render_scene(view, w4, near, FW, FH, 0, 0);
+        assert(differs(base, near));
+    }
+
     /* drawing never allocates: the assets were all decoded at preload */
     {
         size_t before = engine_arena_highwater(arena);
