@@ -57,6 +57,14 @@ static const struct {
     {"arena", 0x2A, 31, 20, {-87, -229}},
 };
 
+/* RGN2A map cells of the arena's dark central platform (region render):
+ * the staged opening bout plays there. The original request-14 handler
+ * stages its actors relative to the active member; the MVP entry tile is
+ * nine rows north of the platform, so anchor the layout on the platform
+ * instead of the entry. */
+#define ARENA_FIGHT_X 31
+#define ARENA_FIGHT_Y 29
+
 /* Request screens: the app's request callback shows the routed screen and
  * then runs the native arm. The bridge is a single instance per process. */
 static gpl_ui *APP_UI;
@@ -68,6 +76,9 @@ static int APP_BOUT_AUTO;
 static int APP_BOUT_PHASE;
 static uint32_t APP_BOUT_SINCE;
 static uint32_t APP_BOUT_LAST_TURN;
+/* actors staged for the scripted bout; hidden when it ends */
+static int32_t APP_BOUT_ACTORS[4];
+static int APP_BOUT_NACTORS;
 static int32_t APP_CAMERA_FOCUS;
 static int APP_REGION;
 
@@ -682,32 +693,47 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
 {
     int32_t party[1], foes[3];
     int nparty = 0, nfoes = 0, saved_nparty;
-    gpl_party_member *mainp, *ally;
-    gpl_object *mainobj, *mage;
+    gpl_party_member *ally;
+    gpl_object *mage;
     gpl_combat *c;
-    int px = 31, py = 20;
 
     if (!game || !world || !ctx)
         return NULL;
     gpl_world_combat_place(world);
-    mainp = gpl_world_main(world);
-    mainobj = mainp ? gpl_world_find_object(world, mainp->object) : NULL;
-    if (mainobj)
-        px = mainobj->x, py = mainobj->y;
-    mage = stage_actor(world, -296, 296, px - 3, py + 18);
+    /* the original layout relative to the active member: Celgor x-3,
+     * rampager x+3, sligs x+3 at y-2/y+2; the base is the platform centre */
+    mage = stage_actor(world, -296, 296, ARENA_FIGHT_X - 3, ARENA_FIGHT_Y);
+    APP_BOUT_NACTORS = 0;
+    if (mage)
+        APP_BOUT_ACTORS[APP_BOUT_NACTORS++] = mage->id;
     {
-        gpl_object *r = stage_actor(world, -171, 171, px + 3, py + 18);
-        gpl_object *s1 = stage_actor(world, -40001, 269, px + 3, py + 16);
-        gpl_object *s2 = stage_actor(world, -40002, 269, px + 3, py + 20);
-        if (r)
+        gpl_object *r =
+            stage_actor(world, -171, 171, ARENA_FIGHT_X + 3, ARENA_FIGHT_Y);
+        gpl_object *s1 = stage_actor(world, -40001, 269, ARENA_FIGHT_X + 3,
+                                     ARENA_FIGHT_Y - 2);
+        gpl_object *s2 = stage_actor(world, -40002, 269, ARENA_FIGHT_X + 3,
+                                     ARENA_FIGHT_Y + 2);
+        if (r) {
             foes[nfoes++] = r->id;
-        if (s1)
+            APP_BOUT_ACTORS[APP_BOUT_NACTORS++] = r->id;
+        }
+        if (s1) {
             foes[nfoes++] = s1->id;
-        if (s2)
+            APP_BOUT_ACTORS[APP_BOUT_NACTORS++] = s1->id;
+        }
+        if (s2) {
             foes[nfoes++] = s2->id;
+            APP_BOUT_ACTORS[APP_BOUT_NACTORS++] = s2->id;
+        }
     }
     if (!mage || nfoes == 0)
         return NULL;
+    fprintf(stderr,
+            "dsun: arena bout stage: Celgor (%d,%d), rampager (%d,%d), "
+            "sligs (%d,%d)/(%d,%d)\n",
+            ARENA_FIGHT_X - 3, ARENA_FIGHT_Y, ARENA_FIGHT_X + 3,
+            ARENA_FIGHT_Y, ARENA_FIGHT_X + 3, ARENA_FIGHT_Y - 2,
+            ARENA_FIGHT_X + 3, ARENA_FIGHT_Y + 2);
     saved_nparty = world->nparty;
     ally = gpl_world_add_party(world, mage->id, 0, 0, 180);
     if (ally) {
@@ -1877,7 +1903,20 @@ int main(int argc, char **argv)
                 }
             } else if (APP_BOUT_PHASE == APP_BOUT_PAN_OUT) {
                 if (!APP_CAM_PAN.active) {
+                    int bi;
                     battle = NULL;
+                    /* the staged clones leave with the bout; the mage must
+                     * not stay on his last combat tile */
+                    for (bi = 0; bi < APP_BOUT_NACTORS; bi++) {
+                        gpl_object *bo = gpl_world_find_object(
+                            world, APP_BOUT_ACTORS[bi]);
+                        if (bo)
+                            bo->sprite = 0;
+                    }
+                    fprintf(stderr,
+                            "dsun: arena bout cleanup: %d actors removed\n",
+                            APP_BOUT_NACTORS);
+                    APP_BOUT_NACTORS = 0;
                     gpl_world_party_gather(world);
                     APP_BOUT_PHASE = APP_BOUT_NONE;
                     APP_BOUT_AUTO = 0;

@@ -34,6 +34,14 @@ if ! grep -q 'end gate holds on "Gladiators: Step forward, into the arena!' "$lo
     echo "new_game: FAIL (post-bout dialogue missing)"
     exit 1
 fi
+if ! grep -q "arena bout stage: Celgor (28,29), rampager (34,29), sligs (34,27)/(34,31)" "$log"; then
+    echo "new_game: FAIL (bout not staged on the arena platform)"
+    exit 1
+fi
+if ! grep -q "arena bout cleanup: 4 actors removed" "$log"; then
+    echo "new_game: FAIL (bout actors not cleaned up)"
+    exit 1
+fi
 if grep -q "ENDCLOSE" "$out"; then
     echo "new_game: FAIL (dialogue controls leaked into visible text)"
     exit 1
