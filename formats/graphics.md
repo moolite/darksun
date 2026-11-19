@@ -62,7 +62,7 @@ preloads frame 0 only). The **combat hit art** is `BMP 5014`: five frames
 (29x22, 38x30, 34x27, 32x33, 38x31) of a growing blood splat. `BMP 13007`
 has 23 frames, and the rest of the animated family is mostly small state art
 (5012/5013 two frames each, 12000 two, 13000 four, 20088 nine). The hit splat
-is drawn centred on the struck creature's sprite bbox for ~380 ms, followed in
+is drawn centred on the struck creature's sprite bbox for ~650 ms, followed in
 time by the target's fall; see the combat presentation timeline in
 [mvp](../overview/mvp.md).
 

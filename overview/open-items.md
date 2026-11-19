@@ -152,10 +152,11 @@ registration statements arm real triggers (see
   plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
   no longer resolves between two frames. Hits animate the five-frame
   `BMP 5014` blood splat over the target, flash its sprite white and float a
-  yellow damage number; death sprites are reaped after the fall beat. Cast
-  wind-up is a white flash on the caster and a card message, not the
-  original's per-spell art (the five RESOURCE effect BMPs are the only
-  effect art found). Spell-specific effects, sounds and the original's exact
+  yellow damage number; death sprites are reaped after the fall beat. The
+  combat card is text-only (no filled status panel), so the fight stays
+  visible. Cast wind-up is a white flash on the caster and a card message,
+  not the original's per-spell art (the five RESOURCE effect BMPs are the
+  only effect art found). Spell-specific effects, sounds and the original's exact
   beat timings remain open.
 - **Action bar chrome**: 6-character labels and a basic MORE pager; spell
   icons, context-sensitive actions (exploration vs combat) and target

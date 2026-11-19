@@ -101,7 +101,7 @@ bout ends, so the winning mage no longer stays on his last combat tile.
 
 The camera uses a real-time pixel controller: a 1200 ms `easeInOutQuad` pan
 to Celgor, then the fight itself is played as a wall-clock action timeline
-(one beat per combat event: cast ~350 ms, each hit ~380 ms, fall ~200 ms),
+(one beat per combat event: cast ~500 ms, each hit ~650 ms, fall ~250 ms),
 a 1400 ms result hold, then a 1000 ms eased pan back to the main character
 before the script resumes. Rendering offsets the region and object layers by
 the fractional pixel remainder, so the motion is sub-tile and pixel-exact.
@@ -234,14 +234,16 @@ clears the queue before an action and replays it one beat at a time;
 `gpl_combat_event_count/_at` are the read side. Only after the queue has
 played does the next auto turn run.
 
-Durations are wall-clock (not frame counts): round 400 ms, turn 250, move
-120, attack 140, cast 350, hit 380, miss 300, fall 200, end 300. On a `CAST`
+Durations are wall-clock (not frame counts): round 450 ms, turn 300, move
+150, attack 180, cast 500, hit 650, miss 350, fall 250, end 400. On a `CAST`
 the caster flashes white and the card shows “Celgor casts FIREBALL!”; on a
 `HIT` the original hit art `BMP 5014` (five blood-splat frames) animates over
-the target, its sprite flips to a white silhouette for 120 ms and a yellow
-damage number floats up for 700 ms. The effect anchor is the sprite bbox
+the target, its sprite flips to a white silhouette for 200 ms and a yellow
+damage number floats up for 1100 ms. The effect anchor is the sprite bbox
 centre, so splats land on the body rather than the feet. The result card is
-withheld until the last beat has played. See
+withheld until the last beat has played. The combat card itself is text-only
+— unlike the other `STATUS` panels it has no filled rectangle or border, so
+the arena and the hit animation stay visible behind the log lines. See
 [graphics](../formats/graphics.md) for the art.
 
 ## Out of scope
