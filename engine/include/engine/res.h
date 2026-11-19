@@ -84,7 +84,10 @@ int res_palette_load(gff_file *region, gff_file *res, engine_palette *out);
 int res_palette_load_id(gff_file *region, gff_file *res, const char *kind,
                         int32_t id, engine_palette *out);
 
-/* GMAP fields. */
+/* GMAP fields (the region grid is copied into gpl_world verbatim).
+ * 0x40 is MAP_BLOCK (movement and the original get_los line test);
+ * 0x80 is the script-settable special flag (OpenDS names it LOS).
+ * The low five bits are a DS1 render-only wall sprite index. */
 #define GMAP_WALL_INDEX(b) ((b) & 0x1F)
 #define GMAP_BLOCKED(b) (((b) & 0x40) != 0)
 #define GMAP_LOS(b) (((b) & 0x80) != 0)

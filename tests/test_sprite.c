@@ -91,16 +91,27 @@ int main(void)
         assert(o->facing == GPL_FACING_W);
         assert(o->mirrored == 1);
         assert(o->frame >= 11 && o->frame <= 14);
-        /* attack south: frames 0,1,2 of the south sequence */
+        /* attack south: frames 0,1,2 of the south sequence. Those
+         * records carry delay 0, which the 2x clock floors at 32ms,
+         * so step through them on their real deadlines. */
         region_view_play_action(view, w, o->id, GPL_ACTION_ATTACK,
                                 GPL_FACING_S, 4000);
         region_view_animate(view, w, 4000);
         assert(o->action == GPL_ACTION_ATTACK);
         assert(o->facing == GPL_FACING_S);
         assert(o->frame == 0);
-        region_view_animate(view, w, 4800);
+        region_view_animate(view, w, 4040);
         assert(o->frame == 1);
-        region_view_animate(view, w, 7000);
+        region_view_animate(view, w, 4080);
+        assert(o->frame == 2);
+        region_view_animate(view, w, 4200);
+        assert(o->action == GPL_ACTION_STAND);
+        assert(o->frame == 0);
+        /* one late call catches the whole sequence up: the clock is
+         * absolute, so an idle frame cannot stretch the action */
+        region_view_play_action(view, w, o->id, GPL_ACTION_ATTACK,
+                                GPL_FACING_S, 5000);
+        region_view_animate(view, w, 6000);
         assert(o->action == GPL_ACTION_STAND);
         assert(o->frame == 0);
     }

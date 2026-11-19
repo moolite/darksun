@@ -720,12 +720,23 @@ int gpl_world_walkable(const gpl_world *w, int x, int y)
            !(w->gmap[y * w->width + x] & 0x40);
 }
 
-/* One greedy step toward (tx,ty), 4-directional, x first. Returns 1 if the
- * object moved. */
+/* One step toward (tx,ty), 4-directional. Returns 1 if the object moved.
+ * Prefer the BFS path: a greedy step can oscillate against a wall (at a
+ * corner it steps toward the target in y and back again) and cannot route
+ * around dividers or closed rooms. When no path exists (target blocked or
+ * unreachable) fall back to the old greedy approach so a hunt still closes
+ * in as far as the map allows. */
 static int step_toward(gpl_world *w, gpl_object *o, int tx, int ty)
 {
     int dx = (tx > o->x) - (tx < o->x);
     int dy = (ty > o->y) - (ty < o->y);
+    int nx, ny;
+    if (gpl_world_path_step(w, o->x, o->y, tx, ty, &nx, &ny, NULL) &&
+        (nx != o->x || ny != o->y)) {
+        o->x = nx;
+        o->y = ny;
+        return 1;
+    }
     if (dx && gpl_world_walkable(w, o->x + dx, o->y)) {
         o->x += dx;
         return 1;

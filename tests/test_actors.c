@@ -66,6 +66,9 @@ int main(void)
         assert(o->sprite == (oid < 0 ? -oid : oid));
         /* the object's sprite is what the renderer resolves */
         assert(region_view_sprite(view, o->sprite, &sp) == 0);
+        /* walkable sprites anchor at the frame's bottom centre, so the
+         * pixel probe must use the per-frame anchor the renderer uses */
+        assert(region_view_sprite_frame(view, o->sprite, o->frame, &sp) == 0);
 
         memset(drawn, 0, sizeof(drawn));
         region_view_render(view, drawn, FW, FH, 0, 0);

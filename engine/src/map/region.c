@@ -321,21 +321,21 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
     gw = w->width < MAP_W ? w->width : MAP_W;
     gh = w->height < MAP_H ? w->height : MAP_H;
 
-    /* The region GMAP byte and the world obstacle byte do not share a
-     * meaning (wiki/formats/rgn.md still lists GMAP value semantics as
-     * open): the region stores a 5-bit wall index in the low bits, where the
-     * world reads bit 0x40 as blocked. Map wall presence to blocked and
-     * forward the 0x80 flag; the remaining region bits are not interpreted. */
+    /* GMAP carries the original engine's collision bits: 0x40 is
+     * MAP_BLOCK (impassable) and 0x80 is the script-settable "special"
+     * flag. The DS1 GPL arm exposes both as OR/AND-NOT on the grid
+     * (host codes 10-13, wiki/exe/gpl-host-api.md), and the engine's
+     * own line test stops on 0x40. The low five bits are a render-only
+     * wall sprite index: wall sprites are bottom-anchored on the tile
+     * in front of the solid geometry, so wall presence must NOT set
+     * the block bit. The world grid uses the same bit meanings, so
+     * forward them as-is. */
     g = gff_file_bytes(v->rgn) + v->gmap->location;
     for (y = 0; y < gh; y++) {
         for (x = 0; x < gw; x++) {
-            uint8_t src, dst = 0;
-            src = g[(size_t)y * MAP_W + (size_t)x];
-            if (GMAP_WALL_INDEX(src) != 0)
-                dst |= 0x40;
-            if (src & 0x80)
-                dst |= 0x80;
-            w->gmap[(size_t)y * (size_t)w->width + (size_t)x] = dst;
+            uint8_t src = g[(size_t)y * MAP_W + (size_t)x];
+            w->gmap[(size_t)y * (size_t)w->width + (size_t)x] =
+                (uint8_t)(src & 0xC0);
         }
     }
 
@@ -685,21 +685,34 @@ void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms)
                 object_set_stand(o, s);
             continue;
         }
-        while (now_ms >= o->anim_next_ms) {
-            const uint8_t *r;
-            if (o->anim_index < 0 || o->anim_index >= s->nrecords) {
-                object_set_stand(o, s);
-                break;
+        /* Schedule from the previous deadline, not from "now": a slow or
+         * sparse caller (or a clock jump) must not stretch an action — the
+         * original animator runs on wall-clock time. The guard keeps a
+         * looping script from spinning after a long pause. */
+        {
+            int guard = 0;
+            while (now_ms >= o->anim_next_ms && guard++ < 64) {
+                const uint8_t *r;
+                uint32_t delay;
+                if (o->anim_index < 0 || o->anim_index >= s->nrecords) {
+                    object_set_stand(o, s);
+                    break;
+                }
+                r = s->records + (size_t)o->anim_index * 8;
+                object_apply_record(o, s, o->anim_index);
+                delay = (uint32_t)scmd_delay_ms(r[1]);
+                o->anim_next_ms += delay; /* absolute frame clock */
+                if (o->anim_next_ms < delay) /* 32-bit wrap */
+                    o->anim_next_ms = now_ms + delay;
+                if (r[2] & 0x01) /* jump to the byte in the frame column */
+                    o->anim_index = r[0];
+                else if (r[2] & 0x02) /* stop: stand after this delay */
+                    o->anim_index = -1;
+                else
+                    o->anim_index++;
             }
-            r = s->records + (size_t)o->anim_index * 8;
-            object_apply_record(o, s, o->anim_index);
-            o->anim_next_ms = now_ms + (uint32_t)scmd_delay_ms(r[1]);
-            if (r[2] & 0x01) /* jump to the byte in the frame column */
-                o->anim_index = r[0];
-            else if (r[2] & 0x02) /* stop: stand after this delay */
-                o->anim_index = -1;
-            else
-                o->anim_index++;
+            if (o->anim_index >= 0 && now_ms >= o->anim_next_ms)
+                o->anim_next_ms = now_ms + 16 * SCMD_TIME_SCALE;
         }
     }
 }
