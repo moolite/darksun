@@ -532,8 +532,15 @@ int main(void)
         ui_combat_set_message(&cp, "Gerakis hits the rampager for 6.");
         assert(strcmp(cp.line1, "Round 1 - Gerakis") == 0);
         assert(strcmp(cp.message, "Gerakis hits the rampager for 6.") == 0);
-        ui_clear(&u, 0);
-        ui_render(&u);
+        ui_clear(&u, 0x55);
+        {
+            /* the card is text-only: the scene must show through behind it */
+            int px = ui_top(&u)->x + 250;
+            int py = ui_top(&u)->y + 50;
+            assert(frame[py * 320 + px] == 0x55);
+            ui_render(&u);
+            assert(frame[py * 320 + px] == 0x55);
+        }
         ui_combat_close(&u, &cp);
         assert(u.combat == NULL && !cp.open && ui_depth(&u) == 0);
     }

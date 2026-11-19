@@ -1362,25 +1362,25 @@ static uint32_t app_event_duration(int type)
 {
     switch (type) {
     case COMBAT_EV_ROUND:
-        return 400;
+        return 450;
     case COMBAT_EV_TURN:
-        return 250;
+        return 300;
     case COMBAT_EV_MOVE:
-        return 120;
+        return 150;
     case COMBAT_EV_ATTACK:
-        return 140;
+        return 180;
     case COMBAT_EV_CAST:
-        return 350;
+        return 500;
     case COMBAT_EV_HIT:
-        return 380;
+        return 650;
     case COMBAT_EV_MISS:
-        return 300;
+        return 350;
     case COMBAT_EV_FALL:
-        return 200;
+        return 250;
     case COMBAT_EV_END:
-        return 300;
+        return 400;
     default:
-        return 100;
+        return 120;
     }
 }
 
@@ -1404,7 +1404,7 @@ static void app_event_apply(gpl_combat *c, const combat_event *e, uint32_t now)
         spin_name(APP_VIEW, e->spell, spell, sizeof(spell));
         snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s casts %s!",
                  combat_name(c, e->actor), spell);
-        app_fx_spawn(APP_FX_FLASH, e->actor, 0, now, 260);
+        app_fx_spawn(APP_FX_FLASH, e->actor, 0, now, 500);
         fprintf(stderr, "dsun: fx cast %ld spell %d at %ums\n",
                 (long)e->actor, e->spell, now);
         break;
@@ -1412,9 +1412,9 @@ static void app_event_apply(gpl_combat *c, const combat_event *e, uint32_t now)
     case COMBAT_EV_HIT:
         snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE),
                  "%s takes %d damage.", combat_name(c, e->target), e->amount);
-        app_fx_spawn(APP_FX_FLASH, e->target, 0, now, 120);
-        app_fx_spawn(APP_FX_BLOOD, e->target, 0, now, 380);
-        app_fx_spawn(APP_FX_NUMBER, e->target, e->amount, now, 700);
+        app_fx_spawn(APP_FX_FLASH, e->target, 0, now, 200);
+        app_fx_spawn(APP_FX_BLOOD, e->target, 0, now, 650);
+        app_fx_spawn(APP_FX_NUMBER, e->target, e->amount, now, 1100);
         fprintf(stderr, "dsun: fx hit %ld for %d at %ums\n", (long)e->target,
                 e->amount, now);
         break;
@@ -1517,7 +1517,8 @@ static void combat_panel_update(ui_combat *p, gpl_combat *c)
         snprintf(l1, sizeof(l1), "%s",
                  gpl_combat_result_of(c) == COMBAT_VICTORY ? "VICTORY"
                                                            : "DEFEAT");
-        snprintf(l2, sizeof(l2), "%d rounds", gpl_combat_round(c));
+        snprintf(l2, sizeof(l2), "%d round%s", gpl_combat_round(c),
+                 gpl_combat_round(c) == 1 ? "" : "s");
         snprintf(l3, sizeof(l3), "Press Enter to continue");
         ui_combat_set(p, l1, l2, l3);
         return;

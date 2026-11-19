@@ -961,7 +961,9 @@ void ui_combat_render(ui *u, const ui_combat *c)
         return;
     ui_text(u, p->x + 3, p->y + 8, c->line1, u->fg);
     ui_text(u, p->x + 3, p->y + 8 + u->lh, c->line2, u->fg);
-    ui_text(u, p->x + 3, p->y + 8 + 2 * u->lh, c->line3, u->border);
+    /* no panel fill behind the card any more: keep every line in the text
+     * ink so it stays legible over sand and stone */
+    ui_text(u, p->x + 3, p->y + 8 + 2 * u->lh, c->line3, u->fg);
     if (c->message[0])
         ui_text(u, p->x + 3, p->y + 8 + 3 * u->lh, c->message, u->fg);
 }
@@ -1353,7 +1355,10 @@ static void render_top(ui *u, ui_panel *p)
         uiart_blit(u, u->chrome->window, p->x + u->chrome->window_x,
                    p->y + u->chrome->window_y, 0);
     } else if (!(p->kind == UI_PANEL_PICTURE && u->chrome &&
-                 u->chrome->portrait)) {
+                 u->chrome->portrait) &&
+               !(p->kind == UI_PANEL_STATUS && u->combat)) {
+        /* the combat card is text-only: a filled 304x56 status panel over
+         * the arena hid too much of the fight (and the hit animation) */
         ui_rect(u, p->x, p->y, p->w, p->h, u->bg);
         ui_rect_frame(u, p->x, p->y, p->w, p->h, u->border);
     }
