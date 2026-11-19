@@ -203,11 +203,17 @@ add_test(NAME party_strip
                  $<TARGET_FILE:dsun>
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/party_click.txt)
 
-# combat mouse UI: right-click mode cycle, action-bar attack pick, cursor
-add_test(NAME cursor_modes
-         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_cursor_modes.sh
+# combat mouse UI: contextual sword cursor and enemy click
+add_test(NAME mouse_combat
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_mouse_combat.sh
                  $<TARGET_FILE:dsun>
-                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/cursor_modes.txt)
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/mouse_combat.txt)
+
+# click-to-walk queues a short path in exploration
+add_test(NAME explore_queue
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_explore_queue.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/explore_queue.txt)
 
 # the scripted fight: the gladiator sequence runs through the GPL scripts
 # (mobilization fields, inlos-armed wrapper, award names)

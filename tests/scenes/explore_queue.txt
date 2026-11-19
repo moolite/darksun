@@ -1,0 +1,7 @@
+# click a visible tile after the intro: the leader queues a short path and
+# walks it over the fixed world ticks
+CONFIRM 700
+NONE 100
+MOVE@200,140 4
+CLICK@200,140 1
+NONE 400

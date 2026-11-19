@@ -959,27 +959,36 @@ typedef struct app_action {
 #define APP_ACTION_BTN_W 52
 #define APP_ACTION_BTN_H 14
 
-/* Mouse modes, modelled on the original's right-click cycle: walk/interact,
- * attack/aim, inspect/get-item. The action bar also selects them. */
-enum {
-    APP_CURSOR_WALK = 0,
-    APP_CURSOR_ATTACK,
-    APP_CURSOR_LOOK
-};
-
+/* The pointer is contextual (no walk/attack/look mode): it is the arrow on
+ * open ground, the eye over an interactable object, and the sword over an
+ * enemy (with the red-slash overlay when that enemy cannot be attacked). */
 static app_action APP_ACTIONS[APP_ACTION_MAX];
 static int APP_ACTION_N;
 static int APP_ACTION_PAGE;
 static int32_t APP_ACTION_LEADER;
 static int APP_ACTION_READY;
 static int APP_ACTION_IN_BATTLE;
-static int APP_CURSOR_MODE = APP_CURSOR_WALK;
 static int APP_CURSOR_X = -1, APP_CURSOR_Y = -1;
 static int APP_CURSOR_ATTACK_OK; /* hover feedback: sword vs red sign */
 static int APP_CURSOR_LAST_OK = -1;
 static int APP_ACTION_PICK;      /* set by action_bar_click, consumed by app */
 static int APP_ACTION_PICK_KIND;
 static int APP_ACTION_PICK_ID;
+
+/* A click on a tile queues a short walk (and, for an object, the interaction
+ * that follows it). The budget keeps the engine from pathfinding across the
+ * whole region on one click: longer paths are refused outright. */
+#define APP_PATH_LIMIT 8
+typedef struct app_queue {
+    int active;
+    int32_t actor;
+    int tx, ty;       /* goal tile (an adjacent tile for an interaction) */
+    int32_t target;   /* interaction object, 0 = plain move */
+    unsigned kind;    /* trigger kind to run on arrival */
+    int budget;       /* remaining walk steps */
+    uint32_t next_ms;
+} app_queue;
+static app_queue APP_QUEUE;
 
 static void action_bar_reset(void)
 {
@@ -1087,9 +1096,6 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
     APP_ACTION_IN_BATTLE = in_battle;
     APP_ACTION_PAGE = 0;
     APP_ACTION_N = 0;
-    action_push("ATTACK", APP_ACT_ACTION, 1, 6003); /* sword */
-    action_push("MOVE", APP_ACT_ACTION, 5, 6001);   /* arrow */
-    action_push("LOOK", APP_ACT_ACTION, 4, 10103);  /* eyes */
     if (in_battle) {
         action_push("WAIT", APP_ACT_ACTION, 2, 0);
         action_push("END", APP_ACT_ACTION, 3, 0);
@@ -1203,19 +1209,7 @@ static int action_bar_click(int mx, int my)
     return 0;
 }
 
-/* --- mouse interaction (walk/attack/look modes) ------------------------ */
-
-static const char *cursor_mode_name(int mode)
-{
-    switch (mode) {
-    case APP_CURSOR_ATTACK:
-        return "ATTACK";
-    case APP_CURSOR_LOOK:
-        return "LOOK";
-    default:
-        return "WALK";
-    }
-}
+/* --- mouse interaction (queued walks and interactions) ------------------ */
 
 static int mouse_world(int mx, int my, int *wx, int *wy)
 {
@@ -1457,45 +1451,266 @@ static int explore_trigger_at(dsun_context_stack *ctx, gpl_vm *vm,
     return 0;
 }
 
-/* Redraw the software cursor; in attack mode the sword gets the original
- * red-slash overlay when the hovered enemy cannot be attacked. */
+/* Interaction kinds a click can queue, in priority order: talk, use,
+ * pickup, usewith, look, attack. */
+static unsigned queue_trigger_kind(gpl_vm *vm, int32_t target)
+{
+    static const unsigned kinds[] = {0x6E, 0x6D, 0x6C, 0x70, 0x66, 0x65};
+    size_t i;
+    if (!vm || !target)
+        return 0;
+    for (i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
+        if (gpl_vm_find_object_trigger(vm, kinds[i], target))
+            return kinds[i];
+    return 0;
+}
+
+static void app_queue_cancel(const char *why)
+{
+    if (!APP_QUEUE.active)
+        return;
+    if (why)
+        fprintf(stderr, "dsun: queue cancel (%s)\n", why);
+    memset(&APP_QUEUE, 0, sizeof(APP_QUEUE));
+}
+
+/* Goal tile for a queued click: the clicked tile itself, or a free tile
+ * adjacent to the interaction target. Returns the path length, or -1. */
+static int queue_goal(gpl_world *w, const gpl_object *o, int32_t target,
+                      int tx, int ty, int *gx, int *gy)
+{
+    int best = -1, bx = 0, by = 0, dx, dy;
+    if (!target) {
+        int nx, ny, dist = 0;
+        if (!gpl_world_walkable(w, tx, ty))
+            return -1;
+        if (gpl_world_object_at(w, tx, ty, o->id) != 0)
+            return -1;
+        if (!gpl_world_path_step(w, o->x, o->y, tx, ty, &nx, &ny, &dist))
+            return -1;
+        *gx = tx;
+        *gy = ty;
+        return dist;
+    }
+    {
+        gpl_object *t = gpl_world_find_object(w, target);
+        if (!t)
+            return -1;
+        for (dy = -1; dy <= 1; dy++)
+            for (dx = -1; dx <= 1; dx++) {
+                int nx, ny, dist = 0;
+                int ax = t->x + dx, ay = t->y + dy;
+                if (!dx && !dy)
+                    continue;
+                if (!gpl_world_walkable(w, ax, ay))
+                    continue;
+                if (gpl_world_object_at(w, ax, ay, o->id) != 0)
+                    continue;
+                if (!gpl_world_path_step(w, o->x, o->y, ax, ay, &nx, &ny,
+                                         &dist))
+                    continue;
+                if (best < 0 || dist < best) {
+                    best = dist;
+                    bx = ax;
+                    by = ay;
+                }
+            }
+    }
+    if (best >= 0) {
+        *gx = bx;
+        *gy = by;
+    }
+    return best;
+}
+
+/* Start a queued walk/interaction. Short paths only: this is a click-to-move
+ * convenience, not a cross-region travel planner. */
+static int app_queue_start(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
+                           int tx, int ty, int32_t target, unsigned kind)
+{
+    gpl_party_member *mainp;
+    gpl_object *o;
+    int gx = tx, gy = ty, dist;
+    if (!w)
+        return 0;
+    mainp = gpl_world_main(w);
+    o = mainp ? gpl_world_find_object(w, mainp->object) : NULL;
+    if (!o)
+        return 0;
+    if (target) {
+        gpl_object *t = gpl_world_find_object(w, target);
+        int dx, dy;
+        if (!t)
+            return 0;
+        dx = o->x - t->x;
+        dy = o->y - t->y;
+        if (dx < 0)
+            dx = -dx;
+        if (dy < 0)
+            dy = -dy;
+        if (dx <= 1 && dy <= 1 && (dx || dy)) {
+            const gpl_trigger *tr =
+                kind ? gpl_vm_find_object_trigger(vm, kind, target) : NULL;
+            app_queue_cancel("new click");
+            if (tr) {
+                w->self = target;
+                app_trigger_context(vm, target);
+                trigger_start(ctx, tr->chunk, tr->entry, "click");
+                return 1;
+            }
+            return 0;
+        }
+    }
+    dist = queue_goal(w, o, target, tx, ty, &gx, &gy);
+    if (dist < 0) {
+        fprintf(stderr, "dsun: path refused (blocked)\n");
+        return 0;
+    }
+    if (dist > APP_PATH_LIMIT) {
+        fprintf(stderr, "dsun: path refused (%d > %d tiles)\n", dist,
+                APP_PATH_LIMIT);
+        return 0;
+    }
+    app_queue_cancel("new click");
+    APP_QUEUE.active = 1;
+    APP_QUEUE.actor = o->id;
+    APP_QUEUE.tx = gx;
+    APP_QUEUE.ty = gy;
+    APP_QUEUE.target = target;
+    APP_QUEUE.kind = kind;
+    APP_QUEUE.budget = dist;
+    APP_QUEUE.next_ms = APP_NOW_MS;
+    fprintf(stderr, "dsun: queue path to %d,%d (%d step%s)%s%s\n", gx, gy,
+            dist, dist == 1 ? "" : "s", target ? " for " : "",
+            target ? "interaction" : "");
+    return 1;
+}
+
+/* One queued step per fixed world tick; interactions run on arrival. */
+static void app_queue_tick(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
+                           uint32_t now)
+{
+    gpl_party_member *mainp;
+    gpl_object *o;
+    int nx, ny, dx, dy;
+    if (!APP_QUEUE.active)
+        return;
+    if (now < APP_QUEUE.next_ms)
+        return;
+    if (!ctx || dsun_context_kind_of(ctx) != DSUN_CTX_EXPLORATION || !w) {
+        app_queue_cancel("context");
+        return;
+    }
+    mainp = gpl_world_main(w);
+    o = mainp ? gpl_world_find_object(w, mainp->object) : NULL;
+    if (!o || o->id != APP_QUEUE.actor) {
+        app_queue_cancel("actor");
+        return;
+    }
+    if (APP_QUEUE.target) {
+        gpl_object *t = gpl_world_find_object(w, APP_QUEUE.target);
+        int ddx, ddy;
+        if (!t) {
+            app_queue_cancel("target gone");
+            return;
+        }
+        ddx = o->x - t->x;
+        ddy = o->y - t->y;
+        if (ddx < 0)
+            ddx = -ddx;
+        if (ddy < 0)
+            ddy = -ddy;
+        if (ddx <= 1 && ddy <= 1 && (ddx || ddy)) {
+            const gpl_trigger *tr = APP_QUEUE.kind
+                                        ? gpl_vm_find_object_trigger(
+                                              vm, APP_QUEUE.kind, t->id)
+                                        : NULL;
+            if (tr) {
+                w->self = t->id;
+                app_trigger_context(vm, t->id);
+                trigger_start(ctx, tr->chunk, tr->entry, "queued");
+            }
+            app_queue_cancel(NULL);
+            return;
+        }
+    } else if (o->x == APP_QUEUE.tx && o->y == APP_QUEUE.ty) {
+        app_queue_cancel("arrived");
+        return;
+    }
+    if (!gpl_world_path_step(w, o->x, o->y, APP_QUEUE.tx, APP_QUEUE.ty, &nx,
+                             &ny, NULL)) {
+        app_queue_cancel("blocked");
+        return;
+    }
+    dx = (nx > o->x) - (nx < o->x);
+    dy = (ny > o->y) - (ny < o->y);
+    if ((!dx && !dy) || !gpl_world_move_party(w, o->id, dx, dy)) {
+        app_queue_cancel("blocked");
+        return;
+    }
+    if (vm)
+        dispatch_area(ctx, vm, o->x, o->y);
+    APP_QUEUE.budget--;
+    APP_QUEUE.next_ms = now + 100;
+    if (APP_QUEUE.target) {
+        gpl_object *t = gpl_world_find_object(w, APP_QUEUE.target);
+        int ddx = t ? o->x - t->x : 9, ddy = t ? o->y - t->y : 9;
+        if (ddx < 0)
+            ddx = -ddx;
+        if (ddy < 0)
+            ddy = -ddy;
+        if (t && ddx <= 1 && ddy <= 1 && (ddx || ddy)) {
+            const gpl_trigger *tr = APP_QUEUE.kind
+                                        ? gpl_vm_find_object_trigger(
+                                              vm, APP_QUEUE.kind, t->id)
+                                        : NULL;
+            if (tr) {
+                w->self = t->id;
+                app_trigger_context(vm, t->id);
+                trigger_start(ctx, tr->chunk, tr->entry, "queued");
+            }
+            app_queue_cancel(NULL);
+        }
+    } else if (o->x == APP_QUEUE.tx && o->y == APP_QUEUE.ty) {
+        app_queue_cancel("arrived");
+    } else if (APP_QUEUE.budget <= 0) {
+        app_queue_cancel("limit");
+    } else {
+        fprintf(stderr, "dsun: queue step %d,%d\n", o->x, o->y);
+    }
+}
+
+/* The pointer is contextual: sword over an enemy (red-slash when the attack
+ * is not possible this turn), eyes over an interactable object, otherwise
+ * the walk arrow. */
 static void app_cursor_render(ui *u, const engine_input *in,
                               dsun_region_view *view, gpl_world *w,
                               gpl_combat *battle, gpl_vm *vm)
 {
     const uiart_sprite *icon;
-    int id, mx, my;
-    static const unsigned look_kinds[] = {0x66, 0x6C, 0x6D};
+    int id = 6001, mx, my;
+    combatant *cur = NULL;
     if (!u || !in)
         return;
     mx = in->mouse_x;
     my = in->mouse_y;
     APP_CURSOR_X = mx;
     APP_CURSOR_Y = my;
-    APP_CURSOR_ATTACK_OK = 0;
-    switch (APP_CURSOR_MODE) {
-    case APP_CURSOR_ATTACK:
-        id = 6003;
-        if (battle) {
-            combatant *t = combatant_at_mouse(view, w, battle, mx, my);
+    APP_CURSOR_ATTACK_OK = 1;
+    if (battle && w) {
+        combatant *t;
+        cur = gpl_combat_current(battle);
+        t = combatant_at_mouse(view, w, battle, mx, my);
+        if (t && cur && t->side != cur->side) {
+            id = 6003;
             APP_CURSOR_ATTACK_OK = combat_attack_ready(battle, t);
-        } else if (vm && w) {
-            int32_t target = object_at_mouse(w, mx, my);
-            APP_CURSOR_ATTACK_OK =
-                target && gpl_vm_find_object_trigger(vm, 0x65, target) != NULL;
         }
-        break;
-    case APP_CURSOR_LOOK:
-        id = 10103;
-        APP_CURSOR_ATTACK_OK = 1;
-        break;
-    default:
-        id = 6001;
-        APP_CURSOR_ATTACK_OK = 1;
-        break;
+    } else if (vm && w) {
+        int32_t target = object_at_mouse(w, mx, my);
+        if (target && queue_trigger_kind(vm, target))
+            id = 10103;
     }
-    if (APP_CURSOR_MODE == APP_CURSOR_ATTACK &&
-        APP_CURSOR_ATTACK_OK != APP_CURSOR_LAST_OK) {
+    if (id == 6003 && APP_CURSOR_ATTACK_OK != APP_CURSOR_LAST_OK) {
         APP_CURSOR_LAST_OK = APP_CURSOR_ATTACK_OK;
         if (getenv("DSUN_CURSOR_DEBUG"))
             fprintf(stderr, "dsun: attack cursor %s\n",
@@ -1504,15 +1719,15 @@ static void app_cursor_render(ui *u, const engine_input *in,
     icon = uiart_get(&APP_ART, UIART_ICON, id);
     if (icon && icon->ok)
         uiart_blit(u, &icon->bm, mx, my, 0);
-    if (APP_CURSOR_MODE == APP_CURSOR_ATTACK && !APP_CURSOR_ATTACK_OK) {
+    if (id == 6003 && !APP_CURSOR_ATTACK_OK) {
         const uiart_sprite *no = uiart_get(&APP_ART, UIART_ICON, 6004);
         if (no && no->ok)
             uiart_blit(u, &no->bm, mx, my, 0);
     }
 }
 
-/* Apply an action-bar pick. Mode buttons only change the mouse mode; the
- * combat buttons end the turn or cast a supported spell. */
+/* Apply an action-bar pick: the combat buttons end the turn or cast a
+ * supported spell; movement and attacks come from the mouse itself. */
 static void app_action_apply(dsun_context_stack *ctx, gpl_world *w,
                              gpl_combat **battlep, ui_combat *panel,
                              gpl_vm *vm)
@@ -1525,30 +1740,12 @@ static void app_action_apply(dsun_context_stack *ctx, gpl_world *w,
     kind = APP_ACTION_PICK_KIND;
     id = APP_ACTION_PICK_ID;
     if (kind == APP_ACT_ACTION) {
-        switch (id) {
-        case 1:
-            APP_CURSOR_MODE = APP_CURSOR_ATTACK;
-            APP_CURSOR_LAST_OK = -1;
-            break;
-        case 4:
-            APP_CURSOR_MODE = APP_CURSOR_LOOK;
-            APP_CURSOR_LAST_OK = -1;
-            break;
-        case 5:
-            APP_CURSOR_MODE = APP_CURSOR_WALK;
-            APP_CURSOR_LAST_OK = -1;
-            break;
-        case 2:
-        case 3:
-            if (c && gpl_combat_active(c) && gpl_combat_is_party_turn(c)) {
-                gpl_combat_events_clear(c);
-                gpl_combat_end_turn(c);
-                gpl_combat_run_enemies(c);
-                app_events_start(c, APP_NOW_MS);
-            }
-            break;
-        default:
-            break;
+        if ((id == 2 || id == 3) && c && gpl_combat_active(c) &&
+            gpl_combat_is_party_turn(c)) {
+            gpl_combat_events_clear(c);
+            gpl_combat_end_turn(c);
+            gpl_combat_run_enemies(c);
+            app_events_start(c, APP_NOW_MS);
         }
         return;
     }
@@ -1582,35 +1779,37 @@ static void app_action_apply(dsun_context_stack *ctx, gpl_world *w,
     (void)vm;
 }
 
-/* Left click in the world, routed by the cursor mode. Returns 1 when the
- * click did something. UI clicks are handled before this. */
+/* Left click in the world: enemies are walked up to and attacked in one
+ * action, ground tiles queue a short walk, objects queue a walk plus their
+ * interaction. UI clicks are handled before this. */
 static int app_world_click(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
                            gpl_combat *battle, int mx, int my)
 {
-    static const unsigned look_kinds[] = {0x66, 0x6C, 0x6D};
-    static const unsigned attack_kinds[] = {0x65};
     int wx, wy;
-    if (!w)
+    if (!w || !mouse_world(mx, my, &wx, &wy))
         return 0;
-    if (APP_CURSOR_MODE == APP_CURSOR_ATTACK) {
-        if (battle) {
-            combatant *t = combatant_at_mouse(APP_VIEW, w, battle, mx, my);
+    app_queue_cancel("new click");
+    if (battle) {
+        combatant *cur = gpl_combat_current(battle);
+        combatant *t = combatant_at_mouse(APP_VIEW, w, battle, mx, my);
+        if (t && cur && t->side != cur->side) {
             if (getenv("DSUN_CURSOR_DEBUG"))
                 fprintf(stderr, "dsun: world click %d,%d -> %s\n", mx, my,
-                        t ? t->name : "none");
-            if (t)
-                return combat_engage(battle, t->object);
-            return 0;
+                        t->name);
+            return combat_engage(battle, t->object);
         }
-        return explore_trigger_at(ctx, vm, w, mx, my, attack_kinds, 1);
-    }
-    if (APP_CURSOR_MODE == APP_CURSOR_LOOK)
-        return explore_trigger_at(ctx, vm, w, mx, my, look_kinds, 3);
-    if (!mouse_world(mx, my, &wx, &wy))
-        return 0;
-    if (battle)
         return combat_walk_to(battle, wx / TILE, wy / TILE);
-    return explore_walk_to(ctx, vm, w, wx / TILE, wy / TILE);
+    }
+    {
+        int32_t target = object_at_mouse(w, mx, my);
+        unsigned kind = target ? queue_trigger_kind(vm, target) : 0;
+        if (target && kind)
+            return app_queue_start(ctx, vm, w, wx / TILE, wy / TILE, target,
+                                   kind);
+        if (target)
+            return 0;
+    }
+    return app_queue_start(ctx, vm, w, wx / TILE, wy / TILE, 0, 0);
 }
 
 /* DSUN_PARTY_DEBUG: dump positions and the leader's follow trail after
@@ -2092,7 +2291,7 @@ static void combat_panel_update(ui_combat *p, gpl_combat *c)
              a->max_hp, a->ac, p->move_left, p->move_max,
              p->attack_left ? "ready" : "used");
     snprintf(l3, sizeof(l3),
-             "Click ATTACK, then an enemy | Esc ends the turn");
+             "Click an enemy to attack | Esc ends the turn");
     ui_combat_set(p, l1, l2, l3);
 }
 
@@ -3188,16 +3387,12 @@ int main(int argc, char **argv)
         if ((input.buttons & ENGINE_BTN_DEBUG) &&
             !(input.buttons_prev & ENGINE_BTN_DEBUG))
             debug_open = !debug_open;
-        /* software cursor: track the pointer and let the right button cycle
-         * the original's walk -> attack -> look modes */
+        /* software cursor: track the pointer; the right button cancels a
+         * queued walk (there are no cursor modes) */
         APP_CURSOR_X = input.mouse_x;
         APP_CURSOR_Y = input.mouse_y;
-        if (input.mouse_right_clicked) {
-            APP_CURSOR_MODE = (APP_CURSOR_MODE + 1) % 3;
-            APP_CURSOR_LAST_OK = -1;
-            fprintf(stderr, "dsun: cursor -> %s\n",
-                    cursor_mode_name(APP_CURSOR_MODE));
-        }
+        if (input.mouse_right_clicked)
+            app_queue_cancel("right click");
         /* UI chrome clicks are routed before world clicks in every mode */
         {
             int strip_on = party_strip_active(world, have_vm ? &gui : NULL,
@@ -3333,6 +3528,11 @@ int main(int argc, char **argv)
                     consumed = dsun_context_input(&ctx, have_vm ? &gui : NULL,
                                                   key);
             }
+            if (!consumed && (input.buttons &
+                              (ENGINE_BTN_UP | ENGINE_BTN_DOWN |
+                               ENGINE_BTN_LEFT | ENGINE_BTN_RIGHT |
+                               ENGINE_BTN_CONFIRM | ENGINE_BTN_CANCEL)))
+                app_queue_cancel("input");
             if (!consumed) {
                 /* the camera follows the main character; arrows scroll only
                  * while there is nobody to follow */
@@ -3511,6 +3711,8 @@ int main(int argc, char **argv)
                  * on the input frame: each follower may advance one tile */
                 if (world &&
                     dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION) {
+                    app_queue_tick(&ctx, have_vm ? vm : NULL, world,
+                                   APP_NOW_MS);
                     gpl_world_party_step(world);
                     app_party_debug(world);
                 }

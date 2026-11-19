@@ -1,0 +1,9 @@
+# arena fight: hover an enemy with the contextual sword cursor and click it;
+# the enemy is out of reach for this turn, so the click is refused
+CONFIRM 60
+NONE 20
+UP 400
+NONE 800
+MOVE@160,150 20
+CLICK@160,150 1
+NONE 40
