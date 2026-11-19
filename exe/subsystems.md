@@ -85,8 +85,10 @@ against OpenDS `docs/gpl-vm.md`. Current semantics:
   until the reader advances. This is what prevents a following `REQUEST 14`
   arena bout from starting under the still-open speech.
 - **Dialogue CLOSE / CONTINUE**: `CLOSE` is not visible text — it closes the
-  text and picture windows and clears the console buffer, so the next print
-  opens a fresh page. Opcode `0x2B` (`continue`) raises
+  text and picture windows and clears the console buffer, so the next
+  visible print reopens a fresh page. The console panel carries a `hidden`
+  flag: hidden panels are not rendered, which is what leaves only the
+  combat card on screen during a fight. Opcode `0x2B` (`continue`) raises
   `GPL_GATE_CONTINUE`: the UI appends “Press continue” and holds the run for
   the reader, like a page beat. The end/continue gate holds are logged to
   stderr (`gplui: end gate holds on …`), which gives tests a durable marker

@@ -306,9 +306,13 @@ when absent). Formulas remain placeholders.
 
 **W8 — Encounter + combat UI.** Done: the encounter starts when the party
 moves into the arena (y <= 12) after the intro, or immediately with
-`--fight`; a COMBAT status card shows round/actor/HP/AC/controls/result;
-arrows move, Enter attacks the nearest adjacent foe, Esc ends the turn and
-runs the enemies; the combat log streams to the console.
+`--fight`; the COMBAT status card is the only combat window (round/actor,
+HP/AC, controls/result and the latest combat log line), because the dialogue
+band closes on `CLOSE` and reopens with the next speech. `ui_combat_open`
+also hides the band defensively. Arrows move, Enter attacks the nearest
+adjacent foe, Esc ends the turn and runs the enemies; the full combat log
+streams to stderr (readable in the debug console) instead of the dialogue
+band.
 
 **W9 — Replay harness and tests.** Done: the null backend reads
 `ENGINE_NULL_INPUT` scripts (`BUTTON N`, `+` combinations), `--replay` wires
