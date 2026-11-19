@@ -80,6 +80,13 @@ flags:  0x01 jump (frame byte is the next record), 0x02 stop, 0x04 mirror,
 delay:  96 Hz ticks; values > 99 are multiplied by 10
 ```
 
+The modern engine runs these records at **2× the original tick time**
+(`SCMD_TIME_SCALE 2` in `region.c`): the 96 Hz delay is converted to
+milliseconds and doubled, with a 32 ms floor. A 7-tick walk frame therefore
+lasts 145 ms instead of 73 ms, and the sequences visibly breathe rather than
+flicker.
+
+
 Slot = facing × 8 + action. Facings run clockwise from north (N, NE, E, SE,
 S, SW, W, NW); actions are 0 stand, 1 walk, 4 attack, 5 missile/shoot (the
 intermediate action slots are unused). The engine's stand/walk slot tables

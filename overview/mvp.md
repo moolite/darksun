@@ -252,7 +252,8 @@ Party members, humanoids and monsters play their original `SCMD` animation
 scripts (`OJFF +0x0E`), not a generic frame flip. Each has a stand, walk,
 attack and missile sequence for the three drawn views — south (front), north
 (back) and east/west (one side profile, mirrored by the SCMD record flag).
-`region_view_animate` runs on the wall clock: a tile change starts the walk
+`region_view_animate` runs on the wall clock, with each SCMD record played at
+twice its 96 Hz delay (`SCMD_TIME_SCALE 2`): a tile change starts the walk
 for the movement's facing, an idle turn re-applies the stand frame, and the
 sequence returns to standing when its stop record's delay expires.
 `region_view_play_action` starts the attack (action 4) or cast/missile
