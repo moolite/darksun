@@ -2464,6 +2464,36 @@ static gpl_combat *start_arena_combat(engine_arena *game, gpl_world *world,
     return c;
 }
 
+/* The arena encounter starts when the leader steps onto the floor (y<=12)
+ * after the opening. Shared by keyboard movement and the click queue. */
+static gpl_combat *app_arena_battle(engine_arena *game, gpl_world *world,
+                                    dsun_context_stack *ctx, const char *scene,
+                                    int intro_done, gpl_combat *battle,
+                                    gpl_ui *gui, ui *u, ui_combat *panel,
+                                    int *seen)
+{
+    gpl_party_member *mainp;
+    gpl_object *o;
+    if (!game || !world || !ctx || battle || !intro_done || !scene ||
+        strcmp(scene, "arena") != 0)
+        return battle;
+    mainp = gpl_world_main(world);
+    o = mainp ? gpl_world_find_object(world, mainp->object) : NULL;
+    if (!o || o->y > 12)
+        return battle;
+    battle = start_arena_combat(game, world, ctx);
+    if (!battle)
+        return NULL;
+    if (gui)
+        gpl_ui_clear(gui);
+    if (u && panel)
+        ui_combat_open(u, panel, "COMBAT");
+    print_combat_log(battle, seen);
+    if (panel)
+        combat_panel_update(panel, battle);
+    return battle;
+}
+
 extern engine_platform *engine_platform_null(void);
 #ifdef WITH_SDL3
 extern engine_platform *engine_platform_sdl3(void);
@@ -3557,24 +3587,10 @@ int main(int argc, char **argv)
                             if (have_vm)
                                 dispatch_area(&ctx, vm, mainobj->x,
                                               mainobj->y);
-                            /* stepping into the arena after the opening
-                             * starts the encounter */
-                            if (scene && strcmp(scene, "arena") == 0 &&
-                                arena_intro_done && !battle &&
-                                mainobj->y <= 12) {
-                                battle =
-                                    start_arena_combat(game, world, &ctx);
-                                combat_log_seen = 0;
-                                if (battle) {
-                                    gpl_ui_clear(&gui);
-                                    ui_combat_open(&ui_ctx, &combat_panel,
-                                                   "COMBAT");
-                                    print_combat_log(battle,
-                                                     &combat_log_seen);
-                                    combat_panel_update(&combat_panel,
-                                                        battle);
-                                }
-                            }
+                            battle = app_arena_battle(
+                                game, world, &ctx, scene, arena_intro_done,
+                                battle, &gui, &ui_ctx, &combat_panel,
+                                &combat_log_seen);
                         } else if (have_vm) {
                             /* bumping into an occupied tile is an attack */
                             int32_t hit = gpl_world_object_at(
@@ -3714,6 +3730,9 @@ int main(int argc, char **argv)
                     app_queue_tick(&ctx, have_vm ? vm : NULL, world,
                                    APP_NOW_MS);
                     gpl_world_party_step(world);
+                    battle = app_arena_battle(
+                        game, world, &ctx, scene, arena_intro_done, battle,
+                        &gui, &ui_ctx, &combat_panel, &combat_log_seen);
                     app_party_debug(world);
                 }
                 /* wait (0x62): the script's tick countdown runs at the
