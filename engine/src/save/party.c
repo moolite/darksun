@@ -43,8 +43,12 @@ int ds1_party_parse(const uint8_t *rec, size_t len, ds1_party_record *out)
     out->hp = hp;
     out->psp = psp;
     out->ac = rec[26];
-    /* combat icon (u16 at +24) selects the portrait: PORT id = icon + 1 */
-    out->portrait_id = (int)(uint16_t)(rec[24] | (rec[25] << 8)) + 1;
+    /* combat +24 is the base-figure index (0..13 = race/gender appearance),
+     * not a PORT id: RESOURCE BMP 20000+figure is the standing portrait the
+     * View Character screen shows (docs/port-digs-2026-10-06.md 6). */
+    out->figure = (int)(uint16_t)(rec[24] | (rec[25] << 8));
+    if (out->figure < 0 || out->figure > 13)
+        out->figure = 0;
     memcpy(out->stats, rec + 34, sizeof(out->stats));
     for (i = 0; i < DS1_NAME_LEN - 1 && rec[40 + i]; i++) {
         unsigned char c = rec[40 + i];
@@ -80,7 +84,7 @@ static int party_add_record(gpl_world *w, const ds1_party_record *r,
     m = gpl_world_add_party(w, r->id, 0, 0, r->hp);
     if (!m)
         return 0;
-    m->portrait_id = r->portrait_id;
+    m->figure = r->figure;
     snprintf(m->name, sizeof(m->name), "%s", r->name);
     m->ac = r->ac;
     memcpy(m->stats, r->stats, sizeof(m->stats));
@@ -156,17 +160,6 @@ int ds1_charsave_load(gff_file *charsave, gpl_world *w, int max_members)
             while (end > 0 && r.name[end - 1] == ' ')
                 r.name[--end] = '\0';
         }
-        /* The pool CHAR records carry template defaults in their icon
-         * field (0/0/1/0), not a portrait selection. The modern default
-         * party is the known four: Garn large man, Aticus kreen, Seneca
-         * woman, Deestan man, Shandra fifth. Map them to the four default
-         * party portraits (the set the live save's icon field uses). */
-        {
-            static const int pool_portraits[] = {9, 8, 14, 1, 13};
-            if (added < (int)(sizeof(pool_portraits) /
-                              sizeof(pool_portraits[0])))
-                r.portrait_id = pool_portraits[added];
-        }
         if (!party_add_record(w, &r, rec, added == 0))
             break;
         {
@@ -220,10 +213,12 @@ int ds1_party_fixture(gpl_world *w)
         snprintf(m->name, sizeof(m->name), "%s", members[i].name);
         m->ac = members[i].ac;
         memcpy(m->stats, members[i].stats, sizeof(m->stats));
-        /* the fixture is the live save's party: portraits from its icons */
+        /* the fixture is the live save's party: its icons are base-figure
+         * indices (half-giant male, thri-kreen female, human male,
+         * half-elf female) */
         {
-            static const int fixture_portraits[] = {9, 14, 1, 8};
-            m->portrait_id = fixture_portraits[i];
+            static const int fixture_figures[] = {8, 13, 0, 7};
+            m->figure = fixture_figures[i];
         }
         /* the template pool's wild psionics: DETONATE (139), BALLISTIC
          * ATTACK (142), CONTROL BODY (143), INERTIAL BARRIER (144), MIND

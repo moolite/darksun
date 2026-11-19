@@ -89,12 +89,13 @@ int main(void)
     assert(ds1_party_parse(rec, sizeof(rec), &p) == 1);
     assert(strcmp(p.name, "A??B") == 0);
 
-    /* the combat icon selects the portrait: PORT id = icon + 1 */
+    /* combat +24 is the base-figure index (race/gender appearance), not a
+     * PORT id: 8 = half-giant male in the 14-entry figure set */
     make_record(rec, 34, 39, 0, -32000, "Face");
     rec[24] = 8;
     rec[25] = 0;
     assert(ds1_party_parse(rec, sizeof(rec), &p) == 1);
-    assert(p.portrait_id == 9);
+    assert(p.figure == 8);
 
     /* loaders reject bad arguments */
     assert(ds1_party_load(NULL, NULL) == -1);
@@ -112,11 +113,12 @@ int main(void)
         assert(n == 4 && w->nparty == 4);
         assert(strcmp(w->party[0].name, "Gerakis") == 0);
         assert(w->party[0].object == DS1_PARTY_HANDLE_BASE);
-        /* the fixture uses the live save's portrait set */
-        assert(w->party[0].portrait_id == 9);
-        assert(w->party[1].portrait_id == 14);
-        assert(w->party[2].portrait_id == 1);
-        assert(w->party[3].portrait_id == 8);
+        /* the fixture uses the live save's figure indices (half-giant male,
+         * thri-kreen female, human male, half-elf female) */
+        assert(w->party[0].figure == 8);
+        assert(w->party[1].figure == 13);
+        assert(w->party[2].figure == 0);
+        assert(w->party[3].figure == 7);
         assert(w->party[0].psi_known[0] == 0x08);
         assert(w->party[0].psi_known[30] == 0x08);
         /* the synthesized 58-byte combat record: fields the scripts read
@@ -184,12 +186,12 @@ int main(void)
                 assert(strcmp(w->party[1].name, "Aticus") == 0);
                 assert(strcmp(w->party[2].name, "Seneca") == 0);
                 assert(strcmp(w->party[3].name, "Deestan") == 0);
-                /* the known default party portraits: large man, kreen,
-                 * woman, man (the template icon bytes are defaults) */
-                assert(w->party[0].portrait_id == 9);
-                assert(w->party[1].portrait_id == 8);
-                assert(w->party[2].portrait_id == 14);
-                assert(w->party[3].portrait_id == 1);
+                /* the pool's race/gender figures: Garn/Aticus/Deestan are
+                 * human males (0), Seneca a human female (1) */
+                assert(w->party[0].figure == 0);
+                assert(w->party[1].figure == 0);
+                assert(w->party[2].figure == 1);
+                assert(w->party[3].figure == 0);
                 /* the pool's wild psionics: five known powers, no spells */
                 assert(w->party[0].psi_known[0] == 0x08);
                 assert(w->party[0].psi_known[3] == 0x08);

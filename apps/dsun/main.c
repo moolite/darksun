@@ -491,7 +491,7 @@ static int app_region_travel(engine_arena **region_arena,
     /* the followers arrive with the leader, grouped at the entry tile */
     gpl_world_party_gather(next_world);
 
-    party_strip_reset(); /* the old GPL portraits belong to the old region */
+    party_strip_reset(); /* the old party figures belong to the old region */
     action_bar_reset();
     gpl_ui_detach(gui);
     engine_arena_destroy(*region_arena);
@@ -796,22 +796,17 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
  * context. A noorders script can run without making the portraits blink. */
 typedef struct app_party_slot {
     int32_t object;
-    int portrait;
+    int figure; /* base-figure index 0..13 (race/gender appearance) */
     int hp;
     int main;
 } app_party_slot;
 
 static app_party_slot APP_PARTY[PARTY_SLOT_MAX];
 static int APP_PARTY_N;
-static res_bitmap APP_FACE[PARTY_SLOT_MAX];
-static int APP_FACE_ID[PARTY_SLOT_MAX];
-static int APP_FACE_LOADED[PARTY_SLOT_MAX];
 
 static void party_strip_reset(void)
 {
     APP_PARTY_N = 0;
-    memset(APP_FACE_ID, 0, sizeof(APP_FACE_ID));
-    memset(APP_FACE_LOADED, 0, sizeof(APP_FACE_LOADED));
 }
 
 /* Copy the shared party state into the retained strip model. Safe without a
@@ -825,28 +820,46 @@ static void party_ui_sync(gpl_world *w)
     for (i = 0; i < w->nparty && i < PARTY_SLOT_MAX; i++) {
         gpl_party_member *m = &w->party[i];
         APP_PARTY[i].object = m->object;
-        APP_PARTY[i].portrait = m->portrait_id;
+        APP_PARTY[i].figure = m->figure;
         APP_PARTY[i].hp = m->hp;
         APP_PARTY[i].main = m->main;
         APP_PARTY_N++;
     }
 }
 
-static const res_bitmap *party_face(const dsun_region_view *view, int slot,
-                                    int id)
+/* The original character screen shows the race/gender base figure, not a
+ * dialogue PORT face: RESOURCE BMP 20000+figure is that standing portrait
+ * (48x95-ish). The strip crops its top-centre into the 32x32 slot, so a
+ * character looks like the figure it walks around as. */
+static const res_bitmap *party_figure(int figure)
 {
-    if (!view || !view->gpl || id <= 0 || slot < 0 || slot >= PARTY_SLOT_MAX)
+    const uiart_sprite *sp;
+    if (figure < 0 || figure > 13)
         return NULL;
-    if (APP_FACE_LOADED[slot] && APP_FACE_ID[slot] == id)
-        return &APP_FACE[slot];
-    memset(&APP_FACE[slot], 0, sizeof(APP_FACE[slot]));
-    if (res_portrait_load(view->gpl, id, &APP_FACE[slot]) != 0) {
-        APP_FACE_LOADED[slot] = 0;
-        return NULL;
+    sp = uiart_get(&APP_ART, UIART_BMP, 20000 + figure);
+    return sp && sp->ok ? &sp->bm : NULL;
+}
+
+static void party_figure_blit(ui *u, const res_bitmap *bm, int x, int y)
+{
+    int w = PARTY_SLOT_W - 4, h = PARTY_SLOT_H - 6;
+    int sx = bm->w > w ? (bm->w - w) / 2 : 0;
+    int ox = bm->w < w ? (w - bm->w) / 2 : 0;
+    int r, c;
+    if (!u || !bm || !bm->px)
+        return;
+    for (r = 0; r < bm->h && r < h; r++) {
+        int dy = y + r;
+        if (dy < 0 || dy >= u->h)
+            continue;
+        for (c = 0; c < bm->w - sx && c < w; c++) {
+            uint8_t p = bm->px[(size_t)r * bm->w + sx + c];
+            int dx = x + ox + c;
+            if (p == 0 || dx < 0 || dx >= u->w)
+                continue;
+            u->frame[(size_t)dy * u->pitch + dx] = p;
+        }
     }
-    APP_FACE_LOADED[slot] = 1;
-    APP_FACE_ID[slot] = id;
-    return &APP_FACE[slot];
 }
 
 static int party_strip_active(gpl_world *w, gpl_ui *gui,
@@ -868,7 +881,7 @@ static int party_strip_active(gpl_world *w, gpl_ui *gui,
     return 1;
 }
 
-static void party_strip_render(ui *u, const dsun_region_view *view)
+static void party_strip_render(ui *u)
 {
     int i;
     if (!u)
@@ -876,15 +889,15 @@ static void party_strip_render(ui *u, const dsun_region_view *view)
     for (i = 0; i < APP_PARTY_N; i++) {
         app_party_slot *slot = &APP_PARTY[i];
         int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
-        const res_bitmap *face = party_face(view, i, slot->portrait);
+        const res_bitmap *face = party_figure(slot->figure);
         ui_rect(u, x, y, PARTY_SLOT_W, PARTY_SLOT_H - 2, 0);
         ui_rect_frame(u, x, y, PARTY_SLOT_W, PARTY_SLOT_H - 2,
                       slot->main ? u->title_fg : u->border);
         if (face)
-            uiart_blit(u, face, x + 2, y + 2, -1);
+            party_figure_blit(u, face, x + 2, y + 2);
         else {
             char id[16];
-            snprintf(id, sizeof(id), "%d", slot->portrait);
+            snprintf(id, sizeof(id), "%d", slot->figure);
             ui_text(u, x + 2, y + (PARTY_SLOT_H - 2) / 2 - 3, id, u->fg);
         }
         if (slot->main)
@@ -3033,7 +3046,7 @@ int main(int argc, char **argv)
                 strip_last = strip_on;
             }
             if (strip_on) {
-                party_strip_render(&ui_ctx, view);
+                party_strip_render(&ui_ctx);
                 action_bar_sync(view, world);
                 action_bar_render(&ui_ctx);
             }

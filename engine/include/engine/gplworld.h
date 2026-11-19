@@ -62,7 +62,7 @@ typedef struct gpl_party_member {
     int ac;
     uint8_t stats[6]; /* str, dex, con, int, wis, cha */
     uint8_t main;     /* the character shown and driven outside combat */
-    int portrait_id;  /* GPLDATA PORT id for the party strip (0 = none) */
+    int figure;       /* base-figure index 0..13 (RESOURCE BMP 20000+figure) */
     char name[GPL_WORLD_NAME_LEN];
     /* known powers from CHARSAVE: SPST/PSST are arrays of per-power bytes
      * (0x08 = known; the byte index is the power id offset), PSIN selects

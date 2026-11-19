@@ -73,6 +73,13 @@ int main(void)
         assert(res_portrait_load(gpl, 99999, &face) != 0);
     }
 
+    /* the 14 race/gender base figures used as party portraits */
+    sp = uiart_get(&art, UIART_BMP, 20000);
+    assert(sp && sp->ok && sp->bm.w > 0 && sp->bm.h > 32);
+    sp = uiart_get(&art, UIART_BMP, 20013);
+    assert(sp && sp->ok && sp->bm.w > 0);
+    printf("test_uiart: figures BMP 20000..20013 present\n");
+
     /* unknown and out-of-range ids are misses, not garbage */
     assert(uiart_get(&art, UIART_BMP, 1) == NULL);
     assert(uiart_get(&art, UIART_ICON, -1) == NULL);

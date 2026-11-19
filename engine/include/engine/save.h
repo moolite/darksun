@@ -35,7 +35,7 @@ typedef struct ds1_party_record {
     int hp, psp;
     int ac;
     uint8_t stats[6]; /* str, dex, con, int, wis, cha */
-    int portrait_id;  /* GPLDATA PORT id (combat icon + 1; 0 = none) */
+    int figure;       /* base-figure index 0..13: (race,gender) appearance */
     char name[DS1_NAME_LEN]; /* NUL-terminated within the 18 bytes */
 } ds1_party_record;
 
