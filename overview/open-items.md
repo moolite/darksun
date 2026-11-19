@@ -61,10 +61,12 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 36/36):
 - **Campaign start**: `--new-game` loads four shipped CHARSAVE templates,
   executes MAS99/MAS42 and opens the arena through normal triggers. `END`
   gates dialogue before `REQUEST 14`, which stages Celgor/rampager/sligs at
-  their real map cells and runs an eased pixel camera pan, clock-spaced bout
-  and return pan before the final speech and gate requests. Party `tport`
+  their real map cells and runs an eased pixel camera pan, a paced
+  action-timeline bout (cast/hit/fall beats, hit art, damage labels) and a
+  return pan before the final speech and gate requests. Party `tport`
   performs a staged region switch with persistent campaign state; `new_game`
-  and `new_game_travel` verify the opening/gate and 42 -> 41 arrival.
+  (including the fx markers and beat spacing) and `new_game_travel` verify
+  the opening/gate and 42 -> 41 arrival.
 - **Replay**: `--replay` scripts the null backend and `--transcript` writes
   the console + signal transcript; `replay_arena`, `replay_branch`,
   `fight_scene`, `scriptfight_scene` and `test_combat` cover the slice.
@@ -145,8 +147,16 @@ registration statements arm real triggers (see
   (`gpl_combat_cast`: fireball/lightning/magic missile, damage/save/area,
   AI casts before melee). The action bar lists known spells/psionics from
   SPST/PSST/PSIN but clicking only logs; player targeting, the full power
-  table, statuses/durations, animations and the live save party's masks
-  remain open.
+  table, statuses/durations and the live save party's masks remain open.
+- **Combat presentation**: `gpl_combat` records `combat_event`s and the app
+  plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
+  no longer resolves between two frames. Hits animate the five-frame
+  `BMP 5014` blood splat over the target, flash its sprite white and float a
+  yellow damage number; death sprites are reaped after the fall beat. Cast
+  wind-up is a white flash on the caster and a card message, not the
+  original's per-spell art (the five RESOURCE effect BMPs are the only
+  effect art found). Spell-specific effects, sounds and the original's exact
+  beat timings remain open.
 - **Action bar chrome**: 6-character labels and a basic MORE pager; spell
   icons, context-sensitive actions (exploration vs combat) and target
   selection remain.

@@ -56,6 +56,16 @@ build/dsui ~/Games/DOS/DarkSun/SL/data --decode icon:100    #   6x8, 2 frames
 build/dsui ~/Games/DOS/DarkSun/SL/data --decode bmp:3007    # 320x200, 1 frame
 ```
 
+The containers really are animations, and every frame is reachable with
+`res_bitmap_frame_count` / `res_bitmap_decode_frame` (the UI art table still
+preloads frame 0 only). The **combat hit art** is `BMP 5014`: five frames
+(29x22, 38x30, 34x27, 32x33, 38x31) of a growing blood splat. `BMP 13007`
+has 23 frames, and the rest of the animated family is mostly small state art
+(5012/5013 two frames each, 12000 two, 13000 four, 20088 nine). The hit splat
+is drawn centred on the struck creature's sprite bbox for ~380 ms, followed in
+time by the target's fall; see the combat presentation timeline in
+[mvp](../overview/mvp.md).
+
 Engine side: `engine/uiart.h` decodes all `BMP `/`ICON` chunks once into a
 sparse by-id table (`uiart_load`), looked up with `uiart_get` and drawn with
 `uiart_blit`.
@@ -323,7 +333,7 @@ What was tried first, and why each failed (worth not repeating):
 | `SPIN` (180 chunks) | spell/psionic **descriptions**; its "art ids" are ASCII `ON`/`OR` read as u16. |
 | `MONR` (1218 B) | **29 records of 42 bytes**, constant `119` at +6 — not a roster, not pictures. |
 | `VECT` (256 u16) | signed delta pairs, not a picture map. |
-| `GSEQ` (23 chunks) | combat animation frame ids over the 20000-series sprites. |
+| `GSEQ` (23 chunks) | RIFF/XMIDI **music sequences** (`FORM` / `XDIRINFO` / `CAT ` / `XMID`), not combat animation frames. |
 | `ICON` 2090 | another empty frame like `BMP` 12000, not a portrait. |
 | EXE runs dense in `BMP` ids | code: immediates stepping by −6. |
 | pixel/luminance match over `RESOURCE` | the portraits weren't in that file; the CINE hit at r=0.58 was a green cutscene panel. |
@@ -341,7 +351,8 @@ modern engine and dressed with the data's art.
 
 - [ ] `WIND`/`BUTN`/`EBOX`/`APFM` field semantics beyond extents and ids.
 - [ ] Row order of the `RESOURCE.GFF` bitmaps: confirm against a live screen.
-- [ ] Multi-frame `ICON`/`BMP ` (frame 1 is the pressed/alternate state?)
-  — only frame 0 is decoded today.
+- [x] Multi-frame `ICON`/`BMP `: all frames decode (`res_bitmap_decode_frame`);
+  the combat hit art uses every frame. Which frames are pressed/alternate UI
+  states is still open.
 - [ ] Palette for interface art: the `CPAL` chunks (768 B) are the candidate.
 - [ ] Which engine screen uses which `WIND`/`BUTN` ids (EXE-side table).

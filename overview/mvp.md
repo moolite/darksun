@@ -100,14 +100,15 @@ the allied side for the exhibition. The staged clones are hidden when the
 bout ends, so the winning mage no longer stays on his last combat tile.
 
 The camera uses a real-time pixel controller: a 1200 ms `easeInOutQuad` pan
-to Celgor, combat turns spaced by 350 ms, a 1400 ms result hold, then a 1000 ms
-eased pan back to the main character before the script resumes. Rendering
-offsets the region and object layers by the fractional pixel remainder, so
-the motion is sub-tile and pixel-exact. The final “Gladiators: Step forward”
-page follows. The original's palette-cycle faux-animation (four ranges:
-1–5, 6–10, 11–15, 240–248, reload 2) also runs on a wall-clock pump in
-83 ms steps rather than scheduler passes; see
-[palettes](../formats/palettes.md).
+to Celgor, then the fight itself is played as a wall-clock action timeline
+(one beat per combat event: cast ~350 ms, each hit ~380 ms, fall ~200 ms),
+a 1400 ms result hold, then a 1000 ms eased pan back to the main character
+before the script resumes. Rendering offsets the region and object layers by
+the fractional pixel remainder, so the motion is sub-tile and pixel-exact.
+The final “Gladiators: Step forward” page follows. The original's
+palette-cycle faux-animation (four ranges: 1–5, 6–10, 11–15, 240–248, reload
+2) also runs on a wall-clock pump in 83 ms steps rather than scheduler
+passes; see [palettes](../formats/palettes.md).
 
 No-orders dispatch is no longer one-shot: while exploration is quiescent, the
 fixed tick runs a ready creature script roughly once per second. That next
@@ -213,12 +214,35 @@ smallest loop that makes the arena encounter a game:
 - **Attack.** `d20 + level/2` vs AC; on a hit, `1d6 + strength modifier`
   damage (minimum 1). These formulas are placeholders until the original
   combat tables are recovered; they are isolated behind one function.
-- **Death and result.** HP ≤ 0 removes a combatant. Victory when every
-  opponent is down; defeat when every party member is down. The result is
-  reported to the scene and the combat context pops.
+- **Death and result.** HP ≤ 0 marks the combatant dead; its sprite stays
+  until the fall beat is played (`gpl_combat_reap`), so the hit animation is
+  seen over the body. Victory when every opponent is down; defeat when every
+  party member is down. The result is reported to the scene and the combat
+  context pops.
 - **Determinism.** The combat RNG is the world's LCG with a fixed seed, and
   the loop is driven by the same fixed-step tick as exploration, so a replay
   reproduces every roll.
+
+### Combat presentation timeline
+
+The rules resolve an action atomically (a `FIREBALL` damages every opponent
+in one call), which used to make the arena bout end between two frames.
+`gpl_combat` now appends a `combat_event` for everything that visibly
+happened — `TURN`, `ROUND`, `MOVE`, `ATTACK`, `CAST`, `HIT`, `MISS`, `FALL`,
+`END` — with the actor/target object, damage, spell id and move tile. The app
+clears the queue before an action and replays it one beat at a time;
+`gpl_combat_event_count/_at` are the read side. Only after the queue has
+played does the next auto turn run.
+
+Durations are wall-clock (not frame counts): round 400 ms, turn 250, move
+120, attack 140, cast 350, hit 380, miss 300, fall 200, end 300. On a `CAST`
+the caster flashes white and the card shows “Celgor casts FIREBALL!”; on a
+`HIT` the original hit art `BMP 5014` (five blood-splat frames) animates over
+the target, its sprite flips to a white silhouette for 120 ms and a yellow
+damage number floats up for 700 ms. The effect anchor is the sprite bbox
+centre, so splats land on the body rather than the feet. The result card is
+withheld until the last beat has played. See
+[graphics](../formats/graphics.md) for the art.
 
 ## Out of scope
 
