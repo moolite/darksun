@@ -141,6 +141,14 @@ registration statements arm real triggers (see
 - **Portrait mapping**: saved parties use combat `icon + 1` -> PORT id; the
   pool/template party uses a modern slot table (Garn P9, Aticus P8, Seneca
   P14, Deestan P1, Shandra P13) because the pool records carry icon defaults.
+- **Casting**: the action bar lists known spells/psionics from
+  SPST/PSST/PSIN and names them from SPIN, but clicking only logs the
+  action. The native effect machinery (OpenDS spell-effects.md) is not
+  implemented; the live save party's masks are still zero until the
+  DARKRUN side is decoded.
+- **Action bar chrome**: 6-character labels and a basic MORE pager; spell
+  icons, context-sensitive actions (exploration vs combat) and target
+  selection remain.
 - **Party follow bands**: followers path-follow the leader's trail at rest
   distances 2/3/4 with caps 3/4/5; a repeated tile in the leader's path is
   measured by its smallest trail index, so loops can look shorter than the

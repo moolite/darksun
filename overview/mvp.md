@@ -376,9 +376,27 @@ check hid and rebuilt it for one frame on every idle tick, which flickered.
 `DSUN_UI_DEBUG=1` logs strip on/off transitions; `party_strip` asserts there
 is no `off` after the first `on`.
 
-Still open: leader selection via the manual's `1`-`4` keys needs the platform
-input hook (mouse selection works), and the `5`/`6` icon-visibility toggle
-is not implemented.
+**Action bar and spell data (2026-11-19).** The bottom 16 px strip lists the
+selected leader's actions (ATTACK, WAIT, END TURN) and known powers/spells.
+The per-character known lists come from the CHARSAVE `SPST`/`PSST`/`PSIN`
+chunks: `SPST` is 138 bytes (spell ids 1-138), `PSST` 34 bytes (psionic ids
+139-172), each byte `0x08` = known; `PSIN` selects the seven psionic
+disciplines. The default party are fighters with five wild psionics:
+DETONATE, BALLISTIC ATTACK, CONTROL BODY, INERTIAL BARRIER, MIND BLANK
+(indices 0, 3, 4, 5, 30). Button names are parsed from the RESOURCE `SPIN`
+text (the name before `:`). The bar is retained like the portrait strip,
+hidden with visible chrome, and a click logs `dsun: action <name>`.
+Casting is not implemented yet; OpenDS's `spell-catalogue-ds1.md` and
+`spell-effects.md` decode the whole catalogue and the native effect
+machinery (cast queue, saving throws, durations, active-effect list, damage
+dice) — there is **no GPL cast opcode**, casting is engine-native end to
+end, so there is no VM path to reuse.
+
+Still open: casting/effects, target selection and spell icons; the live
+DARKRUN party's spell masks are not decoded by this engine yet (the SAVE/5
+loader leaves them zero); leader selection via the manual's `1`-`4` keys
+needs the platform input hook (mouse selection works), and the `5`/`6`
+icon-visibility toggle is not implemented.
 The path bands use the smallest trail index when the leader's path repeats a
 tile, so loops measure shorter than the physical distance. Request 14's
 "party allegiance 4" suggests the whole party joins the arena bout, while

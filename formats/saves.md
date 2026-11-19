@@ -75,6 +75,15 @@ P9, Aticus P8, Seneca P14, Deestan P1 (Shandra P13); the `--scene` fixture
 uses the live party's values. Portraits are 32x32 `PORT` chunks in
 `GPLDATA.GFF`; the combat record itself carries no art.
 
+`CHARSAVE` also carries per-slot `SPST`/`PSST`/`PSIN` chunks keyed by the
+same id as the `CHAR` slot. `SPST` is 138 bytes (one per spell id 1-138),
+`PSST` 34 bytes (one per psionic id 139-172); a byte `0x08` marks a known
+power. `PSIN` is seven discipline bytes (`0x01` selected, `0xff`
+terminator). The default pool has no spells and five wild psionics
+(indices 0, 3, 4, 5, 30 -> DETONATE, BALLISTIC ATTACK, CONTROL BODY,
+INERTIAL BARRIER, MIND BLANK). The active DARKRUN party's masks are not
+decoded by this engine yet; `ds1_party_load` leaves the arrays zero.
+
 ### Main character (party-screen selection) — verified 2026-11-15
 
 Outside combat only the **main character** is on the map and acts; the
