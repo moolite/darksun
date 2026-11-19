@@ -314,12 +314,12 @@ D6. **The fight is real.** Combat has initiative, movement, to-hit and damage
 
 D7. **Combat UI.** The card shows the active character's base-figure
     portrait, HP/AC and the remaining move/attack budget; the bottom action
-    bar lists ATTACK, MOVE, LOOK, WAIT, END and the character's known powers
-    with their icons. The mouse cursor has walk/attack/look modes (right
-    click cycles them, the bar selects them); the attack cursor is the sword
-    and gets the red-slash overlay when the hovered enemy is not attackable
-    (already attacked, or further away than the remaining walk actions).
-    Victory/defeat still resolves before the context pops.
+    bar lists WAIT, END and the character's known powers with their icons.
+    The pointer is contextual, with no modes: arrow on open ground, sword
+    over an enemy (plus the red-slash overlay when the attack is not
+    possible this turn), eyes over an interactable object. Clicking an enemy
+    walks up to it within the remaining move actions and attacks in one
+    action. Victory/defeat still resolves before the context pops.
 
 D8. **Regression.** `ctest` is green, including the scene, branch and combat
     tests.
@@ -381,22 +381,22 @@ Enter attacks the nearest adjacent foe, Esc ends the turn and runs the
 enemies; the full combat log streams to stderr (readable in the debug
 console) instead of the dialogue band.
 
-**Mouse UI (2026-11-19 late).** The action bar is icon+label (6 visible
-buttons, MORE pages): ATTACK (`ICON 6003`), MOVE (`6001`), LOOK (`10103`,
-the eyes), WAIT, END, then the character's psi/spell list with the catalogue
-icons (`ICON 21000 + spell_id - 1`); spells the combat engine does not model
-report "cannot be cast here". The software cursor follows the pointer and
-has the original's three modes (walk arrow, attack sword, look eyes), cycled
-by the right button or selected from the bar. In attack mode, hovering an
-enemy runs the same test the click does: adjacent, or reachable within the
-remaining 3 walk actions, with the attack action unused. Valid → sword;
-otherwise the sword gets the adjacent `ICON 6004` red-slash overlay.
-Clicking a valid enemy walks up to the target with the remaining actions and
-then attacks; clicking ground in walk mode paths up to 3 tiles in combat
-(one step in exploration). Look/attack in exploration run the 0x66/0x6C/0x6D
-and 0x65 triggers on the object under the pointer. The action bar and party
-strip do not intercept world clicks; in combat the strip is replaced by the
-card and only the bar is shown.
+**Mouse UI (2026-11-19).** The action bar is icon+label (6 visible
+buttons, MORE pages): WAIT and END in a fight, then the character's spell/psi
+list with the catalogue icons (`ICON 21000 + spell_id - 1`); spells the
+combat engine does not model report "cannot be cast here". The pointer has
+no walk/attack/look modes: it is the arrow on open ground, the sword over an
+enemy (with the adjacent `ICON 6004` red-slash overlay when the attack is
+not possible: already attacked, or not reachable within the remaining 3 walk
+actions), and the eye (`ICON 10103`) over an object with an interaction
+trigger. A left click is one action: on an enemy it walks up to the target
+and attacks; on open ground in combat it consumes up to the movement
+allowance; in exploration it queues a short path (at most 8 tiles, refused
+otherwise) and walks it one fixed-tick step at a time. Clicking an
+interactable object queues the walk to an adjacent tile and then runs the
+first of talk/use/pickup/usewith/look/attack (0x6E/0x6D/0x6C/0x70/0x66/0x65).
+The right button cancels a queued walk; any keyboard movement also cancels.
+In combat the strip is replaced by the card and only the bar is shown.
 
 **Combat actors and the original model (2026-11-19).** The manual confirms
 the original keeps every party member as a separate map icon (`5` shows all

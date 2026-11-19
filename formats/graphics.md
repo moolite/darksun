@@ -139,9 +139,10 @@ decoding the chunks):
 | `ICON 21000 + spell_id - 1` | spell/power icon (catalogue order) |
 
 The engine draws the cursor as a software sprite over the final frame and
-hides the OS pointer; the icon is chosen by the three-mode state (walk /
-attack / look), and the attack mode adds the `6004` overlay when the hovered
-enemy is out of reach or already attacked.
+hides the OS pointer. The icon is contextual rather than mode-based: the
+arrow on open ground, the sword over an enemy (adding the `6004` overlay
+when the enemy is out of reach or already attacked), and the eye over an
+object carrying an interaction trigger.
 
 Engine side: `engine/uiart.h` decodes all `BMP `/`ICON` chunks once into a
 sparse by-id table (`uiart_load`), looked up with `uiart_get` and drawn with
