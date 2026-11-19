@@ -14,7 +14,7 @@ if [ ! -f "$dir/CHARSAVE.GFF" ] || [ ! -f "$dir/RGN2A.GFF" ]; then
     exit 0
 fi
 
-out=$("$app" -p null -d "$dir" --new-game --replay "$replay" 2>&1)
+out=$(DSUN_UI_DEBUG=1 "$app" -p null -d "$dir" --new-game --replay "$replay" 2>&1)
 rc=$?
 printf '%s\n' "$out"
 
@@ -24,6 +24,18 @@ if [ "$rc" -ne 0 ]; then
 fi
 if ! printf '%s\n' "$out" | grep -q "dsun: leader -> Seneca"; then
     echo "party_strip: FAIL (portrait click did not change the leader)"
+    exit 1
+fi
+if ! printf '%s\n' "$out" | grep -q "dsun: party strip on"; then
+    echo "party_strip: FAIL (party strip never became visible)"
+    exit 1
+fi
+# The strip is a retained UI: once it is on, idle scripts must not toggle it
+# (the old context-driven check hid it for a frame on every noorders tick).
+if ! printf '%s\n' "$out" |
+    awk '/dsun: party strip on/{seen=1; next} seen && /dsun: party strip off/{n++}
+         END{exit n ? 1 : 0}'; then
+    echo "party_strip: FAIL (strip flickered after becoming visible)"
     exit 1
 fi
 

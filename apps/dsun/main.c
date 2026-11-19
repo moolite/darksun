@@ -778,14 +778,45 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
 #define PARTY_SLOT_H 40
 #define PARTY_SLOT_MAX 4
 
+/* Retained party-UI state: the strip is driven by what the world (and thus
+ * the GPL VM) pushed into the party, never by the VM's current script
+ * context. A noorders script can run without making the portraits blink. */
+typedef struct app_party_slot {
+    int32_t object;
+    int portrait;
+    int hp;
+    int main;
+} app_party_slot;
+
+static app_party_slot APP_PARTY[PARTY_SLOT_MAX];
+static int APP_PARTY_N;
 static res_bitmap APP_FACE[PARTY_SLOT_MAX];
 static int APP_FACE_ID[PARTY_SLOT_MAX];
 static int APP_FACE_LOADED[PARTY_SLOT_MAX];
 
 static void party_strip_reset(void)
 {
+    APP_PARTY_N = 0;
     memset(APP_FACE_ID, 0, sizeof(APP_FACE_ID));
     memset(APP_FACE_LOADED, 0, sizeof(APP_FACE_LOADED));
+}
+
+/* Copy the shared party state into the retained strip model. Safe without a
+ * VM and independent of the active context. */
+static void party_ui_sync(gpl_world *w)
+{
+    int i;
+    APP_PARTY_N = 0;
+    if (!w)
+        return;
+    for (i = 0; i < w->nparty && i < PARTY_SLOT_MAX; i++) {
+        gpl_party_member *m = &w->party[i];
+        APP_PARTY[i].object = m->object;
+        APP_PARTY[i].portrait = m->portrait_id;
+        APP_PARTY[i].hp = m->hp;
+        APP_PARTY[i].main = m->main;
+        APP_PARTY_N++;
+    }
 }
 
 static const res_bitmap *party_face(const dsun_region_view *view, int slot,
@@ -805,17 +836,17 @@ static const res_bitmap *party_face(const dsun_region_view *view, int slot,
     return &APP_FACE[slot];
 }
 
-static int party_strip_active(const dsun_context_stack *ctx, gpl_world *w,
-                              gpl_ui *gui, gpl_combat *battle)
+static int party_strip_active(gpl_world *w, gpl_ui *gui,
+                              gpl_combat *battle)
 {
-    if (!w || w->nparty <= 0)
+    if (!w || APP_PARTY_N <= 0)
         return 0;
     if (APP_BOUT_PHASE != APP_BOUT_NONE || battle)
         return 0;
-    if (!ctx || dsun_context_kind_of(ctx) != DSUN_CTX_EXPLORATION)
-        return 0;
+    /* only visible chrome hides the strip; a script running in a dialogue
+     * context with no text up must not make it flicker */
     if (!gui)
-        return 0;
+        return 1;
     if (gui->console && !gui->console->hidden)
         return 0; /* the dialogue band is open */
     if (gui->picture.open || gui->menu_pending || gui->input_pending ||
@@ -824,27 +855,26 @@ static int party_strip_active(const dsun_context_stack *ctx, gpl_world *w,
     return 1;
 }
 
-static void party_strip_render(ui *u, gpl_world *w,
-                               const dsun_region_view *view)
+static void party_strip_render(ui *u, const dsun_region_view *view)
 {
     int i;
-    if (!u || !w)
+    if (!u)
         return;
-    for (i = 0; i < w->nparty && i < PARTY_SLOT_MAX; i++) {
-        gpl_party_member *m = &w->party[i];
+    for (i = 0; i < APP_PARTY_N; i++) {
+        app_party_slot *slot = &APP_PARTY[i];
         int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
-        const res_bitmap *face = party_face(view, i, m->portrait_id);
+        const res_bitmap *face = party_face(view, i, slot->portrait);
         ui_rect(u, x, y, PARTY_SLOT_W, PARTY_SLOT_H - 2, 0);
         ui_rect_frame(u, x, y, PARTY_SLOT_W, PARTY_SLOT_H - 2,
-                      m->main ? u->title_fg : u->border);
+                      slot->main ? u->title_fg : u->border);
         if (face)
             uiart_blit(u, face, x + 2, y + 2, -1);
         else {
             char id[16];
-            snprintf(id, sizeof(id), "%d", m->portrait_id);
+            snprintf(id, sizeof(id), "%d", slot->portrait);
             ui_text(u, x + 2, y + (PARTY_SLOT_H - 2) / 2 - 3, id, u->fg);
         }
-        if (m->main)
+        if (slot->main)
             ui_rect(u, x - 1, y + (PARTY_SLOT_H - 2) / 2 - 2, 2, 5,
                     u->title_fg);
     }
@@ -855,21 +885,24 @@ static int party_strip_click(gpl_world *w, int mx, int my)
     int i;
     if (!w)
         return 0;
-    for (i = 0; i < w->nparty && i < PARTY_SLOT_MAX; i++) {
+    for (i = 0; i < APP_PARTY_N; i++) {
         int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
         if (mx < x || mx >= x + PARTY_SLOT_W || my < y ||
             my >= y + PARTY_SLOT_H - 2)
             continue;
-        {
-            gpl_party_member *m = &w->party[i];
-            if (m->main || m->hp <= 0)
-                return 1;
-            if (!gpl_world_set_main(w, m->object))
-                return 0;
-            gpl_world_party_trail_reset(w);
-            fprintf(stderr, "dsun: leader -> %s\n", m->name);
+        if (APP_PARTY[i].main || APP_PARTY[i].hp <= 0)
             return 1;
+        if (!gpl_world_set_main(w, APP_PARTY[i].object))
+            return 0;
+        gpl_world_party_trail_reset(w);
+        {
+            int k;
+            for (k = 0; k < APP_PARTY_N; k++)
+                APP_PARTY[k].main = k == i;
         }
+        fprintf(stderr, "dsun: leader -> %s\n",
+                gpl_world_main(w) ? gpl_world_main(w)->name : "?");
+        return 1;
     }
     return 0;
 }
@@ -2077,8 +2110,7 @@ int main(int argc, char **argv)
         {
             int key = 0, consumed = 0;
             if (input.mouse_clicked &&
-                party_strip_active(&ctx, world, have_vm ? &gui : NULL,
-                                   battle) &&
+                party_strip_active(world, have_vm ? &gui : NULL, battle) &&
                 party_strip_click(world, input.mouse_x, input.mouse_y))
                 consumed = 1;
             if (input.mouse_clicked && !consumed)
@@ -2376,9 +2408,22 @@ int main(int argc, char **argv)
         }
         if (have_vm) /* panels overlay the region */
             ui_render(&ui_ctx);
-        if (view && party_strip_active(&ctx, world,
-                                       have_vm ? &gui : NULL, battle))
-            party_strip_render(&ui_ctx, world, view);
+        party_ui_sync(world);
+        {
+            static int strip_last = -1;
+            int strip_on = view && party_strip_active(
+                                        world, have_vm ? &gui : NULL,
+                                        battle);
+            if (getenv("DSUN_UI_DEBUG") && strip_on != strip_last) {
+                fprintf(stderr, "dsun: party strip %s (ctx=%s depth=%d)\n",
+                        strip_on ? "on" : "off",
+                        dsun_context_name(dsun_context_kind_of(&ctx)),
+                        dsun_context_depth(&ctx));
+                strip_last = strip_on;
+            }
+            if (strip_on)
+                party_strip_render(&ui_ctx, view);
+        }
         {
             debug_view dv;
             memset(&dv, 0, sizeof(dv));
