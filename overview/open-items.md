@@ -141,11 +141,12 @@ registration statements arm real triggers (see
 - **Portrait mapping**: saved parties use combat `icon + 1` -> PORT id; the
   pool/template party uses a modern slot table (Garn P9, Aticus P8, Seneca
   P14, Deestan P1, Shandra P13) because the pool records carry icon defaults.
-- **Casting**: the action bar lists known spells/psionics from
-  SPST/PSST/PSIN and names them from SPIN, but clicking only logs the
-  action. The native effect machinery (OpenDS spell-effects.md) is not
-  implemented; the live save party's masks are still zero until the
-  DARKRUN side is decoded.
+- **Casting**: the intro defiler uses the first native spell slice
+  (`gpl_combat_cast`: fireball/lightning/magic missile, damage/save/area,
+  AI casts before melee). The action bar lists known spells/psionics from
+  SPST/PSST/PSIN but clicking only logs; player targeting, the full power
+  table, statuses/durations, animations and the live save party's masks
+  remain open.
 - **Action bar chrome**: 6-character labels and a basic MORE pager; spell
   icons, context-sensitive actions (exploration vs combat) and target
   selection remain.

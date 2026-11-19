@@ -190,8 +190,9 @@ menu/cinematic, and a complete 38-region story graph.
 7. **Combat (minimal).** A real, deterministic loop for the arena fight:
    combatants on the map grid, initiative order, one move + one attack per
    turn, AC-based to-hit and HP damage, death, and victory when all opponents
-   fall / defeat on a party wipe. Melee only; no spells, ranged weapons,
-   tactics or XP. Combat owns its own context and blocks exploration.
+   fall / defeat on a party wipe. Melee plus a first native spell slice
+   (see the intro-defiler paragraph); no ranged weapons, tactics or XP.
+   Combat owns its own context and blocks exploration.
 8. **Replay harness.** A headless, deterministic run of the whole scene from a
    recorded input script, with a golden transcript, plus a branch test and a
    fight test (win and lose).
@@ -221,8 +222,10 @@ smallest loop that makes the arena encounter a game:
 
 ## Out of scope
 
-- Combat beyond the arena fight: spells, ranged attacks, monster AI beyond
-  "move to nearest and attack", morale, XP/level-up, combat inventory.
+- Combat beyond the arena fight: player spell targeting, the full
+  power-table AI, status effects/durations, ranged attacks, monster AI
+  beyond "move to nearest and attack", morale, XP/level-up, combat
+  inventory.
 - New game / character creation, save and load.
 - Inventory, shop, rest, party-management screens.
 - Real `FONT`/`BUTN`/`WIND`/`EBOX`/`ICON` art, picture decoding, music/sound
@@ -386,13 +389,26 @@ DETONATE, BALLISTIC ATTACK, CONTROL BODY, INERTIAL BARRIER, MIND BLANK
 (indices 0, 3, 4, 5, 30). Button names are parsed from the RESOURCE `SPIN`
 text (the name before `:`). The bar is retained like the portrait strip,
 hidden with visible chrome, and a click logs `dsun: action <name>`.
-Casting is not implemented yet; OpenDS's `spell-catalogue-ds1.md` and
-`spell-effects.md` decode the whole catalogue and the native effect
-machinery (cast queue, saving throws, durations, active-effect list, damage
-dice) — there is **no GPL cast opcode**, casting is engine-native end to
-end, so there is no VM path to reuse.
+Player casting is not wired to the bar yet; OpenDS's
+`spell-catalogue-ds1.md` and `spell-effects.md` decode the whole catalogue
+and the native effect machinery (cast queue, saving throws, durations,
+active-effect list, damage dice) — there is **no GPL cast opcode**, casting
+is engine-native end to end, so there is no VM path to reuse.
 
-Still open: casting/effects, target selection and spell icons; the live
+**Intro defiler spells (2026-11-19).** The staged arena mage (the cloned
+`RDFF` 296 "Defiler", named Celgor) now has a first native casting slice:
+level 9 and FIREBALL (28), LIGHTNING BOLT (33) and MAGIC MISSILE (9).
+`gpl_combat_cast` uses the catalogue formulas — fireball/lightning
+`level d6`, magic missile `((level+1)/2)d4+1`; fireball is area (all living
+opponents) with a 1d20-vs-15 save for half, the others single-target. The
+combat AI casts before melee whenever it has a supported spell, so the
+intro bout is spell-driven: Celgor's fireball does 16/32/29 and the three
+foes fall in one turn, the result phase follows, and the bout camera then
+returns. The spell list/level are a modern intro choice (the native AI
+would pick from the defiler class list and the power table); the full
+catalogue, status effects, animations and player targeting are still open.
+
+Still open: player casting/effects, target selection and spell icons; the live
 DARKRUN party's spell masks are not decoded by this engine yet (the SAVE/5
 loader leaves them zero); leader selection via the manual's `1`-`4` keys
 needs the platform input hook (mouse selection works), and the `5`/`6`
