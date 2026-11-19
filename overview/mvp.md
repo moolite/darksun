@@ -331,10 +331,14 @@ tile immediately and pushes the trail; `gpl_world_party_step` runs on the
 fixed 100 ms tick and drags each ranked follower at most one tile per tick.
 Roles are relative to the current main member and re-ranked every tick by
 trail index, so P1/P2/P3 always mean closest/middle/farthest: P1 sits 1-3
-steps behind (rest 2), P2 2-5 (rest 4), P3 3-7 (rest 6). A follower prefers
+steps behind (rest 2), P2 2-4 (rest 3), P3 3-5 (rest 4). A follower prefers
 the trail tile; when it is occupied it stays put, and when the leader has
 just overrun it (sharing a tile) it steps to a free neighbour, so living
-members never share a tile. Switching the main member automatically resets
+members never share a tile. Off the trail the follower paths over the
+walkable grid (`gpl_world_path_step`): a member left behind a wall walks to
+the doorway and then to its resting trail tile instead of pressing into the
+wall. The same path search drives the combat AI, so enemies route around
+walls too. Switching the main member automatically resets
 the trail and re-ranks the others — the old leader becomes a follower; no
 handle or slot is hardcoded, so the leader is a runtime choice.
 `gpl_world_party_gather` still spreads the living members around the leader
