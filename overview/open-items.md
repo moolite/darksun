@@ -56,7 +56,8 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 36/36):
   `uiart_blit`; `tools/dsui --decode bmp:14000` prints one by eye. See
   [Graphics](../formats/graphics.md).
 - **Combat**: deterministic initiative/move/melee/HP/death/victory/defeat;
-  COMBAT status card; player arrows/Enter/Esc; `--fight` auto-run.
+  COMBAT status card; the whole party split around the leader on the field,
+  camera on the active actor; player arrows/Enter/Esc; `--fight` auto-run.
 - **Campaign start**: `--new-game` loads four shipped CHARSAVE templates,
   executes MAS99/MAS42 and opens the arena through normal triggers. `END`
   gates dialogue before `REQUEST 14`, which stages Celgor/rampager/sligs at
@@ -129,6 +130,15 @@ registration statements arm real triggers (see
   decoded: it is the entity-placement table, not an event table.)
 - **Engine slice**: 8-directional/wall-follow movement, combat rounds, trigger
   dispatch.
+- **Party icons on the field**: outside combat only the leader is simulated;
+  members are formed around it at combat start and stay on their combat
+  tiles afterwards (the original moves all four icons and has them follow).
+- **Arena bout composition**: request 14 sets the party's allegiance to 4,
+  which implies the party joins the bout; the MVP still stages Celgor alone
+  (1 vs 3). Verify with a live capture before changing the bout flow.
+- **Combat control details**: the MVP uses strict initiative turns and the
+  current actor's keys; the original exposes per-character selection, Guard
+  (`G`), Wait (`W`), opponent cycling (`N`/`P`) and computer control (Space).
 
 ## Next probes
 

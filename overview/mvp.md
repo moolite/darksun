@@ -314,6 +314,26 @@ adjacent foe, Esc ends the turn and runs the enemies; the full combat log
 streams to stderr (readable in the debug console) instead of the dialogue
 band.
 
+**Combat actors and the original model (2026-11-19).** The manual confirms
+the original keeps every party member as a separate map icon (`5` shows all
+icons while moving, `6` only the leader) and gives each character its own
+combat turn (`Q` ends the turn, `G`/`W` guard/wait, `N`/`P` cycle opponents,
+Space toggles computer control). The engine therefore forms the party around
+the leader when combat starts (`gpl_world_combat_place`): members take free
+walkable tiles on rings 1..4, deterministically, so every actor stands on the
+field. The camera follows the active character during a player-controlled
+fight. Opponents stage on free walkable tiles two to five tiles south of the
+party, in view below the top window, with the arena's rampager/slig art
+(171/269) instead of the earlier effect placeholders. The gated-intro resume
+path now also arms the step-forward encounter (`arena_intro_done` was only
+set on an ungated exit).
+
+Still open: members do not follow the leader during exploration (they stay on
+their combat tiles until the next fight re-forms them), and request 14's
+"party allegiance 4" suggests the whole party joins the arena bout, while the
+MVP bout still stages Celgor alone (1 vs 3). Both need a live capture before
+changing the flow.
+
 **W9 — Replay harness and tests.** Done: the null backend reads
 `ENGINE_NULL_INPUT` scripts (`BUTTON N`, `+` combinations), `--replay` wires
 them, `--transcript` writes console + signal lines. Golden/branch/fight tests
