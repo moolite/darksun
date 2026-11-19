@@ -24,7 +24,10 @@ off-grid staging placements):
   to — and duplicate instances get synthetic handles.
 - Resolution: `abs(id)` → OJFF (`xoffset`, `yoffset`, `bmp_id` at 0x0C,
   `script_id` at 0x0E) → BMP sprite / SCMD animation. Draw position is
-  `(x - xoffset, y - yoffset - z)`.
+  `(x - xoffset, y - yoffset - z)`; placements are pixel-exact, so the engine
+  keeps the sub-tile remainder (`x%16`, `y%16`) and uses only `x/16`, `y/16`
+  for collision/occupancy. The app's painter pass draws each tile row's walls
+  before its entities, so a wall occludes entities behind it.
 - Triggers (in the region's MAS chunk) reference these ids. Objects may also
   be script-spawned (`request 7 spawn`, `clone` 0x25) or moved
   (`request 17 place`).

@@ -260,6 +260,11 @@ sequence returns to standing when its stop record's delay expires.
 `region_view_play_action` starts the attack (action 4) or cast/missile
 (action 5) beat when a combat event plays, facing the target. Walkable
 sprites anchor at each frame's bottom centre; scenery keeps its `OJFF` anchor.
+ETAB placements keep their exact region pixel: the tile part drives collision
+and the sub-tile remainder (`x%16`, `y%16`, kept in `gpl_object.x_off/y_off`)
+keeps props off the tile-centre snap. The app draws walls and entities in one
+painter's-order pass, row by row, so a wall covers the entities standing
+behind it (`region_view_render_scene`).
 `test_sprite` pins the script ids and the N/S/E/W walk/attack/mirror frames.
 
 ## Out of scope
