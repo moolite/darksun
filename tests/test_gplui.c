@@ -98,6 +98,8 @@ int main(void)
     n = gpl_encode_text(0x05, "CLOSE", tok, sizeof(tok));
     assert(run_print(v, code, &o, 0x4f, tok, n, 0) == 0);
     assert(ui_console_lines(p) == 0);
+    assert(p->hidden); /* the text window is shut, not just emptied */
+    assert(!gpl_ui_console_more(&b));
     assert(ui_signal_count(&u) == 6);
 
     o = 0;
@@ -108,6 +110,7 @@ int main(void)
     assert(gpl_vm_page_pending(v));
     assert(strcmp(ui_console_line(p, ui_console_lines(p) - 1),
                   "Press continue") == 0);
+    assert(!p->hidden); /* new text reopened the window */
     assert(gpl_ui_console_advance(&b));
     assert(!gpl_vm_suspended(v));
 

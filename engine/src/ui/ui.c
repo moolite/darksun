@@ -894,10 +894,16 @@ int ui_wait_tick(ui_wait *w)
 int ui_combat_open(ui *u, ui_combat *c, const char *title)
 {
     ui_panel *p;
+    int i;
     if (!u || !c)
         return 0;
     memset(c, 0, sizeof(*c));
-    p = ui_push(u, UI_PANEL_STATUS, 8, 8, u->w - 16, 44,
+    /* the combat card is the combat window: close the dialogue band so the
+     * two never stack (the next speech reopens it) */
+    for (i = 0; i < u->depth; i++)
+        if (u->panels[i].kind == UI_PANEL_CONSOLE)
+            u->panels[i].hidden = 1;
+    p = ui_push(u, UI_PANEL_STATUS, 8, 8, u->w - 16, 56,
                 title ? title : "COMBAT");
     if (!p)
         return 0;
@@ -925,6 +931,16 @@ void ui_combat_set(ui_combat *c, const char *line1, const char *line2,
         c->line3[0] = '\0';
 }
 
+void ui_combat_set_message(ui_combat *c, const char *msg)
+{
+    if (!c)
+        return;
+    if (msg)
+        snprintf(c->message, sizeof(c->message), "%s", msg);
+    else
+        c->message[0] = '\0';
+}
+
 void ui_combat_close(ui *u, ui_combat *c)
 {
     ui_panel *p;
@@ -946,6 +962,8 @@ void ui_combat_render(ui *u, const ui_combat *c)
     ui_text(u, p->x + 3, p->y + 8, c->line1, u->fg);
     ui_text(u, p->x + 3, p->y + 8 + u->lh, c->line2, u->fg);
     ui_text(u, p->x + 3, p->y + 8 + 2 * u->lh, c->line3, u->border);
+    if (c->message[0])
+        ui_text(u, p->x + 3, p->y + 8 + 3 * u->lh, c->message, u->fg);
 }
 
 int ui_wait_done(const ui_wait *w)
@@ -1385,7 +1403,7 @@ void ui_render(ui *u)
     /* the dialogue console is the persistent page: draw it under any modal
      * panel so text stays readable while a menu/prompt is open */
     for (i = 0; i < u->depth; i++)
-        if (u->panels[i].kind == UI_PANEL_CONSOLE)
+        if (u->panels[i].kind == UI_PANEL_CONSOLE && !u->panels[i].hidden)
             render_console(u, &u->panels[i]);
     if (top->kind == UI_PANEL_SIGNAL)
         render_console(u, top);

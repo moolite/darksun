@@ -504,6 +504,8 @@ static int app_region_travel(engine_arena **region_arena,
     else
         ui_push(u, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3, FRAME_W,
                 FRAME_H / 3, NULL);
+    if (ui_top(u))
+        ui_top(u)->hidden = 1; /* opens with the first speech */
     gpl_ui_attach(gui, u, vm);
     gpl_ui_set_gate_auto(gui, gate_auto);
     APP_UI = gui;
@@ -746,30 +748,16 @@ static void print_combat_log(gpl_combat *c, int *seen)
     *seen = n;
 }
 
-static void combat_log_to_console(gpl_ui *g, gpl_combat *c, int *seen)
-{
-    int i, n;
-    if (!g || !c || !seen)
-        return;
-    n = gpl_combat_log_count(c);
-    for (i = *seen; i < n; i++) {
-        gpl_ui_write(g, gpl_combat_log_line(c, i));
-        gpl_ui_newline(g);
-    }
-    *seen = n;
-    if (g->console) {
-        int rows = ui_console_visible_rows(g->console);
-        g->console->page =
-            g->console->nlines > rows ? g->console->nlines - rows : 0;
-    }
-}
-
 static void combat_panel_update(ui_combat *p, gpl_combat *c)
 {
     char l1[80], l2[80], l3[80];
     combatant *a;
+    int n;
     if (!p || !c)
         return;
+    /* the card is the only combat window: show the latest log line too */
+    n = gpl_combat_log_count(c);
+    ui_combat_set_message(p, n > 0 ? gpl_combat_log_line(c, n - 1) : NULL);
     if (!gpl_combat_active(c)) {
         snprintf(l1, sizeof(l1), "%s",
                  gpl_combat_result_of(c) == COMBAT_VICTORY ? "VICTORY"
@@ -792,15 +780,16 @@ static void combat_panel_update(ui_combat *p, gpl_combat *c)
 }
 
 static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
-                         ui *u, ui_combat *panel, gpl_ui *gui,
-                         const engine_input *in, int *seen)
+                         ui *u, ui_combat *panel, const engine_input *in,
+                         int *seen)
 {
     gpl_combat *c = battlep ? *battlep : NULL;
     int dx = 0, dy = 0;
+    const char *notice = NULL;
     if (!c || !panel || !panel->open || !in)
         return;
     if (!gpl_combat_active(c)) {
-        combat_log_to_console(gui, c, seen);
+        print_combat_log(c, seen);
         combat_panel_update(panel, c);
         if (in->buttons & (ENGINE_BTN_CONFIRM | ENGINE_BTN_CANCEL)) {
             ui_combat_close(u, panel);
@@ -821,16 +810,18 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
         gpl_combat_move_step(c, dx, dy);
     if ((in->buttons & ENGINE_BTN_CONFIRM) && gpl_combat_is_party_turn(c)) {
         if (!gpl_combat_attack_nearest(c)) {
-            gpl_ui_write(gui, "No adjacent enemy.");
-            gpl_ui_newline(gui);
+            notice = "No adjacent enemy.";
+            fprintf(stderr, "dsun: combat: %s\n", notice);
         }
     }
     if ((in->buttons & ENGINE_BTN_CANCEL) && gpl_combat_is_party_turn(c)) {
         gpl_combat_end_turn(c);
         gpl_combat_run_enemies(c);
     }
-    combat_log_to_console(gui, c, seen);
+    print_combat_log(c, seen);
     combat_panel_update(panel, c);
+    if (notice)
+        ui_combat_set_message(panel, notice);
 }
 
 /* Place every party member on walkable tiles around (px, py) — the
@@ -982,7 +973,6 @@ static void app_script_fight(void *ud, long pc)
     sf->fought = 1;
     while (gpl_combat_active(c))
         gpl_combat_auto_turn(c);
-    combat_log_to_console(APP_UI, c, &seen);
     print_combat_log(c, &seen);
     fprintf(stderr, "dsun: scriptfight: combat result: %s after %d rounds\n",
             gpl_combat_result_of(c) == COMBAT_VICTORY ? "victory" : "defeat",
@@ -1759,6 +1749,8 @@ int main(int argc, char **argv)
             else
                 ui_push(&ui_ctx, UI_PANEL_CONSOLE, 0, FRAME_H - FRAME_H / 3,
                         FRAME_W, FRAME_H / 3, NULL);
+            if (ui_top(&ui_ctx))
+                ui_top(&ui_ctx)->hidden = 1; /* opens with the first speech */
             gpl_ui_attach(&gui, &ui_ctx, vm);
             /* headless runs without scripted input have no reader: the
              * dialogue gate streams the script through untouched */
@@ -1874,13 +1866,13 @@ int main(int argc, char **argv)
                         gpl_vm_supply_host(vm, 1);
                 }
             }
-            combat_log_to_console(&gui, battle, &combat_log_seen);
+            print_combat_log(battle, &combat_log_seen);
             if (battle)
                 combat_panel_update(&combat_panel, battle);
             goto render;
         }
         if (battle) {
-            combat_input(&ctx, &battle, &ui_ctx, &combat_panel, &gui, &input,
+            combat_input(&ctx, &battle, &ui_ctx, &combat_panel, &input,
                          &combat_log_seen);
             if (!battle) {
                 arena_intro_done = 0;
@@ -1949,10 +1941,8 @@ int main(int argc, char **argv)
                                     gpl_ui_clear(&gui);
                                     ui_combat_open(&ui_ctx, &combat_panel,
                                                    "COMBAT");
-                                    gpl_ui_write(&gui, "--- COMBAT ---");
-                                    gpl_ui_newline(&gui);
-                                    combat_log_to_console(&gui, battle,
-                                                          &combat_log_seen);
+                                    print_combat_log(battle,
+                                                     &combat_log_seen);
                                     combat_panel_update(&combat_panel,
                                                         battle);
                                 }
@@ -2041,10 +2031,8 @@ int main(int argc, char **argv)
             if (battle) {
                 gpl_ui_clear(&gui);
                 ui_combat_open(&ui_ctx, &combat_panel, "ARENA BOUT");
-                gpl_ui_write(&gui, "--- ARENA BOUT ---");
-                gpl_ui_newline(&gui);
                 combat_log_seen = 0;
-                combat_log_to_console(&gui, battle, &combat_log_seen);
+                print_combat_log(battle, &combat_log_seen);
                 combat_panel_update(&combat_panel, battle);
             } else if (gpl_vm_host_suspend_pending(vm)) {
                 gpl_vm_supply_host(vm, 0);

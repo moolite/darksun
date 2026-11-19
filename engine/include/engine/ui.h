@@ -89,6 +89,7 @@ typedef struct ui_panel {
     int page;   /* console: first visible line (text paging) */
     int lh;     /* text line height this panel was laid out with */
     int tlh;    /* title line height (the heading font's) */
+    int hidden; /* console: the text window is closed (CLOSE) */
 } ui_panel;
 
 /* Selectable list: title + up to UI_MENU_MAX_ITEMS entries. */
@@ -190,6 +191,7 @@ typedef struct ui_combat {
     char line1[UI_CONSOLE_MAX_COLS + 1];
     char line2[UI_CONSOLE_MAX_COLS + 1];
     char line3[UI_CONSOLE_MAX_COLS + 1];
+    char message[UI_CONSOLE_MAX_COLS + 1]; /* latest combat log line */
     int open;
 } ui_combat;
 
@@ -371,10 +373,13 @@ int ui_wait_tick(ui_wait *w);
 int ui_wait_done(const ui_wait *w);
 void ui_wait_render(ui *u, const ui_wait *w);
 
-/* Combat status panel: three text lines in a STATUS card. */
+/* Combat status panel: three text lines plus the latest log line in a
+ * STATUS card. It is the only combat window: the dialogue band closes on
+ * CLOSE and reopens with the next speech. */
 int ui_combat_open(ui *u, ui_combat *c, const char *title);
 void ui_combat_set(ui_combat *c, const char *line1, const char *line2,
                    const char *line3);
+void ui_combat_set_message(ui_combat *c, const char *msg);
 void ui_combat_close(ui *u, ui_combat *c);
 void ui_combat_render(ui *u, const ui_combat *c);
 

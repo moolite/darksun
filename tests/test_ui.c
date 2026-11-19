@@ -521,14 +521,17 @@ int main(void)
         }
     }
 
-    /* combat status panel: three lines in a STATUS card */
+    /* combat status panel: three lines plus the latest log line */
     {
         ui_combat cp;
         assert(ui_combat_open(&u, &cp, "COMBAT") == 1);
         assert(u.combat == &cp && cp.open);
+        assert(ui_top(&u)->h >= 4 * u.lh + 8);
         ui_combat_set(&cp, "Round 1 - Gerakis", "HP 54/54  AC 10",
                       "Arrows move | Enter attack | Esc end turn");
+        ui_combat_set_message(&cp, "Gerakis hits the rampager for 6.");
         assert(strcmp(cp.line1, "Round 1 - Gerakis") == 0);
+        assert(strcmp(cp.message, "Gerakis hits the rampager for 6.") == 0);
         ui_clear(&u, 0);
         ui_render(&u);
         ui_combat_close(&u, &cp);

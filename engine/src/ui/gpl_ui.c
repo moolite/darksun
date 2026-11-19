@@ -84,6 +84,9 @@ void gpl_ui_write(gpl_ui *b, const char *text)
 {
     if (!text)
         return;
+    /* new speech reopens a text window closed by CLOSE */
+    if (b->console)
+        b->console->hidden = 0;
     for (; *text; text++) {
         unsigned char c = (unsigned char)*text;
         if (c == '\n' || c == '\r') {
@@ -129,14 +132,14 @@ const char *gpl_ui_pending(const gpl_ui *b)
 
 int gpl_ui_console_more(const gpl_ui *b)
 {
-    if (!b || !b->console)
+    if (!b || !b->console || b->console->hidden)
         return 0;
     return ui_console_more(b->console);
 }
 
 int gpl_ui_console_advance(gpl_ui *b)
 {
-    if (!b || !b->console)
+    if (!b || !b->console || b->console->hidden)
         return 0;
     if (b->vm && gpl_vm_page_pending(b->vm)) {
         /* the gate holds the script: this key is the reader's beat — turn
@@ -208,6 +211,8 @@ static int text_cb(void *ud, unsigned opcode, long style, const char *text,
             break;
         if (strcmp(text, "CLOSE") == 0) {
             gpl_ui_clear(b);
+            if (b->console)
+                b->console->hidden = 1; /* CLOSE shuts the text window */
             if (b->u && b->picture.open)
                 ui_picture_close(b->u, &b->picture);
             b->page_break = 0;
