@@ -130,9 +130,10 @@ registration statements arm real triggers (see
   decoded: it is the entity-placement table, not an event table.)
 - **Engine slice**: 8-directional/wall-follow movement, combat rounds, trigger
   dispatch.
-- **Party icons on the field**: outside combat only the leader is simulated;
-  members are formed around it at combat start and stay on their combat
-  tiles afterwards (the original moves all four icons and has them follow).
+- **Party formation details**: followers now walk as separate icons in a
+  single-file chain (`gpl_world_move_party`); tall sprites overlap and the
+  original's loose formation plus the `5`/`6` icon-visibility toggle are not
+  implemented.
 - **Arena bout composition**: request 14 sets the party's allegiance to 4,
   which implies the party joins the bout; the MVP still stages Celgor alone
   (1 vs 3). Verify with a live capture before changing the bout flow.
