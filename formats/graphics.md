@@ -136,7 +136,14 @@ decoding the chunks):
 | `ICON 6004` | red no-entry slash overlay, drawn over the sword when the target cannot be attacked |
 | `ICON 6002/6006/6008/6010` | the other action/no-entry pairs (aim, inspect, item) |
 | `ICON 10103` | eye (inspect menu art, used as the look cursor) |
-| `ICON 21000 + spell_id - 1` | spell/power icon (catalogue order) |
+| `ICON 21000 + spell_id - 1` | spell/power icon (catalogue order); ids 1–138 map 1:1, psionics 139–172 have none |
+
+The 138 spell icons are opaque 16x16 pictures (spell 83, CHARM PERSON OR
+MAMMAL, is 15x15). The art is per illustration, not per id: 131 are
+distinct and the duplicates are same-name priest/wizard pairs (HOLD PERSON,
+DISPEL MAGIC, FEAR/CAUSE FEAR, PROTECTION FROM EVIL, WALL OF FIRE,
+DISMISSAL/ABJURE, GAZE REFLECTION/MINOR SPELL TURNING). `test_uiart` pins
+the range, the extents and the missing psionic ids.
 
 The engine draws the cursor as a software sprite over the final frame and
 hides the OS pointer. The icon is contextual rather than mode-based: the
