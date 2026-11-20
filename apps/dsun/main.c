@@ -863,6 +863,19 @@ static void party_figure_blit(ui *u, const res_bitmap *bm, int x, int y)
     }
 }
 
+/* Any dialogue/menu/request overlay that should stop a queued walk when it
+ * opens (a walk that triggers a speech is exactly the case the player needs
+ * to react to). */
+static int app_ui_modal(const gpl_ui *gui)
+{
+    if (!gui)
+        return 0;
+    if (gui->console && !gui->console->hidden)
+        return 1;
+    return gui->picture.open || gui->menu_pending || gui->input_pending ||
+           gui->yn_pending || gui->request.open || gui->transition.open;
+}
+
 static int party_strip_active(gpl_world *w, gpl_ui *gui,
                               gpl_combat *battle)
 {
@@ -989,6 +1002,7 @@ typedef struct app_queue {
     uint32_t next_ms;
 } app_queue;
 static app_queue APP_QUEUE;
+static int APP_UI_WAS_OPEN;
 
 static void action_bar_reset(void)
 {
@@ -3742,6 +3756,17 @@ int main(int argc, char **argv)
             while (tick_acc >= TICK_MS) {
                 dsun_context_tick(&ctx, world);
                 tick_acc -= TICK_MS;
+                /* a dialogue opening under a queued walk stops it: the player
+                 * usually has to react. Only a *transition* cancels, so a
+                 * click issued while the band is already up still walks. */
+                {
+                    int ui_open = dsun_context_kind_of(&ctx) !=
+                                          DSUN_CTX_EXPLORATION ||
+                                  app_ui_modal(have_vm ? &gui : NULL);
+                    if (APP_QUEUE.active && ui_open && !APP_UI_WAS_OPEN)
+                        app_queue_cancel("dialogue");
+                    APP_UI_WAS_OPEN = ui_open;
+                }
                 /* the party is dragged behind the leader on the tick, not
                  * on the input frame: each follower may advance one tile */
                 if (world &&
