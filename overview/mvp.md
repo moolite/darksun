@@ -394,9 +394,11 @@ and attacks; on open ground in combat it consumes up to the movement
 allowance; in exploration it queues a short path (at most 8 tiles, refused
 otherwise) and walks it one fixed-tick step at a time, dispatching the
 region's move/door area triggers (0x68/0x69/0x6A/0x6B) on every entered tile
-like keyboard movement. If an area trigger opens a script/dialogue the queue
-stops rather than stacking the next action. A blocked step runs the same
-0x65 attacktrigger bump as the keyboard. Clicking an interactable object
+like keyboard movement. A dialogue or modal opening under a queued walk
+stops the queue immediately (the player usually has to react; the check is a
+closed-to-open transition, so a click issued while the band is already up
+still walks and triggered speech interrupts the walk). A blocked step runs
+the same 0x65 attacktrigger bump as the keyboard. Clicking an interactable object
 queues the walk to an adjacent tile and then runs the first of
 talk/use/pickup/usewith/look/attack (0x6E/0x6D/0x6C/0x70/0x66/0x65).
 The right button cancels a queued walk; any keyboard movement also cancels.
