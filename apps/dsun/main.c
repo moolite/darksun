@@ -1645,11 +1645,30 @@ static void app_queue_tick(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
     dx = (nx > o->x) - (nx < o->x);
     dy = (ny > o->y) - (ny < o->y);
     if ((!dx && !dy) || !gpl_world_move_party(w, o->id, dx, dy)) {
+        /* same parity as the keyboard: bumping into an object on the
+         * blocked destination runs its attacktrigger */
+        if ((dx || dy) && vm) {
+            int32_t hit = gpl_world_object_at(w, o->x + dx, o->y + dy,
+                                              o->id);
+            const gpl_trigger *t =
+                hit ? gpl_vm_find_object_trigger(vm, 0x65, hit) : NULL;
+            if (t) {
+                w->self = hit;
+                app_trigger_context(vm, hit);
+                trigger_start(ctx, t->chunk, t->entry, "bump");
+            }
+        }
         app_queue_cancel("blocked");
         return;
     }
     if (vm)
         dispatch_area(ctx, vm, o->x, o->y);
+    /* an area trigger may have opened a dialogue/script: do not stack the
+     * queued interaction (or the next step) on top of it */
+    if (dsun_context_kind_of(ctx) != DSUN_CTX_EXPLORATION) {
+        app_queue_cancel("area trigger");
+        return;
+    }
     APP_QUEUE.budget--;
     APP_QUEUE.next_ms = now + 100;
     if (APP_QUEUE.target) {
