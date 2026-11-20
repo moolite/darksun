@@ -80,6 +80,43 @@ int main(void)
     assert(sp && sp->ok && sp->bm.w > 0);
     printf("test_uiart: figures BMP 20000..20013 present\n");
 
+    /* spell/power icons: ids 1..138 live at ICON 21000+id-1, matching the
+     * 138-byte SPST mask; psionics (139..172) have no icons. Each is an
+     * opaque 16x16 picture (spell 83 ships 15x15), so the action bar draws
+     * it with the opaque blit and the label to its right. The art is per
+     * illustration, not per id: 131 are distinct and the duplicates are the
+     * same-name priest/wizard pairs (HOLD PERSON 31/87, DISPEL MAGIC 27/99,
+     * FEAR 44/79, PROTECTION FROM EVIL 77/122, WALL OF FIRE 55/138,
+     * DISMISSAL 61/ABJURE 108, GAZE REFLECTION 7/MINOR SPELL TURNING 49). */
+    {
+        const uiart_sprite *icons[139];
+        int id, n = 0, unique = 0, i;
+        for (id = 1; id <= 138; id++) {
+            sp = uiart_get(&art, UIART_ICON, 21000 + id - 1);
+            assert(sp && sp->ok);
+            assert(sp->bm.w >= 15 && sp->bm.w <= 16);
+            assert(sp->bm.h >= 15 && sp->bm.h <= 16);
+            icons[id] = sp;
+            n++;
+        }
+        for (id = 1; id <= 138; id++) {
+            int j, dup = 0;
+            for (j = 1; j < id; j++)
+                if (icons[j]->bm.w == icons[id]->bm.w &&
+                    icons[j]->bm.h == icons[id]->bm.h &&
+                    memcmp(icons[j]->bm.px, icons[id]->bm.px, 256) == 0)
+                    dup = 1;
+            if (!dup)
+                unique++;
+        }
+        printf("test_uiart: %d spell icons ICON 21000..21137, %d distinct\n",
+               n, unique);
+        assert(icons[83]->bm.w == 15 && icons[83]->bm.h == 15);
+        assert(unique == 131);
+        for (i = 139; i <= 172; i++)
+            assert(uiart_get(&art, UIART_ICON, 21000 + i - 1) == NULL);
+    }
+
     /* unknown and out-of-range ids are misses, not garbage */
     assert(uiart_get(&art, UIART_BMP, 1) == NULL);
     assert(uiart_get(&art, UIART_ICON, -1) == NULL);
