@@ -1,8 +1,9 @@
 # let the arena opening and bout finish, then click the third portrait slot
-# (Seneca) and the fourth action-bar slot (DETONATE)
+# (Seneca) and the fourth action-bar slot (DETONATE; the bar leads with the
+# ATTACK/MOVE/LOOK command buttons)
 CONFIRM 700
 NONE 100
 CLICK@20,112 1
 NONE 4
-CLICK@28,190 1
+CLICK@67,190 1
 NONE 30

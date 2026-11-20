@@ -209,6 +209,18 @@ add_test(NAME mouse_combat
                  $<TARGET_FILE:dsun>
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/mouse_combat.txt)
 
+# icon-only action bar: hovering a slot names the action in a tooltip
+add_test(NAME bar_hover
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_bar_hover.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/bar_hover.txt)
+
+# one-shot MOVE command from the icon bar consumed by the next world click
+add_test(NAME explore_cmd
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_explore_cmd.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/explore_cmd.txt)
+
 # click-to-walk queues a short path in exploration
 add_test(NAME explore_queue
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_explore_queue.sh

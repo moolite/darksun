@@ -32,8 +32,11 @@ check() {
     fi
 }
 
+check "dsun: action ATTACK (armed)"
 check "dsun: attack cursor blocked"
 check "dsun: world click .* -> Beast"
+check "dsun: action LOOK (armed)"
+check "dsun: look Beast: HP"
 if printf '%s\n' "$out" | grep -q "dsun: cursor ->"; then
     echo "mouse_combat: FAIL (cursor modes are still active)"
     exit 1

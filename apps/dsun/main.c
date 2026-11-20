@@ -948,29 +948,55 @@ static int party_strip_click(gpl_world *w, int mx, int my)
 }
 
 /* --- modern action bar --------------------------------------------------
- * Bottom strip (16 px high) listing the selected character's actions and
- * known powers. UI-first: buttons log the selected action; casting effects
- * are not implemented yet (the spell catalogue/machinery is documented in
- * OpenDS docs/spell-catalogue-ds1.md and spell-effects.md). */
+ * Bottom strip of square icon buttons: the pointer commands (walk/look/
+ * attack, the original's 16x16 button plates), the turn control and the
+ * selected character's known powers. Buttons are sized by the art (icons
+ * are 16x16, so an 18x18 slot with a 1 px frame); the action name is a
+ * hover tooltip instead of a printed label, so text never changes the
+ * geometry. Casting effects are documented in OpenDS
+ * docs/spell-catalogue-ds1.md and spell-effects.md. */
 typedef enum {
-    APP_ACT_ACTION = 0,
+    APP_ACT_ACTION = 0, /* turn control (end turn) */
+    APP_ACT_CMD,        /* one-shot pointer command (attack/move/look) */
     APP_ACT_PSI,
     APP_ACT_SPELL
 } app_action_kind;
 
 typedef struct app_action {
-    char label[8];
+    char label[16];
     char name[48];
     app_action_kind kind;
     int id;
-    int icon; /* UIART_ICON id, 0 = text-only button */
+    int icon; /* UIART_ICON id, 0 = no art (the label stands in) */
 } app_action;
 
-#define APP_ACTION_MAX 24
-#define APP_ACTION_VISIBLE 6
-#define APP_ACTION_BAR_Y (FRAME_H - 16)
-#define APP_ACTION_BTN_W 52
-#define APP_ACTION_BTN_H 14
+#define APP_ACTION_MAX 64
+#define APP_ACTION_VISIBLE 16
+#define APP_ACTION_BAR_H 20
+#define APP_ACTION_BAR_Y (FRAME_H - APP_ACTION_BAR_H)
+#define APP_ACTION_BTN 18
+#define APP_ACTION_STEP 19 /* 1 px gap: 16 slots end at x=304 */
+
+/* ICON art: the game-menu command plates (16x16, three states) and the
+ * hourglass that replaces the pointer while the game processes a command.
+ * The power catalogue has no psionic art (ICON stops at 21137 = spell 138),
+ * so the stone spiral stands in for those buttons; the tooltip names the
+ * power. */
+#define APP_ICON_CMD_ATTACK 10112 /* crossed swords */
+#define APP_ICON_CMD_MOVE 10110   /* arrow */
+#define APP_ICON_CMD_LOOK 10111   /* eye */
+#define APP_ICON_END 6010         /* hourglass */
+#define APP_ICON_PSI 3105         /* stone spiral (fallback) */
+#define APP_ICON_MORE 2094        /* down arrow */
+
+/* One-shot pointer commands: a bar click arms one, the next world click
+ * performs it, and the pointer returns to its contextual behaviour. */
+enum {
+    APP_CMD_NONE = 0,
+    APP_CMD_ATTACK = 1,
+    APP_CMD_MOVE = 2,
+    APP_CMD_LOOK = 3
+};
 
 /* The pointer is contextual (no walk/attack/look mode): it is the arrow on
  * open ground, the eye over an interactable object, and the sword over an
@@ -987,6 +1013,10 @@ static int APP_CURSOR_LAST_OK = -1;
 static int APP_ACTION_PICK;      /* set by action_bar_click, consumed by app */
 static int APP_ACTION_PICK_KIND;
 static int APP_ACTION_PICK_ID;
+static int APP_CMD;              /* armed one-shot command, APP_CMD_* */
+static int APP_BAR_HOVER = -2;   /* last hovered slot, -1 = none */
+static char APP_LOOK_MSG[80];    /* combat look result, shown in the card */
+static uint32_t APP_LOOK_UNTIL;
 
 /* A click on a tile queues a short walk (and, for an object, the interaction
  * that follows it). The budget keeps the engine from pathfinding across the
@@ -1069,6 +1099,17 @@ static void action_push(const char *name, app_action_kind kind, int id,
     a->icon = icon;
 }
 
+/* The three pointer commands are always offered: in a fight they select the
+ * combat action instead of the contextual pointer; outside it they force the
+ * attack/look trigger on the clicked object, and MOVE walks there instead of
+ * interacting. */
+static void action_push_commands(void)
+{
+    action_push("ATTACK", APP_ACT_CMD, APP_CMD_ATTACK, APP_ICON_CMD_ATTACK);
+    action_push("MOVE", APP_ACT_CMD, APP_CMD_MOVE, APP_ICON_CMD_MOVE);
+    action_push("LOOK", APP_ACT_CMD, APP_CMD_LOOK, APP_ICON_CMD_LOOK);
+}
+
 static gpl_party_member *party_member_of(gpl_world *w, int32_t object)
 {
     int i;
@@ -1110,9 +1151,11 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
     APP_ACTION_IN_BATTLE = in_battle;
     APP_ACTION_PAGE = 0;
     APP_ACTION_N = 0;
+    action_push_commands();
     if (in_battle) {
-        action_push("WAIT", APP_ACT_ACTION, 2, 0);
-        action_push("END", APP_ACT_ACTION, 3, 0);
+        /* WAIT and END were the same engine action (end the turn and run
+         * the enemies), so the bar offers the one hourglass button */
+        action_push("END TURN", APP_ACT_ACTION, 3, APP_ICON_END);
         /* the active character's known powers, with the catalogue icons;
          * the engine only resolves the four offensive spells it models, so
          * an unsupported pick reports that instead of casting */
@@ -1121,7 +1164,7 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
             if (!leader->psi_known[i])
                 continue;
             spin_name(view, 139 + i, name, sizeof(name));
-            action_push(name, APP_ACT_PSI, 139 + i, 0);
+            action_push(name, APP_ACT_PSI, 139 + i, APP_ICON_PSI);
         }
         for (i = 0; i < GPL_SPELL_SLOTS; i++) {
             char name[48];
@@ -1139,7 +1182,7 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
         if (!leader->psi_known[i])
             continue;
         spin_name(view, 139 + i, name, sizeof(name));
-        action_push(name, APP_ACT_PSI, 139 + i, 0);
+        action_push(name, APP_ACT_PSI, 139 + i, APP_ICON_PSI);
     }
     for (i = 0; i < GPL_SPELL_SLOTS; i++) {
         char name[48];
@@ -1152,42 +1195,86 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
     }
 }
 
+/* Bar geometry shared by the renderer, the hover test and the click router:
+ * slot i occupies APP_ACTION_BTN pixels starting at x = 1 + i*19. */
+static int action_slot_at(int mx, int my)
+{
+    int i, y = APP_ACTION_BAR_Y + 2;
+    if (my < y || my >= y + APP_ACTION_BTN)
+        return -1;
+    for (i = 0; i < APP_ACTION_VISIBLE; i++) {
+        int x = 1 + i * APP_ACTION_STEP;
+        if (mx >= x && mx < x + APP_ACTION_BTN)
+            return i;
+    }
+    return -1;
+}
+
+/* The hover tooltip: the action name in a small box above the bar. This is
+ * why the buttons can stay square: text never widens them. */
+static void action_tooltip(ui *u, const char *text, int slot)
+{
+    int tw, th, tx, ty;
+    if (!u || !text || !*text)
+        return;
+    tw = ui_text_measure(u, text) + 8;
+    th = ui_line_height(u) + 4;
+    if (tw > FRAME_W)
+        tw = FRAME_W;
+    tx = 1 + slot * APP_ACTION_STEP + APP_ACTION_BTN / 2 - tw / 2;
+    if (tx < 1)
+        tx = 1;
+    if (tx + tw > FRAME_W - 1)
+        tx = FRAME_W - 1 - tw;
+    ty = APP_ACTION_BAR_Y - th - 2;
+    ui_rect(u, tx, ty, tw, th, 0);
+    ui_rect_frame(u, tx, ty, tw - 1, th - 1, u->title_fg);
+    ui_text(u, tx + 4, ty + 2, text, u->fg);
+}
+
 static void action_bar_render(ui *u)
 {
-    int i, shown;
+    int i, shown, hover = -1, hot;
+    const char *tip = NULL;
     if (!u || APP_ACTION_N <= 0)
         return;
-    ui_rect(u, 0, APP_ACTION_BAR_Y, FRAME_W, 16, 0);
+    ui_rect(u, 0, APP_ACTION_BAR_Y, FRAME_W, APP_ACTION_BAR_H, 0);
     ui_rect(u, 0, APP_ACTION_BAR_Y, FRAME_W, 1, u->border);
     shown = APP_ACTION_N > APP_ACTION_VISIBLE ? APP_ACTION_VISIBLE - 1
                                               : APP_ACTION_N;
     for (i = 0; i < APP_ACTION_VISIBLE; i++) {
-        int x = 2 + i * APP_ACTION_BTN_W;
-        int y = APP_ACTION_BAR_Y + 1;
+        int x = 1 + i * APP_ACTION_STEP;
+        int y = APP_ACTION_BAR_Y + 2;
         const app_action *a = NULL;
-        int more = 0;
+        const uiart_sprite *icon;
+        int more = 0, armed = 0;
         if (i < shown)
             a = &APP_ACTIONS[APP_ACTION_PAGE + i];
         else if (APP_ACTION_N > APP_ACTION_VISIBLE && i == shown)
             more = 1;
         else
             continue;
-        ui_rect(u, x, y, APP_ACTION_BTN_W - 1, APP_ACTION_BTN_H, 0);
-        ui_rect_frame(u, x, y, APP_ACTION_BTN_W - 1, APP_ACTION_BTN_H,
-                      more || a->kind == APP_ACT_ACTION ? u->border
-                                                        : u->title_fg);
-        if (more) {
-            ui_text(u, x + 14, y + 3, "MORE", u->fg);
-        } else {
-            const uiart_sprite *icon =
-                a->icon ? uiart_get(&APP_ART, UIART_ICON, a->icon) : NULL;
-            char lbl[7];
-            if (icon && icon->ok)
-                uiart_blit(u, &icon->bm, x + 2, APP_ACTION_BAR_Y + 1, 0);
-            snprintf(lbl, sizeof(lbl), "%.6s", a->label);
-            ui_text(u, icon && icon->ok ? x + 19 : x + 4, y + 3, lbl,
-                    a->kind == APP_ACT_ACTION ? u->fg : u->title_fg);
+        hot = action_slot_at(APP_CURSOR_X, APP_CURSOR_Y) == i;
+        if (hot) {
+            hover = i;
+            tip = more ? "More" : a->name;
         }
+        armed = a && a->kind == APP_ACT_CMD && APP_CMD == a->id;
+        ui_rect(u, x, y, APP_ACTION_BTN, APP_ACTION_BTN, 0);
+        ui_rect_frame(u, x, y, APP_ACTION_BTN - 1, APP_ACTION_BTN - 1,
+                      hot || armed ? u->title_fg : u->border);
+        icon = uiart_get(&APP_ART, UIART_ICON, more ? APP_ICON_MORE : a->icon);
+        if (icon && icon->ok)
+            uiart_blit(u, &icon->bm, x + 1, y + 1, 0);
+        else if (!more)
+            ui_text(u, x + 3, y + 5, a->label, u->fg);
+    }
+    if (hover >= 0)
+        action_tooltip(u, tip, hover);
+    if (getenv("DSUN_UI_DEBUG") && hover != APP_BAR_HOVER) {
+        APP_BAR_HOVER = hover;
+        fprintf(stderr, "dsun: bar hover %s\n",
+                hover < 0 ? "-" : tip ? tip : "?");
     }
 }
 
@@ -1196,29 +1283,30 @@ static int action_bar_click(int mx, int my)
     int i, shown;
     if (APP_ACTION_N <= 0)
         return 0;
-    if (my < APP_ACTION_BAR_Y || my >= APP_ACTION_BAR_Y + 16)
+    i = action_slot_at(mx, my);
+    if (i < 0)
         return 0;
     shown = APP_ACTION_N > APP_ACTION_VISIBLE ? APP_ACTION_VISIBLE - 1
                                               : APP_ACTION_N;
-    for (i = 0; i < APP_ACTION_VISIBLE; i++) {
-        int x = 2 + i * APP_ACTION_BTN_W;
-        if (mx < x || mx >= x + APP_ACTION_BTN_W - 1)
-            continue;
-        if (APP_ACTION_N > APP_ACTION_VISIBLE && i == shown) {
-            APP_ACTION_PAGE += shown;
-            if (APP_ACTION_PAGE >= APP_ACTION_N)
-                APP_ACTION_PAGE = 0;
+    if (APP_ACTION_N > APP_ACTION_VISIBLE && i == shown) {
+        APP_ACTION_PAGE += shown;
+        if (APP_ACTION_PAGE >= APP_ACTION_N)
+            APP_ACTION_PAGE = 0;
+        return 1;
+    }
+    if (i < shown) {
+        const app_action *a = &APP_ACTIONS[APP_ACTION_PAGE + i];
+        if (a->kind == APP_ACT_CMD) {
+            /* one-shot: the next world click performs it */
+            APP_CMD = a->id;
+            fprintf(stderr, "dsun: action %s (armed)\n", a->name);
             return 1;
         }
-        if (i < shown) {
-            const app_action *a = &APP_ACTIONS[APP_ACTION_PAGE + i];
-            APP_ACTION_PICK = 1;
-            APP_ACTION_PICK_KIND = a->kind;
-            APP_ACTION_PICK_ID = a->id;
-            fprintf(stderr, "dsun: action %s\n", a->name);
-            return 1;
-        }
-        return 0;
+        APP_ACTION_PICK = 1;
+        APP_ACTION_PICK_KIND = a->kind;
+        APP_ACTION_PICK_ID = a->id;
+        fprintf(stderr, "dsun: action %s\n", a->name);
+        return 1;
     }
     return 0;
 }
@@ -1713,16 +1801,63 @@ static void app_queue_tick(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
     }
 }
 
+/* Can the pointer attack what is under it? Combat uses the turn rule
+ * (adjacent, or reachable with the remaining moves, attack unused);
+ * exploration asks for the object's 0x65 attacktrigger. */
+static int app_attack_target(dsun_region_view *view, gpl_world *w,
+                             gpl_combat *battle, gpl_vm *vm, int mx, int my)
+{
+    if (battle && w) {
+        combatant *cur = gpl_combat_current(battle);
+        combatant *t = combatant_at_mouse(view, w, battle, mx, my);
+        return t && cur && t->side != cur->side && combat_attack_ready(battle, t);
+    }
+    if (vm && w) {
+        int32_t target = object_at_mouse(w, mx, my);
+        return target && gpl_vm_find_object_trigger(vm, 0x65, target) != NULL;
+    }
+    return 0;
+}
+
+/* The look command: a combatant in a fight, an object with a 0x66 trigger
+ * outside it. */
+static int app_look_target(dsun_region_view *view, gpl_world *w,
+                           gpl_combat *battle, gpl_vm *vm, int mx, int my)
+{
+    if (battle && w)
+        return combatant_at_mouse(view, w, battle, mx, my) != NULL;
+    if (vm && w) {
+        int32_t target = object_at_mouse(w, mx, my);
+        return target && gpl_vm_find_object_trigger(vm, 0x66, target) != NULL;
+    }
+    return 0;
+}
+
+/* The move command is valid on a free walkable tile. */
+static int app_move_target(gpl_world *w, int mx, int my)
+{
+    gpl_party_member *mainp;
+    gpl_object *o;
+    int wx, wy;
+    if (!w || !mouse_world(mx, my, &wx, &wy))
+        return 0;
+    if (!gpl_world_walkable(w, wx / TILE, wy / TILE))
+        return 0;
+    mainp = gpl_world_main(w);
+    o = mainp ? gpl_world_find_object(w, mainp->object) : NULL;
+    return gpl_world_object_at(w, wx / TILE, wy / TILE, o ? o->id : 0) == 0;
+}
+
 /* The pointer is contextual: sword over an enemy (red-slash when the attack
  * is not possible this turn), eyes over an interactable object, otherwise
- * the walk arrow. */
+ * the walk arrow. An armed one-shot command overrides the context until the
+ * next world click. */
 static void app_cursor_render(ui *u, const engine_input *in,
                               dsun_region_view *view, gpl_world *w,
-                              gpl_combat *battle, gpl_vm *vm)
+                              gpl_combat *battle, gpl_vm *vm, int bar_on)
 {
     const uiart_sprite *icon;
-    int id = 6001, mx, my;
-    combatant *cur = NULL;
+    int id = 6001, overlay = 0, ok = 1, mx, my;
     if (!u || !in)
         return;
     mx = in->mouse_x;
@@ -1730,30 +1865,47 @@ static void app_cursor_render(ui *u, const engine_input *in,
     APP_CURSOR_X = mx;
     APP_CURSOR_Y = my;
     APP_CURSOR_ATTACK_OK = 1;
-    if (battle && w) {
-        combatant *t;
-        cur = gpl_combat_current(battle);
-        t = combatant_at_mouse(view, w, battle, mx, my);
+    /* over the bar the button highlight and its tooltip are the feedback:
+     * a sword or arrow sprite on top of the icon would only be noise */
+    if (bar_on && action_slot_at(mx, my) >= 0)
+        return;
+    if (APP_CMD == APP_CMD_ATTACK) {
+        id = 6003;
+        overlay = 6004;
+        ok = app_attack_target(view, w, battle, vm, mx, my);
+    } else if (APP_CMD == APP_CMD_MOVE) {
+        id = 6001;
+        overlay = 6002;
+        ok = app_move_target(w, mx, my);
+    } else if (APP_CMD == APP_CMD_LOOK) {
+        id = 6007; /* the eye sprite; 10103 is the ranged-attack darts */
+        overlay = 6008;
+        ok = app_look_target(view, w, battle, vm, mx, my);
+    } else if (battle && w) {
+        combatant *cur = gpl_combat_current(battle);
+        combatant *t = combatant_at_mouse(view, w, battle, mx, my);
         if (t && cur && t->side != cur->side) {
             id = 6003;
-            APP_CURSOR_ATTACK_OK = combat_attack_ready(battle, t);
+            overlay = 6004;
+            ok = combat_attack_ready(battle, t);
         }
     } else if (vm && w) {
         int32_t target = object_at_mouse(w, mx, my);
         if (target && queue_trigger_kind(vm, target))
-            id = 10103;
+            id = 6007;
     }
-    if (id == 6003 && APP_CURSOR_ATTACK_OK != APP_CURSOR_LAST_OK) {
-        APP_CURSOR_LAST_OK = APP_CURSOR_ATTACK_OK;
+    APP_CURSOR_ATTACK_OK = ok;
+    if (id == 6003 && ok != APP_CURSOR_LAST_OK) {
+        APP_CURSOR_LAST_OK = ok;
         if (getenv("DSUN_CURSOR_DEBUG"))
             fprintf(stderr, "dsun: attack cursor %s\n",
-                    APP_CURSOR_ATTACK_OK ? "ok" : "blocked");
+                    ok ? "ok" : "blocked");
     }
     icon = uiart_get(&APP_ART, UIART_ICON, id);
     if (icon && icon->ok)
         uiart_blit(u, &icon->bm, mx, my, 0);
-    if (id == 6003 && !APP_CURSOR_ATTACK_OK) {
-        const uiart_sprite *no = uiart_get(&APP_ART, UIART_ICON, 6004);
+    if (!ok && overlay) {
+        const uiart_sprite *no = uiart_get(&APP_ART, UIART_ICON, overlay);
         if (no && no->ok)
             uiart_blit(u, &no->bm, mx, my, 0);
     }
@@ -1772,8 +1924,10 @@ static void app_action_apply(dsun_context_stack *ctx, gpl_world *w,
     APP_ACTION_PICK = 0;
     kind = APP_ACTION_PICK_KIND;
     id = APP_ACTION_PICK_ID;
+    if (kind == APP_ACT_CMD)
+        return; /* armed by the bar click itself */
     if (kind == APP_ACT_ACTION) {
-        if ((id == 2 || id == 3) && c && gpl_combat_active(c) &&
+        if (id == 3 && c && gpl_combat_active(c) &&
             gpl_combat_is_party_turn(c)) {
             gpl_combat_events_clear(c);
             gpl_combat_end_turn(c);
@@ -1812,30 +1966,60 @@ static void app_action_apply(dsun_context_stack *ctx, gpl_world *w,
     (void)vm;
 }
 
-/* Left click in the world: enemies are walked up to and attacked in one
- * action, ground tiles queue a short walk, objects queue a walk plus their
- * interaction. UI clicks are handled before this. */
+/* Left click in the world. The contextual action is one user action: on an
+ * enemy it walks up and attacks, on ground it queues a short walk, on an
+ * object it queues the walk plus its first interaction. An armed bar command
+ * replaces the context for this single click: ATTACK forces the 0x65 / melee
+ * action, LOOK inspects (the 0x66 trigger; the combat card in a fight) and
+ * MOVE walks even when the tile holds an interactable object. */
 static int app_world_click(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
                            gpl_combat *battle, int mx, int my)
 {
-    int wx, wy;
+    int wx, wy, cmd = APP_CMD;
+    if (cmd && getenv("DSUN_CURSOR_DEBUG"))
+        fprintf(stderr, "dsun: world click %d,%d command=%d\n", mx, my, cmd);
     if (!w || !mouse_world(mx, my, &wx, &wy))
         return 0;
+    APP_CMD = APP_CMD_NONE;
     app_queue_cancel("new click");
     if (battle) {
         combatant *cur = gpl_combat_current(battle);
         combatant *t = combatant_at_mouse(APP_VIEW, w, battle, mx, my);
+        if (cmd == APP_CMD_LOOK) {
+            if (!t)
+                return 0;
+            snprintf(APP_LOOK_MSG, sizeof(APP_LOOK_MSG),
+                     "%s: HP %d/%d AC %d", t->name, t->hp, t->max_hp, t->ac);
+            APP_LOOK_UNTIL = APP_NOW_MS + 2500;
+            fprintf(stderr, "dsun: look %s\n", APP_LOOK_MSG);
+            return 1;
+        }
+        if (cmd == APP_CMD_MOVE)
+            return combat_walk_to(battle, wx / TILE, wy / TILE);
         if (t && cur && t->side != cur->side) {
             if (getenv("DSUN_CURSOR_DEBUG"))
                 fprintf(stderr, "dsun: world click %d,%d -> %s\n", mx, my,
                         t->name);
             return combat_engage(battle, t->object);
         }
+        if (cmd == APP_CMD_ATTACK)
+            return 0; /* the forced melee target must be a foe */
         return combat_walk_to(battle, wx / TILE, wy / TILE);
     }
     {
         int32_t target = object_at_mouse(w, mx, my);
-        unsigned kind = target ? queue_trigger_kind(vm, target) : 0;
+        unsigned kind;
+        if (cmd == APP_CMD_ATTACK)
+            return target ? app_queue_start(ctx, vm, w, wx / TILE, wy / TILE,
+                                            target, 0x65)
+                          : 0;
+        if (cmd == APP_CMD_LOOK)
+            return target ? app_queue_start(ctx, vm, w, wx / TILE, wy / TILE,
+                                            target, 0x66)
+                          : 0;
+        if (cmd == APP_CMD_MOVE)
+            return app_queue_start(ctx, vm, w, wx / TILE, wy / TILE, 0, 0);
+        kind = target ? queue_trigger_kind(vm, target) : 0;
         if (target && kind)
             return app_queue_start(ctx, vm, w, wx / TILE, wy / TILE, target,
                                    kind);
@@ -2326,6 +2510,18 @@ static void combat_panel_update(ui_combat *p, gpl_combat *c)
     snprintf(l3, sizeof(l3),
              "Click an enemy to attack | Esc ends the turn");
     ui_combat_set(p, l1, l2, l3);
+}
+
+/* The LOOK command's inspection line survives until its timeout, even
+ * though the card normally shows the latest combat log line. */
+static void app_look_message(ui_combat *panel)
+{
+    if (!panel || !APP_LOOK_MSG[0])
+        return;
+    if (APP_NOW_MS < APP_LOOK_UNTIL)
+        ui_combat_set_message(panel, APP_LOOK_MSG);
+    else
+        APP_LOOK_MSG[0] = '\0';
 }
 
 static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
@@ -3451,11 +3647,13 @@ int main(int argc, char **argv)
             !(input.buttons_prev & ENGINE_BTN_DEBUG))
             debug_open = !debug_open;
         /* software cursor: track the pointer; the right button cancels a
-         * queued walk (there are no cursor modes) */
+         * queued walk and any armed one-shot command */
         APP_CURSOR_X = input.mouse_x;
         APP_CURSOR_Y = input.mouse_y;
-        if (input.mouse_right_clicked)
+        if (input.mouse_right_clicked) {
             app_queue_cancel("right click");
+            APP_CMD = APP_CMD_NONE;
+        }
         /* UI chrome clicks are routed before world clicks in every mode */
         {
             int strip_on = party_strip_active(world, have_vm ? &gui : NULL,
@@ -3544,6 +3742,7 @@ int main(int argc, char **argv)
             print_combat_log(battle, &combat_log_seen);
             if (battle)
                 combat_panel_update(&combat_panel, battle);
+            app_look_message(&combat_panel);
             goto render;
         }
         if (battle) {
@@ -3554,6 +3753,7 @@ int main(int argc, char **argv)
                 input.mouse_clicked = 0;
             combat_input(&ctx, &battle, &ui_ctx, &combat_panel, &input,
                          &combat_log_seen);
+            app_look_message(&combat_panel);
             if (!battle) {
                 arena_intro_done = 0;
                 APP_CAMERA_FOCUS = 0;
@@ -3594,8 +3794,10 @@ int main(int argc, char **argv)
             if (!consumed && (input.buttons &
                               (ENGINE_BTN_UP | ENGINE_BTN_DOWN |
                                ENGINE_BTN_LEFT | ENGINE_BTN_RIGHT |
-                               ENGINE_BTN_CONFIRM | ENGINE_BTN_CANCEL)))
+                               ENGINE_BTN_CONFIRM | ENGINE_BTN_CANCEL))) {
                 app_queue_cancel("input");
+                APP_CMD = APP_CMD_NONE;
+            }
             if (!consumed) {
                 /* the camera follows the main character; arrows scroll only
                  * while there is nobody to follow */
@@ -3881,6 +4083,7 @@ int main(int argc, char **argv)
         party_ui_sync(world);
         {
             static int strip_last = -1;
+            int bar_on;
             int strip_on = view && party_strip_active(
                                         world, have_vm ? &gui : NULL,
                                         battle);
@@ -3895,13 +4098,13 @@ int main(int argc, char **argv)
                 party_strip_render(&ui_ctx);
             /* the action bar stays up in a fight even though the strip is
              * hidden behind the combat card */
-            if (strip_on ||
-                (battle && APP_BOUT_PHASE == APP_BOUT_NONE)) {
+            bar_on = strip_on || (battle && APP_BOUT_PHASE == APP_BOUT_NONE);
+            if (bar_on) {
                 action_bar_sync(view, world, battle);
                 action_bar_render(&ui_ctx);
             }
             app_cursor_render(&ui_ctx, &input, view, world, battle,
-                              have_vm ? vm : NULL);
+                              have_vm ? vm : NULL, bar_on);
         }
         {
             debug_view dv;

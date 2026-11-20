@@ -1,0 +1,6 @@
+# hover the fourth action-bar slot (DETONATE): the square icon buttons carry
+# no printed labels, so the action name is a tooltip
+CONFIRM 700
+NONE 100
+MOVE@67,190 30
+NONE 10

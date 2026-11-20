@@ -71,6 +71,14 @@ int main(void)
         assert(face.w == 32 && face.h == 32 && face.px);
         printf("test_uiart: PORT 118 = %dx%d\n", face.w, face.h);
         assert(res_portrait_load(gpl, 99999, &face) != 0);
+
+        /* a palette fetched by id without a region file: the loader must
+         * read RESOURCE/GPLDATA directly instead of dereferencing a NULL
+         * region (the arena's PAL 41 is the capture-verified one) */
+        {
+            engine_palette pal;
+            assert(res_palette_load_id(NULL, gpl, "PAL", 41, &pal) == 0);
+        }
     }
 
     /* the 14 race/gender base figures used as party portraits */

@@ -1,9 +1,17 @@
-# arena fight: hover an enemy with the contextual sword cursor and click it;
-# the enemy is out of reach for this turn, so the click is refused
+# arena fight: arm the ATTACK command from the icon bar, then hover an enemy
+# and click it. The foe is out of this turn's reach, so the pointer shows the
+# red slash and the click is refused. A LOOK click then reports its state.
 CONFIRM 60
 NONE 20
 UP 400
 NONE 800
+CLICK@10,190 1
+NONE 10
+MOVE@160,150 20
+CLICK@160,150 1
+NONE 10
+CLICK@48,190 1
+NONE 10
 MOVE@160,150 20
 CLICK@160,150 1
 NONE 40

@@ -206,17 +206,22 @@ int res_palette_load_id(gff_file *region, gff_file *res, const char *kind,
                         int32_t id, engine_palette *out)
 {
     const gff_chunk *c = NULL;
+    const gff_file *src;
     int i;
-    if (region)
+    if (region) {
         c = gff_find(region, "PAL", 0);
-    if (!c && res)
+        src = region;
+    }
+    if (!c && res) {
         c = gff_find(res, kind, id);
+        src = res;
+    }
     if (!c)
         return res_palette_load(region, res, out);
     if (c->length < 768)
         return -1;
     {
-        const uint8_t *d = gff_file_bytes(gff_find(region, kind, id) ? region : res) + c->location;
+        const uint8_t *d = gff_file_bytes(src) + c->location;
         for (i = 0; i < 256; i++) {
             out->r[i] = res_dac8(d[i * 3 + 0]);
             out->g[i] = res_dac8(d[i * 3 + 1]);
