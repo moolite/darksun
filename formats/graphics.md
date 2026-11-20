@@ -126,17 +126,27 @@ game captures show the party's north back view and side profiles.
 
 ### Cursor / action icons
 
-The original's mouse cursor art is in the same ICON space (verified by
-decoding the chunks):
+The original's mouse cursor art and its UI command buttons live in the same
+ICON space (verified by decoding the chunks):
 
 | icon | art |
 |---:|---|
-| `ICON 6001` | walk/interact arrow (10x13) |
-| `ICON 6003` | attack sword (16x17) |
-| `ICON 6004` | red no-entry slash overlay, drawn over the sword when the target cannot be attacked |
-| `ICON 6002/6006/6008/6010` | the other action/no-entry pairs (aim, inspect, item) |
-| `ICON 10103` | eye (inspect menu art, used as the look cursor) |
+| `ICON 6001` | walk/interact arrow (10x13), `6002` its red no-entry overlay |
+| `ICON 6003` | melee sword (16x17), `6004` the overlay |
+| `ICON 6005` | ranged-attack arrow (14x15), `6006` the overlay |
+| `ICON 6007` | look eye (14x15), `6008` the overlay |
+| `ICON 6009` | a red-slash overlay over a stone (base art not in the table) |
+| `ICON 6010` | hourglass (13x15): the pointer while the game processes a command |
+| `ICON 10110` | 16x16 arrow plate: the game menu's Walk button (3 states) |
+| `ICON 10111` | 16x16 eye plate: Look |
+| `ICON 10112` | 16x16 crossed-swords plate: Attack |
 | `ICON 21000 + spell_id - 1` | spell/power icon (catalogue order); ids 1–138 map 1:1, psionics 139–172 have none |
+
+The 10110/10111/10112 plates are what the app's icon-only action bar uses
+for its one-shot ATTACK/MOVE/LOOK commands; their three frames are the
+normal/selected/pressed drawings. `ICON 10103` is **not** an eye — it is
+three red darts (the ranged-attack art), which had been mistaken for the
+look cursor.
 
 The 138 spell icons are opaque 16x16 pictures (spell 83, CHARM PERSON OR
 MAMMAL, is 15x15). The art is per illustration, not per id: 131 are

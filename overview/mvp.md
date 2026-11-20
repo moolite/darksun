@@ -381,28 +381,42 @@ Enter attacks the nearest adjacent foe, Esc ends the turn and runs the
 enemies; the full combat log streams to stderr (readable in the debug
 console) instead of the dialogue band.
 
-**Mouse UI (2026-11-19).** The action bar is icon+label (6 visible
-buttons, MORE pages): WAIT and END in a fight, then the character's spell/psi
-list with the catalogue icons (`ICON 21000 + spell_id - 1`); spells the
-combat engine does not model report "cannot be cast here". The pointer has
-no walk/attack/look modes: it is the arrow on open ground, the sword over an
+**Mouse UI (2026-11-20).** The action bar is icon-only: square 18x18 slots
+sized by the 16x16 art, up to 16 per page, and the action name appears as a
+tooltip when the pointer hovers a slot (the text never widens a button). It
+opens with the three one-shot pointer commands, the game menu's Walk/Look/
+Attack plates (`ICON 10110`/`10111`/`10112`), then END TURN (the `ICON 6010`
+hourglass) in a fight and the character's known powers. A command click arms
+that action for the next world click only: ATTACK forces the 0x65 trigger
+(or the melee engage), LOOK the 0x66 trigger (in a fight it prints the
+target's HP/AC into the card), MOVE walks even when the tile holds an
+interactable object; afterwards the pointer is contextual again, and a
+right-click disarms. WAIT was dropped: it and END were the same engine
+action. Powers use `ICON 21000 + spell_id - 1`; psionics (139–172) have no
+catalogue art, so their slots use the stone spiral `ICON 3105` and the
+tooltip carries the name; unsupported spells report "cannot be cast here".
+
+The pointer has no modes: it is the arrow on open ground, the sword over an
 enemy (with the adjacent `ICON 6004` red-slash overlay when the attack is
 not possible: already attacked, or not reachable within the remaining 3 walk
-actions), and the eye (`ICON 10103`) over an object with an interaction
-trigger. A left click is one action: on an enemy it walks up to the target
-and attacks; on open ground in combat it consumes up to the movement
-allowance; in exploration it queues a short path (at most 8 tiles, refused
-otherwise) and walks it one fixed-tick step at a time, dispatching the
-region's move/door area triggers (0x68/0x69/0x6A/0x6B) on every entered tile
-like keyboard movement. A dialogue or modal opening under a queued walk
-stops the queue immediately (the player usually has to react; the check is a
-closed-to-open transition, so a click issued while the band is already up
-still walks and triggered speech interrupts the walk). A blocked step runs
-the same 0x65 attacktrigger bump as the keyboard. Clicking an interactable object
-queues the walk to an adjacent tile and then runs the first of
-talk/use/pickup/usewith/look/attack (0x6E/0x6D/0x6C/0x70/0x66/0x65).
-The right button cancels a queued walk; any keyboard movement also cancels.
-In combat the strip is replaced by the card and only the bar is shown.
+actions), and the eye (`ICON 6007`; `10103` is the ranged-attack darts, not
+an eye) over an object with an interaction trigger. It is hidden while over
+the bar, where the button highlight and tooltip give the feedback. A left
+click is one action: on an enemy it walks up to the target and attacks; on
+open ground in combat it consumes up to the movement allowance; in
+exploration it queues a short path (at most 8 tiles, refused otherwise) and
+walks it one fixed-tick step at a time, dispatching the region's move/door
+area triggers (0x68/0x69/0x6A/0x6B) on every entered tile like keyboard
+movement. A dialogue or modal opening under a queued walk stops the queue
+immediately (the player usually has to react; the check is a closed-to-open
+transition, so a click issued while the band is already up still walks and
+triggered speech interrupts the walk). A blocked step runs the same 0x65
+attacktrigger bump as the keyboard. Clicking an interactable object queues
+the walk to an adjacent tile and then runs the first of
+talk/use/pickup/usewith/look/attack (0x6E/0x6D/0x6C/0x70/0x66/0x65). The
+right button cancels a queued walk and any armed command; keyboard movement
+also cancels both. In combat the strip is replaced by the card and only the
+bar is shown.
 
 **Combat actors and the original model (2026-11-19).** The manual confirms
 the original keeps every party member as a separate map icon (`5` shows all
