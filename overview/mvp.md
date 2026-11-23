@@ -392,9 +392,10 @@ that action for the next world click only: ATTACK forces the 0x65 trigger
 target's HP/AC into the card), MOVE walks even when the tile holds an
 interactable object; afterwards the pointer is contextual again, and a
 right-click disarms. WAIT was dropped: it and END were the same engine
-action. Powers use `ICON 21000 + spell_id - 1`; psionics (139–172) have no
-catalogue art, so their slots use the stone spiral `ICON 3105` and the
-tooltip carries the name; unsupported spells report "cannot be cast here".
+action. Powers use the original's computed mapping (the DSUN.EXE loader
+subtracts one from the stored id and branches on 138): spells `ICON 21000 +
+spell_id - 1`, psionics `ICON 3000 + psionic_id - 139` (34 rune plates).
+Unsupported spells report "cannot be cast here".
 
 The pointer has no modes: it is the arrow on open ground, the sword over an
 enemy (with the adjacent `ICON 6004` red-slash overlay when the attack is

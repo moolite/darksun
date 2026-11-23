@@ -140,7 +140,8 @@ ICON space (verified by decoding the chunks):
 | `ICON 10110` | 16x16 arrow plate: the game menu's Walk button (3 states) |
 | `ICON 10111` | 16x16 eye plate: Look |
 | `ICON 10112` | 16x16 crossed-swords plate: Attack |
-| `ICON 21000 + spell_id - 1` | spell/power icon (catalogue order); ids 1–138 map 1:1, psionics 139–172 have none |
+| `ICON 21000 + spell_id - 1` | spell icon, ids 1–138 (catalogue order) |
+| `ICON 3000 + psionic_id - 139` | psionic power icon, ids 139–172 (34 rune plates, all distinct) |
 
 The 10110/10111/10112 plates are what the app's icon-only action bar uses
 for its one-shot ATTACK/MOVE/LOOK commands; their three frames are the
@@ -148,12 +149,22 @@ normal/selected/pressed drawings. `ICON 10103` is **not** an eye — it is
 three red darts (the ranged-attack art), which had been mistaken for the
 look cursor.
 
+The power→icon mapping is not a data table: DSUN.EXE's resident loader
+(routine at 0x5585b, the icon add at 0x558e6/0x55904) reads the character's
+known-power list (0x1e-byte records at 0x4afd, u16 power ids), decrements
+the id and branches on `0x8a` (138): below it the icon is `21000 + index`,
+otherwise it runs a discipline check and uses `3000 + index - 0x8a`. The
+resource TOC then supplies the chunks, so the two families are exactly 138
+(21000–21137) and 34 (3000–3033) entries; ids past 172 fall back to
+`0x2b5f`. This is also where the 34-byte `PSST` mask's size comes from.
+
 The 138 spell icons are opaque 16x16 pictures (spell 83, CHARM PERSON OR
 MAMMAL, is 15x15). The art is per illustration, not per id: 131 are
 distinct and the duplicates are same-name priest/wizard pairs (HOLD PERSON,
 DISPEL MAGIC, FEAR/CAUSE FEAR, PROTECTION FROM EVIL, WALL OF FIRE,
-DISMISSAL/ABJURE, GAZE REFLECTION/MINOR SPELL TURNING). `test_uiart` pins
-the range, the extents and the missing psionic ids.
+DISMISSAL/ABJURE, GAZE REFLECTION/MINOR SPELL TURNING). The 34 psionic rune
+plates are all distinct. `test_uiart` pins both ranges, the extents and the
+missing ids.
 
 The engine draws the cursor as a software sprite over the final frame and
 hides the OS pointer. The icon is contextual rather than mode-based: the
