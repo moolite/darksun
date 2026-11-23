@@ -26,10 +26,13 @@ add_library(darksun
     engine/src/ui/uiart.c
     engine/src/ui/uiwidget.c
     engine/src/ui/gpl_ui.c
+    engine/src/ui/uicmd.c
+    engine/src/ui/uicmd_clay.c
     engine/src/save/party.c
     engine/src/combat/combat.c
 )
-target_include_directories(darksun PUBLIC engine/include)
+target_include_directories(darksun PUBLIC engine/include
+                                   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/clay)
 
 add_library(platform_null OBJECT platform/null/null_platform.c)
 target_link_libraries(platform_null PUBLIC darksun)
@@ -45,6 +48,10 @@ add_test(NAME gff COMMAND test_gff)
 
 add_executable(gffi tools/gffi.c)
 target_link_libraries(gffi PRIVATE darksun)
+
+add_executable(test_uicmd tests/test_uicmd.c)
+target_link_libraries(test_uicmd PRIVATE darksun)
+add_test(NAME uicmd COMMAND test_uicmd)
 
 add_executable(dsui tools/dsui.c)
 target_link_libraries(dsui PRIVATE darksun)

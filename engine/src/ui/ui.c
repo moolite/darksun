@@ -34,7 +34,47 @@ static void put_px(ui *u, int x, int y, uint8_t c)
 {
     if (x < 0 || y < 0 || x >= u->w || y >= u->h)
         return;
+    if (u->clip_on &&
+        (x < u->clip_x || y < u->clip_y || x >= u->clip_x + u->clip_w ||
+         y >= u->clip_y + u->clip_h))
+        return;
     u->frame[(size_t)y * (size_t)u->pitch + (size_t)x] = c;
+}
+
+void ui_set_clip(ui *u, int x, int y, int w, int h)
+{
+    int x1, y1;
+    if (!u)
+        return;
+    if (x < 0) {
+        w += x;
+        x = 0;
+    }
+    if (y < 0) {
+        h += y;
+        y = 0;
+    }
+    x1 = x + w;
+    y1 = y + h;
+    if (x1 > u->w)
+        x1 = u->w;
+    if (y1 > u->h)
+        y1 = u->h;
+    if (x1 < x)
+        x1 = x;
+    if (y1 < y)
+        y1 = y;
+    u->clip_on = 1;
+    u->clip_x = x;
+    u->clip_y = y;
+    u->clip_w = x1 - x;
+    u->clip_h = y1 - y;
+}
+
+void ui_reset_clip(ui *u)
+{
+    if (u)
+        u->clip_on = 0;
 }
 
 void ui_init(ui *u, uint8_t *frame, int w, int h, int pitch)
@@ -142,6 +182,20 @@ void ui_rect(ui *u, int x, int y, int w, int h, uint8_t color)
     int j;
     if (w <= 0 || h <= 0)
         return;
+    if (u->clip_on) {
+        if (x < u->clip_x) {
+            w -= u->clip_x - x;
+            x = u->clip_x;
+        }
+        if (y < u->clip_y) {
+            h -= u->clip_y - y;
+            y = u->clip_y;
+        }
+        if (x + w > u->clip_x + u->clip_w)
+            w = u->clip_x + u->clip_w - x;
+        if (y + h > u->clip_y + u->clip_h)
+            h = u->clip_y + u->clip_h - y;
+    }
     if (x < 0) {
         w += x;
         x = 0;

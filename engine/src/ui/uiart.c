@@ -127,6 +127,21 @@ void uiart_blit_clip(ui *u, const res_bitmap *bm, int x, int y,
     int gx, gy;
     if (!u || !bm || !bm->px)
         return;
+    /* the widget display list's scissor lives on the ui as well */
+    if (u->clip_on) {
+        if (cx < u->clip_x) {
+            cw -= u->clip_x - cx;
+            cx = u->clip_x;
+        }
+        if (cy < u->clip_y) {
+            ch -= u->clip_y - cy;
+            cy = u->clip_y;
+        }
+        if (cx + cw > u->clip_x + u->clip_w)
+            cw = u->clip_x + u->clip_w - cx;
+        if (cy + ch > u->clip_y + u->clip_h)
+            ch = u->clip_y + u->clip_h - cy;
+    }
     for (gy = 0; gy < bm->h; gy++) {
         int dy = y + gy;
         if (dy < cy || dy >= cy + ch || dy < 0 || dy >= u->h)

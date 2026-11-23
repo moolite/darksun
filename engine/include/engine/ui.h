@@ -223,6 +223,10 @@ typedef struct ui {
     int scale_n, scale_d;
     uint8_t text_shade;
     uint8_t text_outline;
+    /* optional clip window in framebuffer pixels: every primitive is
+     * intersected with it while clip_on is set. Used by the widget display
+     * list (Clay scissor commands) and by scrolling lists. */
+    int clip_on, clip_x, clip_y, clip_w, clip_h;
     const ui_chrome *chrome; /* recorded interface art, may be NULL */
     /* print style -> text colour, as the scripts' style operands are mapped
      * onto this palette (see ui_set_style_color) */
@@ -268,6 +272,12 @@ void ui_set_text_outline(ui *u, uint8_t outline, uint8_t shade);
  * width of a string, both in the font currently attached. */
 int ui_line_height(const ui *u);
 int ui_text_measure(const ui *u, const char *s);
+
+/* Clip window for all following primitives. Coordinates are framebuffer
+ * pixels; the rect is intersected with the frame. ui_reset_clip restores the
+ * full frame. Nested clipping is not supported (callers keep a stack). */
+void ui_set_clip(ui *u, int x, int y, int w, int h);
+void ui_reset_clip(ui *u);
 
 /* Drawing primitives (clipped to the frame). */
 void ui_clear(ui *u, uint8_t color);
