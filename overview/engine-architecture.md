@@ -70,6 +70,40 @@ cover. VM callbacks: `text_fn`, `menu_fn`, `input_fn`, `effects`,
   operations, with a placeholder screen for the UI-producing codes.
 - Unknown calls → placeholder card, never silent.
 
+## UI direction (decided 2026-11-23)
+
+The game view stays as it is: software-rasterized 320x200 indexed pixels,
+pixel-accurate tile/enemy targeting, and the contextual pointer are out of
+scope for the UI pivot. The shell around it can be more advanced than the
+original engine.
+
+- **Layout: Clay** (<https://github.com/nicbarker/clay>, single-header MIT).
+  It lays out a retained box tree with measure callbacks and emits an array
+  of render commands (rect, text, image, custom), which maps cleanly onto
+  this engine's 8-bit palette art and bitmap font. The first real consumer
+  is the items/inventory work; the HUD (action bar, party strip, combat
+  card) can move over incrementally or stay hand-positioned where its fixed
+  pixel grid is simpler. Layout stays on the 320x200 pixel grid: round box
+  edges to integers and keep text at 1:1 (the bitmap font has no fractional
+  scale).
+- **Presentation: SDL_GPU**, not `SDL_Renderer`. `SDL_Renderer` cannot take
+  custom shaders; `SDL_GPU` can, and one HLSL source cross-compiled at build
+  time with **SDL_shadercross** emits SPIR-V/DXBC/MSL, so the shader is
+  written once. The first shader is the palette LUT (indexed frame texture +
+  256x1 palette texture, nearest sampling, integer scale), which also makes
+  palette animation and palette-swapped widget states cheap and adds
+  layer/alpha compositing for tooltips and fades. Keep the current
+  `SDL_Renderer` + CPU palette expansion path as the fallback for CI and
+  drivers without a usable GPU backend.
+- **Determinism**: the software rasterizer stays the reference. Clay's
+  command list must also have a software renderer so the null backend and
+  the PPM/golden tests keep working; the GPU path is validated visually, not
+  byte-compared.
+- **Order of work**: items/inventory UI (Clay) first; then the SDL_GPU
+  present path (palette LUT, integer scale, layers); procedural/9-slice
+  widget skinning after that; the **CRT shader last**, after everything
+  else, as a presentation-only effect.
+
 ## Coverage rule
 
 Every VM callback is installed; anything not implemented lands in the

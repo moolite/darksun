@@ -71,6 +71,18 @@ The arena MVP is implemented and covered by headless tests (`ctest`, 36/36):
   the console + signal transcript; `replay_arena`, `replay_branch`,
   `fight_scene`, `scriptfight_scene` and `test_combat` cover the slice.
 
+Planned (decided 2026-11-23), in order — see
+[Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23):
+
+- Items/inventory UI, laid out with **Clay** (the first real Clay consumer).
+- **SDL_GPU** presentation: palette-LUT shader + integer scaling + layer
+  compositing, replacing the per-frame CPU palette expansion; keep the
+  current SDL_Renderer path as fallback and the software rasterizer as the
+  test oracle.
+- Widget skinning (9-slice from `WIND`/`BUTN`/`EBOX`, palette-swapped
+  states).
+- **CRT shader last**, after all gameplay/UI work.
+
 Still open: combat formulas are placeholders; the arena bout uses Celgor as
 a temporary allied combatant rather than the full original party-record
 model; the award amounts the fight scripts print are `0` (the xp

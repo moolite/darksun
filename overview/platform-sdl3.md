@@ -40,6 +40,19 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 ldd build/dsun | grep SDL3     # expect the current sdl3-3.4.x-lib
 ```
 
+## Next: SDL_GPU (decided 2026-11-23)
+
+The presentation path moves to **SDL_GPU** for the UI shell: one HLSL source
+cross-compiled to SPIR-V/DXBC/MSL with SDL_shadercross at build time, a
+palette-LUT shader over the 8-bit frame texture, integer nearest scaling and
+layer compositing. `SDL_Renderer` has no custom-shader hook, which is why the
+current CPU palette-expansion path cannot be extended in place. It stays as
+the fallback for CI and drivers without a usable GPU backend, and the
+software rasterizer remains the deterministic PPM/golden reference. The
+shader build dependency (shadercross CLI or library) has to be added to
+`nix/devShell.nix` when the work starts. See
+[Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23).
+
 ## Headless video checks
 
 `sdl3_video_init` honours `ENGINE_SDL_HIDDEN=1`: the window is created
