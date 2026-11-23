@@ -116,8 +116,74 @@ record: offsets run far past any record length. `/tmp/schema.c` in the
 2026-11-16 session parsed it; the parser belongs in `gffi` if it is needed
 again.
 
+## Item tables (SL) — located 2026-11-23
+
+`GPLDATA.GFF` carries two item tables beside the GPL chunks. They are not
+loaded by the engine yet; the layouts below are the current best decode,
+cross-checked against [libgff](https://github.com/dsoageofheroes/libgff)
+(`include/gff/item.h`, `src/item.c`).
+
+### `IT1R` id 1 — 115 item definitions
+
+2300 bytes = 115 x 20-byte fixed records, in name order. The first 115 names
+in `NAME` line up exactly (Sling, Staff Sling, Bow, Great Axe, Quarterstaff,
+Shield, Helm, Chest Armor, ... Steam tank). Tentative record layout (packed,
+libgff's `ds_item1r_t`):
+
+| off | size | field |
+|---:|---:|---|
+| 0 | 1 | weapon_type / flags (melee, missile, shield, ammo, thrown) |
+| 1 | 1 | `data0` (always 0 so far) |
+| 2 | 2 | damage_type |
+| 4 | 1 | weight (or value; field order unconfirmed) |
+| 5 | 2 | `data1` |
+| 7 | 1 | base_hp |
+| 8 | 1 | material |
+| 9 | 1 | placement / body slot |
+| 10 | 1 | range |
+| 11 | 1 | num_attacks |
+| 12 | 1 | sides |
+| 13 | 1 | dice |
+| 14 | 1 | mod |
+| 15 | 1 | flags |
+| 16 | 2 | legal-class bitmask |
+| 18 | 1 | base_AC |
+| 19 | 1 | `data2` / padding |
+
+The dice/AC/legal-class readings are plausible (Sling 1d4, Bow 1d10, Mace
+1d10, Long Sword 2d4, Ring Leg Armor AC 2), but weight/value and the exact
+bit meanings still need a live comparison.
+
+### `NAME` id 1 — 322 item names
+
+8050 bytes = 322 x 25-byte fixed records. Each record begins with a
+NUL-terminated name; the first 115 align with `IT1R`, the rest are unique or
+magical items (Dag's Dagger, Nagi's Curse, Chameleon Gloves, ...) plus a few
+spell/plant names (Synaptic Static, Seedpod). The remaining bytes hold an ODA
+sprite-path suffix (right-aligned at byte 21, e.g. `te\NAMEIX\*.oda`), a
+u16 at +22 (0x00d8, 0x00f3 or 0xffff) and a trailing 0xff. That u16 is *not*
+an OJFF id (216/243 resolve to creature sprites), so the item-icon mapping
+is still open.
+
+### Runtime item instances
+
+The original's item instance (libgff `ds1_item_t`, ~23-24 bytes) carries
+`id` (OJFF entry), `quantity`, `value`, `pack_index`, `item_index` (into
+IT1R), `name_idx` (into NAME), `icon`, `charges`, `slot`, `bonus` and a
+`next` link. Instances live in the RDFF item pages; the party combat record
+exposes only the indices (`ready_item_index`, `weapon_index`, `pack_index`,
+9999 = none, wiki/formats/saves.md).
+
+The engine currently has **no item loader**: `gpl_inv_slot` only stores
+script-driven quantities, and the party fixture writes 9999 for all three
+item indices. Open: verify `IT1R` field semantics, decode a real item
+instance from a save/container, and resolve `icon` (or the item `id`) to the
+inventory art.
+
 ## TODO
 
+- [ ] Items: verify the `IT1R`/`NAME` layouts against a live inventory,
+      decode an item instance, and resolve the icon field.
 - [ ] Schema dump (`gffi`).
 - [x] `RDFF` field numbering — name (`0x13`) decoded; string area at +50.
 - [x] The scripted gladiator fight wired (`--scriptfight`, 2026-11-17) —
