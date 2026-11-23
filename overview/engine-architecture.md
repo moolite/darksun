@@ -77,7 +77,9 @@ pixel-accurate tile/enemy targeting, and the contextual pointer are out of
 scope for the UI pivot. The shell around it can be more advanced than the
 original engine.
 
-- **Layout: Clay** (<https://github.com/nicbarker/clay>, single-header MIT).
+- **Layout: Clay** (<https://github.com/nicbarker/clay>, 0.14, single-header
+  zlib/libpng). Vendored in `third_party/clay`; the implementation TU is
+  `engine/src/ui/uicmd_clay.c`.
   It lays out a retained box tree with measure callbacks and emits an array
   of render commands (rect, text, image, custom), which maps cleanly onto
   this engine's 8-bit palette art and bitmap font. The first real consumer
@@ -96,9 +98,9 @@ original engine.
   `SDL_Renderer` + CPU palette expansion path as the fallback for CI and
   drivers without a usable GPU backend.
 - **Determinism**: the software rasterizer stays the reference. Clay's
-  command list must also have a software renderer so the null backend and
-  the PPM/golden tests keep working; the GPU path is validated visually, not
-  byte-compared.
+  command list has a software replay (`ui_cmd_render`) so the null backend
+  and the PPM/golden tests keep working; the GPU path is validated visually,
+  not byte-compared. See [Widget layer](ui-widgets.md).
 - **Order of work**: items/inventory UI (Clay) first; then the SDL_GPU
   present path (palette LUT, integer scale, layers); procedural/9-slice
   widget skinning after that; the **CRT shader last**, after everything
