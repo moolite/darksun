@@ -88,13 +88,15 @@ int main(void)
     assert(sp && sp->ok && sp->bm.w > 0);
     printf("test_uiart: figures BMP 20000..20013 present\n");
 
-    /* spell/power icons: ids 1..138 live at ICON 21000+id-1, matching the
-     * 138-byte SPST mask; psionics (139..172) have no icons. Each is an
+    /* spell/power icons. The original maps the stored power id (minus one)
+     * at DSUN.EXE resident 0x5585b: below 138 it is a spell, ICON
+     * 21000+id-1 (the 138-byte SPST mask); 138..171 is a psionic power,
+     * ICON 3000+id-138, i.e. 3000..3033 (the 34-byte PSST mask). Each is an
      * opaque 16x16 picture (spell 83 ships 15x15), so the action bar draws
      * it with the opaque blit and the label to its right. The art is per
-     * illustration, not per id: 131 are distinct and the duplicates are the
-     * same-name priest/wizard pairs (HOLD PERSON 31/87, DISPEL MAGIC 27/99,
-     * FEAR 44/79, PROTECTION FROM EVIL 77/122, WALL OF FIRE 55/138,
+     * illustration, not per id: 131 spells are distinct and the duplicates
+     * are the same-name priest/wizard pairs (HOLD PERSON 31/87, DISPEL MAGIC
+     * 27/99, FEAR 44/79, PROTECTION FROM EVIL 77/122, WALL OF FIRE 55/138,
      * DISMISSAL 61/ABJURE 108, GAZE REFLECTION 7/MINOR SPELL TURNING 49). */
     {
         const uiart_sprite *icons[139];
@@ -123,6 +125,29 @@ int main(void)
         assert(unique == 131);
         for (i = 139; i <= 172; i++)
             assert(uiart_get(&art, UIART_ICON, 21000 + i - 1) == NULL);
+
+        /* psionics 139..172 map to the rune plates ICON 3000..3033 */
+        for (i = 0; i < 34; i++) {
+            sp = uiart_get(&art, UIART_ICON, 3000 + i);
+            assert(sp && sp->ok);
+            assert(sp->bm.w == 16 && sp->bm.h == 16);
+            icons[i] = sp;
+        }
+        unique = 0;
+        for (i = 0; i < 34; i++) {
+            int j, dup = 0;
+            for (j = 0; j < i; j++)
+                if (icons[j]->bm.px && icons[i]->bm.px &&
+                    memcmp(icons[j]->bm.px, icons[i]->bm.px, 256) == 0)
+                    dup = 1;
+            if (!dup)
+                unique++;
+        }
+        printf("test_uiart: 34 psionic icons ICON 3000..3033, %d distinct\n",
+               unique);
+        assert(uiart_get(&art, UIART_ICON, 3034) == NULL);
+        /* the rune plates after the psionic range are a separate set */
+        assert(uiart_get(&art, UIART_ICON, 3044) != NULL);
     }
 
     /* unknown and out-of-range ids are misses, not garbage */

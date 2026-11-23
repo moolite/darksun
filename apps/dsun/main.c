@@ -979,15 +979,17 @@ typedef struct app_action {
 
 /* ICON art: the game-menu command plates (16x16, three states) and the
  * hourglass that replaces the pointer while the game processes a command.
- * The power catalogue has no psionic art (ICON stops at 21137 = spell 138),
- * so the stone spiral stands in for those buttons; the tooltip names the
- * power. */
+ * Power icons are computed the way DSUN.EXE does it (resident routine at
+ * 0x5585b/0x558e6: the stored power id minus one, compared against 138):
+ * spells 1..138 use ICON 21000+id-1, psionics 139..172 use ICON
+ * 3000+id-139. Both families are 16x16. */
 #define APP_ICON_CMD_ATTACK 10112 /* crossed swords */
 #define APP_ICON_CMD_MOVE 10110   /* arrow */
 #define APP_ICON_CMD_LOOK 10111   /* eye */
 #define APP_ICON_END 6010         /* hourglass */
-#define APP_ICON_PSI 3105         /* stone spiral (fallback) */
 #define APP_ICON_MORE 2094        /* down arrow */
+#define APP_ICON_SPELL_BASE 21000 /* + spell id - 1 */
+#define APP_ICON_PSI_BASE 3000    /* + psionic id - 139 */
 
 /* One-shot pointer commands: a bar click arms one, the next world click
  * performs it, and the pointer returns to its contextual behaviour. */
@@ -1164,7 +1166,7 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
             if (!leader->psi_known[i])
                 continue;
             spin_name(view, 139 + i, name, sizeof(name));
-            action_push(name, APP_ACT_PSI, 139 + i, APP_ICON_PSI);
+            action_push(name, APP_ACT_PSI, 139 + i, APP_ICON_PSI_BASE + i);
         }
         for (i = 0; i < GPL_SPELL_SLOTS; i++) {
             char name[48];
@@ -1173,7 +1175,8 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
                 continue;
             spin_name(view, id, name, sizeof(name));
             action_push(name, APP_ACT_SPELL, id,
-                        id >= 1 && id <= 138 ? 21000 + id - 1 : 0);
+                        id >= 1 && id <= 138 ? APP_ICON_SPELL_BASE + id - 1
+                                             : 0);
         }
         return;
     }
@@ -1182,7 +1185,7 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
         if (!leader->psi_known[i])
             continue;
         spin_name(view, 139 + i, name, sizeof(name));
-        action_push(name, APP_ACT_PSI, 139 + i, APP_ICON_PSI);
+        action_push(name, APP_ACT_PSI, 139 + i, APP_ICON_PSI_BASE + i);
     }
     for (i = 0; i < GPL_SPELL_SLOTS; i++) {
         char name[48];
@@ -1191,7 +1194,7 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
             continue;
         spin_name(view, id, name, sizeof(name));
         action_push(name, APP_ACT_SPELL, id,
-                    id >= 1 && id <= 138 ? 21000 + id - 1 : 0);
+                    id >= 1 && id <= 138 ? APP_ICON_SPELL_BASE + id - 1 : 0);
     }
 }
 
