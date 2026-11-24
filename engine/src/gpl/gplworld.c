@@ -178,8 +178,9 @@ gpl_party_member *gpl_world_party_for_object(gpl_world *w, unsigned object)
 
 /* Award experience: `object` 32766 (0x7FFE) means every member, anything
  * else resolves through gpl_world_party_for_object. Returns the total
- * awarded (0 for no member). The fight scripts' award entry passes the
- * whole-party constant with the per-member share in GNUM[16]. */
+ * awarded (0 for no member). The amount is a script argument (GNUM[16] as
+ * loaded by the calling chunk); the shared entry in chunk 74 awards and
+ * then clears the slot. */
 long gpl_world_party_award(gpl_world *w, int32_t object, long experience)
 {
     int i, awarded = 0;

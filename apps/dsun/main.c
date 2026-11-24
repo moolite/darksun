@@ -2874,11 +2874,24 @@ static void scriptfight_strike(dsun_context_stack *ctx, gpl_vm *vm,
     }
 }
 
-static void scriptfight_award(dsun_context_stack *ctx)
+/* The award entries in chunk 74 (@0x87 all-party, @0xab single) are shared
+ * subroutines: every caller sets GNUM[16] to the authored amount and then
+ * does `global sub 135|171, 74` (chunk 5 @0x193 -> 750, chunk 8 @0x9b9 ->
+ * 10, chunk 10 @0x20b -> 2000, ...). Nothing in the arena flow sets the
+ * slot - neither chunk 3, chunk 74 nor the object dispatcher chunk 2 - and
+ * the beast-fight wrapper (@0x59) never calls an award, so the original
+ * grants no scripted xp for winning the bout. The scene still exercises the
+ * award path, with the slot primed the way a caller primes it. */
+static void scriptfight_award(dsun_context_stack *ctx, gpl_vm *vm,
+                              int single)
 {
-    trigger_start(ctx, 74, 135, "scriptfight: award all");
-    trigger_start(ctx, 74, 171, "scriptfight: award one");
-    SF.awards = 2;
+    /* prime the slot right before each entry runs: the award clears it */
+    gpl_vm_set(vm, "GNUM", 16, 750);
+    if (single)
+        trigger_start(ctx, 74, 171, "scriptfight: award one");
+    else
+        trigger_start(ctx, 74, 135, "scriptfight: award all");
+    SF.awards++;
 }
 
 /* One frame of the fight flow; returns 1 when the sequence is complete. */
@@ -2914,11 +2927,16 @@ static int scriptfight_step(dsun_context_stack *ctx, gpl_vm *vm,
             dispatch_los(ctx, vm, w);
         if (SF.fought && dsun_context_depth(ctx) == 1) {
             SF.stage = 3;
-            scriptfight_award(ctx);
+            scriptfight_award(ctx, vm, 0);
         }
     } else if (SF.stage == 3) {
         if (dsun_context_depth(ctx) == 1) {
             SF.stage = 4;
+            scriptfight_award(ctx, vm, 1);
+        }
+    } else if (SF.stage == 4) {
+        if (dsun_context_depth(ctx) == 1) {
+            SF.stage = 5;
             fprintf(stderr,
                     "dsun: scriptfight: done: %d strikes, fight %s, "
                     "%d award entries, %ld field reads\n",
@@ -2927,7 +2945,7 @@ static int scriptfight_step(dsun_context_stack *ctx, gpl_vm *vm,
             return 1;
         }
     }
-    if (SF.stage < 4 && SF.frames > 5000u) {
+    if (SF.stage < 5 && SF.frames > 5000u) {
         fprintf(stderr, "dsun: scriptfight: stalled at stage %d frame %u\n",
                 SF.stage, SF.frames);
         {
@@ -2943,10 +2961,10 @@ static int scriptfight_step(dsun_context_stack *ctx, gpl_vm *vm,
                         bo ? (long)bo->x : -1L, bo ? (long)bo->y : -1L);
             }
         }
-        SF.stage = 4;
+        SF.stage = 5;
         return 1;
     }
-    return SF.stage == 4;
+    return SF.stage == 5;
 }
 
 static void frame_pattern(uint8_t *frame, int pitch)
