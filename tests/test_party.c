@@ -117,6 +117,11 @@ int main(void)
             {4244, 4244, 1, 2, 5, {9, 0, 0}, {3, 0, 0}, 3},
             {2120, 3000, 3, 2, 5, {9, 1, 0}, {2, 2, 0}, 3},
             {2522, 3000, 3, 1, 5, {12, 11, 17}, {2, 2, 3}, 2},
+            /* a second hand-built party (save/11-12): druid, psionicist
+             * and a fighter/psionicist/priest triple */
+            {2200, 3000, 2, 1, 5, {9, 12, 3}, {2, 2, 2}, 3},
+            {4400, 3000, 1, 1, 5, {12, 0, 0}, {3, 0, 0}, 2},
+            {4000, 3000, 1, 1, 5, {8, 0, 0}, {3, 0, 0}, 2},
             /* the shipped premade party, three of its four members */
             {5428, 5428, 5, 1, 7, {10, 0, 0}, {3, 0, 0}, 3},
             {2972, 2972, 8, 2, 5, {9, 7, 12}, {2, 2, 2}, 3},
@@ -171,6 +176,14 @@ int main(void)
         assert(ds_rules_class_level(11, 2522) == 2);
         assert(ds_rules_class_level(12, 2522) == 2);
         assert(ds_rules_class_level(1, 2120) == 2);
+        /* Class 10 is the gladiator. The game points it at the fighter row -
+         * save/11 stores 3rd level for a gladiator at 4000 XP - but Dark Sun
+         * Campaign Setting p. 24 gives the gladiator the Paladin/Ranger
+         * table, on which 4000 XP is 2nd level. The engine follows the
+         * books, so this divergence is expected and the save's own level[] is
+         * what the loader keeps. */
+        assert(ds_rules_class_level(10, 4000) == 2);
+        assert(ds_rules_class_level(9, 4000) == 3);
         /* short buffers and empty slots are rejected */
         memset(&p, 0, sizeof(p));
         assert(ds1_char_record_parse(cr, DS1_CHAR_RECORD_SIZE - 1, &p) == -1);
