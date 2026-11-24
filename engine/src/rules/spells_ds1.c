@@ -454,4 +454,5 @@ const ds_spells ds_spells_ds1 = {
                             sizeof(ds1_psionic_costs[0])),
     .count = 196,
     .level_count = 138,
+    .first_cleric_spell = 70, /* BLESS; 1..69 are preserver spells */
 };

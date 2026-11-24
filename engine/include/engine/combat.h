@@ -105,11 +105,15 @@ typedef struct combatant {
     /* Caster level of the class that can cast (a fighter/preserver uses the
      * preserver level, not the fighter one). 0 falls back to level. */
     int caster_level;
-    /* Spells per day by spell level (index 1..5) for a casting class, and
-     * how many have been spent this fight. slots_enforced is 0 for
-     * scripted/innate casters, which cast without slots. */
-    int spell_slots[6];
-    int spell_slots_used[6];
+    /* Per casting class: id, level, spells per day (index 1..5) and how
+     * many are spent this fight. slots_enforced is 0 for scripted/innate
+     * casters. A fighter/preserver uses the preserver entry, never the
+     * fighter level. */
+    int caster_class[3];
+    int caster_levels[3];
+    int class_slots[3][6];
+    int class_slots_used[3][6];
+    int ncasters;
     int slots_enforced;
     /* Psionics spend PSP; max_psp 0 means unknown/scripted (unlimited). */
     int psp, max_psp;
@@ -165,6 +169,9 @@ int gpl_combat_attacks_left(const gpl_combat *c);
 int gpl_combat_effective_ac(const gpl_combat *c, int32_t object);
 /* Strength after Enhanced Strength effects. */
 int gpl_combat_effective_str(const gpl_combat *c, int32_t object);
+/* Caster level for a spell (the class that supplies that spell group). */
+int gpl_combat_spell_caster_level(const gpl_combat *c, int32_t object,
+                                  int spell_id);
 /* Set an actor's attack rate (num/den per round; den > 0). Used at setup. */
 void gpl_combat_set_attacks(combatant *a, int num, int den);
 /* Attack the first adjacent opponent, if any; returns 1 when attacked. */

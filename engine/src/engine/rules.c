@@ -205,6 +205,15 @@ int ds_rules_class_xp_row(int class_id)
     return rs->class_xp_row[class_id];
 }
 
+int ds_rules_class_spell_group(int class_id)
+{
+    const ds_ruleset *rs = ds_rules_active();
+    if (!rs->class_spell_group || class_id < 0 ||
+        class_id >= rs->class_count)
+        return -1;
+    return rs->class_spell_group[class_id];
+}
+
 ds_rules_group ds_rules_class_group(int class_id)
 {
     const ds_ruleset *rs = ds_rules_active();

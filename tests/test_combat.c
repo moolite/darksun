@@ -363,11 +363,13 @@ int main(void)
         assert(cm && foe);
         assert(cm->caster_level == 5);
         assert(cm->slots_enforced == 1);
-        assert(cm->spell_slots[3] == 1);
+        assert(cm->ncasters == 1);
+        assert(cm->caster_class[0] == 11);
+        assert(cm->class_slots[0][3] == 1);
         foe->hp = foe->max_hp = 100;
         set_current(c8, -32410);
         assert(gpl_combat_cast(c8, 28, -2042) == 1);
-        assert(cm->spell_slots_used[3] == 1);
+        assert(cm->class_slots_used[0][3] == 1);
         assert(gpl_combat_cast(c8, 28, -2042) == 0); /* slot spent */
     }
 
@@ -1228,6 +1230,47 @@ int main(void)
         ca->hp = 5;
         assert(gpl_combat_cast(c28, 157, -32611) == 0);
         assert(cc->psp == 16);
+    }
+
+
+    /* multi-class: cleric/preserver keeps separate slot pools and uses the
+     * class level for each spell */
+    {
+        gpl_world *w29 = gpl_world_create(a, 16, 16);
+        gpl_combat *c29;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        assert(w29);
+        mage = member(w29, -32620, 30, 14, 12, 14);
+        mage->classes[0] = 1;  /* cleric */
+        mage->levels[0] = 5;
+        mage->classes[1] = 11; /* preserver */
+        mage->levels[1] = 5;
+        mage->nclasses = 2;
+        mage->spell_known[27] = 0x08; /* FIREBALL (28) */
+        mage->spell_known[86] = 0x08; /* cleric HOLD PERSON (87) */
+        assert(gpl_world_add_object(w29, -32620, 3, 3, 0));
+        assert(gpl_world_add_object(w29, -2067, 8, 3, 0));
+        p1[0] = -32620;
+        f1[0] = -2067;
+        c29 = gpl_combat_create(a, w29);
+        assert(c29);
+        assert(gpl_combat_begin(c29, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c29, -32620);
+        foe = actor_by_object(c29, -2067);
+        assert(cm && foe);
+        assert(cm->ncasters == 2);
+        assert(gpl_combat_spell_caster_level(c29, -32620, 28) == 5);
+        assert(gpl_combat_spell_caster_level(c29, -32620, 87) == 5);
+        foe->hp = foe->max_hp = 100;
+        foe->saves[DS_SAVE_PARALYZATION] = 25;
+        set_current(c29, -32620);
+        assert(gpl_combat_cast(c29, 28, -2067) == 1);
+        assert(cm->class_slots_used[1][3] == 1); /* preserver 3rd */
+        assert(cm->class_slots_used[0][2] == 0); /* cleric 2nd untouched */
+        assert(gpl_combat_cast(c29, 87, -2067) == 1);
+        assert(cm->class_slots_used[0][2] == 1); /* cleric 2nd */
     }
 
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);

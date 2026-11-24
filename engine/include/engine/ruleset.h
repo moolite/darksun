@@ -84,6 +84,8 @@ typedef struct ds_ruleset {
     /* Character class id -> experience table (the save's real_class[]).
      * -1 for an id the ruleset does not define. */
     const int8_t *class_xp_row;
+    /* Class id -> spell group (0 preserver, 1 priest, -1 none). */
+    const int8_t *class_spell_group;
     int class_count;
 
     /* Which experience row a ds_rules_group advances on (for the

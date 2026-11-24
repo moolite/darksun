@@ -203,6 +203,12 @@ static const char *const ds1_xp_row_names[] = {
     "Preserver", "Psionic", "Ranger", "Thief",
 };
 
+/* Class id -> spell group: priests (cleric/druid and the unconfirmed 2..7
+ * cleric-row ids) cast priest spells; id 11 is the preserver. */
+static const int8_t ds1_class_spell_group[] = {
+    -1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, 0, -1, -1, -1, -1, -1, -1,
+};
+
 /* A class group advances on one row, and a row fights as one group. The
  * psionicist row fights as a rogue (Complete Psionics Handbook Table 7). */
 static const int8_t ds1_group_xp_row[DS_RULESET_GROUPS] = {
@@ -307,6 +313,7 @@ const ds_ruleset ds_ruleset_ds1 = {
     .race_count = COUNT(ds1_race_adj),
 
     .class_xp_row = ds1_class_xp_row,
+    .class_spell_group = ds1_class_spell_group,
     .class_count = COUNT(ds1_class_xp_row),
 
     .group_xp_row = ds1_group_xp_row,

@@ -119,6 +119,7 @@ static int feared(const combatant *a);
 static int invisible(const combatant *a);
 static int effective_ac(const combatant *t);
 static int effective_str(const combatant *t);
+static int spell_caster_level(const combatant *a, const ds_spell_info *s);
 static int immune_physical(const combatant *t);
 static int absorb_attack(gpl_combat *c, combatant *t);
 static int spell_blocked(const combatant *t, int level);
@@ -233,6 +234,19 @@ int gpl_combat_effective_str(const gpl_combat *c, int32_t object)
     for (i = 0; i < c->nactors; i++)
         if (c->actors[i].object == object)
             return effective_str(&c->actors[i]);
+    return 0;
+}
+
+int gpl_combat_spell_caster_level(const gpl_combat *c, int32_t object,
+                                  int spell_id)
+{
+    ds_spell_info s;
+    int i;
+    if (!c || !ds_spell_find(spell_id, &s))
+        return 0;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].object == object)
+            return spell_caster_level(&c->actors[i], &s);
     return 0;
 }
 
@@ -591,17 +605,45 @@ static int actor_knows(gpl_combat *c, const combatant *a, int spell_id)
     return 0;
 }
 
+/* The caster entry whose spell group matches the spell. */
+static int class_index_for(const combatant *a, const ds_spell_info *s)
+{
+    int i;
+    if (!s || s->class_group < 0)
+        return -1;
+    for (i = 0; i < a->ncasters; i++)
+        if (ds_rules_class_spell_group(a->caster_class[i]) == s->class_group)
+            return i;
+    return -1;
+}
+
+static int spell_caster_level(const combatant *a, const ds_spell_info *s)
+{
+    int k = class_index_for(a, s);
+    if (k >= 0)
+        return a->caster_levels[k];
+    return caster_level(a);
+}
+
 static int slot_ok(const combatant *a, const ds_spell_info *s)
 {
+    int k;
     if (!a->slots_enforced || s->level < 1 || s->level > 5)
         return 1;
-    return a->spell_slots_used[s->level] < a->spell_slots[s->level];
+    k = class_index_for(a, s);
+    if (k < 0)
+        return 0;
+    return a->class_slots_used[k][s->level] < a->class_slots[k][s->level];
 }
 
 static void slot_use(combatant *a, const ds_spell_info *s)
 {
-    if (a->slots_enforced && s->level >= 1 && s->level <= 5)
-        a->spell_slots_used[s->level]++;
+    int k;
+    if (!a->slots_enforced || s->level < 1 || s->level > 5)
+        return;
+    k = class_index_for(a, s);
+    if (k >= 0)
+        a->class_slots_used[k][s->level]++;
 }
 
 /* The manual's power check: power score x 5%, rolled on d100; 100 always
@@ -810,7 +852,8 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
         target->neffects >= COMBAT_MAX_EFFECTS)
         return;
     flags = rule->flags;
-    if (!ds_spell_duration_dice(s, caster_level(caster), &dur, &unit))
+    if (!ds_spell_duration_dice(s, spell_caster_level(caster, s), &dur,
+                                &unit))
         return;
     units = roll_dice(c, &dur);
     rounds = duration_rounds(units, unit);
@@ -940,7 +983,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     }
     if (s.psp_cost < 0 && s.psp_variable == DS_PSP_FIXED)
         return 0; /* unhandled "Varies" cost */
-    level = caster_level(a);
+    level = spell_caster_level(a, &s);
 
     /* Healing: the die is handler-side and the target is an ally or self. */
     if (s.handler == DS_SPELL_HANDLER_HEAL) {
@@ -1176,7 +1219,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
  * when several opponents are up, then the first supported spell. */
 static int pick_spell(gpl_combat *c, combatant *a)
 {
-    int i, opponents = 0, level = caster_level(a);
+    int i, opponents = 0;
     for (i = 0; i < c->nactors; i++)
         if (c->actors[i].alive && c->actors[i].side != a->side)
             opponents++;
@@ -1195,17 +1238,18 @@ static int pick_spell(gpl_combat *c, combatant *a)
     for (i = 0; i < a->nspells; i++) {
         ds_spell_info s;
         ds_dice d;
-        int has;
+        int has, lvl;
         if (!ds_spell_find(a->spells[i], &s))
             continue;
         if (!actor_knows(c, a, s.id) || !slot_ok(a, &s))
             continue;
-        has = ds_spell_damage_dice(&s, level, &d);
+        lvl = spell_caster_level(a, &s);
+        has = ds_spell_damage_dice(&s, lvl, &d);
         if (!has && (s.handler == DS_SPELL_HANDLER_DAMAGE ||
                      s.handler == DS_SPELL_HANDLER_DRAIN)) {
             d = s.handler_dice;
             if (s.handler_level_div > 0)
-                d.count = (level + s.handler_level_div - 1) /
+                d.count = (lvl + s.handler_level_div - 1) /
                           s.handler_level_div;
             has = d.count > 0 || d.bonus != 0;
         }
@@ -1451,10 +1495,12 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
                 if (m->psi_known[id])
                     a->spells[a->nspells++] = id + 139;
         }
-        /* Caster level and slots from the class that actually casts. */
+        /* One slot pool per casting class, so a fighter/preserver uses the
+         * preserver level and a cleric/preserver keeps the pools apart. */
         {
-            int k, sl, best = 0, has_slots = 0;
-            for (k = 0; k < 3 && k < m->nclasses; k++) {
+            int k, sl;
+            a->ncasters = 0;
+            for (k = 0; k < 3 && k < m->nclasses && a->ncasters < 3; k++) {
                 int cid = m->classes[k];
                 int lvl = m->levels[k];
                 int class_has = 0;
@@ -1464,17 +1510,17 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
                     int n = ds_rules_spell_slots(cid, lvl, sl);
                     if (n > 0)
                         class_has = 1;
-                    if (n > a->spell_slots[sl])
-                        a->spell_slots[sl] = n;
+                    a->class_slots[a->ncasters][sl] = n;
                 }
                 if (class_has) {
-                    has_slots = 1;
-                    if (lvl > best)
-                        best = lvl;
+                    a->caster_class[a->ncasters] = cid;
+                    a->caster_levels[a->ncasters] = lvl;
+                    a->ncasters++;
                 }
             }
-            a->slots_enforced = has_slots;
-            a->caster_level = best > 0 ? best : a->level;
+            a->slots_enforced = a->ncasters > 0;
+            a->caster_level = a->ncasters > 0 ? a->caster_levels[0]
+                                              : a->level;
         }
         {
             int k;

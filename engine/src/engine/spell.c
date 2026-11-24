@@ -42,6 +42,12 @@ static int decode(const ds_spells *set, int index, ds_spell_info *out)
     out->level = set->levels && index < set->level_count
                      ? set->levels[index]
                      : 0;
+    out->class_group = -1;
+    if (out->id >= 1 && out->id <= 138)
+        out->class_group = set->first_cleric_spell > 0 &&
+                                   out->id >= set->first_cleric_spell
+                               ? 1
+                               : 0;
     out->range = rd16(r + 1);
     out->range_per_level = r[3];
     out->duration_dice = r[4] & 0x0F;

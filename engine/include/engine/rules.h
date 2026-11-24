@@ -97,6 +97,8 @@ int ds_rules_class_xp_row(int class_id);
 
 /* Rules group for a class id, and the level that class id has at `xp`. */
 ds_rules_group ds_rules_class_group(int class_id);
+/* Spell group of a class id: 0 preserver, 1 priest, -1 none. */
+int ds_rules_class_spell_group(int class_id);
 int ds_rules_class_level(int class_id, long xp);
 
 /* Hit die for a class id (0 when the class has no hit die).

@@ -149,6 +149,8 @@ typedef struct ds_spells {
     int psi_cost_count;
     int count;
     int level_count;
+    /* First cleric/priest spell id; earlier spell ids are preserver. */
+    int first_cleric_spell;
 } ds_spells;
 
 /* One decoded record. */
@@ -157,6 +159,7 @@ typedef struct ds_spell_info {
     int id;                 /* SPIN id, 0 when unnamed */
     const char *name;
     int level;              /* 0 = psionic/innate */
+    int class_group;        /* 0 preserver, 1 priest, -1 other */
     int range;
     int range_per_level;
     int duration_dice;

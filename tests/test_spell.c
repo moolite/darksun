@@ -28,6 +28,7 @@ int main(void)
     assert(ds_spell_find(28, &s) == 1);
     assert(strcmp(s.name, "FIREBALL") == 0);
     assert(s.level == 3);
+    assert(s.class_group == 0); /* preserver */
     assert(s.target == DS_SPELL_TARGET_POINT);
     assert(s.area == 80);
     assert(s.effect == 0);
@@ -161,9 +162,14 @@ int main(void)
 
     /* Psionics share the table but have no spell level; DETONATE's die is
      * handler-side (1-10). */
+    assert(ds_spell_find(31, &s) == 1);
+    assert(s.class_group == 0); /* preserver HOLD PERSON */
+    assert(ds_spell_find(87, &s) == 1);
+    assert(s.class_group == 1); /* cleric HOLD PERSON */
     assert(ds_spell_find(139, &s) == 1);
     assert(strcmp(s.name, "DETONATE") == 0);
     assert(s.level == 0);
+    assert(s.class_group == -1); /* psionic */
     assert(s.handler == DS_SPELL_HANDLER_DAMAGE);
     assert(dice_eq(&s.handler_dice, 1, 10, 0));
     assert(ds_spell_damage_dice(&s, 9, &d) == 0);
