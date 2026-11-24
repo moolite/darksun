@@ -83,6 +83,29 @@ and the system-shock / resurrection / poison rows; two warrior entries in
 the first cut were wrong (17 was +2, 23 was +7). Every book table the
 engine uses is now page-verified.
 
+## Experience tables (from the game, not the book)
+
+`DSUN.EXE` file `0x3e5a4`-`0x3e6dc` holds the class progression tables as
+**16-bit words, one per level (1-20), level 1 = 0**, and they are the 2e
+printed tables **divided by 100**:
+
+| row | file offset | levels | first steps |
+| --- | --- | --- | --- |
+| priest | `0x3e5a4` | 20 | 1500, 3000, 6000, 13000, 27500, 55000, 110000, 225000, 450000 |
+| druid | `0x3e5cc` | 10, then the priest tail | 2000, 4000, 7500, 12500, 20000, 35000, 60000, 90000, 125000 |
+| warrior | `0x3e5f4` | 20 | 2000, 4000, 8000, 16000, 32000, 64000, 125000, 250000, 500000 |
+| warrior (2nd copy) | `0x3e61c` | 20 | identical - fighter and gladiator |
+| wizard | `0x3e644` | 20 | 2500, 5000, 10000, 20000, 40000, 60000, 90000, 135000, 250000 |
+| rogue / bard | `0x3e6bc` | 20 | 1200, 2500, 5000, 10000, 20000, 40000, 70000, 110000, 160000 |
+
+Every printed value matches the PHB once multiplied by 100, so the game did
+not homebrew the progression - it homebrewed the *storage*. The divide
+truncates, so the rogue's printed 1250 is **1200** in play (the stored word
+is 12). Small, but real: a rogue reaches 2nd level 50 XP early.
+
+The paladin and ranger rows are in the same block but do not align to whole
+20-entry rows; they are not transcribed yet.
+
 ## Not yet wired
 
 - weapon dice and rate of fire (IT1R `+11..+14`): damage is 1d6 + STR
