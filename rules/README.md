@@ -72,7 +72,13 @@ warrior 1/1, wizard 1/3). Table 1 (Strength) also matches row for row,
 including the exceptional ranges (18/51-75 = +2/+3, 18/00 = +3/+6) and
 19-25 (+3/+7 through +7/+14).
 
-Still page-unverified: the Dexterity 19+ and Constitution 19+ rows.
+Dexterity (Table 2, compiled appendix p. 308 / PDF 309) is now transcribed
+in full too: the missile column is -6 at Dex 1, and 23 stays at +4 (only
+24-25 reach +5); the defensive column reaches -5 at 23, -6 at 24. Two
+entries in the first cut were off by one (Dex 1 missile, Dex 23 missile).
+
+Still page-unverified: the Constitution 19+ rows (Table 3, compiled
+appendix p. 309 / PDF 310).
 
 ## Not yet wired
 
