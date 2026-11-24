@@ -73,6 +73,16 @@ int main(void)
     assert(ds_rules_con_hp(16, DS_RULES_WARRIOR) == 2);
     assert(ds_rules_con_hp(16, DS_RULES_ROGUE) == 2);
     assert(ds_rules_con_hp(3, DS_RULES_WARRIOR) == -2);
+    /* Table 3 parenthetical warrior column */
+    assert(ds_rules_con_hp(17, DS_RULES_WARRIOR) == 3);
+    assert(ds_rules_con_hp(18, DS_RULES_WARRIOR) == 4);
+    assert(ds_rules_con_hp(20, DS_RULES_WARRIOR) == 5);
+    assert(ds_rules_con_hp(23, DS_RULES_WARRIOR) == 6);
+    assert(ds_rules_con_hp(25, DS_RULES_WARRIOR) == 7);
+    assert(ds_rules_con_hp(25, DS_RULES_WIZARD) == 2); /* capped */
+    assert(ds_rules_con_system_shock(1) == 25 && ds_rules_con_system_shock(25) == 100);
+    assert(ds_rules_con_resurrection(18) == 100 && ds_rules_con_resurrection(1) == 30);
+    assert(ds_rules_con_poison(1) == -2 && ds_rules_con_poison(19) == 1);
 
     printf("test_rules: OK\n");
     return 0;

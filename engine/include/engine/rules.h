@@ -58,8 +58,12 @@ int ds_rules_str_damage(int str, int exceptional);
 int ds_rules_dex_ac(int dex);
 int ds_rules_dex_missile(int dex);
 
-/* Constitution hit-point adjustment per die (0 for non-warriors when the
- * book says so; warriors use the wider column). */
+/* Constitution hit-point adjustment per die (warriors use the wider,
+ * parenthetical column; every other class caps at +2). */
 int ds_rules_con_hp(int con, ds_rules_group group);
+/* Constitution percentages and the poison save adjustment (Table 3). */
+int ds_rules_con_system_shock(int con);
+int ds_rules_con_resurrection(int con);
+int ds_rules_con_poison(int con);
 
 #endif

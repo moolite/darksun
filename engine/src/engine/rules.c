@@ -278,9 +278,12 @@ int ds_rules_dex_missile(int dex)
 
 int ds_rules_con_hp(int con, ds_rules_group group)
 {
+    /* PHB Table 3 (Constitution). The warrior values from 17 up are the
+     * parenthetical column: 17 +3, 18 +4, 19 +5, 20 +5, 21-23 +6, 24-25
+     * +7. Every other class caps at +2 per die. */
     static const int warrior_hp[26] = {
         0, -3, -2, -2, -1, -1, -1, 0, 0, 0, 0, 0, 0,
-        0,  0,  1,  2,  2,  4,  5,  5,  6,  6,  7,  7, 7,
+        0,  0,  1,  2,  3,  4,  5,  5,  6,  6,  6,  7, 7,
     };
     static const int other_hp[26] = {
         0, -2, -2, -2, -1, -1, -1, 0, 0, 0, 0, 0, 0,
@@ -291,4 +294,44 @@ int ds_rules_con_hp(int con, ds_rules_group group)
     if (con > 25)
         con = 25;
     return group == DS_RULES_WARRIOR ? warrior_hp[con] : other_hp[con];
+}
+
+int ds_rules_con_system_shock(int con)
+{
+    static const int pct[26] = {
+        0, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80,
+        85, 88, 90, 95, 97, 99, 99, 99, 99, 99, 99, 99, 100,
+    };
+    if (con < 1)
+        con = 1;
+    if (con > 25)
+        con = 25;
+    return pct[con];
+}
+
+int ds_rules_con_resurrection(int con)
+{
+    static const int pct[26] = {
+        0, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85,
+        90, 92, 94, 96, 98, 100, 100, 100, 100, 100, 100, 100, 100,
+    };
+    if (con < 1)
+        con = 1;
+    if (con > 25)
+        con = 25;
+    return pct[con];
+}
+
+int ds_rules_con_poison(int con)
+{
+    /* poison save adjustment, applied to the roll */
+    static const int adj[26] = {
+        0, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0,  0,  0,  0,  0, 0, 1, 1, 2, 2, 3, 3, 4,
+    };
+    if (con < 1)
+        con = 1;
+    if (con > 25)
+        con = 25;
+    return adj[con];
 }
