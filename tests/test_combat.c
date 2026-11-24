@@ -190,6 +190,38 @@ int main(void)
     assert(!gpl_combat_is_party_turn(c)); /* finished */
 
     /* bad arguments */
+    /* attack rate: the demo leader's sheet prints 1.5x (3/2), so the turn
+     * grants one attack, then two, then one, ... — the remainder carries
+     * across rounds */
+    {
+        gpl_world *w5 = gpl_world_create(a, 12, 12);
+        gpl_combat *c5;
+        gpl_party_member *leader;
+        int32_t p1[1], f1[1];
+        assert(w5);
+        leader = member(w5, -32200, 60, 12, 14, 14);
+        leader->attacks_num = 3;
+        leader->attacks_den = 2;
+        assert(gpl_world_add_object(w5, -32200, 3, 3, 0));
+        assert(gpl_world_add_object(w5, -2030, 3, 4, 0));
+        p1[0] = -32200;
+        f1[0] = -2030;
+        c5 = gpl_combat_create(a, w5);
+        assert(c5);
+        assert(gpl_combat_begin(c5, p1, 1, f1, 1) == 1);
+        while (!gpl_combat_is_party_turn(c5))
+            gpl_combat_end_turn(c5);
+        assert(gpl_combat_attacks_left(c5) == 1); /* 3/2: round one */
+        do {
+            gpl_combat_end_turn(c5);
+        } while (gpl_combat_active(c5) && !gpl_combat_is_party_turn(c5));
+        assert(gpl_combat_attacks_left(c5) == 2); /* 3/2: round two */
+        do {
+            gpl_combat_end_turn(c5);
+        } while (gpl_combat_active(c5) && !gpl_combat_is_party_turn(c5));
+        assert(gpl_combat_attacks_left(c5) == 1); /* back to one */
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);

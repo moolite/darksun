@@ -2,7 +2,10 @@
  *
  * The model is deliberately small and native: combatants sit on the world
  * tile grid, act in initiative order, may move up to three tiles and make
- * one melee attack per turn. It is deterministic (world LCG) so replays
+ * their melee attacks for the round. The attack rate is a fraction of two
+ * attacks per round (AD&D style): 1/1 is one attack every round, 3/2 gives
+ * one attack then two on alternate rounds (the demo leader's sheet prints
+ * "1.5x1D8+11"). The rate is per combatant. It is deterministic (world LCG) so replays
  * reproduce every roll. Spells, ranged attacks, morale and XP are out of
  * scope; the formulas are isolated in roll_attack()/roll_damage().
  */
@@ -59,8 +62,12 @@ typedef struct combatant {
     int str, dex;
     int level;
     int alive;
-    int moved;    /* tiles moved this turn */
-    int attacked; /* attack used this turn */
+    int moved;       /* tiles moved this turn */
+    int attacked;    /* no attacks left this turn */
+    int attacks_num; /* attack rate: attacks_num/attacks_den per round */
+    int attacks_den;
+    int attacks_left; /* attacks still available this turn */
+    int attack_credit; /* rate remainder carried between rounds */
     int initiative;
     int spells[4]; /* supported offensive spell ids (fireball etc.) */
     int nspells;
@@ -102,6 +109,10 @@ int gpl_combat_round(const gpl_combat *c);
  * actor moved; attack returns 1 when the attack was made. */
 int gpl_combat_move_step(gpl_combat *c, int dx, int dy);
 int gpl_combat_attack(gpl_combat *c, int32_t target);
+/* Attacks still available to the current actor this turn. */
+int gpl_combat_attacks_left(const gpl_combat *c);
+/* Set an actor's attack rate (num/den per round; den > 0). Used at setup. */
+void gpl_combat_set_attacks(combatant *a, int num, int den);
 /* Attack the first adjacent opponent, if any; returns 1 when attacked. */
 int gpl_combat_attack_nearest(gpl_combat *c);
 

@@ -167,6 +167,39 @@ static void roll_initiative(gpl_combat *c)
                    0);
 }
 
+/* Arm the actor's attacks for its turn: the rate is a fraction, and the
+ * remainder carries across rounds (3/2 -> one attack, then two, ...). */
+static void arm_attacks(combatant *a)
+{
+    if (!a)
+        return;
+    if (a->attacks_den <= 0) {
+        a->attacks_num = 1;
+        a->attacks_den = 1;
+    }
+    a->attack_credit += a->attacks_num;
+    a->attacks_left = a->attack_credit / a->attacks_den;
+    a->attack_credit %= a->attacks_den;
+    if (a->attacks_left < 1)
+        a->attacks_left = 1; /* everyone acts at least once */
+    a->attacked = 0;
+}
+
+void gpl_combat_set_attacks(combatant *a, int num, int den)
+{
+    if (!a || den <= 0)
+        return;
+    a->attacks_num = num > 0 ? num : 1;
+    a->attacks_den = den;
+}
+
+int gpl_combat_attacks_left(const gpl_combat *c)
+{
+    if (!c || c->current < 0)
+        return 0;
+    return c->actors[c->current].attacks_left;
+}
+
 static void new_round(gpl_combat *c)
 {
     c->round++;
@@ -175,7 +208,7 @@ static void new_round(gpl_combat *c)
     logf(c, "Round %d.", c->round);
     if (c->current >= 0) {
         c->actors[c->current].moved = 0;
-        c->actors[c->current].attacked = 0;
+        arm_attacks(&c->actors[c->current]);
     }
 }
 
@@ -192,7 +225,7 @@ void gpl_combat_end_turn(gpl_combat *c)
     } while (!c->actors[c->order[c->turn_pos]].alive);
     c->current = c->order[c->turn_pos];
     c->actors[c->current].moved = 0;
-    c->actors[c->current].attacked = 0;
+    arm_attacks(&c->actors[c->current]);
     event_push(c, COMBAT_EV_TURN, c->actors[c->current].object, 0, 0, 0, 0, 0);
 }
 
@@ -282,11 +315,13 @@ int gpl_combat_attack(gpl_combat *c, int32_t target)
         return 0;
     a = &c->actors[c->current];
     b = actor_of(c, target);
-    if (!a->alive || !b || !b->alive || b->side == a->side || a->attacked)
+    if (!a->alive || !b || !b->alive || b->side == a->side ||
+        a->attacks_left <= 0)
         return 0;
     if (!is_adjacent(c, a, b))
         return 0;
-    a->attacked = 1;
+    a->attacks_left--;
+    a->attacked = a->attacks_left <= 0;
     event_push(c, COMBAT_EV_ATTACK, a->object, b->object, 0, 0, 0, 0);
     hit = roll_attack(c, a, b);
     if (!hit) {
@@ -415,6 +450,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         single = nearest_opponent(c, a);
     if (!s->all_targets && !single)
         return 0;
+    a->attacks_left = 0;
     a->attacked = 1;
     logf(c, "%s casts %s!", a->name, s->name);
     {
@@ -482,7 +518,15 @@ static void ai_actor(gpl_combat *c)
             return;
     }
     if (is_adjacent(c, a, target)) {
-        gpl_combat_attack(c, target->object);
+        /* spend every attack this turn, re-targeting if one falls */
+        while (a->attacks_left > 0) {
+            target = nearest_opponent(c, a);
+            if (!target || !is_adjacent(c, a, target) ||
+                c->result != COMBAT_ONGOING)
+                break;
+            if (!gpl_combat_attack(c, target->object))
+                break;
+        }
         return;
     }
     oa = gpl_world_find_object(c->world, a->object);
@@ -493,7 +537,14 @@ static void ai_actor(gpl_combat *c)
         int nx, ny, path = 0;
         int dx, dy;
         if (is_adjacent(c, a, target)) {
-            gpl_combat_attack(c, target->object);
+            while (a->attacks_left > 0) {
+                target = nearest_opponent(c, a);
+                if (!target || !is_adjacent(c, a, target) ||
+                    c->result != COMBAT_ONGOING)
+                    break;
+                if (!gpl_combat_attack(c, target->object))
+                    break;
+            }
             return;
         }
         /* wall-aware step: route through a doorway instead of pressing
@@ -511,8 +562,14 @@ static void ai_actor(gpl_combat *c)
         if (!move_step(c, a, dx, dy))
             break;
     }
-    if (is_adjacent(c, a, target))
-        gpl_combat_attack(c, target->object);
+    while (a->attacks_left > 0) {
+        target = nearest_opponent(c, a);
+        if (!target || !is_adjacent(c, a, target) ||
+            c->result != COMBAT_ONGOING)
+            break;
+        if (!gpl_combat_attack(c, target->object))
+            break;
+    }
 }
 
 void gpl_combat_run_enemies(gpl_combat *c)
@@ -570,6 +627,8 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->str = m->stats[0] ? m->stats[0] : 12;
         a->dex = m->stats[1] ? m->stats[1] : 12;
         a->level = m->level > 0 ? m->level : 1;
+        gpl_combat_set_attacks(a, m->attacks_num ? m->attacks_num : 1,
+                               m->attacks_den ? m->attacks_den : 1);
         a->nspells = m->nspells;
         if (a->nspells > 4)
             a->nspells = 4;
@@ -592,11 +651,14 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->str = ENEMY_STR;
         a->dex = ENEMY_DEX;
         a->level = ENEMY_LEVEL;
+        gpl_combat_set_attacks(a, 1, 1);
         a->alive = 1;
         snprintf(a->name, sizeof(a->name), "Beast");
     }
     logf(c, "Combat! %d party vs %d foes.", nparty, nfoes);
     roll_initiative(c);
+    if (c->current >= 0)
+        arm_attacks(&c->actors[c->current]);
     if (c->current >= 0) {
         int k;
         logf(c, "Round 1 order:");

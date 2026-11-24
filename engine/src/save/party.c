@@ -90,6 +90,15 @@ static int party_add_record(gpl_world *w, const ds1_party_record *r,
     memcpy(m->stats, r->stats, sizeof(m->stats));
     memcpy(m->combat, raw, DS1_COMBAT_RECORD_SIZE);
     m->main = is_main ? 1 : 0;
+    if (is_main) {
+        /* the leader's character sheet prints its melee lines as
+         * "1.5x1D8+11" — three attacks every two rounds. The per-character
+         * rate is not decoded yet (the character record's num_attacks and
+         * the weapon's IT1R +11 both feed it), so the leader takes the
+         * verified 3/2 and the others the 1/1 default. */
+        m->attacks_num = 3;
+        m->attacks_den = 2;
+    }
     return 1;
 }
 
@@ -211,6 +220,11 @@ int ds1_party_fixture(gpl_world *w)
         if (!m)
             break;
         snprintf(m->name, sizeof(m->name), "%s", members[i].name);
+        if (i == 0) {
+            /* the demo leader's sheet line "1.5x1D8+11" = 3/2 attacks */
+            m->attacks_num = 3;
+            m->attacks_den = 2;
+        }
         m->ac = members[i].ac;
         memcpy(m->stats, members[i].stats, sizeof(m->stats));
         /* the fixture is the live save's party: its icons are base-figure
