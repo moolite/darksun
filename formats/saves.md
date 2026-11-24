@@ -66,6 +66,11 @@ records**, **SAVE/6 = character records**. `SAVE/5` is a flat array of
 | 34 | 6 | `u8 stats[6]` str, dex, con, int, wis, cha |
 | 40 | 18 | `char name[18]`, NUL-terminated |
 
+The three "item index" fields are **handles into SAVE/3**, not array
+indices; `+8` heads the worn-items chain, `+10` the readied weapons (in
+character-sheet order) and `+12` the backpack. See
+[Item handles](#item-handles-save3-and-item-instances-save7--verified-2026-11-24).
+
 The `icon` field is the **base-figure index**, not a PORT id: the
 character-generation race/gender cycler stores `index = (race-1)*2 +
 (gender-1)` (0 human male, 1 human female, 2 dwarf male, 3 dwarf female,
@@ -89,6 +94,69 @@ terminator). The default pool has no spells and five wild psionics
 (indices 0, 3, 4, 5, 30 -> DETONATE, BALLISTIC ATTACK, CONTROL BODY,
 INERTIAL BARRIER, MIND BLANK). The active DARKRUN party's masks are not
 decoded by this engine yet; `ds1_party_load` leaves the arrays zero.
+
+### Item handles (SAVE/3) and item instances (SAVE/7) — verified 2026-11-24
+
+The combat record's `+8`/`+10`/`+12` fields are **handles into a per-save
+object table**, not indices into an item array. The table is `SAVE/3`:
+`u8 type, u16 index` per entry, 524 entries (1572 B).
+
+| type | meaning |
+|---:|---|
+| 0 | free slot (the `index` word then holds the slot's own ordinal) |
+| 1 | item instance — `index` is the record number in `SAVE/7` |
+| 2 | combat object — `index` is a record in the 58-byte combat array |
+| 3 | rare (one live entry) |
+
+`9999` = no handle.
+
+`SAVE/7` (8400 B) is a flat array of **400 item instances, 21 bytes each**:
+
+| off | size | field |
+|---:|---:|---|
+| 0 | 2 | `i16 id` — OJFF entry (negative, e.g. -1022); 0 = empty slot |
+| 2 | 2 | `u16 quantity` |
+| 4 | 2 | `i16 next` — next item of the same chain (array index, 9999 = end) |
+| 6 | 2 | `u16 value` |
+| 8 | 2 | `i16 contents` — containers: handle of the first item inside (9999 = none) |
+| 10 | 2 | `i16 item_index` — into `IT1R` (base stats, dice/sides/attacks) |
+| 12 | 2 | `i16 icon` — `OBJBMP` id in the **region** GFF (0 = not cached) |
+| 14 | 1 | `u8 charges` (world objects reuse it for state) |
+| 15 | 1 | `u8 quantity mirror` (stackables) |
+| 16 | 1 | `u8 special` — category/flag byte, values 3..6 seen; not yet decoded |
+| 17 | 1 | `u8 slot` — 0..13 equipment, 14..25 backpack, 255 = not carried |
+| 18 | 1 | `u8 name_idx` — into `NAME` (322 entries) |
+| 19 | 1 | `i8 bonus` (39 on bags) |
+| 20 | 1 | `u8 enchantment plus` (0 = mundane; appended to the display name) |
+
+All three tables are fixed-size across saves (SAVE/3 1572 B, SAVE/5 2436 B
+= 42 combat records, SAVE/7 8400 B — checked on SAVE01/04/07/08); only the
+*live* contents move.
+
+The three combat fields are the **heads of three chains**, each resolved
+through SAVE/3 and then walked with `next`:
+
+| combat | chain | Gerakis, `SAVE08.SAV` |
+|---:|---|---|
+| +8 | worn items | Chest Armor (slot 9) |
+| +10 | readied weapons, display order | Sling (2) -> Long Sword (3) -> Club (10) |
+| +12 | backpack | 8 items, slots 14..23 |
+
+The `+10` order is literally the order the character screen lists the
+attack modes ("Sling 1D4", "Long Sword 1.5x1D8+11", "Club 1.5x1D6+12"),
+and the dice come from the instance's `IT1R` record: handle 514 -> item
+24 -> IT1R 64 (1d4), 195 -> 81 (1d8), 18 -> 18 (1d6).
+
+Slot numbering matches libgff's enum: 0 arm, 1 ammo, 2 missile, 3 hand0,
+4 finger0, 5 waist, 6 legs, 7 head, 8 neck, 9 chest, 10 hand1, 11 finger1,
+12 cloak, 13 foot; 14..25 = the 12 backpack slots (`bp[12]`).
+
+Verification: decoding two saves (before/after the loot shuffle) through
+this table reproduces the on-screen inventory in both, and the icon ids
+resolve to 12-18 px `OBJBMP` sprites in `RGN2A` that match the items
+(2385 sling, 2395 sword, 2158 club, 2382 chest armor, 2392 staff, 2381
+chatkcha). The live RAM copies sit at DGROUP 0x66bc (items, 21-byte
+stride) and a 3-byte handle table matching SAVE/3 byte for byte.
 
 ### Main character (party-screen selection) — verified 2026-11-15
 
