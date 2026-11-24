@@ -106,9 +106,11 @@ typedef struct gpl_party_member {
     int nspells;
     uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */
     long xp;          /* accumulated experience (GPL award, chunk 74) */
-    /* Melee attacks per round as a fraction (3/2 = the demo leader's
-     * "1.5x1D8+11" sheet line). 0/0 means the 1/1 default. */
+    /* Melee attacks per round as a fraction; 0/0 means "take it from the
+     * rules" (ds_rules_attacks with group/level/specialized). */
     uint8_t attacks_num, attacks_den;
+    uint8_t group;       /* ds_rules_group; 0 = warrior */
+    uint8_t specialized; /* weapon specialization in the readied weapon */
 } gpl_party_member;
 
 typedef struct gpl_inv_slot {

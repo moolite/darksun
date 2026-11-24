@@ -61,6 +61,7 @@ typedef struct combatant {
     int ac;
     int str, dex;
     int level;
+    int group; /* ds_rules_group (attack rate, THAC0) */
     int alive;
     int moved;       /* tiles moved this turn */
     int attacked;    /* no attacks left this turn */

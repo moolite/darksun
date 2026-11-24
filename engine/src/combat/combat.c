@@ -6,6 +6,7 @@
  * roll_damage) so verified game tables can replace them later.
  */
 #include "engine/combat.h"
+#include "engine/rules.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -297,13 +298,16 @@ static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
 
 static int roll_attack(gpl_combat *c, const combatant *a, const combatant *b)
 {
-    int n = roll(c, 20) + a->level / 2;
-    return n >= b->ac;
+    /* 2e: d20 >= THAC0 - AC; the Strength table supplies the to-hit bonus */
+    int n = roll(c, 20) + ds_rules_str_hit(a->str, 0);
+    int need = ds_rules_thac0((ds_rules_group)a->group, a->level) - b->ac;
+    return n >= need;
 }
 
 static int roll_damage(gpl_combat *c, const combatant *a)
 {
-    int d = roll(c, 6) + stat_mod(a->str);
+    /* weapon dice are not wired yet; the Strength table's damage column is */
+    int d = roll(c, 6) + ds_rules_str_damage(a->str, 0);
     return d > 0 ? d : 1;
 }
 
@@ -627,8 +631,14 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->str = m->stats[0] ? m->stats[0] : 12;
         a->dex = m->stats[1] ? m->stats[1] : 12;
         a->level = m->level > 0 ? m->level : 1;
-        gpl_combat_set_attacks(a, m->attacks_num ? m->attacks_num : 1,
-                               m->attacks_den ? m->attacks_den : 1);
+        a->group = m->group ? m->group : DS_RULES_WARRIOR;
+        if (m->attacks_num && m->attacks_den)
+            gpl_combat_set_attacks(a, m->attacks_num, m->attacks_den);
+        else
+            gpl_combat_set_attacks(
+                a, ds_rules_attacks((ds_rules_group)a->group, a->level,
+                                    m->specialized),
+                2);
         a->nspells = m->nspells;
         if (a->nspells > 4)
             a->nspells = 4;
@@ -651,7 +661,8 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->str = ENEMY_STR;
         a->dex = ENEMY_DEX;
         a->level = ENEMY_LEVEL;
-        gpl_combat_set_attacks(a, 1, 1);
+        a->group = DS_RULES_WARRIOR;
+        gpl_combat_set_attacks(a, 2, 2); /* one attack per round */
         a->alive = 1;
         snprintf(a->name, sizeof(a->name), "Beast");
     }

@@ -4,6 +4,7 @@
  * DARKSUN_SAVE names a save directory and the placeholder case when
  * DARKSUN_SL points at the game data. */
 #include "engine/save.h"
+#include "engine/rules.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -260,10 +261,15 @@ int main(void)
                 /* SAVE/45 selects the main character's party slot */
                 assert(mainp->object == DS1_PARTY_HANDLE_BASE - main_index);
                 assert(mainp->name[0] != '\0');
-                /* the leader's sheet prints 1.5*1D8+11; the rate is
-                 * computed from class and level (see the combat model),
-                 * so only the leader carries it here */
-                assert(mainp->attacks_den == 2 && mainp->attacks_num == 3);
+                /* the leader's sheet prints 1.5*1D8+11: the loader marks
+                 * it weapon-specialized and the rules turn that into 3/2
+                 * (ds_rules_attacks), so the member itself carries no
+                 * explicit rate */
+                assert(mainp->specialized == 1);
+                assert(mainp->attacks_num == 0 && mainp->attacks_den == 0);
+                assert(ds_rules_attacks((ds_rules_group)mainp->group,
+                                        mainp->level ? mainp->level : 1,
+                                        mainp->specialized) == 3);
                 assert(gpl_world_find_object(w, mainp->object) != NULL);
                 /* combat gives every member a position */
                 assert(gpl_world_combat_place(w) == n - 1);

@@ -1,0 +1,67 @@
+/* test_rules.c — AD&D 2e tables as written (engine/rules.h).
+ *
+ * Pins the class/level breakpoints the engine uses: warrior attacks and
+ * weapon specialization, THAC0 by class group, the saving-throw brackets
+ * and the Strength/Dexterity/Constitution modifiers. */
+#include "engine/rules.h"
+
+#include <assert.h>
+#include <stdio.h>
+
+int main(void)
+{
+    /* warrior attacks: 1, 3/2 at 7, 2 at 13 (half-attacks) */
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 1, 0) == 2);
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 6, 0) == 2);
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 7, 0) == 3);
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 12, 0) == 3);
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 13, 0) == 4);
+    /* weapon specialization: 3/2 from 1st, 2 at 7, 5/2 at 13 */
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 1, 1) == 3);
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 3, 1) == 3); /* the leader */
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 7, 1) == 4);
+    assert(ds_rules_attacks(DS_RULES_WARRIOR, 13, 1) == 5);
+    /* priests, rogues and wizards stay at one attack */
+    assert(ds_rules_attacks(DS_RULES_PRIEST, 12, 0) == 2);
+    assert(ds_rules_attacks(DS_RULES_ROGUE, 12, 1) == 2);
+    assert(ds_rules_attacks(DS_RULES_WIZARD, 20, 0) == 2);
+
+    /* THAC0: warriors one point per level, the others bracketed */
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 1) == 20);
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 7) == 14);
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 13) == 8);
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 25) == 1);
+    assert(ds_rules_thac0(DS_RULES_PRIEST, 1) == 20);
+    assert(ds_rules_thac0(DS_RULES_PRIEST, 4) == 18);
+    assert(ds_rules_thac0(DS_RULES_ROGUE, 7) == 18);
+    assert(ds_rules_thac0(DS_RULES_WIZARD, 6) == 19);
+
+    /* saving throws, warrior row 1 and the 13th-level row */
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_PARALYZATION) == 14);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_ROD) == 16);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_PETRIFICATION) == 15);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_BREATH) == 17);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_SPELL) == 17);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 13, DS_SAVE_PARALYZATION) == 5);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 13, DS_SAVE_SPELL) == 8);
+    assert(ds_rules_saving_throw(DS_RULES_PRIEST, 1, DS_SAVE_SPELL) == 15);
+    assert(ds_rules_saving_throw(DS_RULES_WIZARD, 6, DS_SAVE_SPELL) == 10);
+
+    /* Strength: 18/xx exceptional, plain 24 from the half-giant */
+    assert(ds_rules_str_hit(18, 0) == 1 && ds_rules_str_damage(18, 0) == 2);
+    assert(ds_rules_str_hit(18, 60) == 2 && ds_rules_str_damage(18, 60) == 3);
+    assert(ds_rules_str_hit(18, 100) == 3 && ds_rules_str_damage(18, 100) == 6);
+    assert(ds_rules_str_hit(24, 0) == 6 && ds_rules_str_damage(24, 0) == 12);
+    assert(ds_rules_str_hit(8, 0) == 0 && ds_rules_str_damage(8, 0) == 0);
+
+    /* Dexterity and Constitution columns */
+    assert(ds_rules_dex_ac(15) == -1);
+    assert(ds_rules_dex_ac(18) == -4);
+    assert(ds_rules_dex_missile(18) == 2);
+    assert(ds_rules_con_hp(16, DS_RULES_WARRIOR) == 2);
+    assert(ds_rules_con_hp(16, DS_RULES_ROGUE) == 2);
+    assert(ds_rules_con_hp(3, DS_RULES_WARRIOR) == -2);
+
+    printf("test_rules: OK\n");
+    return 0;
+}
