@@ -11,6 +11,9 @@
 #define OPERATOR_LAST 0xDF
 #define HI_OPEN_PAREN 0xE2
 #define HI_CLOSE_PAREN 0xE1
+/* retval nesting guard for the disassembler (the VM caps it at 2) */
+static int retval_walk_depth;
+
 #define COMPLEX_LOW 0x30
 #define COMPLEX_HIGH 0x3F
 
@@ -239,14 +242,29 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
                 snprintf(tok, sizeof(tok), "%ld", val);
             } else if (dispatch == 0x8C) { /* retval: nested call */
                 unsigned inner;
+                size_t inner_at;
                 if (pos >= len)
                     break;
+                inner_at = pos;
                 inner = b[pos];
                 pos++;
                 snprintf(tok, sizeof(tok), "retval(%02x)", inner);
-                /* params of the inner opcode are not walked here (depth
-                 * cap, per opends); disassembly of the containing chunk
-                 * is still possible as the tail is re-synced by caller */
+                /* Walk the inner opcode's operands too, or the caller loses
+                 * the stream: `retval(52)` is followed by the rand operand
+                 * and then the enclosing instruction's next field. The
+                 * original caps retval nesting at 2; a guard keeps a
+                 * malformed chunk from recursing without bound. */
+                if (retval_walk_depth < 4) {
+                    char scratch[160];
+                    long bv = -1;
+                    size_t used;
+                    retval_walk_depth++;
+                    used = gpl_disasm_insn(b, len, inner_at, &bv, scratch,
+                                           sizeof(scratch));
+                    retval_walk_depth--;
+                    if (used > 1)
+                        pos = inner_at + used;
+                }
             } else if (dispatch == 0x8F) { /* immediate byte (signed) */
                 signed char v;
                 if (pos >= len)
