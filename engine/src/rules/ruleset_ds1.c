@@ -12,6 +12,7 @@
  * wiki/rules/manual.md.
  */
 #include "engine/ruleset.h"
+#include "engine/spell.h"
 
 /* --- attacks per round, in half-attacks ------------------------------- */
 
@@ -325,6 +326,8 @@ const ds_ruleset ds_ruleset_ds1 = {
     .wisdom_bonus = ds1_wisdom_bonus,
     .wisdom_bonus_count = COUNT(ds1_wisdom_bonus),
     .wisdom_bonus_first = 15,
+
+    .spells = &ds_spells_ds1,
 };
 
 #undef COUNT

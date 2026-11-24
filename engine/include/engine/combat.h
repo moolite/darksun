@@ -14,11 +14,13 @@
 
 #include "engine/arena.h"
 #include "engine/gplworld.h"
+#include "engine/rules.h"
 
 #define COMBAT_MAX_ACTORS 16
 #define COMBAT_MAX_LOG 32
 #define COMBAT_LOG_LEN 96
 #define COMBAT_MOVE_ALLOWANCE 3
+#define COMBAT_MAX_EFFECTS 8
 #define COMBAT_MAX_EVENTS 64
 
 typedef enum {
@@ -54,6 +56,17 @@ typedef struct combat_event {
     int x, y;       /* destination tile for COMBAT_EV_MOVE */
 } combat_event;
 
+/* An active spell effect on one combatant. The original keeps a 10-byte
+ * record (target, caster, spell, effect byte, status, timer, repeat count)
+ * in a 192-entry list; we keep the same fields in the combat model and tick
+ * them per round. `remaining` is in rounds, -1 indefinite. */
+typedef struct combat_effect {
+    int spell;     /* spell id that applied it */
+    int effect;    /* effect byte */
+    unsigned flags;/* DS_EFFECT_* from engine/spell.h */
+    int remaining; /* rounds left, -1 indefinite */
+} combat_effect;
+
 typedef struct combatant {
     int32_t object; /* world object handle */
     int side;       /* 0 = party, 1 = opponents */
@@ -70,8 +83,11 @@ typedef struct combatant {
     int attacks_left; /* attacks still available this turn */
     int attack_credit; /* rate remainder carried between rounds */
     int initiative;
-    int spells[4]; /* supported offensive spell ids (fireball etc.) */
+    int saves[DS_SAVE_CATEGORIES]; /* saving throws by category */
+    int spells[4]; /* spell/psionic ids the actor can cast */
     int nspells;
+    combat_effect effects[COMBAT_MAX_EFFECTS];
+    int neffects;
     char name[GPL_WORLD_NAME_LEN];
 } combatant;
 
@@ -117,9 +133,11 @@ void gpl_combat_set_attacks(combatant *a, int num, int den);
 /* Attack the first adjacent opponent, if any; returns 1 when attacked. */
 int gpl_combat_attack_nearest(gpl_combat *c);
 
-/* Cast a supported offensive spell (fireball/lightning/magic missile) from
- * the current actor. target is the preferred opponent for single-target
- * spells; area spells hit every living opponent. Returns 1 when cast. */
+/* Cast a spell from the current actor using the game's power table (the
+ * damage/save/duration words). target is the preferred opponent for
+ * single-target spells; area spells hit every living opponent. Special
+ * effect bytes are applied when their meaning is known (hold at present).
+ * Returns 1 when cast. */
 int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target);
 
 /* Finish the current turn; opponents then act automatically until it is a

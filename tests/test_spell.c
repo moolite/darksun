@@ -1,0 +1,119 @@
+/* tests/test_spell.c — the spell catalogue and the packed-word decoding.
+ *
+ * The expected numbers come from the printed spell text (SPIN descriptions
+ * in RESOURCE.GFF and the Manual) cross-checked against the engine's own
+ * 196-record table in DSUN.EXE at 0x41F70; see wiki/rules/spells.md.
+ */
+#include "engine/spell.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static int dice_eq(const ds_dice *d, int count, int sides, int bonus)
+{
+    return d->count == count && d->sides == sides && d->bonus == bonus;
+}
+
+int main(void)
+{
+    ds_spell_info s;
+    ds_dice d;
+    int unit;
+
+    assert(ds_spell_count() == 196);
+
+    /* FIREBALL: 3rd level, 1d6 per caster level, save vs spells for half,
+     * area effect (80 ft), no special effect byte. */
+    assert(ds_spell_find(28, &s) == 1);
+    assert(strcmp(s.name, "FIREBALL") == 0);
+    assert(s.level == 3);
+    assert(s.target == DS_SPELL_TARGET_POINT);
+    assert(s.area == 80);
+    assert(s.effect == 0);
+    assert(s.effect_type == 0x0202); /* magic + fire */
+    assert(ds_spell_is_area(&s));
+    assert(ds_spell_save_category(&s) == DS_SAVE_SPELL);
+    assert(s.save_modifier == 0);
+    assert(ds_spell_damage_dice(&s, 9, &d) == 1);
+    assert(dice_eq(&d, 9, 6, 0)); /* 9d6 */
+    assert(ds_spell_damage_dice(&s, 1, &d) == 1);
+    assert(dice_eq(&d, 1, 6, 0));
+
+    /* MAGIC MISSILE: one missile per two levels, ((lvl+1)/2)d4+1. */
+    assert(ds_spell_find(9, &s) == 1);
+    assert(strcmp(s.name, "MAGIC MISSILE") == 0);
+    assert(s.level == 1);
+    assert(!ds_spell_is_area(&s));
+    assert(ds_spell_save_category(&s) == -1); /* no save */
+    assert(ds_spell_damage_dice(&s, 9, &d) == 1);
+    assert(dice_eq(&d, 5, 4, 1)); /* 5d4+1 */
+    assert(ds_spell_damage_dice(&s, 1, &d) == 1);
+    assert(dice_eq(&d, 1, 4, 1));
+
+    /* LIGHTNING BOLT: 1d6 per level, save vs spells, in its path. */
+    assert(ds_spell_find(33, &s) == 1);
+    assert(strcmp(s.name, "LIGHTNING BOLT") == 0);
+    assert(ds_spell_damage_dice(&s, 9, &d) == 1);
+    assert(dice_eq(&d, 9, 6, 0));
+    assert(ds_spell_save_category(&s) == DS_SAVE_SPELL);
+
+    /* BURNING HANDS: 1d3 plus 2 per level. */
+    assert(ds_spell_find(2, &s) == 1);
+    assert(ds_spell_damage_dice(&s, 3, &d) == 1);
+    assert(dice_eq(&d, 1, 3, 6));
+
+    /* FLAME ARROW: 5d6 (a divisor with no per-level scaling). */
+    assert(ds_spell_find(29, &s) == 1);
+    assert(ds_spell_damage_dice(&s, 9, &d) == 1);
+    assert(dice_eq(&d, 5, 6, 0));
+
+    /* WEB: save vs spells at -2, indefinite duration. */
+    assert(ds_spell_find(25, &s) == 1);
+    assert(ds_spell_save_category(&s) == DS_SAVE_SPELL);
+    assert(s.save_modifier == -2);
+    assert(s.duration_unit == -9999);
+    assert(ds_spell_duration_dice(&s, 5, &d, &unit) == 0);
+
+    /* HOLD PERSON: a HELD effect for 2 rounds per caster level. */
+    assert(ds_spell_find(31, &s) == 1);
+    assert(s.effect == 34);
+    assert(ds_spell_effect_flags(34) & DS_EFFECT_HELD);
+    assert(ds_spell_duration_dice(&s, 3, &d, &unit) == 1);
+    assert(unit == 60); /* rounds */
+    assert(dice_eq(&d, 0, 1, 6)); /* 0d1 + 2 per level */
+    assert(ds_spell_effect_flags(0) == 0);
+    assert(ds_spell_effect_flags(99) == 0);
+
+    /* FEAR: 1d1 + 1 per level rounds. */
+    assert(ds_spell_find(44, &s) == 1);
+    assert(s.effect == 17);
+    assert(ds_spell_effect_flags(17) & DS_EFFECT_FEAR);
+    assert(ds_spell_duration_dice(&s, 4, &d, &unit) == 1);
+    assert(dice_eq(&d, 1, 1, 4));
+
+    /* Psionics share the table but have no spell level and no damage
+     * word of their own (DETONATE is handler-side). */
+    assert(ds_spell_find(139, &s) == 1);
+    assert(strcmp(s.name, "DETONATE") == 0);
+    assert(s.level == 0);
+    assert(ds_spell_damage_dice(&s, 9, &d) == 0);
+
+    /* Stat powers keep their SPIN ids 249..255; innate records have no
+     * SPIN id but are still reachable by index. */
+    assert(ds_spell_find(249, &s) == 1);
+    assert(strcmp(s.name, "RESTORE PSIONIC STRENGTH POINTS") == 0);
+    assert(ds_spell_at(195, &s) == 1);
+    assert(s.id == 0);
+    assert(s.index == 195);
+
+    assert(ds_spell_find(0, &s) == 0);
+    assert(ds_spell_find(999, &s) == 0);
+    assert(ds_spell_at(-1, &s) == 0);
+    assert(ds_spell_at(196, &s) == 0);
+    assert(strcmp(ds_spell_name(28), "FIREBALL") == 0);
+    assert(strcmp(ds_spell_name(999), "?") == 0);
+
+    printf("test_spell: OK\n");
+    return 0;
+}

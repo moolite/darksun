@@ -1,5 +1,6 @@
 /* test_combat.c — minimal combat: initiative, actions, death, result. */
 #include "engine/combat.h"
+#include "engine/spell.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -220,6 +221,64 @@ int main(void)
             gpl_combat_end_turn(c5);
         } while (gpl_combat_active(c5) && !gpl_combat_is_party_turn(c5));
         assert(gpl_combat_attacks_left(c5) == 1); /* back to one */
+    }
+
+
+    /* spell effects: HOLD PERSON applies a HELD effect for 2 rounds per
+     * caster level, and a held combatant does nothing on its turn */
+    {
+        gpl_world *w6 = gpl_world_create(a, 16, 16);
+        gpl_combat *c6;
+        gpl_party_member *mage;
+        gpl_object *foe;
+        int32_t p1[1], f1[1];
+        combatant *caster = NULL, *target = NULL;
+        int j, cast;
+        assert(w6);
+        mage = member(w6, -32300, 20, 14, 12, 14);
+        mage->level = 5;
+        mage->group = DS_RULES_WIZARD;
+        mage->spells[0] = 31; /* HOLD PERSON */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w6, -32300, 3, 3, 0));
+        foe = gpl_world_add_object(w6, -2040, 6, 3, 0);
+        assert(foe);
+        p1[0] = -32300;
+        f1[0] = -2040;
+        c6 = gpl_combat_create(a, w6);
+        assert(c6);
+        assert(gpl_combat_begin(c6, p1, 1, f1, 1) == 1);
+        for (j = 0; j < c6->nactors; j++) {
+            if (c6->actors[j].object == -32300)
+                caster = &c6->actors[j];
+            if (c6->actors[j].object == -2040)
+                target = &c6->actors[j];
+        }
+        assert(caster && target);
+        /* make the save certain to fail so the effect is deterministic */
+        target->saves[DS_SAVE_SPELL] = 25;
+        c6->current = (int)(caster - c6->actors);
+        cast = gpl_combat_cast(c6, 31, -2040);
+        assert(cast == 1);
+        assert(target->neffects == 1);
+        assert(target->effects[0].spell == 31);
+        assert(target->effects[0].effect == 34);
+        assert(target->effects[0].flags & DS_EFFECT_HELD);
+        assert(target->effects[0].remaining == 10); /* 2 per level, 5th */
+        {
+            int found = 0;
+            for (j = 0; j < gpl_combat_log_count(c6); j++)
+                if (strstr(gpl_combat_log_line(c6, j), "is held!"))
+                    found = 1;
+            assert(found);
+        }
+        /* the held foe gets its turn but cannot act */
+        {
+            int hp = caster->hp;
+            gpl_combat_run_enemies(c6);
+            assert(caster->hp == hp);
+            assert(target->hp == target->max_hp);
+        }
     }
 
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);

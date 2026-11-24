@@ -32,7 +32,9 @@ add_library(darksun
     engine/src/save/items.c
     engine/src/combat/combat.c
     engine/src/engine/rules.c
+    engine/src/engine/spell.c
     engine/src/rules/ruleset_ds1.c
+    engine/src/rules/spells_ds1.c
 )
 target_include_directories(darksun PUBLIC engine/include
                                    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/clay)
@@ -135,6 +137,10 @@ add_test(NAME actors COMMAND test_actors)
 add_executable(test_field tests/test_field.c)
 target_link_libraries(test_field PRIVATE darksun)
 add_test(NAME field COMMAND test_field)
+
+add_executable(test_spell tests/test_spell.c)
+target_link_libraries(test_spell PRIVATE darksun)
+add_test(NAME test_spell COMMAND test_spell)
 
 add_executable(test_rules tests/test_rules.c)
 target_link_libraries(test_rules PRIVATE darksun)

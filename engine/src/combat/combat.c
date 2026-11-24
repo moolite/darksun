@@ -7,6 +7,7 @@
  */
 #include "engine/combat.h"
 #include "engine/rules.h"
+#include "engine/spell.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -110,6 +111,15 @@ static int tile_occupied(gpl_combat *c, int x, int y, int32_t except)
     return 0;
 }
 
+static void tick_effects(gpl_combat *c);
+/* Effect behaviours this engine actually implements. Data may describe
+ * more (charm, fear, invisibility, resistances); those spells remain
+ * uncastable until their behaviour lands, so a caster never wastes a turn
+ * on a no-op. */
+#define EFFECTS_IMPLEMENTED (DS_EFFECT_HELD)
+
+static int held(const combatant *a);
+
 static int side_alive(gpl_combat *c, int side)
 {
     int i, n = 0;
@@ -204,6 +214,7 @@ int gpl_combat_attacks_left(const gpl_combat *c)
 static void new_round(gpl_combat *c)
 {
     c->round++;
+    tick_effects(c);
     event_push(c, COMBAT_EV_ROUND, -1, 0, c->round, 0, 0, 0);
     roll_initiative(c);
     logf(c, "Round %d.", c->round);
@@ -234,7 +245,7 @@ static int move_step(gpl_combat *c, combatant *a, int dx, int dy)
 {
     gpl_object *o;
     int nx, ny;
-    if (!a || !a->alive || a->moved >= COMBAT_MOVE_ALLOWANCE)
+    if (!a || !a->alive || held(a) || a->moved >= COMBAT_MOVE_ALLOWANCE)
         return 0;
     o = gpl_world_find_object(c->world, a->object);
     if (!o)
@@ -258,6 +269,8 @@ int gpl_combat_move_step(gpl_combat *c, int dx, int dy)
     if (!c || c->result != COMBAT_ONGOING || c->current < 0)
         return 0;
     a = &c->actors[c->current];
+    if (held(a))
+        return 0;
     if (dx < -1)
         dx = -1;
     if (dx > 1)
@@ -278,6 +291,8 @@ static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
     if (damage < 1)
         damage = 1;
     target->hp -= damage;
+    if (target->hp <= 0)
+        target->neffects = 0;
     if (target->hp < 0)
         target->hp = 0;
     if (target->side == 0) {
@@ -319,7 +334,7 @@ int gpl_combat_attack(gpl_combat *c, int32_t target)
         return 0;
     a = &c->actors[c->current];
     b = actor_of(c, target);
-    if (!a->alive || !b || !b->alive || b->side == a->side ||
+    if (!a->alive || held(a) || !b || !b->alive || b->side == a->side ||
         a->attacks_left <= 0)
         return 0;
     if (!is_adjacent(c, a, b))
@@ -387,76 +402,135 @@ static combatant *nearest_opponent(gpl_combat *c, combatant *a)
     return best;
 }
 
-/* --- native spell casting (first slice) -------------------------------
- * The game's power table is the source of truth (DSUN.EXE file 0x41f70,
- * 32-byte records; OpenDS spell-catalogue-ds1.md derives the formulas).
- * This slice implements the offensive spells the intro defiler uses:
- *   9  MAGIC MISSILE  ((lvl+1)/2)d4+1, one target
- *   28 FIREBALL       lvl d6, save for half, all opponents
- *   33 LIGHTNING BOLT lvl d6, save for half, one target
- * Casting is engine-native in the original; there is no GPL cast opcode. */
-typedef struct combat_spell {
-    int id;
-    const char *name;
-    int dice_per_level; /* 1 = one die per caster level */
-    int dice, sides, bonus;
-    int save_half;
-    int all_targets;
-} combat_spell;
+/* --- native spell casting --------------------------------------------
+ * The original has no GPL cast opcode: casting is engine-native and reads
+ * the 196-record power table embedded by engine/src/rules/spells_ds1.c.
+ * engine/src/engine/spell.c decodes the packed damage/save/duration words;
+ * this file only applies them to combatants. Spell ids are the SPIN ids the
+ * save/CHARSAVE power lists use. */
 
-static const combat_spell SPELLS[] = {
-    {9, "MAGIC MISSILE", 0, 1, 4, 1, 0, 0},
-    {28, "FIREBALL", 1, 0, 6, 0, 1, 1},
-    {33, "LIGHTNING BOLT", 1, 0, 6, 0, 1, 0},
-};
+/* Effect behaviours this engine actually implements. Data may describe
+ * more (charm, fear, invisibility, resistances); those spells remain
+ * uncastable until their behaviour lands, so a caster never wastes a turn
+ * on a no-op. */
+#define EFFECTS_IMPLEMENTED (DS_EFFECT_HELD)
 
-static const combat_spell *find_spell(int id)
+static int held(const combatant *a)
 {
-    size_t i;
-    for (i = 0; i < sizeof(SPELLS) / sizeof(SPELLS[0]); i++)
-        if (SPELLS[i].id == id)
-            return &SPELLS[i];
-    return NULL;
+    int i;
+    for (i = 0; i < a->neffects; i++)
+        if (a->effects[i].flags & DS_EFFECT_HELD)
+            return 1;
+    return 0;
 }
 
-static int spell_dice(const combatant *a, const combat_spell *s)
+static int roll_dice(gpl_combat *c, const ds_dice *d)
 {
-    int level = a->level > 0 ? a->level : 1;
-    if (s->dice_per_level)
-        return level;
-    if (s->id == 9) /* magic missile: one missile per two levels, min 1 */
-        return (level + 1) / 2;
-    return s->dice;
+    int total = d->bonus, i;
+    for (i = 0; i < d->count; i++)
+        total += roll(c, d->sides);
+    return total;
+}
+
+/* Convert a duration in the record's units to combat rounds. The unit
+ * multiplier is the original's time encoding: 60 = a round, 600 = a turn,
+ * 3600 = an hour. Negative units are indefinite or event-driven. */
+static int duration_rounds(int units, int unit)
+{
+    if (units <= 0)
+        return 0;
+    if (unit < 0)
+        return -1;
+    if (unit == 0)
+        return 0;
+    {
+        int rounds = units * unit / 60;
+        return rounds < 1 ? 1 : rounds;
+    }
+}
+
+static void apply_effect(gpl_combat *c, const combatant *caster,
+                         combatant *target, const ds_spell_info *s)
+{
+    ds_dice dur;
+    unsigned flags = ds_spell_effect_flags(s->effect);
+    int unit = 0, units, rounds;
+    if (!s->effect || !(flags & EFFECTS_IMPLEMENTED) ||
+        target->neffects >= COMBAT_MAX_EFFECTS)
+        return;
+    if (!ds_spell_duration_dice(s, caster->level, &dur, &unit))
+        return;
+    units = roll_dice(c, &dur);
+    rounds = duration_rounds(units, unit);
+    if (rounds == 0)
+        return;
+    target->effects[target->neffects].spell = s->id;
+    target->effects[target->neffects].effect = s->effect;
+    target->effects[target->neffects].flags = flags;
+    target->effects[target->neffects].remaining = rounds;
+    target->neffects++;
+    if (flags & DS_EFFECT_HELD)
+        logf(c, "%s is held!", target->name);
+}
+
+static void tick_effects(gpl_combat *c)
+{
+    int i, j;
+    for (i = 0; i < c->nactors; i++) {
+        combatant *a = &c->actors[i];
+        for (j = 0; j < a->neffects;) {
+            if (a->effects[j].remaining > 0) {
+                a->effects[j].remaining--;
+                if (a->effects[j].remaining == 0) {
+                    logf(c, "%s shakes off %s.", a->name,
+                         ds_spell_name(a->effects[j].spell));
+                    memmove(&a->effects[j], &a->effects[j + 1],
+                            (size_t)(a->neffects - j - 1) *
+                                sizeof(a->effects[0]));
+                    a->neffects--;
+                    continue;
+                }
+            }
+            j++;
+        }
+    }
 }
 
 int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
 {
     combatant *a, *chosen, *single;
-    const combat_spell *s;
-    int i, hits = 0;
+    ds_spell_info s;
+    ds_dice dice;
+    int i, area, save_cat, saved;
     if (!c || c->result != COMBAT_ONGOING || c->current < 0)
         return 0;
     a = &c->actors[c->current];
-    if (!a->alive)
+    if (!a->alive || held(a))
         return 0;
     for (i = 0; i < a->nspells; i++)
         if (a->spells[i] == spell_id)
             break;
     if (i >= a->nspells)
         return 0;
-    s = find_spell(spell_id);
-    if (!s)
+    if (!ds_spell_find(spell_id, &s))
         return 0;
+    area = ds_spell_is_area(&s);
     chosen = actor_of(c, target);
     single = chosen && chosen->alive && chosen->side != a->side ? chosen
                                                                : NULL;
-    if (!s->all_targets && !single)
+    if (!area && !single)
         single = nearest_opponent(c, a);
-    if (!s->all_targets && !single)
+    if (!area && !single)
         return 0;
+    /* A spell is castable here when it has a damage word or a known effect;
+     * handler-side spells (healing, summons) are not implemented yet. */
+    if (!ds_spell_damage_dice(&s, a->level, &dice) &&
+        !(ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED))
+        return 0;
+    save_cat = ds_spell_save_category(&s);
     a->attacks_left = 0;
     a->attacked = 1;
-    logf(c, "%s casts %s!", a->name, s->name);
+    logf(c, "%s casts %s!", a->name, s.name);
     {
         combatant *primary = single ? single : nearest_opponent(c, a);
         event_push(c, COMBAT_EV_CAST, a->object,
@@ -464,45 +538,65 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     }
     for (i = 0; i < c->nactors; i++) {
         combatant *t = &c->actors[i];
-        int dmg, n, k;
+        int dmg = 0, n;
         if (!t->alive || t->side == a->side)
             continue;
-        if (!s->all_targets && t != single)
+        if (!area && t != single)
             continue;
-        n = spell_dice(a, s);
-        dmg = s->bonus;
-        for (k = 0; k < n; k++)
-            dmg += roll(c, s->sides);
-        if (s->save_half && roll(c, 20) >= 15)
-            dmg /= 2;
-        if (dmg < 1)
-            dmg = 1;
-        logf(c, "%s takes %d damage.", t->name, dmg);
-        apply_damage(c, a, t, dmg, spell_id);
-        hits++;
+        saved = 0;
+        if (save_cat >= 0) {
+            int need = t->saves[save_cat] - s.save_modifier;
+            if (need < 2)
+                need = 2;
+            if (roll(c, 20) >= need) {
+                saved = 1;
+                logf(c, "%s saves.", t->name);
+            }
+        }
+        if (dice.count > 0 || dice.bonus != 0) {
+            n = roll_dice(c, &dice);
+            if (saved)
+                n /= 2;
+            dmg = n < 1 ? 1 : n;
+        }
+        if (dmg == 0) {
+            /* no damage word: the spell is effect-only, and a successful
+             * save negates the effect */
+            if (!s.effect || saved)
+                continue;
+        } else {
+            logf(c, "%s takes %d damage.", t->name, dmg);
+            apply_damage(c, a, t, dmg, spell_id);
+        }
+        if (!saved)
+            apply_effect(c, a, t, &s);
         if (c->result != COMBAT_ONGOING)
             break;
     }
-    return hits > 0;
+    return 1;
 }
 
 /* The caster's spell choice: area damage when several opponents are up,
- * otherwise the first supported spell. */
-static const combat_spell *pick_spell(gpl_combat *c, combatant *a)
+ * otherwise the first supported single-target spell. */
+static int pick_spell(gpl_combat *c, combatant *a)
 {
     int i, opponents = 0;
     for (i = 0; i < c->nactors; i++)
         if (c->actors[i].alive && c->actors[i].side != a->side)
             opponents++;
     for (i = 0; i < a->nspells; i++) {
-        const combat_spell *s = find_spell(a->spells[i]);
-        if (!s)
+        ds_spell_info s;
+        ds_dice d;
+        if (!ds_spell_find(a->spells[i], &s))
             continue;
-        if (s->all_targets && opponents < 2)
+        if (!ds_spell_damage_dice(&s, a->level, &d) &&
+            !(ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED))
             continue;
-        return s;
+        if (ds_spell_is_area(&s) && opponents < 2)
+            continue;
+        return a->spells[i];
     }
-    return NULL;
+    return 0;
 }
 
 static void ai_actor(gpl_combat *c)
@@ -511,14 +605,14 @@ static void ai_actor(gpl_combat *c)
     combatant *target;
     gpl_object *oa, *ob;
     int step;
-    if (!a || !a->alive)
+    if (!a || !a->alive || held(a))
         return;
     target = nearest_opponent(c, a);
     if (!target)
         return;
     {
-        const combat_spell *s = pick_spell(c, a);
-        if (s && gpl_combat_cast(c, s->id, target->object))
+        int spell = pick_spell(c, a);
+        if (spell && gpl_combat_cast(c, spell, target->object))
             return;
     }
     if (is_adjacent(c, a, target)) {
@@ -643,6 +737,17 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         if (a->nspells > 4)
             a->nspells = 4;
         memcpy(a->spells, m->spells, sizeof(a->spells));
+        {
+            int k;
+            for (k = 0; k < DS_SAVE_CATEGORIES; k++) {
+                int v = m->combat[55 + k];
+                a->saves[k] = (v >= 2 && v <= 20)
+                                  ? v
+                                  : ds_rules_saving_throw(
+                                        (ds_rules_group)a->group, a->level,
+                                        (ds_save_category)k);
+            }
+        }
         a->alive = a->hp > 0;
         snprintf(a->name, sizeof(a->name), "%s",
                  m->name[0] ? m->name : "Party");
@@ -662,6 +767,12 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->dex = ENEMY_DEX;
         a->level = ENEMY_LEVEL;
         a->group = DS_RULES_WARRIOR;
+        {
+            int k;
+            for (k = 0; k < DS_SAVE_CATEGORIES; k++)
+                a->saves[k] = ds_rules_saving_throw(
+                    (ds_rules_group)a->group, a->level, (ds_save_category)k);
+        }
         gpl_combat_set_attacks(a, 2, 2); /* one attack per round */
         a->alive = 1;
         snprintf(a->name, sizeof(a->name), "Beast");

@@ -15,6 +15,8 @@
 
 #include "engine/rules.h"
 
+struct ds_spells;
+
 #define DS_RULESET_LEVELS 20   /* experience levels per table */
 #define DS_RULESET_SPELL_LEVELS 5
 #define DS_RULESET_ABILITY_MAX 25
@@ -114,6 +116,9 @@ typedef struct ds_ruleset {
     const uint8_t (*wisdom_bonus)[DS_RULESET_SPELL_LEVELS];
     int wisdom_bonus_count;
     int wisdom_bonus_first;
+
+    /* The spell/psionic power table (engine/spell.h). */
+    const struct ds_spells *spells;
 } ds_ruleset;
 
 /* The ruleset the engine is currently using. */
