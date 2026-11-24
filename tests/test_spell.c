@@ -149,6 +149,7 @@ int main(void)
     assert(s.handler_cost_per_point == 2);
     assert(s.handler_upkeep_per_point == 1);
     assert(s.psp_cost == -1); /* "Varies" is computed by the handler */
+    assert(s.psp_variable == DS_PSP_FIXED);
 
     /* Disintegrate: a failed save kills; Project Force adds the target AC. */
     assert(ds_spell_find(140, &s) == 1);
@@ -181,8 +182,12 @@ int main(void)
     assert(s.psp_cost == 7 && s.psp_maintenance == 5);
     assert(ds_spell_find(159, &s) == 1);
     assert(s.psp_cost == -1 && s.psp_maintenance == -1); /* Varies */
+    assert(s.psp_variable == DS_PSP_DOMINATION);
+    assert(ds_spell_find(160, &s) == 1);
+    assert(s.psp_variable == DS_PSP_MASS_DOMINATION);
     assert(ds_spell_find(162, &s) == 1);
     assert(s.psp_cost == -1 && s.psp_maintenance == 5);
+    assert(s.psp_variable == DS_PSP_INVISIBILITY);
     assert(ds_spell_find(169, &s) == 1);
     assert(s.psp_cost == 0 && s.psp_maintenance == 0);
     assert(ds_spell_find(28, &s) == 1);

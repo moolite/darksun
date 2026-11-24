@@ -895,22 +895,25 @@ int main(void)
         gpl_world *w22 = gpl_world_create(a, 16, 16);
         gpl_combat *c22;
         gpl_party_member *psi;
-        int32_t p1[1], f1[1];
+        int32_t p1[1], f2[2];
         combatant *cp, *foe;
         assert(w22);
         psi = member(w22, -32550, 30, 14, 12, 14);
         psi->level = 5;
         psi->psp = psi->max_psp = 27;
         psi->stats[2] = 20; /* Con 20: Detonate power score 17 */
+        psi->stats[4] = 20; /* Wis 20: Domination power score 16 */
         psi->spells[0] = 139; /* DETONATE */
         psi->nspells = 1;
         assert(gpl_world_add_object(w22, -32550, 3, 3, 0));
         assert(gpl_world_add_object(w22, -2057, 8, 3, 0));
+        assert(gpl_world_add_object(w22, -2061, 10, 3, 0));
         p1[0] = -32550;
-        f1[0] = -2057;
+        f2[0] = -2057;
+        f2[1] = -2061;
         c22 = gpl_combat_create(a, w22);
         assert(c22);
-        assert(gpl_combat_begin(c22, p1, 1, f1, 1) == 1);
+        assert(gpl_combat_begin(c22, p1, 1, f2, 2) == 1);
         cp = actor_by_object(c22, -32550);
         foe = actor_by_object(c22, -2057);
         assert(cp && foe);
@@ -922,8 +925,10 @@ int main(void)
         assert(cp->psp == 9);
         assert(gpl_combat_cast(c22, 139, -2057) == 0); /* 9 < 18 */
         assert(cp->psp == 9);
-        cp->spells[0] = 159; /* DOMINATION: cost Varies */
-        assert(gpl_combat_cast(c22, 159, -2057) == 0);
+        cp->spells[0] = 159; /* DOMINATION: 6/3 for a level-1 target */
+        c22->rng = 1; /* power check 47 <= 80 */
+        assert(gpl_combat_cast(c22, 159, -2057) == 1);
+        assert(cp->psp == 3); /* 9 - 6 */
         /* a normal spell does not touch PSP */
         cp->psp = 27;
         cp->spells[0] = 28; /* FIREBALL */
@@ -1084,6 +1089,90 @@ int main(void)
         assert(cp->psp == 0);
         assert(cp->neffects == 0);
         assert(gpl_combat_effective_str(c25, -32580) == 18);
+    }
+
+
+    /* Mass Domination: one domination cost per subject (6 for level 1,
+     * 22 for level 12), and each charmed victim keeps its own upkeep */
+    {
+        gpl_world *w26 = gpl_world_create(a, 16, 16);
+        gpl_combat *c26;
+        gpl_party_member *psi;
+        int32_t p1[1], f2[2];
+        combatant *cp, *a1, *b1;
+        assert(w26);
+        psi = member(w26, -32590, 30, 14, 12, 14);
+        psi->level = 5;
+        psi->psp = psi->max_psp = 60;
+        psi->stats[4] = 20; /* Mass Domination: Wis -6 -> score 14 */
+        psi->spells[0] = 160;
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w26, -32590, 3, 3, 0));
+        assert(gpl_world_add_object(w26, -2062, 8, 3, 0));
+        assert(gpl_world_add_object(w26, -2063, 8, 5, 0));
+        p1[0] = -32590;
+        f2[0] = -2062;
+        f2[1] = -2063;
+        c26 = gpl_combat_create(a, w26);
+        assert(c26);
+        assert(gpl_combat_begin(c26, p1, 1, f2, 2) == 1);
+        cp = actor_by_object(c26, -32590);
+        a1 = actor_by_object(c26, -2062);
+        b1 = actor_by_object(c26, -2063);
+        assert(cp && a1 && b1);
+        a1->level = 12;
+        b1->level = 1;
+        a1->saves[DS_SAVE_SPELL] = 25;
+        b1->saves[DS_SAVE_SPELL] = 25;
+        set_current(c26, -32590);
+        c26->rng = 1; /* power check 47 <= 70 */
+        assert(gpl_combat_cast(c26, 160, -2062) == 1);
+        assert(cp->psp == 32); /* 60 - (22 + 6) */
+        assert(a1->side == 0 && b1->side == 0);
+        assert(a1->effects[0].psp_upkeep == 11);
+        assert(b1->effects[0].psp_upkeep == 3);
+        assert(gpl_combat_result_of(c26) == COMBAT_VICTORY);
+    }
+
+    /* Superior Invisibility: 6 PSP per creature hidden from, 5/round */
+    {
+        gpl_world *w27 = gpl_world_create(a, 16, 16);
+        gpl_combat *c27;
+        gpl_party_member *psi;
+        int32_t p1[1], f2[2];
+        combatant *cp, *a1, *b1;
+        int r0;
+        assert(w27);
+        psi = member(w27, -32600, 30, 14, 12, 14);
+        psi->level = 5;
+        psi->psp = psi->max_psp = 60;
+        psi->stats[3] = 20; /* Superior Invisibility: Int -5 -> score 15 */
+        psi->spells[0] = 162;
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w27, -32600, 3, 3, 0));
+        assert(gpl_world_add_object(w27, -2064, 9, 3, 0));
+        assert(gpl_world_add_object(w27, -2065, 9, 5, 0));
+        p1[0] = -32600;
+        f2[0] = -2064;
+        f2[1] = -2065;
+        c27 = gpl_combat_create(a, w27);
+        assert(c27);
+        assert(gpl_combat_begin(c27, p1, 1, f2, 2) == 1);
+        cp = actor_by_object(c27, -32600);
+        a1 = actor_by_object(c27, -2064);
+        b1 = actor_by_object(c27, -2065);
+        assert(cp && a1 && b1);
+        set_current(c27, -32600);
+        c27->rng = 1; /* power check 47 <= 75 */
+        assert(gpl_combat_cast(c27, 162, -32600) == 1);
+        assert(cp->psp == 48); /* 60 - 6 x 2 creatures */
+        assert(cp->neffects == 1);
+        assert(cp->effects[0].flags & DS_EFFECT_INVISIBLE);
+        assert(cp->effects[0].psp_upkeep == 5);
+        r0 = gpl_combat_round(c27);
+        while (gpl_combat_round(c27) == r0)
+            gpl_combat_end_turn(c27);
+        assert(cp->psp == 43);
     }
 
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);

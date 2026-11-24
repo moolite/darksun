@@ -421,10 +421,10 @@ static const ds_psionic_cost ds1_psionic_costs[] = {
     {156, 10, 1, 2, -5},  /* Graft Weapon: Con -5 */
     {157, 4, 0, 2, -1},   /* Lend Health: Con -1 */
     {158, 6, 2, 2, -4},   /* Share Strength: Con -4 */
-    {159, -1, -1, 4, -4}, /* Domination: Wis -4 */
-    {160, -1, -1, 4, -6}, /* Mass Domination: Wis -6 */
+    {159, -1, -1, 4, -4, DS_PSP_DOMINATION}, /* Domination: by level */
+    {160, -1, -1, 4, -6, DS_PSP_MASS_DOMINATION},
     {161, 7, 0, 4, -4},   /* Psychic Crush: Wis -4 */
-    {162, -1, 5, 3, -5},  /* Superior Invisibility: Int -5 */
+    {162, -1, 5, 3, -5, DS_PSP_INVISIBILITY},
     {163, 6, 0, 4, -2},   /* Tower of Iron Will: Wis -2 */
     {164, 4, 0, 4, -3},   /* Ego Whip: Wis -3 */
     {165, 5, 0, 4, -4},   /* Id Insinuation: Wis -4 */

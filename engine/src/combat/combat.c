@@ -644,6 +644,76 @@ static int psp_spend(gpl_combat *c, combatant *a, int cost)
     return 1;
 }
 
+/* The revised Dark Sun table for Domination and Mass Domination. */
+static void domination_cost(int level, int *initial, int *upkeep)
+{
+    if (level <= 5) {
+        *initial = 6;
+        *upkeep = 3;
+    } else if (level <= 10) {
+        *initial = 12;
+        *upkeep = 6;
+    } else if (level <= 15) {
+        *initial = 22;
+        *upkeep = 11;
+    } else if (level <= 20) {
+        *initial = 32;
+        *upkeep = 16;
+    } else {
+        *initial = 50;
+        *upkeep = 25;
+    }
+}
+
+static int living_opponents(const gpl_combat *c, const combatant *a)
+{
+    int i, n = 0;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].alive && c->actors[i].side != a->side)
+            n++;
+    return n;
+}
+
+/* Resolve a spell's initial/upkeep PSP. Variable costs follow the revised
+ * Dark Sun psionics rules: Domination/Mass Domination by the subjects'
+ * levels, Superior Invisibility 6 per creature hidden from. */
+static void spell_cost(const gpl_combat *c, const combatant *a,
+                       const ds_spell_info *s, const combatant *target,
+                       int *initial, int *upkeep)
+{
+    int i, n = 0;
+    *initial = s->psp_cost;
+    *upkeep = s->psp_maintenance;
+    switch (s->psp_variable) {
+    case DS_PSP_DOMINATION:
+        if (target)
+            domination_cost(target->level, initial, upkeep);
+        break;
+    case DS_PSP_MASS_DOMINATION:
+        *initial = 0;
+        *upkeep = 0;
+        for (i = 0; i < c->nactors && n < 5; i++) {
+            int bi, bu;
+            const combatant *t = &c->actors[i];
+            if (!t->alive || t->side == a->side)
+                continue;
+            domination_cost(t->level, &bi, &bu);
+            *initial += bi;
+            *upkeep += bu;
+            n++;
+        }
+        break;
+    case DS_PSP_INVISIBILITY:
+        n = living_opponents(c, a);
+        if (n < 1)
+            n = 1;
+        *initial = 6 * n;
+        break;
+    default:
+        break;
+    }
+}
+
 /* Pay for a cast. Returns 1 to proceed, 0 when the cost cannot be paid,
  * 2 when the power check failed (the action and half the cost are spent). */
 static int pay_psionic(gpl_combat *c, combatant *a, const ds_spell_info *s,
@@ -817,6 +887,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     ds_spell_info s;
     ds_dice dice;
     int i, area, save_cat, saved, level, has_dice, support;
+    int cost = 0, upkeep = 0;
     if (!c || c->result != COMBAT_ONGOING || c->current < 0)
         return 0;
     a = &c->actors[c->current];
@@ -848,8 +919,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         apply_effect(c, a, a, &s, upkeep);
         return 1;
     }
-    if (s.psp_cost < 0)
-        return 0; /* printed cost is "Varies"; no handler to choose it */
+    if (s.psp_cost < 0 && s.psp_variable == DS_PSP_FIXED)
+        return 0; /* unhandled "Varies" cost */
     level = caster_level(a);
 
     /* Healing: the die is handler-side and the target is an ally or self. */
@@ -858,8 +929,10 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         int heal;
         if (!t)
             return 0;
+        cost = s.psp_cost;
+        upkeep = s.psp_maintenance;
         {
-            int pay = pay_psionic(c, a, &s, s.psp_cost);
+            int pay = pay_psionic(c, a, &s, cost);
             if (pay == 2)
                 return 1;
             if (pay == 0)
@@ -896,8 +969,9 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         combatant *t = actor_of(c, target);
         if (!t || !t->alive || t->side != a->side)
             t = a;
+        spell_cost(c, a, &s, t, &cost, &upkeep);
         {
-            int pay = pay_psionic(c, a, &s, s.psp_cost);
+            int pay = pay_psionic(c, a, &s, cost);
             if (pay == 2)
                 return 1;
             if (pay == 0)
@@ -908,7 +982,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         logf(c, "%s casts %s!", a->name, s.name);
         event_push(c, COMBAT_EV_CAST, a->object, t->object, 0, spell_id, 0,
                    0);
-        apply_effect(c, a, t, &s, s.psp_maintenance);
+        apply_effect(c, a, t, &s, upkeep);
         slot_use(a, &s);
         return 1;
     }
@@ -926,7 +1000,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         !ds_spell_effect_implemented(s.effect))
         return 0;
 
-    area = ds_spell_is_area(&s);
+    area = ds_spell_is_area(&s) ||
+           s.psp_variable == DS_PSP_MASS_DOMINATION;
     chosen = actor_of(c, target);
     single = chosen && chosen->alive && chosen->side != a->side ? chosen
                                                                : NULL;
@@ -934,8 +1009,9 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         single = nearest_opponent(c, a);
     if (!area && !single)
         return 0;
+    spell_cost(c, a, &s, single, &cost, &upkeep);
     {
-        int pay = pay_psionic(c, a, &s, s.psp_cost);
+        int pay = pay_psionic(c, a, &s, cost);
         if (pay == 2)
             return 1;
         if (pay == 0)
@@ -1016,8 +1092,15 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
                            spell_id, 0, 0);
             }
         }
-        if (!saved)
-            apply_effect(c, a, t, &s, s.psp_maintenance);
+        if (!saved) {
+            int eu = upkeep;
+            if (s.psp_variable == DS_PSP_MASS_DOMINATION) {
+                int bi, bu;
+                domination_cost(t->level, &bi, &bu);
+                eu = bu;
+            }
+            apply_effect(c, a, t, &s, eu);
+        }
         if (c->result != COMBAT_ONGOING)
             break;
     }

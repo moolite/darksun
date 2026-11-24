@@ -100,14 +100,24 @@ typedef enum {
     DS_SPELL_HANDLER_ENHANCE_STR /* set Strength, variable PSP cost */
 } ds_spell_handler_kind;
 
-/* PSP cost of a psionic power. -1 means the printed cost is "Varies"; the
- * handler would decide, and the engine refuses those powers for now. */
+/* How a "Varies" cost is computed. The printed tables come from the
+ * revised Dark Sun psionics rules. */
+typedef enum {
+    DS_PSP_FIXED = 0,
+    DS_PSP_DOMINATION,       /* by target level/HD */
+    DS_PSP_MASS_DOMINATION,  /* one domination cost per subject */
+    DS_PSP_INVISIBILITY      /* 6 per creature hidden from */
+} ds_psp_variable;
+
+/* PSP cost of a psionic power. "Varies" entries set `variable`; fixed
+ * entries leave it 0. */
 typedef struct ds_psionic_cost {
     int id;          /* SPIN id 139..172 */
     int initial;
     int maintenance; /* per round; 0 = none */
     int ability;     /* power-score ability: 0 str, 1 dex, 2 con, ... */
     int ability_mod; /* signed modifier from the manual's POWER SCORE */
+    int variable;    /* ds_psp_variable */
 } ds_psionic_cost;
 
 typedef struct ds_spell_handler {
@@ -172,6 +182,7 @@ typedef struct ds_spell_info {
     int psp_maintenance;    /* PSP per round while active */
     int psp_score_ability;  /* power-score ability, -1 when not psionic */
     int psp_score_mod;      /* signed power-score modifier */
+    int psp_variable;       /* ds_psp_variable; 0 = use psp_cost */
     int special;            /* special bitmask */
     int hit;                /* hit/FX word */
     int aoe_id;             /* area-shape selector */

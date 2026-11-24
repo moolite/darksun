@@ -83,6 +83,7 @@ static int decode(const ds_spells *set, int index, ds_spell_info *out)
             out->psp_maintenance = set->psi_costs[i].maintenance;
             out->psp_score_ability = set->psi_costs[i].ability;
             out->psp_score_mod = set->psi_costs[i].ability_mod;
+            out->psp_variable = set->psi_costs[i].variable;
             break;
         }
     }
