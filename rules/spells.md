@@ -1,0 +1,167 @@
+# Spells and spell effects — engine-native, not GPL
+
+Short answer: **spells are engine data and engine code. GPL scripts never
+define or cast a spell.** A spell is a 32-byte record in a power table
+inside `DSUN.EXE`; the cast path, saving throws, durations and effect
+dispatch are compiled engine code. GPL only starts and observes fights.
+
+## The evidence
+
+1. **No GPL cast opcode.** The VM's opcode table (`engine/src/gpl/gpl.c`,
+   `MNEMONICS`, 0x00-0x80) has no cast entry. The nearest opcodes are
+   `damage` (0x2D), `p damage` (0x0B), `fight` (0x36), `request` (0x22) and
+   the attack/tile triggers; none takes a spell id.
+2. **No request code casts.** `tools/gplreq.py` decodes the DS1 request
+   dispatcher: codes 1..20 are rest, object activation, flag writes, random
+   encounter (8), coordinate placement and arena/fight plumbing (14).
+   There is no cast/power code.
+3. **The GPL corpus has no spell definitions.** `strings GPLDATA.GFF`
+   finds only "Psionic Blast" and "Spellbook" as dialogue text. The 217 GPL
+   chunks carry no spell records, names, damage dice or durations.
+4. **The mechanics live in the EXE.** DS1 keeps a 196 x 32-byte power table
+   at file offset `0x41F70` (records 0..171 = SPIN 1..172, 172..178 = stat
+   powers SPIN 249..255, 179..195 = innate monster powers). The
+   per-spell level is the first byte of the 138 x 7-byte array at
+   `0x4512C`. Names and descriptions are `SPIN` chunks in `RESOURCE.GFF`.
+5. **The cast path is compiled.** OpenDS's `spell-effects.md` pins the DS1
+   casting module (ovr32), the status/effect services (ovr28), the
+   per-round effect processor (ovr30) and the spell applier (ovr9); the
+   original's own symbol inventory names CastSpell/DoMagicAndPsi.
+
+So a port has to implement the rules itself; there is nothing to reuse from
+the script VM. That is exactly what the engine does.
+
+## The record (32 bytes)
+
+Measured against the local `DSUN.EXE`; the field order matches OpenDS
+`object-formats.md` section 6.
+
+```
++0  u8   data0          ai type / repeat count
++1  i16  range          feet; -2 touch, -1 self
++3  u8   range_per_level
++4  u8   duration packed (low nibble dice, high nibble sides)
++5  u16  duration_per_level
++7  i16  duration unit  0 instant, 60 rounds, 600 turns, 3600 hours,
+                        -9999 indefinite, -1 event
++9  u16  area
++11 u8   area_per_level
++12 u8   target         1 point, 2 wall/line, 3 ally, 4 enemy,
+                        5 anyone, 6 cone, 7 self
++13 i16  cast FX
++15 u8   cast sound
++16 i8   thrown
++17 u16  special
++19 u8   thrown sound
++20 i16  hit / FX
++22 u8   hit sound
++23 i8   aoe shape id
++24 u8   data1
++25 i8   effect byte   (0 = the generic damage/duration path)
++26 u16  damage type   (1 poison, 2 fire, 4 cold, 8 blunt, 0x10 cutting,
+                        0x20 piercing, 0x40 acid, 0x80 electric,
+                        0x100 draining, 0x200 magic, 0x400 mental,
+                        0x800 death)
++28 u32  damage packed
+```
+
+### Damage word
+
+```
+byte0  plus(5) | dice_plus(3)
+byte1  div(3)  | dice(5)
+byte2  sides(4)| scale(4)
+byte3  savable(1) | save_mod(4s) | save_type(3)
+```
+
+Decoded by `ds_spell_damage_dice()`:
+
+- `div == 0`: flat `dice`d`sides` + `plus`.
+- `div == 1`: `(dice_plus * level + dice)`d`sides` + `plus * level`.
+  Fireball 1 die/level; Burning Hands 1d3 + 2/level.
+- `div > 1`, `scale` set: `((level + dice_plus) / div)`d`sides` + `plus`.
+  Magic Missile `((level+1)/2)d4+1`.
+- `div > 1`, no `scale`: flat `dice_plus` dice (Flame Arrow 5d6).
+
+`sides == 0` means no dice (handler-side damage or a pure effect).
+
+### Save
+
+`save_type`: 1 poison, 2 wands, 3 petrification, 4 breath, 5 spells,
+6 paralyzation, 7 death, 8 magic. `save_mod` is a signed 4-bit number;
+the catalogue prints it after the category (`spells-2` = save at -2).
+`ds_spell_save_category()` maps the type onto the five 2e save columns.
+
+### Duration
+
+`(NdS + duration_per_level * level)` units; the unit multiplier is the
+original's time encoding (60 = rounds). `-9999` is indefinite and `-1`
+expires by event. The engine converts to combat rounds in
+`duration_rounds()`.
+
+### Effect byte
+
+The effect byte is not a central table index. The original turns it into a
+bit in a per-target 10-byte status block and dispatches special behaviour
+in compiled case chains (OpenDS enumerated them; there is no jump table).
+Examples: 10 charm family, 17 fear, 23/24 invisibility, 34 hold,
+51 web/entangle/quicksand, 40 resist fire, 36 resist cold.
+
+The engine keeps the same split: the data carries the effect byte and the
+duration; `engine/src/rules/spells_ds1.c` labels the effects whose meaning
+follows from the spell text, and the engine implements only what it can
+state exactly. Today that is **hold** (a held combatant loses its turn).
+Charm, fear, invisibility and the AC/resistance modifiers are recorded as
+flags but not acted on, so those spells are not offered as castable yet.
+
+## Engine layout
+
+Same data/code split as the ruleset:
+
+| file | role |
+|---|---|
+| `engine/include/engine/spell.h` | decoded record, dice and flags; public API |
+| `engine/src/rules/spells_ds1.c` | the raw 196 records, SPIN names, levels, effect labels |
+| `engine/src/engine/spell.c` | packed-word decoding, save mapping, targeting, effect lookup |
+| `engine/src/combat/combat.c` | applies damage, saves and effects to combatants |
+
+`ds_ruleset.spells` points at the table, so another game is another
+`ds_spells` file and no engine change. `ds_spells_active()` follows the
+active ruleset and falls back to DS1.
+
+Combat now:
+
+- looks spells up by id with `ds_spell_find()` (the app's spell bar already
+  uses the same ids);
+- rolls damage with `ds_spell_damage_dice()` and scales area spells by
+  `ds_spell_is_area()` (point/wall/cone records with a nonzero area);
+- rolls the target's saving throw from the 2e tables (`combatant.saves`,
+  seeded from the CHARSAVE save bytes when present, otherwise
+  `ds_rules_saving_throw()`), applying `save_mod`;
+- applies effect bytes through `ds_spell_effect_flags()` and keeps an
+  active-effect list on each combatant, ticking one round at a time;
+- blocks movement/attacks/casting while HELD and makes the AI skip its turn.
+
+## Verified numbers
+
+`tests/test_spell.c` pins the formulas against the printed text:
+FIREBALL 9d6 at 9th, MAGIC MISSILE 5d4+1 at 9th, BURNING HANDS 1d3+6 at
+3rd, FLAME ARROW 5d6, WEB save at -2, HOLD PERSON 2 rounds/level, DETONATE
+handler-side (no damage word). `tests/test_combat.c` pins the hold effect:
+2/level rounds, the target loses its turn, and the save is certain to fail
+in the fixture.
+
+## Still open
+
+- Handler-side spells: healing (Cure family, Cell Adjustment), Detonate,
+  Vampiric Touch, the stat-boost powers. Their damage word is empty.
+- The remaining effect behaviours: charm (side switch), fear (flee),
+  invisibility (targeting), AC/resistance modifiers.
+- Area geometry: the `aoe_id` shape table is not decoded; area spells
+  currently hit every living opponent. Lightning is a line in the text but
+  a point/area record in the data.
+- Known lists and slots: `SPST`/`PSST` are read into the party, and the
+  ruleset has the spell progression, but combat still uses the small
+  `spells[4]` convenience list.
+- Player casting: the action bar lists powers but is not wired to
+  `gpl_combat_cast()` yet, and there is no target picker.

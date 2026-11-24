@@ -489,18 +489,21 @@ DETONATE, BALLISTIC ATTACK, CONTROL BODY, INERTIAL BARRIER, MIND BLANK
 (indices 0, 3, 4, 5, 30). Button names are parsed from the RESOURCE `SPIN`
 text (the name before `:`). The bar is retained like the portrait strip,
 hidden with visible chrome, and a click logs `dsun: action <name>`.
-Player casting is not wired to the bar yet; OpenDS's
-`spell-catalogue-ds1.md` and `spell-effects.md` decode the whole catalogue
-and the native effect machinery (cast queue, saving throws, durations,
-active-effect list, damage dice) — there is **no GPL cast opcode**, casting
-is engine-native end to end, so there is no VM path to reuse.
+Player casting is not wired to the bar yet. The catalogue is now in the
+engine: `engine/src/rules/spells_ds1.c` holds the game's 196 x 32-byte power
+table, `engine/src/engine/spell.c` decodes the packed damage/save/duration
+words, and combat resolves them with the 2e saving throws and an active-
+effect list. There is **no GPL cast opcode** — casting is engine-native end
+to end, so there is no VM path to reuse; see `wiki/rules/spells.md`.
 
-**Intro defiler spells (2026-11-19).** The staged arena mage (the cloned
-`RDFF` 296 "Defiler", named Celgor) now has a first native casting slice:
-level 9 and FIREBALL (28), LIGHTNING BOLT (33) and MAGIC MISSILE (9).
-`gpl_combat_cast` uses the catalogue formulas — fireball/lightning
-`level d6`, magic missile `((level+1)/2)d4+1`; fireball is area (all living
-opponents) with a 1d20-vs-15 save for half, the others single-target. The
+**Intro defiler spells (2026-11-19, generalised 2026-11-24).** The staged
+arena mage (the cloned `RDFF` 296 "Defiler", named Celgor) has level 9 and
+FIREBALL (28), LIGHTNING BOLT (33) and MAGIC MISSILE (9). `gpl_combat_cast`
+now reads the game's power table rather than a hardcoded slice: fireball is
+`level d6`, magic missile `((level+1)/2)d4+1`, saves use the target's real
+2e saving throw, and any spell with a damage word resolves the same way.
+Hold effects have landed (duration and lost turns); healing and the
+remaining special effects are still handler-side. The
 combat AI casts before melee whenever it has a supported spell, so the
 intro bout is spell-driven: Celgor's fireball does 16/32/29 and the three
 foes fall in one turn, the result phase follows, and the bout camera then

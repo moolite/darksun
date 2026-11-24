@@ -243,6 +243,10 @@ produce.
 Imported reference tables (level advancement, racial ability adjustments,
 spell progression) live in `wiki/rules/manual.md`.
 
+Spells and psionics are engine data, not GPL: see `wiki/rules/spells.md`
+for the evidence, the 32-byte power record, the packed damage/duration
+words and the engine's data/code split.
+
 ## Code layout: data separate from the engine
 
 All rule *data* lives in `engine/src/rules/ruleset_ds1.c` as tables in a
@@ -256,3 +260,8 @@ tables the active ruleset supplies. The engine asks for rules through
 tables, so another game or a house-ruled variant is a new ruleset file plus
 `ds_rules_use()`. `ds_rules_use(NULL)` restores the DS1 set, and the test
 suite installs a variant to prove the indirection is real.
+
+Spell data follows the same rule: `engine/src/rules/spells_ds1.c` holds the
+196 power records, SPIN names, levels and effect labels; `engine/src/engine/
+spell.c` decodes and answers rules questions; `engine/src/combat/combat.c`
+applies them. `ds_ruleset.spells` selects the table.
