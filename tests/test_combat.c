@@ -1354,6 +1354,43 @@ int main(void)
         assert(attacks);
     }
 
+
+    /* Deflection: small projectiles miss the protected target */
+    {
+        gpl_world *w31 = gpl_world_create(a, 16, 16);
+        gpl_combat *c31;
+        gpl_party_member *priest;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        int hp;
+        assert(w31);
+        priest = member(w31, -32640, 30, 14, 12, 14);
+        priest->level = 5;
+        priest->spells[0] = 130; /* DEFLECTION */
+        priest->nspells = 1;
+        assert(gpl_world_add_object(w31, -32640, 1, 1, 0));
+        assert(gpl_world_add_object(w31, -2069, 10, 1, 0));
+        p1[0] = -32640;
+        f1[0] = -2069;
+        c31 = gpl_combat_create(a, w31);
+        assert(c31);
+        assert(gpl_combat_begin(c31, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c31, -32640);
+        foe = actor_by_object(c31, -2069);
+        assert(cp && foe);
+        set_current(c31, -32640);
+        assert(gpl_combat_cast(c31, 130, -32640) == 1);
+        assert(cp->effects[0].deflect_missiles == 1);
+        foe->missile_range = 15;
+        foe->missile_dice = 1;
+        foe->missile_sides = 6;
+        set_current(c31, -2069);
+        foe->attacks_left = 1;
+        hp = cp->hp;
+        assert(gpl_combat_attack(c31, -32640) == 1); /* shot is deflected */
+        assert(cp->hp == hp);
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);

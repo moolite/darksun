@@ -135,6 +135,7 @@ static int effective_ac(const combatant *t);
 static int effective_str(const combatant *t);
 static int spell_caster_level(const combatant *a, const ds_spell_info *s);
 static int immune_physical(const combatant *t);
+static int deflect_missiles(const combatant *t);
 static int absorb_attack(gpl_combat *c, combatant *t);
 static int spell_blocked(const combatant *t, int level);
 
@@ -395,7 +396,7 @@ static int roll_ranged_attack(gpl_combat *c, const combatant *a,
                               combatant *b)
 {
     int n, need;
-    if (immune_physical(b))
+    if (immune_physical(b) || deflect_missiles(b))
         return 0;
     n = roll(c, 20) + ds_rules_dex_missile(a->dex) + a->missile_hit;
     need = ds_rules_thac0((ds_rules_group)a->group, a->level) - effective_ac(b);
@@ -589,6 +590,15 @@ static int immune_physical(const combatant *t)
     int i;
     for (i = 0; i < t->neffects; i++)
         if (t->effects[i].immune_physical)
+            return 1;
+    return 0;
+}
+
+static int deflect_missiles(const combatant *t)
+{
+    int i;
+    for (i = 0; i < t->neffects; i++)
+        if (t->effects[i].deflect_missiles)
             return 1;
     return 0;
 }
@@ -946,6 +956,8 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
     target->effects[target->neffects].caster_object = caster->object;
     if (s->handler == DS_SPELL_HANDLER_ENHANCE_STR)
         target->effects[target->neffects].str_set = s->handler_str_to;
+    if (s->handler == DS_SPELL_HANDLER_DEFLECT)
+        target->effects[target->neffects].deflect_missiles = 1;
     target->neffects++;
     if (flags & DS_EFFECT_HELD)
         logf(c, "%s is held!", target->name);

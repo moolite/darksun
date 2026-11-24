@@ -79,6 +79,7 @@ typedef struct combat_effect {
     int psp_upkeep;       /* PSP per round while the effect lasts */
     int32_t caster_object;/* who pays the upkeep */
     int str_set;          /* Enhanced Strength: effective Strength score */
+    int deflect_missiles; /* Deflection: small projectiles miss */
 } combat_effect;
 
 typedef struct combatant {
