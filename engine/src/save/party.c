@@ -90,12 +90,6 @@ static int party_add_record(gpl_world *w, const ds1_party_record *r,
     memcpy(m->stats, r->stats, sizeof(m->stats));
     memcpy(m->combat, raw, DS1_COMBAT_RECORD_SIZE);
     m->main = is_main ? 1 : 0;
-    /* The rate comes from the rules: warrior by class group, level, and
-     * weapon specialization (Dark Sun p. 24: a gladiator may specialize in
-     * any number of weapons; the sheet's "1.5*1D8+11" is the 3/2 specialist
-     * rate at 1st level). The record only carries the class/level inputs. */
-    if (is_main)
-        m->specialized = 1;
     return 1;
 }
 
@@ -126,6 +120,30 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
         if (!party_add_record(w, &r, b + i * DS1_COMBAT_RECORD_SIZE, is_main))
             break;
         added++;
+    }
+    /* SAVE/6 holds the 71-byte character records, indexed by the combat
+     * record's char_index (verified live: charrec[i]'s max HP/psp match
+     * combat[i]'s current HP/psp). The sheet renderer reads the attack
+     * rate in HALVES from charrec +0x2a (DSUN.EXE 0x72a77: char_index ->
+     * *0x47 into the charrec pool, byte [bx+0x2a], then the "%d%s*%dD%d"
+     * formatter prints n and an optional ".5"). The live cast reads 3 for
+     * the leader (1.5), 3 for K'ratchek, 2 for Cermak and Cilla. */
+    c = gff_find(darkrun, "SAVE", 6);
+    if (c) {
+        const uint8_t *cb = gff_file_bytes(darkrun) + c->location;
+        size_t cn = c->length / DS1_CHAR_RECORD_SIZE;
+        int k;
+        for (k = 0; k < w->nparty; k++) {
+            int idx = w->party[k].combat[4] | (w->party[k].combat[5] << 8);
+            int halves;
+            if ((size_t)idx >= cn)
+                continue;
+            halves = cb[idx * DS1_CHAR_RECORD_SIZE + 0x2a];
+            if (halves > 0) {
+                w->party[k].attacks_num = (uint8_t)halves;
+                w->party[k].attacks_den = 2;
+            }
+        }
     }
     /* the recorded main character may be missing from the combat block (or an
      * older save has no SAVE/45): fall back to the first member so exploration
