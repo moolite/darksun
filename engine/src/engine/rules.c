@@ -256,8 +256,10 @@ int ds_rules_dex_ac(int dex)
 
 int ds_rules_dex_missile(int dex)
 {
+    /* Missile Attack Adjustment (PHB Dexterity table); the starter set's
+     * printed table confirms the low end: Dex 3 = -3, Dex 4 = -2. */
     static const int adj[26] = {
-        0, 5, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, -5, -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5,
     };
     if (dex < 1)
