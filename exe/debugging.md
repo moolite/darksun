@@ -443,3 +443,34 @@ damage bonus" (`0x5c`) and a second `(si, di)` term (`0x52`).
 Confirmed by the trace: the attack rate is stored in the character record
 as half-attacks at `+0x2a` (live cast 3/3/2/2 = 1.5/1.5/1/1), which is
 what the party loader now reads.
+
+## Save states as live memory (tools/dsstate.py)
+
+`tmp/dsbox/saves/*.sav` are **DOSBox-X machine snapshots**, not game saves:
+a zip whose `Memory` entry is the full (~33 MB) RAM image, plus `CPU`,
+`Vga`, `Dos`, `EMS` and friends. All twelve (`1-8`, `94-97`) are in-game
+states with the party loaded (the names Cermak, K'ratchek and Cilla are in
+every one).
+
+The `Memory` section is not a raw flat image: it carries an 8-byte lead-in,
+so `section_offset = physical + 8`. `tools/dsstate.py` recovers that shift
+from the DGROUP marker and checks it the only way that matters - the
+resulting DGROUP must be paragraph-aligned. Then:
+
+    tools/dsstate.py STATE.sav --info      # sections, shift, DGROUP
+    tools/dsstate.py STATE.sav --probe     # read the two known DGROUP markers
+    tools/dsstate.py STATE.sav --dump 4b82:1d3e 48
+
+The anchor is proven, not assumed: RAM at the recovered DGROUP is
+**977 of 1024 bytes identical** to the EXE's DGROUP at file `0x48960`.
+So `--dump seg:off` takes the exact address from an objdump listing.
+
+### What it settled
+
+The DGROUP far-pointer variables the sheet renderer loads (`0x165d` IT1R,
+`0x1661` charrec, `0x1669` the 20-byte array) resolve to segments
+`0x7742` / `0x7950` / `0x7a35`, but those regions contain allocator filler
+(`0xcd` / `0xdd` / `0xde`) in every state, not the arrays. Either the
+overlay sets those variables per call, or its `DS` is not DGROUP when it
+reads them. That is now a runtime question with a working tool rather than
+a static-analysis dead end - break on the read and look at `DS`.
