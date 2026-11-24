@@ -802,6 +802,8 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
         party[nparty++] = ally->object;
     }
     c = gpl_combat_create(game, world);
+    if (c)
+        gpl_combat_set_items(c, APP_ITEMS);
     if (!c || gpl_combat_begin(c, party, nparty, foes, nfoes) != 1) {
         world->nparty = saved_nparty;
         return NULL;
@@ -2342,6 +2344,7 @@ static uint32_t app_event_duration(int type)
     case COMBAT_EV_CAST:
         return 500;
     case COMBAT_EV_HIT:
+    case COMBAT_EV_HEAL:
         return 650;
     case COMBAT_EV_MISS:
         return 350;
@@ -2421,6 +2424,14 @@ static void app_event_apply(gpl_combat *c, const combat_event *e, uint32_t now)
                 (long)e->target, e->amount, icon, now);
         break;
     }
+    case COMBAT_EV_HEAL:
+        snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s heals %d.",
+                 combat_name(c, e->target), e->amount);
+        app_fx_spawn(APP_FX_FLASH, e->target, 0, 0, now, 200);
+        app_fx_spawn(APP_FX_NUMBER, e->target, e->amount, 0, now, 1100);
+        fprintf(stderr, "dsun: fx heal %ld for %d at %ums\n",
+                (long)e->target, e->amount, now);
+        break;
     case COMBAT_EV_MISS:
         snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s misses %s.",
                  combat_name(c, e->actor), combat_name(c, e->target));
@@ -2730,6 +2741,8 @@ static gpl_combat *start_arena_combat(engine_arena *game, gpl_world *world,
     if (nparty == 0 || nfoes == 0)
         return NULL;
     c = gpl_combat_create(game, world);
+    if (c)
+        gpl_combat_set_items(c, APP_ITEMS);
     if (!c || gpl_combat_begin(c, party, nparty, foes, nfoes) != 1)
         return NULL;
     dsun_context_enter(ctx, DSUN_CTX_COMBAT, -1, 0);
@@ -2822,6 +2835,8 @@ static void app_script_fight(void *ud, long pc)
         return;
     }
     c = gpl_combat_create(APP_GAME, w);
+    if (c)
+        gpl_combat_set_items(c, APP_ITEMS);
     if (!c || gpl_combat_begin(c, party, nparty, foes, nfoes) != 1) {
         fprintf(stderr, "dsun: scriptfight: fight opcode: could not begin\n");
         return;

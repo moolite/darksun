@@ -17,6 +17,7 @@
 #define GPL_WORLD_TRAIL_MAX 32
 #define GPL_SPELL_SLOTS 138 /* SPST: one byte per spell id 1..138 */
 #define GPL_PSI_SLOTS 34     /* PSST: one byte per power id 139..172 */
+#define GPL_COMBAT_SPELLS 16 /* castable ids kept on a combatant */
 #define GPL_PSI_SPHERES 7    /* PSIN: discipline selection bytes */
 #define GPL_WORLD_MAX_INV 128
 #define GPL_WORLD_MAX_CHUNK_FLAGS 256
@@ -102,7 +103,7 @@ typedef struct gpl_party_member {
     uint8_t psi_known[GPL_PSI_SLOTS];
     uint8_t psi_spheres[GPL_PSI_SPHERES];
     int level;      /* class level (combat casting; 1 when unset) */
-    int spells[4];  /* combat spell ids the actor can cast */
+    int spells[GPL_COMBAT_SPELLS]; /* combat spell ids the actor can cast */
     int nspells;
     uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */
     long xp;          /* accumulated experience (GPL award, chunk 74) */

@@ -6,14 +6,16 @@
  * attacks per round (AD&D style): 1/1 is one attack every round, 3/2 gives
  * one attack then two on alternate rounds (the demo leader's sheet prints
  * "1.5x1D8+11"). The rate is per combatant. It is deterministic (world LCG) so replays
- * reproduce every roll. Spells, ranged attacks, morale and XP are out of
- * scope; the formulas are isolated in roll_attack()/roll_damage().
+ * reproduce every roll. Spells use the game's power table (engine/spell.h);
+ * ranged attacks, morale and XP are out of scope. Melee dice come from the
+ * readied weapon's IT1R row when the item tables are supplied.
  */
 #ifndef ENGINE_COMBAT_H
 #define ENGINE_COMBAT_H
 
 #include "engine/arena.h"
 #include "engine/gplworld.h"
+#include "engine/items.h"
 #include "engine/rules.h"
 
 #define COMBAT_MAX_ACTORS 16
@@ -42,6 +44,7 @@ typedef enum {
     COMBAT_EV_ATTACK, /* actor swings at target */
     COMBAT_EV_CAST,   /* actor casts `spell`; target may be 0 for area */
     COMBAT_EV_HIT,    /* target took `amount` damage */
+    COMBAT_EV_HEAL,   /* target recovered `amount` hit points */
     COMBAT_EV_MISS,   /* actor's attack missed target */
     COMBAT_EV_FALL,   /* target died (its sprite stays until reaped) */
     COMBAT_EV_END     /* fight ended; amount is the combat_result */
@@ -83,9 +86,20 @@ typedef struct combatant {
     int attacks_left; /* attacks still available this turn */
     int attack_credit; /* rate remainder carried between rounds */
     int initiative;
+    /* Readied melee weapon from the item tables (0/0 = unarmed 1d6). */
+    int weapon_dice, weapon_sides, weapon_bonus, weapon_hit;
     int saves[DS_SAVE_CATEGORIES]; /* saving throws by category */
-    int spells[4]; /* spell/psionic ids the actor can cast */
+    int spells[GPL_COMBAT_SPELLS]; /* spell/psionic ids the actor can cast */
     int nspells;
+    /* Caster level of the class that can cast (a fighter/preserver uses the
+     * preserver level, not the fighter one). 0 falls back to level. */
+    int caster_level;
+    /* Spells per day by spell level (index 1..5) for a casting class, and
+     * how many have been spent this fight. slots_enforced is 0 for
+     * scripted/innate casters, which cast without slots. */
+    int spell_slots[6];
+    int spell_slots_used[6];
+    int slots_enforced;
     combat_effect effects[COMBAT_MAX_EFFECTS];
     int neffects;
     char name[GPL_WORLD_NAME_LEN];
@@ -94,6 +108,7 @@ typedef struct combatant {
 typedef struct gpl_combat {
     engine_arena *arena;
     gpl_world *world;
+    const ds1_items *items; /* optional: readied-weapon stats */
     combatant actors[COMBAT_MAX_ACTORS];
     int nactors;
     int order[COMBAT_MAX_ACTORS]; /* actor indices in initiative order */
@@ -109,6 +124,10 @@ typedef struct gpl_combat {
 } gpl_combat;
 
 gpl_combat *gpl_combat_create(engine_arena *arena, gpl_world *world);
+
+/* Optional item tables for melee weapon dice. NULL (the default) keeps the
+ * unarmed 1d6 + Strength placeholder. Call before gpl_combat_begin. */
+void gpl_combat_set_items(gpl_combat *c, const ds1_items *items);
 
 /* Start a fight between the given world objects. Party objects must already
  * be placed on the map (gpl_world_combat_place + positions). Returns 1 on

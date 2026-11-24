@@ -6,6 +6,26 @@
 #include <stdio.h>
 #include <string.h>
 
+static combatant *actor_by_object(gpl_combat *c, int32_t object)
+{
+    int i;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].object == object)
+            return &c->actors[i];
+    return NULL;
+}
+
+static void set_current(gpl_combat *c, int32_t object)
+{
+    int i;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[c->order[i]].object == object) {
+            c->turn_pos = i;
+            c->current = c->order[i];
+            return;
+        }
+}
+
 static gpl_party_member *member(gpl_world *w, int32_t object, int hp, int ac,
                                 int str, int dex)
 {
@@ -257,7 +277,7 @@ int main(void)
         assert(caster && target);
         /* make the save certain to fail so the effect is deterministic */
         target->saves[DS_SAVE_SPELL] = 25;
-        c6->current = (int)(caster - c6->actors);
+        set_current(c6, -32300);
         cast = gpl_combat_cast(c6, 31, -2040);
         assert(cast == 1);
         assert(target->neffects == 1);
@@ -275,10 +295,281 @@ int main(void)
         /* the held foe gets its turn but cannot act */
         {
             int hp = caster->hp;
+            set_current(c6, -2040); /* the foe's turn */
             gpl_combat_run_enemies(c6);
             assert(caster->hp == hp);
             assert(target->hp == target->max_hp);
         }
+    }
+
+
+    /* known-list gate: a loaded character casts from SPST/PSST, and an
+     * unknown id is refused even though the combatant exists */
+    {
+        gpl_world *w7 = gpl_world_create(a, 16, 16);
+        gpl_combat *c7;
+        gpl_party_member *mage, *nobody;
+        int32_t p2[2], f1[1];
+        combatant *cm, *cn, *foe;
+        assert(w7);
+        mage = member(w7, -32400, 30, 14, 12, 14);
+        mage->level = 5;
+        mage->spell_known[27] = 0x08; /* FIREBALL (id 28) */
+        nobody = member(w7, -32401, 30, 14, 12, 14);
+        nobody->level = 5;
+        assert(gpl_world_add_object(w7, -32400, 3, 3, 0));
+        assert(gpl_world_add_object(w7, -32401, 3, 4, 0));
+        assert(gpl_world_add_object(w7, -2041, 8, 3, 0));
+        p2[0] = -32400;
+        p2[1] = -32401;
+        f1[0] = -2041;
+        c7 = gpl_combat_create(a, w7);
+        assert(c7);
+        assert(gpl_combat_begin(c7, p2, 2, f1, 1) == 1);
+        cm = actor_by_object(c7, -32400);
+        cn = actor_by_object(c7, -32401);
+        foe = actor_by_object(c7, -2041);
+        assert(cm && cn && foe);
+        foe->hp = foe->max_hp = 100;
+        set_current(c7, -32400);
+        assert(gpl_combat_cast(c7, 28, -2041) == 1);
+        set_current(c7, -32401);
+        assert(gpl_combat_cast(c7, 28, -2041) == 0); /* not known */
+    }
+
+    /* spell slots: a 5th-level preserver has one 3rd-level slot */
+    {
+        gpl_world *w8 = gpl_world_create(a, 16, 16);
+        gpl_combat *c8;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        assert(w8);
+        mage = member(w8, -32410, 30, 14, 12, 14);
+        mage->level = 5;
+        mage->classes[0] = 11; /* preserver */
+        mage->levels[0] = 5;
+        mage->nclasses = 1;
+        mage->spell_known[27] = 0x08; /* FIREBALL */
+        assert(gpl_world_add_object(w8, -32410, 3, 3, 0));
+        assert(gpl_world_add_object(w8, -2042, 8, 3, 0));
+        p1[0] = -32410;
+        f1[0] = -2042;
+        c8 = gpl_combat_create(a, w8);
+        assert(c8);
+        assert(gpl_combat_begin(c8, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c8, -32410);
+        foe = actor_by_object(c8, -2042);
+        assert(cm && foe);
+        assert(cm->caster_level == 5);
+        assert(cm->slots_enforced == 1);
+        assert(cm->spell_slots[3] == 1);
+        foe->hp = foe->max_hp = 100;
+        set_current(c8, -32410);
+        assert(gpl_combat_cast(c8, 28, -2042) == 1);
+        assert(cm->spell_slots_used[3] == 1);
+        assert(gpl_combat_cast(c8, 28, -2042) == 0); /* slot spent */
+    }
+
+    /* handler-side healing: Cure Light Wounds heals 1d8, capped at max */
+    {
+        gpl_world *w9 = gpl_world_create(a, 16, 16);
+        gpl_combat *c9;
+        gpl_party_member *cleric;
+        int32_t p1[1], f1[1];
+        combatant *cc, *foe;
+        int j, healed = 0;
+        assert(w9);
+        cleric = member(w9, -32420, 20, 14, 12, 14);
+        cleric->level = 5;
+        cleric->classes[0] = 1; /* cleric */
+        cleric->levels[0] = 5;
+        cleric->nclasses = 1;
+        cleric->spell_known[71] = 0x08; /* CURE LIGHT WOUNDS (id 72) */
+        assert(gpl_world_add_object(w9, -32420, 3, 3, 0));
+        assert(gpl_world_add_object(w9, -2043, 8, 3, 0));
+        p1[0] = -32420;
+        f1[0] = -2043;
+        c9 = gpl_combat_create(a, w9);
+        assert(c9);
+        assert(gpl_combat_begin(c9, p1, 1, f1, 1) == 1);
+        cc = actor_by_object(c9, -32420);
+        foe = actor_by_object(c9, -2043);
+        assert(cc && foe);
+        foe->hp = foe->max_hp = 100;
+        cc->hp = 5;
+        set_current(c9, -32420);
+        assert(gpl_combat_cast(c9, 72, -32420) == 1);
+        assert(cc->hp > 5 && cc->hp <= cc->max_hp);
+        for (j = 0; j < gpl_combat_event_count(c9); j++) {
+            const combat_event *e = gpl_combat_event_at(c9, j);
+            if (e && e->type == COMBAT_EV_HEAL) {
+                healed = 1;
+                assert(e->amount > 0);
+            }
+        }
+        assert(healed);
+    }
+
+    /* handler-side damage: DETONATE is 1d10 from the compiled handler */
+    {
+        gpl_world *w10 = gpl_world_create(a, 16, 16);
+        gpl_combat *c10;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        int before;
+        assert(w10);
+        psi = member(w10, -32430, 20, 14, 12, 14);
+        psi->level = 5;
+        psi->spells[0] = 139; /* DETONATE */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w10, -32430, 3, 3, 0));
+        assert(gpl_world_add_object(w10, -2044, 8, 3, 0));
+        p1[0] = -32430;
+        f1[0] = -2044;
+        c10 = gpl_combat_create(a, w10);
+        assert(c10);
+        assert(gpl_combat_begin(c10, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c10, -32430);
+        foe = actor_by_object(c10, -2044);
+        assert(cp && foe);
+        foe->hp = foe->max_hp = 100;
+        before = foe->hp;
+        set_current(c10, -32430);
+        assert(gpl_combat_cast(c10, 139, -2044) == 1);
+        assert(foe->hp < before);
+        assert(before - foe->hp >= 1 && before - foe->hp <= 10);
+    }
+
+    /* fear: a failed save leaves the target fleeing instead of attacking */
+    {
+        gpl_world *w11 = gpl_world_create(a, 16, 16);
+        gpl_combat *c11;
+        gpl_party_member *mage;
+        gpl_object *foe_obj;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        int j, found = 0;
+        assert(w11);
+        mage = member(w11, -32440, 20, 14, 12, 14);
+        mage->level = 5;
+        mage->spells[0] = 79; /* CAUSE FEAR */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w11, -32440, 3, 3, 0));
+        foe_obj = gpl_world_add_object(w11, -2045, 8, 3, 0);
+        assert(foe_obj);
+        p1[0] = -32440;
+        f1[0] = -2045;
+        c11 = gpl_combat_create(a, w11);
+        assert(c11);
+        assert(gpl_combat_begin(c11, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c11, -32440);
+        foe = actor_by_object(c11, -2045);
+        assert(cm && foe);
+        foe->hp = foe->max_hp = 100;
+        foe->saves[DS_SAVE_SPELL] = 25;
+        set_current(c11, -32440);
+        assert(gpl_combat_cast(c11, 79, -2045) == 1);
+        assert(foe->neffects == 1);
+        assert(foe->effects[0].flags & DS_EFFECT_FEAR);
+        {
+            int x0 = foe_obj->x, y0 = foe_obj->y;
+            set_current(c11, -2045); /* the foe's turn */
+            gpl_combat_run_enemies(c11);
+            assert(foe_obj->x != x0 || foe_obj->y != y0);
+        }
+        for (j = 0; j < gpl_combat_log_count(c11); j++)
+            if (strstr(gpl_combat_log_line(c11, j), "flees."))
+                found = 1;
+        assert(found);
+    }
+
+    /* invisibility: the AI cannot find a target and the party is unharmed */
+    {
+        gpl_world *w12 = gpl_world_create(a, 16, 16);
+        gpl_combat *c12;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        int hp;
+        assert(w12);
+        mage = member(w12, -32450, 20, 14, 12, 14);
+        mage->level = 5;
+        mage->spells[0] = 18; /* INVISIBILITY */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w12, -32450, 3, 3, 0));
+        assert(gpl_world_add_object(w12, -2046, 4, 3, 0));
+        p1[0] = -32450;
+        f1[0] = -2046;
+        c12 = gpl_combat_create(a, w12);
+        assert(c12);
+        assert(gpl_combat_begin(c12, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c12, -32450);
+        foe = actor_by_object(c12, -2046);
+        assert(cm && foe);
+        set_current(c12, -32450);
+        assert(gpl_combat_cast(c12, 18, -32450) == 1);
+        assert(cm->neffects == 1);
+        assert(cm->effects[0].flags & DS_EFFECT_INVISIBLE);
+        hp = cm->hp;
+        set_current(c12, -2046); /* the foe's turn */
+        gpl_combat_run_enemies(c12);
+        assert(cm->hp == hp);
+    }
+
+
+    /* readied weapon: the item chain supplies the dice instead of the
+     * unarmed 1d6 placeholder */
+    {
+        gpl_world *w13 = gpl_world_create(a, 16, 16);
+        gpl_combat *c13;
+        gpl_party_member *fighter;
+        ds1_items *items;
+        int32_t p1[1], f1[1];
+        combatant *cf, *foe;
+        int hp;
+        assert(w13);
+        items = (ds1_items *)engine_arena_alloc(a, sizeof(*items), 8);
+        assert(items);
+        memset(items, 0, sizeof(*items));
+        items->nhandles = 1;
+        items->handle[0].type = DS1_OBJ_ITEM;
+        items->handle[0].index = 0;
+        items->nitems = 1;
+        items->item[0].id = -1;
+        items->item[0].item_index = 0;
+        items->item[0].next = DS1_HANDLE_NONE;
+        items->nit1r = 1;
+        items->it1r[0].class_bits = 1; /* melee */
+        items->it1r[0].dice = 2;
+        items->it1r[0].sides = 4;
+        items->it1r[0].bonus = 1;
+        fighter = member(w13, -32460, 30, 14, 12, 14);
+        fighter->level = 1;
+        fighter->combat[DS1_COMBAT_WEAPONS] = 0; /* handle 0 */
+        assert(gpl_world_add_object(w13, -32460, 3, 3, 0));
+        assert(gpl_world_add_object(w13, -2047, 4, 3, 0));
+        p1[0] = -32460;
+        f1[0] = -2047;
+        c13 = gpl_combat_create(a, w13);
+        assert(c13);
+        gpl_combat_set_items(c13, items);
+        assert(gpl_combat_begin(c13, p1, 1, f1, 1) == 1);
+        cf = actor_by_object(c13, -32460);
+        foe = actor_by_object(c13, -2047);
+        assert(cf && foe);
+        assert(cf->weapon_dice == 2);
+        assert(cf->weapon_sides == 4);
+        assert(cf->weapon_bonus == 1);
+        foe->ac = 20; /* THAC0 20 - 20 = 0: always hit */
+        foe->hp = foe->max_hp = 100;
+        set_current(c13, -32460);
+        cf->attacks_left = 1;
+        hp = foe->hp;
+        assert(gpl_combat_attack(c13, -2047) == 1);
+        assert(foe->hp < hp);
+        assert(hp - foe->hp >= 3 && hp - foe->hp <= 9); /* 2d4+1, Str 12 */
     }
 
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);

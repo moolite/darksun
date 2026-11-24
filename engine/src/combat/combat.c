@@ -1,9 +1,10 @@
-/* engine/src/combat/combat.c — minimal deterministic combat.
+/* engine/src/combat/combat.c — deterministic combat.
  *
  * The arena encounter needs a real fight: initiative, movement, to-hit,
  * damage, death and victory/defeat. Everything here is native and uses the
- * world tile grid; the formulas are deliberately isolated (roll_attack,
- * roll_damage) so verified game tables can replace them later.
+ * world tile grid. Melee reads the readied weapon's IT1R dice when the item
+ * tables are supplied; spells read the game's 196-record power table
+ * through engine/spell.h. Ranged attacks and morale are still placeholders.
  */
 #include "engine/combat.h"
 #include "engine/rules.h"
@@ -11,6 +12,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define ENEMY_HP 12
@@ -112,13 +114,9 @@ static int tile_occupied(gpl_combat *c, int x, int y, int32_t except)
 }
 
 static void tick_effects(gpl_combat *c);
-/* Effect behaviours this engine actually implements. Data may describe
- * more (charm, fear, invisibility, resistances); those spells remain
- * uncastable until their behaviour lands, so a caster never wastes a turn
- * on a no-op. */
-#define EFFECTS_IMPLEMENTED (DS_EFFECT_HELD)
-
 static int held(const combatant *a);
+static int feared(const combatant *a);
+static int invisible(const combatant *a);
 
 static int side_alive(gpl_combat *c, int side)
 {
@@ -313,16 +311,23 @@ static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
 
 static int roll_attack(gpl_combat *c, const combatant *a, const combatant *b)
 {
-    /* 2e: d20 >= THAC0 - AC; the Strength table supplies the to-hit bonus */
-    int n = roll(c, 20) + ds_rules_str_hit(a->str, 0);
+    /* 2e: d20 >= THAC0 - AC; Strength and the weapon's enchantment supply
+     * the to-hit bonus */
+    int n = roll(c, 20) + ds_rules_str_hit(a->str, 0) + a->weapon_hit;
     int need = ds_rules_thac0((ds_rules_group)a->group, a->level) - b->ac;
     return n >= need;
 }
 
 static int roll_damage(gpl_combat *c, const combatant *a)
 {
-    /* weapon dice are not wired yet; the Strength table's damage column is */
-    int d = roll(c, 6) + ds_rules_str_damage(a->str, 0);
+    /* the readied weapon's dice when the item tables are available, else the
+     * unarmed 1d6 placeholder; Strength adds on top */
+    int count = a->weapon_dice > 0 ? a->weapon_dice : 1;
+    int sides = a->weapon_sides > 0 ? a->weapon_sides : 6;
+    int d = a->weapon_bonus, k;
+    for (k = 0; k < count; k++)
+        d += roll(c, sides);
+    d += ds_rules_str_damage(a->str, 0);
     return d > 0 ? d : 1;
 }
 
@@ -334,8 +339,8 @@ int gpl_combat_attack(gpl_combat *c, int32_t target)
         return 0;
     a = &c->actors[c->current];
     b = actor_of(c, target);
-    if (!a->alive || held(a) || !b || !b->alive || b->side == a->side ||
-        a->attacks_left <= 0)
+    if (!a->alive || held(a) || feared(a) || !b || !b->alive ||
+        b->side == a->side || a->attacks_left <= 0)
         return 0;
     if (!is_adjacent(c, a, b))
         return 0;
@@ -382,7 +387,7 @@ static combatant *nearest_opponent(gpl_combat *c, combatant *a)
         gpl_object *ob;
         long d;
         int dx, dy;
-        if (!b->alive || b->side == a->side)
+        if (!b->alive || b->side == a->side || invisible(b))
             continue;
         ob = gpl_world_find_object(c->world, b->object);
         if (!ob)
@@ -413,7 +418,8 @@ static combatant *nearest_opponent(gpl_combat *c, combatant *a)
  * more (charm, fear, invisibility, resistances); those spells remain
  * uncastable until their behaviour lands, so a caster never wastes a turn
  * on a no-op. */
-#define EFFECTS_IMPLEMENTED (DS_EFFECT_HELD)
+#define EFFECTS_IMPLEMENTED \
+    (DS_EFFECT_HELD | DS_EFFECT_FEAR | DS_EFFECT_INVISIBLE)
 
 static int held(const combatant *a)
 {
@@ -422,6 +428,86 @@ static int held(const combatant *a)
         if (a->effects[i].flags & DS_EFFECT_HELD)
             return 1;
     return 0;
+}
+
+static int feared(const combatant *a)
+{
+    int i;
+    for (i = 0; i < a->neffects; i++)
+        if (a->effects[i].flags & DS_EFFECT_FEAR)
+            return 1;
+    return 0;
+}
+
+static int invisible(const combatant *a)
+{
+    int i;
+    for (i = 0; i < a->neffects; i++)
+        if (a->effects[i].flags & DS_EFFECT_INVISIBLE)
+            return 1;
+    return 0;
+}
+
+/* The class level that supplies spellcasting. A fighter/preserver uses the
+ * preserver level, not the fighter one; scripted actors fall back to their
+ * single level. */
+static int caster_level(const combatant *a)
+{
+    if (a->caster_level > 0)
+        return a->caster_level;
+    return a->level > 0 ? a->level : 1;
+}
+
+/* Known-list gate: SPST holds spell ids 1..138, PSST power ids 139..172.
+ * Scripted/temporary actors keep using the small spells[] list. */
+static int actor_knows(gpl_combat *c, const combatant *a, int spell_id)
+{
+    gpl_party_member *m = party_of(c->world, a->object);
+    int i;
+    if (m) {
+        if (spell_id >= 1 && spell_id <= GPL_SPELL_SLOTS &&
+            m->spell_known[spell_id - 1])
+            return 1;
+        if (spell_id >= 139 && spell_id < 139 + GPL_PSI_SLOTS &&
+            m->psi_known[spell_id - 139])
+            return 1;
+    }
+    for (i = 0; i < a->nspells; i++)
+        if (a->spells[i] == spell_id)
+            return 1;
+    return 0;
+}
+
+static int slot_ok(const combatant *a, const ds_spell_info *s)
+{
+    if (!a->slots_enforced || s->level < 1 || s->level > 5)
+        return 1;
+    return a->spell_slots_used[s->level] < a->spell_slots[s->level];
+}
+
+static void slot_use(combatant *a, const ds_spell_info *s)
+{
+    if (a->slots_enforced && s->level >= 1 && s->level <= 5)
+        a->spell_slots_used[s->level]++;
+}
+
+/* The wanted ally if it needs healing, otherwise the most wounded ally. */
+static combatant *heal_target(gpl_combat *c, const combatant *a,
+                              int32_t wanted)
+{
+    combatant *t = actor_of(c, wanted);
+    combatant *best = NULL;
+    int i;
+    if (t && t->alive && t->side == a->side && t->hp < t->max_hp)
+        return t;
+    for (i = 0; i < c->nactors; i++) {
+        combatant *b = &c->actors[i];
+        if (!b->alive || b->side != a->side || b->hp >= b->max_hp)
+            continue;
+        if (!best || b->hp * best->max_hp < best->hp * b->max_hp)
+            best = b;
+    }
+    return best;
 }
 
 static int roll_dice(gpl_combat *c, const ds_dice *d)
@@ -458,7 +544,7 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
     if (!s->effect || !(flags & EFFECTS_IMPLEMENTED) ||
         target->neffects >= COMBAT_MAX_EFFECTS)
         return;
-    if (!ds_spell_duration_dice(s, caster->level, &dur, &unit))
+    if (!ds_spell_duration_dice(s, caster_level(caster), &dur, &unit))
         return;
     units = roll_dice(c, &dur);
     rounds = duration_rounds(units, unit);
@@ -501,19 +587,75 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     combatant *a, *chosen, *single;
     ds_spell_info s;
     ds_dice dice;
-    int i, area, save_cat, saved;
+    int i, area, save_cat, saved, level, has_dice, support;
     if (!c || c->result != COMBAT_ONGOING || c->current < 0)
         return 0;
     a = &c->actors[c->current];
-    if (!a->alive || held(a))
+    if (!a->alive || held(a) || feared(a))
         return 0;
-    for (i = 0; i < a->nspells; i++)
-        if (a->spells[i] == spell_id)
-            break;
-    if (i >= a->nspells)
+    if (!actor_knows(c, a, spell_id))
         return 0;
     if (!ds_spell_find(spell_id, &s))
         return 0;
+    if (!slot_ok(a, &s))
+        return 0;
+    level = caster_level(a);
+
+    /* Healing: the die is handler-side and the target is an ally or self. */
+    if (s.handler == DS_SPELL_HANDLER_HEAL) {
+        combatant *t = heal_target(c, a, target);
+        int heal;
+        if (!t)
+            return 0;
+        a->attacks_left = 0;
+        a->attacked = 1;
+        logf(c, "%s casts %s!", a->name, s.name);
+        event_push(c, COMBAT_EV_CAST, a->object, t->object, 0, spell_id, 0,
+                   0);
+        heal = roll_dice(c, &s.handler_dice);
+        if (heal < 1)
+            heal = 1;
+        if (t->hp + heal > t->max_hp)
+            heal = t->max_hp - t->hp;
+        t->hp += heal;
+        if (t->side == 0) {
+            gpl_party_member *m = party_of(c->world, t->object);
+            if (m)
+                m->hp = t->hp;
+        }
+        logf(c, "%s heals %d.", t->name, heal);
+        event_push(c, COMBAT_EV_HEAL, a->object, t->object, heal, spell_id, 0,
+                   0);
+        slot_use(a, &s);
+        return 1;
+    }
+
+    /* Support spells (ally/self target): apply the effect, no damage. */
+    support = (s.target == DS_SPELL_TARGET_ALLY ||
+               s.target == DS_SPELL_TARGET_SELF) &&
+              (ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED);
+    if (support) {
+        combatant *t = actor_of(c, target);
+        if (!t || !t->alive || t->side != a->side)
+            t = a;
+        a->attacks_left = 0;
+        a->attacked = 1;
+        logf(c, "%s casts %s!", a->name, s.name);
+        event_push(c, COMBAT_EV_CAST, a->object, t->object, 0, spell_id, 0,
+                   0);
+        apply_effect(c, a, t, &s);
+        slot_use(a, &s);
+        return 1;
+    }
+
+    has_dice = ds_spell_damage_dice(&s, level, &dice);
+    if (!has_dice && s.handler == DS_SPELL_HANDLER_DAMAGE) {
+        dice = s.handler_dice;
+        has_dice = dice.count > 0 || dice.bonus != 0;
+    }
+    if (!has_dice && !(ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED))
+        return 0;
+
     area = ds_spell_is_area(&s);
     chosen = actor_of(c, target);
     single = chosen && chosen->alive && chosen->side != a->side ? chosen
@@ -522,11 +664,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         single = nearest_opponent(c, a);
     if (!area && !single)
         return 0;
-    /* A spell is castable here when it has a damage word or a known effect;
-     * handler-side spells (healing, summons) are not implemented yet. */
-    if (!ds_spell_damage_dice(&s, a->level, &dice) &&
-        !(ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED))
-        return 0;
+
     save_cat = ds_spell_save_category(&s);
     a->attacks_left = 0;
     a->attacked = 1;
@@ -560,8 +698,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
             dmg = n < 1 ? 1 : n;
         }
         if (dmg == 0) {
-            /* no damage word: the spell is effect-only, and a successful
-             * save negates the effect */
+            /* no damage: an effect-only spell, and a successful save
+             * negates the effect */
             if (!s.effect || saved)
                 continue;
         } else {
@@ -573,30 +711,88 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         if (c->result != COMBAT_ONGOING)
             break;
     }
+    slot_use(a, &s);
     return 1;
 }
 
-/* The caster's spell choice: area damage when several opponents are up,
- * otherwise the first supported single-target spell. */
+/* The caster's spell choice: a heal when badly hurt, otherwise area damage
+ * when several opponents are up, then the first supported spell. */
 static int pick_spell(gpl_combat *c, combatant *a)
 {
-    int i, opponents = 0;
+    int i, opponents = 0, level = caster_level(a);
     for (i = 0; i < c->nactors; i++)
         if (c->actors[i].alive && c->actors[i].side != a->side)
             opponents++;
+    if (a->hp * 2 < a->max_hp) {
+        for (i = 0; i < a->nspells; i++) {
+            ds_spell_info s;
+            if (!ds_spell_find(a->spells[i], &s))
+                continue;
+            if (s.handler != DS_SPELL_HANDLER_HEAL)
+                continue;
+            if (!actor_knows(c, a, s.id) || !slot_ok(a, &s))
+                continue;
+            return a->spells[i];
+        }
+    }
     for (i = 0; i < a->nspells; i++) {
         ds_spell_info s;
         ds_dice d;
+        int has;
         if (!ds_spell_find(a->spells[i], &s))
             continue;
-        if (!ds_spell_damage_dice(&s, a->level, &d) &&
-            !(ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED))
+        if (!actor_knows(c, a, s.id) || !slot_ok(a, &s))
             continue;
+        has = ds_spell_damage_dice(&s, level, &d);
+        if (!has && s.handler == DS_SPELL_HANDLER_DAMAGE) {
+            d = s.handler_dice;
+            has = d.count > 0 || d.bonus != 0;
+        }
+        if (!has && !(ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED))
+            continue;
+        if (s.target == DS_SPELL_TARGET_ALLY ||
+            s.target == DS_SPELL_TARGET_SELF)
+            continue; /* support spells are not picked by the AI yet */
         if (ds_spell_is_area(&s) && opponents < 2)
             continue;
         return a->spells[i];
     }
     return 0;
+}
+
+/* A feared creature spends its turn moving away from the nearest threat. */
+static void flee_step(gpl_combat *c, combatant *a)
+{
+    gpl_object *oa = gpl_world_find_object(c->world, a->object);
+    combatant *threat = nearest_opponent(c, a);
+    gpl_object *ot;
+    int best_dx = 0, best_dy = 0, best, d0, dx, dy;
+    if (!oa || !threat)
+        return;
+    ot = gpl_world_find_object(c->world, threat->object);
+    if (!ot)
+        return;
+    d0 = abs(oa->x - ot->x) + abs(oa->y - ot->y);
+    best = d0;
+    for (dy = -1; dy <= 1; dy++)
+        for (dx = -1; dx <= 1; dx++) {
+            int d, nx, ny;
+            if ((!dx && !dy) || (dx && dy))
+                continue; /* four-directional, like AI movement */
+            nx = oa->x + dx;
+            ny = oa->y + dy;
+            if (!gpl_world_walkable(c->world, nx, ny) ||
+                tile_occupied(c, nx, ny, a->object))
+                continue;
+            d = abs(nx - ot->x) + abs(ny - ot->y);
+            if (d > best) {
+                best = d;
+                best_dx = dx;
+                best_dy = dy;
+            }
+        }
+    if (best > d0 && move_step(c, a, best_dx, best_dy))
+        logf(c, "%s flees.", a->name);
 }
 
 static void ai_actor(gpl_combat *c)
@@ -607,6 +803,10 @@ static void ai_actor(gpl_combat *c)
     int step;
     if (!a || !a->alive || held(a))
         return;
+    if (feared(a)) {
+        flee_step(c, a);
+        return;
+    }
     target = nearest_opponent(c, a);
     if (!target)
         return;
@@ -696,6 +896,34 @@ void gpl_combat_auto_turn(gpl_combat *c)
     gpl_combat_run_enemies(c);
 }
 
+/* Resolve the first readied melee weapon from the combat record's weapon
+ * chain. Missile weapons stay unwired until ranged combat lands. */
+static void init_weapon(gpl_combat *c, combatant *a,
+                        const gpl_party_member *m)
+{
+    ds1_item_chain chains[DS1_CHAIN_COUNT];
+    int i;
+    if (!c->items || !m->combat)
+        return;
+    if (ds1_party_inventory(c->items, m->combat, chains) < 0)
+        return;
+    for (i = 0; i < chains[DS1_CHAIN_WEAPONS].count; i++) {
+        const ds1_item *item =
+            &c->items->item[chains[DS1_CHAIN_WEAPONS].index[i]];
+        const ds1_item1r *st = ds1_items_stats(c->items, item);
+        int bonus;
+        if (!st || st->sides == 0 || !(st->class_bits & 1))
+            continue;
+        /* enchant is a byte; out-of-range values mean "not magical" */
+        bonus = st->bonus + (item->enchant <= 20 ? item->enchant : 0);
+        a->weapon_dice = st->dice > 0 ? st->dice : 1;
+        a->weapon_sides = st->sides;
+        a->weapon_bonus = bonus;
+        a->weapon_hit = bonus;
+        return;
+    }
+}
+
 int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
                      const int32_t *foes, int nfoes)
 {
@@ -726,6 +954,7 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->dex = m->stats[1] ? m->stats[1] : 12;
         a->level = m->level > 0 ? m->level : 1;
         a->group = m->group ? m->group : DS_RULES_WARRIOR;
+        init_weapon(c, a, m);
         if (m->attacks_num && m->attacks_den)
             gpl_combat_set_attacks(a, m->attacks_num, m->attacks_den);
         else
@@ -734,19 +963,55 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
                                     m->specialized),
                 2);
         a->nspells = m->nspells;
-        if (a->nspells > 4)
-            a->nspells = 4;
+        if (a->nspells > GPL_COMBAT_SPELLS)
+            a->nspells = GPL_COMBAT_SPELLS;
         memcpy(a->spells, m->spells, sizeof(a->spells));
+        /* A loaded character has no curated list: derive it from the
+         * SPST/PSST known bytes so the AI can use them too. */
+        if (a->nspells == 0) {
+            int id;
+            for (id = 1; id <= GPL_SPELL_SLOTS &&
+                         a->nspells < GPL_COMBAT_SPELLS; id++)
+                if (m->spell_known[id - 1])
+                    a->spells[a->nspells++] = id;
+            for (id = 0; id < GPL_PSI_SLOTS &&
+                         a->nspells < GPL_COMBAT_SPELLS; id++)
+                if (m->psi_known[id])
+                    a->spells[a->nspells++] = id + 139;
+        }
+        /* Caster level and slots from the class that actually casts. */
+        {
+            int k, sl, best = 0, has_slots = 0;
+            for (k = 0; k < 3 && k < m->nclasses; k++) {
+                int cid = m->classes[k];
+                int lvl = m->levels[k];
+                int class_has = 0;
+                if (!cid || lvl <= 0)
+                    continue;
+                for (sl = 1; sl <= 5; sl++) {
+                    int n = ds_rules_spell_slots(cid, lvl, sl);
+                    if (n > 0)
+                        class_has = 1;
+                    if (n > a->spell_slots[sl])
+                        a->spell_slots[sl] = n;
+                }
+                if (class_has) {
+                    has_slots = 1;
+                    if (lvl > best)
+                        best = lvl;
+                }
+            }
+            a->slots_enforced = has_slots;
+            a->caster_level = best > 0 ? best : a->level;
+        }
         {
             int k;
-            for (k = 0; k < DS_SAVE_CATEGORIES; k++) {
-                int v = m->combat[55 + k];
-                a->saves[k] = (v >= 2 && v <= 20)
-                                  ? v
-                                  : ds_rules_saving_throw(
-                                        (ds_rules_group)a->group, a->level,
-                                        (ds_save_category)k);
-            }
+            /* The 58-byte combat record has no save bytes (they live in the
+             * character record and are write-only at runtime); use the 2e
+             * class/level tables. */
+            for (k = 0; k < DS_SAVE_CATEGORIES; k++)
+                a->saves[k] = ds_rules_saving_throw(
+                    (ds_rules_group)a->group, a->level, (ds_save_category)k);
         }
         a->alive = a->hp > 0;
         snprintf(a->name, sizeof(a->name), "%s",
@@ -805,6 +1070,12 @@ gpl_combat *gpl_combat_create(engine_arena *arena, gpl_world *world)
     c->world = world;
     c->current = -1;
     return c;
+}
+
+void gpl_combat_set_items(gpl_combat *c, const ds1_items *items)
+{
+    if (c)
+        c->items = items;
 }
 
 int gpl_combat_active(const gpl_combat *c)

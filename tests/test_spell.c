@@ -92,11 +92,27 @@ int main(void)
     assert(ds_spell_duration_dice(&s, 4, &d, &unit) == 1);
     assert(dice_eq(&d, 1, 1, 4));
 
-    /* Psionics share the table but have no spell level and no damage
-     * word of their own (DETONATE is handler-side). */
+    /* Handler-side dice transcribed from the SPIN text. */
+    assert(ds_spell_find(72, &s) == 1);
+    assert(s.handler == DS_SPELL_HANDLER_HEAL);
+    assert(dice_eq(&s.handler_dice, 1, 8, 0));    /* Cure Light 1-8 */
+    assert(ds_spell_damage_dice(&s, 9, &d) == 0);
+    assert(ds_spell_find(113, &s) == 1);
+    assert(s.handler == DS_SPELL_HANDLER_HEAL);
+    assert(dice_eq(&s.handler_dice, 2, 8, 1));    /* Cure Serious 3-17 */
+    assert(ds_spell_find(128, &s) == 1);
+    assert(s.handler == DS_SPELL_HANDLER_HEAL);
+    assert(dice_eq(&s.handler_dice, 3, 8, 3));    /* Cure Critical 6-27 */
+    assert(ds_spell_find(9, &s) == 1);
+    assert(s.handler == DS_SPELL_HANDLER_NONE);
+
+    /* Psionics share the table but have no spell level; DETONATE's die is
+     * handler-side (1-10). */
     assert(ds_spell_find(139, &s) == 1);
     assert(strcmp(s.name, "DETONATE") == 0);
     assert(s.level == 0);
+    assert(s.handler == DS_SPELL_HANDLER_DAMAGE);
+    assert(dice_eq(&s.handler_dice, 1, 10, 0));
     assert(ds_spell_damage_dice(&s, 9, &d) == 0);
 
     /* Stat powers keep their SPIN ids 249..255; innate records have no

@@ -68,6 +68,21 @@ typedef struct ds_dice {
     int count, sides, bonus;
 } ds_dice;
 
+/* Spells whose damage/healing is not in the packed word. The original
+ * resolves them in compiled handlers; the handful with a printed die are
+ * transcribed here. */
+typedef enum {
+    DS_SPELL_HANDLER_NONE = 0,
+    DS_SPELL_HANDLER_HEAL,
+    DS_SPELL_HANDLER_DAMAGE
+} ds_spell_handler_kind;
+
+typedef struct ds_spell_handler {
+    int id;                 /* SPIN id */
+    int kind;               /* ds_spell_handler_kind */
+    ds_dice dice;
+} ds_spell_handler;
+
 typedef struct ds_spells {
     const uint8_t (*records)[DS_SPELL_RECORD_SIZE];
     const int16_t *ids;       /* SPIN id, 0 for unnamed innate records */
@@ -75,6 +90,8 @@ typedef struct ds_spells {
     const uint8_t *levels;    /* spell level, 1..138; 0 = psionic/innate */
     const ds_effect_rule *effect_rules;
     int effect_rule_count;
+    const ds_spell_handler *handlers;
+    int handler_count;
     int count;
     int level_count;
 } ds_spells;
@@ -100,6 +117,8 @@ typedef struct ds_spell_info {
     uint32_t damage;        /* raw packed damage word */
     int effect;             /* effect byte */
     int effect_type;        /* damage-type bitmask */
+    int handler;            /* ds_spell_handler_kind */
+    ds_dice handler_dice;   /* handler-side die (heal/damage) */
     int special;            /* special bitmask */
     int hit;                /* hit/FX word */
     int aoe_id;             /* area-shape selector */

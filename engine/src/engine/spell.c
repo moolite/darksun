@@ -31,6 +31,7 @@ static int16_t rd16(const uint8_t *p)
 static int decode(const ds_spells *set, int index, ds_spell_info *out)
 {
     const uint8_t *r;
+    int i;
     if (!in_range(set, index) || !out)
         return 0;
     r = set->records[index];
@@ -63,6 +64,13 @@ static int decode(const ds_spells *set, int index, ds_spell_info *out)
     if (out->save_modifier >= 8)
         out->save_modifier -= 16;
     out->save = (r[31] & 1) ? (r[31] >> 5) : DS_SPELL_SAVE_NONE;
+    for (i = 0; set->handlers && i < set->handler_count; i++) {
+        if (set->handlers[i].id == out->id) {
+            out->handler = set->handlers[i].kind;
+            out->handler_dice = set->handlers[i].dice;
+            break;
+        }
+    }
     return 1;
 }
 

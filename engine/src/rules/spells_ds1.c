@@ -358,6 +358,15 @@ static const ds_effect_rule ds1_effect_rules[] = {
     {40, DS_EFFECT_RESIST_FIRE},  /* resist/protection from fire */
 };
 
+/* Handler-side dice, from the SPIN descriptions. Everything else with an
+ * empty damage word is still unseparated from its compiled handler. */
+static const ds_spell_handler ds1_spell_handlers[] = {
+    {72, DS_SPELL_HANDLER_HEAL, {1, 8, 0}},    /* Cure Light: 1-8 */
+    {113, DS_SPELL_HANDLER_HEAL, {2, 8, 1}},   /* Cure Serious: 3-17 */
+    {128, DS_SPELL_HANDLER_HEAL, {3, 8, 3}},   /* Cure Critical: 6-27 */
+    {139, DS_SPELL_HANDLER_DAMAGE, {1, 10, 0}},/* Detonate: 1-10 */
+};
+
 const ds_spells ds_spells_ds1 = {
     .records = ds1_spell_records,
     .ids = ds1_spell_ids,
@@ -366,6 +375,9 @@ const ds_spells ds_spells_ds1 = {
     .effect_rules = ds1_effect_rules,
     .effect_rule_count = (int)(sizeof(ds1_effect_rules) /
                                sizeof(ds1_effect_rules[0])),
+    .handlers = ds1_spell_handlers,
+    .handler_count = (int)(sizeof(ds1_spell_handlers) /
+                           sizeof(ds1_spell_handlers[0])),
     .count = 196,
     .level_count = 138,
 };
