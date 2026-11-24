@@ -1,0 +1,27 @@
+--- a/src/dosbox.cpp
++++ b/src/dosbox.cpp
+@@ -723,6 +723,10 @@
+     }
+ }
+ 
++#if defined(C_DEBUG) && C_DEBUG
++extern void ControlServer_Poll(void);
++#endif
++
+ LoopHandler *DOSBOX_GetLoop(void) {
+     return loop;
+ }
+@@ -756,6 +760,13 @@
+ #endif
+ 
+     do {
++        /* The debugger MCP server is normally polled from the debugger loop
++         * and the PIC tick handler; both are lost after a save-state load
++         * restores the emulated timer queue, so drive it from the main loop
++         * too. It is a cheap empty-queue check when idle. */
++#if defined(C_DEBUG) && C_DEBUG
++        ControlServer_Poll();
++#endif
+         ret=(*loop)();
+     } while (!ret);
+ 
