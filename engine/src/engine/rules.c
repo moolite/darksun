@@ -336,53 +336,140 @@ int ds_rules_con_poison(int con)
     return adj[con];
 }
 
-/* Experience thresholds as the GAME stores them (DSUN.EXE file 0x3e5a4 ..
- * 0x3e6dc). These are the AD&D 2e class tables divided by 100 and stored as
- * 16-bit words, one per level starting at level 1 = 0. The division truncates,
- * so a printed 1250 becomes 1200 in play. Rows confirmed against the image:
- * priest 0x3e5a4, druid 0x3e5cc, warrior 0x3e5f4 and 0x3e61c (two identical
- * rows - fighter and gladiator), wizard 0x3e644, rogue/bard 0x3e6bc. */
-static const int xp_warrior[21] = {
-    0, 2000, 4000, 8000, 16000, 32000, 64000, 125000, 250000, 500000,
-    750000, 1000000, 1250000, 1500000, 1750000, 2000000, 2250000,
-    2500000, 2750000, 3000000,
-};
-static const int xp_priest[21] = {
-    0, 1500, 3000, 6000, 13000, 27500, 55000, 110000, 225000, 450000,
-    675000, 900000, 1125000, 1350000, 1575000, 1800000, 2025000,
-    2250000, 2475000, 2700000,
-};
-static const int xp_rogue[21] = {
-    0, 1200, 2500, 5000, 10000, 20000, 40000, 70000, 110000, 160000,
-    220000, 440000, 660000, 880000, 1100000, 1320000, 1540000,
-    1760000, 1980000, 2200000,
-};
-static const int xp_wizard[21] = {
-    0, 2500, 5000, 10000, 20000, 40000, 60000, 90000, 135000,
-    250000, 375000, 750000, 1125000, 1500000, 1875000, 2250000,
-    2625000, 3000000, 3375000, 3750000,
+/* The eight experience tables. The GAME stores these in DSUN.EXE at file
+ * 0x3e5a4 as 16-bit words holding the printed 2e values divided by 100 (a
+ * printed 1250 becomes 1200 in play). The engine keeps the printed values so
+ * the rules match the books; every table below was checked against the
+ * stored words: priest, druid, fighter, wizard and rogue agree entry for
+ * entry, and the psionic row matches the Complete Psionics Handbook table
+ * (2,200 / 4,400 / 8,800 / 16,500 / 30,000 ...) exactly.
+ *
+ * One deliberate divergence: the game points the gladiator at the fighter
+ * row, but Dark Sun Campaign Setting (revised) p. 24 gives the gladiator the
+ * Paladin/Ranger table, so row 3 uses that.
+ *
+ * Rows for classes that cap below 20th level (druid 14th) hold the cap. */
+static const int xp_rows[DS_XP_ROWS][20] = {
+    /* 0 priest (cleric) */ {0, 1500, 3000, 6000, 13000, 27500, 55000,
+                             110000, 225000, 450000, 675000, 900000, 1125000,
+                             1350000, 1575000, 1800000, 2025000, 2250000,
+                             2475000, 2700000},
+    /* 1 druid */           {0, 2000, 4000, 7500, 12500, 20000, 35000, 60000,
+                             90000, 125000, 200000, 350000, 750000, 1500000,
+                             3000000, 3000000, 3000000, 3000000, 3000000,
+                             3000000},
+    /* 2 fighter */         {0, 2000, 4000, 8000, 16000, 32000, 64000, 125000,
+                             250000, 500000, 750000, 1000000, 1250000,
+                             1500000, 1750000, 2000000, 2250000, 2500000,
+                             2750000, 3000000},
+    /* 3 gladiator */       {0, 2250, 4500, 9000, 18000, 36000, 75000, 150000,
+                             225000, 300000, 450000, 600000, 750000, 900000,
+                             1050000, 1200000, 1350000, 1500000, 1650000,
+                             1800000},
+    /* 4 wizard */          {0, 2500, 5000, 10000, 20000, 40000, 60000, 90000,
+                             135000, 250000, 375000, 750000, 1125000, 1500000,
+                             1875000, 2250000, 2625000, 3000000, 3375000,
+                             3750000},
+    /* 5 psionic */         {0, 2200, 4400, 8800, 16500, 30000, 55000, 100000,
+                             200000, 400000, 600000, 800000, 1000000, 1200000,
+                             1500000, 1800000, 2100000, 2400000, 2700000,
+                             3000000},
+    /* 6 ranger (paladin) */ {0, 2250, 4500, 9000, 18000, 36000, 75000, 150000,
+                             225000, 300000, 450000, 600000, 750000, 900000,
+                             1050000, 1200000, 1350000, 1500000, 1650000,
+                             1800000},
+    /* 7 rogue (thief) */   {0, 1200, 2500, 5000, 10000, 20000, 40000, 70000,
+                             110000, 160000, 220000, 440000, 660000, 880000,
+                             1100000, 1320000, 1540000, 1760000, 1980000,
+                             2200000},
 };
 
-int ds_rules_xp_threshold(ds_rules_group group, int level)
+static const signed char class_row[18] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 5, 6, 6, 6, 7,
+};
+
+static const char *const row_names[DS_XP_ROWS] = {
+    "Cleric", "Druid", "Fighter", "Gladiator",
+    "Preserver", "Psionic", "Ranger", "Thief",
+};
+
+int ds_rules_class_xp_row(int class_id)
 {
-    const int *t;
+    if (class_id < 0 || class_id >= 18)
+        return -1;
+    return class_row[class_id];
+}
+
+ds_rules_group ds_rules_class_group(int class_id)
+{
+    switch (ds_rules_class_xp_row(class_id)) {
+    case 0: case 1:        return DS_RULES_PRIEST;
+    case 4:                return DS_RULES_WIZARD;
+    case 7:                return DS_RULES_ROGUE;
+    /* Complete Psionics Handbook Table 7: a psionicist's THAC0 advancement
+     * equals the rogue's. (Their saving throws differ slightly - the engine
+     * has no psionicist save table yet.) */
+    case 5:                return DS_RULES_ROGUE;
+    default:               return DS_RULES_WARRIOR;
+    }
+}
+
+int ds_rules_row_threshold(ds_xp_row row, int level)
+{
+    if ((int)row < 0 || (int)row >= DS_XP_ROWS)
+        return 0;
     if (level < 1)
         return 0;
     if (level > 20)
         level = 20;
+    return xp_rows[row][level - 1];
+}
+
+int ds_rules_row_level(ds_xp_row row, long xp)
+{
+    int lv = 1;
+    if ((int)row < 0 || (int)row >= DS_XP_ROWS)
+        return 1;
+    while (lv < 20 && xp >= xp_rows[row][lv])
+        lv++;
+    return lv;
+}
+
+const char *ds_rules_row_name(ds_xp_row row)
+{
+    if ((int)row < 0 || (int)row >= DS_XP_ROWS)
+        return "?";
+    return row_names[row];
+}
+
+int ds_rules_class_level(int class_id, long xp)
+{
+    int row = ds_rules_class_xp_row(class_id);
+    if (row < 0)
+        return 1;
+    return ds_rules_row_level((ds_xp_row)row, xp);
+}
+
+int ds_rules_xp_threshold(ds_rules_group group, int level)
+{
+    ds_xp_row row = DS_XP_ROW_FIGHTER;
     switch (group) {
-    case DS_RULES_PRIEST: t = xp_priest; break;
-    case DS_RULES_ROGUE:  t = xp_rogue;  break;
-    case DS_RULES_WIZARD: t = xp_wizard; break;
-    default:              t = xp_warrior; break;
+    case DS_RULES_PRIEST: row = DS_XP_ROW_PRIEST; break;
+    case DS_RULES_ROGUE:  row = DS_XP_ROW_ROGUE;  break;
+    case DS_RULES_WIZARD: row = DS_XP_ROW_WIZARD; break;
+    default:              row = DS_XP_ROW_FIGHTER; break;
     }
-    return t[level];
+    return ds_rules_row_threshold(row, level);
 }
 
 int ds_rules_level_for_xp(ds_rules_group group, int xp)
 {
-    int lv = 1;
-    while (lv < 20 && xp >= ds_rules_xp_threshold(group, lv + 1))
-        lv++;
-    return lv;
+    ds_xp_row row = DS_XP_ROW_FIGHTER;
+    switch (group) {
+    case DS_RULES_PRIEST: row = DS_XP_ROW_PRIEST; break;
+    case DS_RULES_ROGUE:  row = DS_XP_ROW_ROGUE;  break;
+    case DS_RULES_WIZARD: row = DS_XP_ROW_WIZARD; break;
+    default:              row = DS_XP_ROW_FIGHTER; break;
+    }
+    return ds_rules_row_level(row, xp);
 }

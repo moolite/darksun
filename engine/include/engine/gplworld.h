@@ -106,6 +106,18 @@ typedef struct gpl_party_member {
     int nspells;
     uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */
     long xp;          /* accumulated experience (GPL award, chunk 74) */
+    /* Character record (save/DS1_CHAR_RECORD_SIZE). XP is shared by every
+     * class; classes[] are the game's class ids (0 = empty slot) and
+     * levels[] the level reached in each. ds_rules_class_group maps an id to
+     * a rules group and ds_rules_class_level derives the level from the XP. */
+    uint32_t xp_high;
+    uint8_t race;      /* 1 human, 2 dwarf, 3 elf, ... */
+    uint8_t gender;    /* 1 male, 2 female */
+    uint8_t alignment;
+    uint8_t classes[3];
+    uint8_t levels[3];
+    uint8_t high_levels[3];
+    uint8_t nclasses;
     /* Melee attacks per round as a fraction; 0/0 means "take it from the
      * rules" (ds_rules_attacks with group/level/specialized). */
     uint8_t attacks_num, attacks_den;

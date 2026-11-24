@@ -7,6 +7,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 int main(void)
 {
@@ -83,6 +84,55 @@ int main(void)
     assert(ds_rules_con_system_shock(1) == 25 && ds_rules_con_system_shock(25) == 100);
     assert(ds_rules_con_resurrection(18) == 100 && ds_rules_con_resurrection(1) == 30);
     assert(ds_rules_con_poison(1) == -2 && ds_rules_con_poison(19) == 1);
+
+    /* Character class ids from the save's real_class[3]. The mapping is
+     * DSUN.EXE 0x45f69; the ids verified against live characters are 1
+     * cleric, 9 fighter, 10 gladiator, 11 preserver, 12 psionicist and
+     * 17 thief. */
+    assert(ds_rules_class_xp_row(1) == DS_XP_ROW_PRIEST);
+    assert(ds_rules_class_xp_row(9) == DS_XP_ROW_FIGHTER);
+    assert(ds_rules_class_xp_row(10) == DS_XP_ROW_GLADIATOR);
+    assert(ds_rules_class_xp_row(11) == DS_XP_ROW_WIZARD);
+    assert(ds_rules_class_xp_row(12) == DS_XP_ROW_PSIONIC);
+    assert(ds_rules_class_xp_row(17) == DS_XP_ROW_ROGUE);
+    assert(ds_rules_class_xp_row(-1) == -1 && ds_rules_class_xp_row(18) == -1);
+
+    assert(ds_rules_class_group(1) == DS_RULES_PRIEST);
+    assert(ds_rules_class_group(9) == DS_RULES_WARRIOR);
+    assert(ds_rules_class_group(10) == DS_RULES_WARRIOR);
+    assert(ds_rules_class_group(11) == DS_RULES_WIZARD);
+    assert(ds_rules_class_group(17) == DS_RULES_ROGUE);
+    /* CPsiH Table 7: psionicist THAC0 advances as a rogue */
+    assert(ds_rules_class_group(12) == DS_RULES_ROGUE);
+
+    /* Levels derived from the save's shared XP reproduce what the game
+     * stored for eight live characters (two parties). */
+    assert(ds_rules_class_level(9, 2120) == 2);   /* fighter/thief, 2120 */
+    assert(ds_rules_class_level(17, 2120) == 2);
+    assert(ds_rules_class_level(9, 4244) == 3);   /* single fighter */
+    assert(ds_rules_class_level(1, 2120) == 2);   /* fighter/cleric */
+    assert(ds_rules_class_level(12, 2522) == 2);  /* psi/pres/thief */
+    assert(ds_rules_class_level(11, 2522) == 2);
+    assert(ds_rules_class_level(17, 2522) == 3);
+    assert(ds_rules_class_level(10, 5428) == 3);  /* premade leader */
+    assert(ds_rules_class_level(7, 2972) == 2);
+    assert(ds_rules_class_level(6, 2972) == 2);
+
+    /* The rogue threshold is the stored 1200, not the printed 1250: the
+     * game truncates the table to hundreds, so 1200 is a 2nd-level thief. */
+    assert(ds_rules_row_level(DS_XP_ROW_ROGUE, 1200) == 2);
+    assert(ds_rules_row_level(DS_XP_ROW_ROGUE, 1199) == 1);
+    assert(ds_rules_row_threshold(DS_XP_ROW_ROGUE, 2) == 1200);
+    /* psionicist table matches CPsiH */
+    assert(ds_rules_row_threshold(DS_XP_ROW_PSIONIC, 2) == 2200);
+    assert(ds_rules_row_threshold(DS_XP_ROW_PSIONIC, 3) == 4400);
+    assert(ds_rules_row_threshold(DS_XP_ROW_PSIONIC, 4) == 8800);
+    /* gladiator uses the Paladin/Ranger table (DS setting p. 24), not the
+     * fighter row the game points at */
+    assert(ds_rules_row_threshold(DS_XP_ROW_GLADIATOR, 2) == 2250);
+    assert(ds_rules_row_threshold(DS_XP_ROW_FIGHTER, 2) == 2000);
+    assert(strcmp(ds_rules_row_name(DS_XP_ROW_GLADIATOR), "Gladiator") == 0);
+    assert(strcmp(ds_rules_row_name((ds_xp_row)99), "?") == 0);
 
     printf("test_rules: OK\n");
     return 0;

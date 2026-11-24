@@ -102,6 +102,91 @@ int main(void)
     assert(ds1_party_load(NULL, NULL) == -1);
     assert(ds1_party_main_index(NULL) == -1);
 
+    /* The 71-byte character record. The four cases below are the live values
+     * of a hand-built party of known composition (Morbad dwarf F/T, Railune
+     * human F, Roxpar elf F/C, Killer elf psi/pres/thief); every class level
+     * must also fall out of the shared XP value. */
+    {
+        static const struct {
+            uint32_t xp, high_xp;
+            uint8_t race, gender, align;
+            uint8_t classes[3], levels[3];
+            int rate;
+        } chars[] = {
+            {2120, 3000, 2, 1, 5, {9, 17, 0}, {2, 2, 0}, 3},
+            {4244, 4244, 1, 2, 5, {9, 0, 0}, {3, 0, 0}, 3},
+            {2120, 3000, 3, 2, 5, {9, 1, 0}, {2, 2, 0}, 3},
+            {2522, 3000, 3, 1, 5, {12, 11, 17}, {2, 2, 3}, 2},
+            /* the shipped premade party, three of its four members */
+            {5428, 5428, 5, 1, 7, {10, 0, 0}, {3, 0, 0}, 3},
+            {2972, 2972, 8, 2, 5, {9, 7, 12}, {2, 2, 2}, 3},
+            {2972, 2972, 3, 2, 6, {11, 6, 17}, {2, 2, 3}, 2},
+        };
+        uint8_t cr[DS1_CHAR_RECORD_SIZE];
+        size_t i;
+        for (i = 0; i < sizeof(chars) / sizeof(chars[0]); i++) {
+            int k;
+            memset(cr, 0, sizeof(cr));
+            cr[0] = (uint8_t)chars[i].xp;
+            cr[1] = (uint8_t)(chars[i].xp >> 8);
+            cr[2] = (uint8_t)(chars[i].xp >> 16);
+            cr[3] = (uint8_t)(chars[i].xp >> 24);
+            cr[4] = (uint8_t)chars[i].high_xp;
+            cr[5] = (uint8_t)(chars[i].high_xp >> 8);
+            cr[6] = (uint8_t)(chars[i].high_xp >> 16);
+            cr[7] = (uint8_t)(chars[i].high_xp >> 24);
+            cr[DS1_CHAR_RACE] = chars[i].race;
+            cr[DS1_CHAR_GENDER] = chars[i].gender;
+            cr[DS1_CHAR_ALIGN] = chars[i].align;
+            cr[DS1_CHAR_RATE] = (uint8_t)chars[i].rate;
+            for (k = 0; k < 3; k++) {
+                cr[DS1_CHAR_CLASS + k] = chars[i].classes[k];
+                cr[DS1_CHAR_LEVEL + k] = chars[i].levels[k];
+                cr[DS1_CHAR_HILEVEL + k] = chars[i].levels[k];
+            }
+            memset(&p, 0, sizeof(p));
+            assert(ds1_char_record_parse(cr, sizeof(cr), &p) == 1);
+            assert(p.xp == chars[i].xp && p.high_xp == chars[i].high_xp);
+            assert(p.race == chars[i].race);
+            assert(p.gender == chars[i].gender);
+            assert(p.alignment == chars[i].align);
+            assert(memcmp(p.classes, chars[i].classes, 3) == 0);
+            assert(memcmp(p.levels, chars[i].levels, 3) == 0);
+            assert(p.nclasses > 0 && p.nclasses <= 3);
+            /* every stored level is what the shared XP gives on that class's
+             * table - the property the whole class-id mapping rests on */
+            for (k = 0; k < 3; k++) {
+                if (!chars[i].classes[k])
+                    continue;
+                assert(ds_rules_class_level(chars[i].classes[k],
+                                            (long)chars[i].xp) ==
+                       chars[i].levels[k]);
+            }
+        }
+        /* two classes at the same XP, different tables - a fighter/thief is
+         * 2nd in both; the thief would be 3rd at 2500 */
+        assert(ds_rules_class_level(9, 2120) == 2);
+        assert(ds_rules_class_level(17, 2120) == 2);
+        assert(ds_rules_class_level(17, 2522) == 3);
+        assert(ds_rules_class_level(11, 2522) == 2);
+        assert(ds_rules_class_level(12, 2522) == 2);
+        assert(ds_rules_class_level(1, 2120) == 2);
+        /* short buffers and empty slots are rejected */
+        memset(&p, 0, sizeof(p));
+        assert(ds1_char_record_parse(cr, DS1_CHAR_RECORD_SIZE - 1, &p) == -1);
+        assert(ds1_char_record_parse(NULL, DS1_CHAR_RECORD_SIZE, &p) == -1);
+        memset(cr, 0, sizeof(cr));
+        assert(ds1_char_record_parse(cr, sizeof(cr), &p) == 0);
+        /* a valid class but an impossible race/gender is rejected */
+        memset(cr, 0, sizeof(cr));
+        cr[DS1_CHAR_CLASS] = 9;
+        cr[DS1_CHAR_LEVEL] = 2;
+        cr[DS1_CHAR_RACE] = 0;
+        cr[DS1_CHAR_GENDER] = 1;
+        cr[DS1_CHAR_ALIGN] = 5;
+        assert(ds1_char_record_parse(cr, sizeof(cr), &p) == 0);
+    }
+
     /* the no-save fixture seeds four members and places the main character */
     {
         engine_arena *a = engine_arena_create(8 * 1024 * 1024);

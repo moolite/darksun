@@ -65,6 +65,38 @@ int ds_rules_con_hp(int con, ds_rules_group group);
  * truncated to hundreds - see rules.c) and the inverse lookup. */
 int ds_rules_xp_threshold(ds_rules_group group, int level);
 int ds_rules_level_for_xp(ds_rules_group group, int xp);
+
+/* The game's eight experience tables, in the order DSUN.EXE stores them at
+ * file 0x3e5a4 (40 bytes each). Several classes share a table. */
+typedef enum {
+    DS_XP_ROW_PRIEST = 0,  /* cleric */
+    DS_XP_ROW_DRUID,
+    DS_XP_ROW_FIGHTER,
+    DS_XP_ROW_GLADIATOR,   /* same numbers as the fighter row */
+    DS_XP_ROW_WIZARD,      /* preserver */
+    DS_XP_ROW_PSIONIC,
+    DS_XP_ROW_RANGER,
+    DS_XP_ROW_ROGUE        /* thief */
+} ds_xp_row;
+
+#define DS_XP_ROWS 8
+
+/* Class id (the character record's real_class[]) to experience table. The
+ * mapping is DSUN.EXE file 0x45f69, and it reproduces every observed class
+ * level: a fighter/thief at 2120 XP is 2nd/2nd, a single fighter at 4244 is
+ * 3rd, a psionicist/preserver/thief at 2522 is 2nd/2nd/3rd. Returns -1 for
+ * an id outside the table. Verified ids: 1 cleric, 9 fighter, 10 gladiator,
+ * 11 preserver, 12 psionicist, 17 thief. */
+int ds_rules_class_xp_row(int class_id);
+
+/* Rules group for a class id, and the level that class id has at `xp`. */
+ds_rules_group ds_rules_class_group(int class_id);
+int ds_rules_class_level(int class_id, long xp);
+
+/* Threshold for a table directly, in game units. */
+int ds_rules_row_threshold(ds_xp_row row, int level);
+int ds_rules_row_level(ds_xp_row row, long xp);
+const char *ds_rules_row_name(ds_xp_row row);
 /* Constitution percentages and the poison save adjustment (Table 3). */
 int ds_rules_con_system_shock(int con);
 int ds_rules_con_resurrection(int con);

@@ -1,5 +1,6 @@
 /* engine/src/save/party.c — DS1 active party from DARKRUN.GFF. */
 #include "engine/save.h"
+#include "engine/rules.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -7,6 +8,12 @@
 static int32_t rd_s16(const uint8_t *b)
 {
     return (int16_t)((uint32_t)b[0] | ((uint32_t)b[1] << 8));
+}
+
+static uint32_t rd_u32(const uint8_t *b)
+{
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) |
+           ((uint32_t)b[3] << 24);
 }
 
 static void wr16(uint8_t *b, int v)
@@ -74,6 +81,68 @@ int ds1_party_main_index(gff_file *darkrun)
     return (idx >= 0 && idx < GPL_WORLD_MAX_PARTY) ? idx : -1;
 }
 
+int ds1_char_record_parse(const uint8_t *rec, size_t len, ds1_party_record *out)
+{
+    int i, n = 0;
+
+    if (!rec || !out || len < DS1_CHAR_RECORD_SIZE)
+        return -1;
+
+    out->xp = rd_u32(rec + DS1_CHAR_XP);
+    out->high_xp = rd_u32(rec + DS1_CHAR_HIGH_XP);
+    out->race = rec[DS1_CHAR_RACE];
+    out->gender = rec[DS1_CHAR_GENDER];
+    out->alignment = rec[DS1_CHAR_ALIGN];
+    for (i = 0; i < 3; i++) {
+        out->classes[i] = rec[DS1_CHAR_CLASS + i];
+        out->levels[i] = rec[DS1_CHAR_LEVEL + i];
+        out->high_levels[i] = rec[DS1_CHAR_HILEVEL + i];
+        if (out->classes[i] && out->levels[i] > 0 && out->levels[i] <= 20)
+            n++;
+    }
+    out->nclasses = n;
+
+    /* The sanity checks that hold for every character we have seen: a real
+     * race and gender, an alignment in the 1..9 range, and at least one class
+     * with a level. Anything else is a stray 71-byte window. */
+    if (n == 0)
+        return 0;
+    if (out->race < 1 || out->race > 20)
+        return 0;
+    if (out->gender < 1 || out->gender > 2)
+        return 0;
+    if (out->alignment < 1 || out->alignment > 9)
+        return 0;
+    return 1;
+}
+
+static int apply_char_record(gpl_party_member *m, const uint8_t *rec)
+{
+    ds1_party_record r;
+    int i, top = 0;
+
+    memset(&r, 0, sizeof(r));
+    if (ds1_char_record_parse(rec, DS1_CHAR_RECORD_SIZE, &r) != 1)
+        return 0;
+    m->xp = (long)r.xp;
+    m->xp_high = r.high_xp;
+    m->race = r.race;
+    m->gender = r.gender;
+    m->alignment = r.alignment;
+    memcpy(m->classes, r.classes, sizeof(m->classes));
+    memcpy(m->levels, r.levels, sizeof(m->levels));
+    memcpy(m->high_levels, r.high_levels, sizeof(m->high_levels));
+    m->nclasses = r.nclasses;
+    for (i = 0; i < 3; i++)
+        if (r.levels[i] > top)
+            top = r.levels[i];
+    if (top > 0)
+        m->level = top;
+    if (m->nclasses > 0)
+        m->group = (uint8_t)ds_rules_class_group(r.classes[0]);
+    return 1;
+}
+
 static int party_add_record(gpl_world *w, const ds1_party_record *r,
                             const uint8_t *raw, int is_main)
 {
@@ -138,11 +207,13 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
             int halves;
             if ((size_t)idx >= cn)
                 continue;
-            halves = cb[idx * DS1_CHAR_RECORD_SIZE + 0x2a];
+            halves = cb[idx * DS1_CHAR_RECORD_SIZE + DS1_CHAR_RATE];
             if (halves > 0) {
                 w->party[k].attacks_num = (uint8_t)halves;
                 w->party[k].attacks_den = 2;
             }
+            apply_char_record(&w->party[k],
+                              cb + idx * DS1_CHAR_RECORD_SIZE);
         }
     }
     /* the recorded main character may be missing from the combat block (or an
@@ -192,6 +263,12 @@ int ds1_charsave_load(gff_file *charsave, gpl_world *w, int max_members)
             const gff_chunk *sp = gff_find(charsave, "SPST", c->id);
             const gff_chunk *ps = gff_find(charsave, "PSST", c->id);
             const gff_chunk *pn = gff_find(charsave, "PSIN", c->id);
+            /* the 71-byte character record follows the combat record and a
+             * 10-byte sub-header: chunk + 10 + 58 + 10 */
+            if (c->length >= 10 + DS1_COMBAT_RECORD_SIZE + 10 +
+                                  DS1_CHAR_RECORD_SIZE)
+                apply_char_record(m, gff_file_bytes(charsave) + c->location +
+                                         10 + DS1_COMBAT_RECORD_SIZE + 10);
             if (sp && sp->length >= GPL_SPELL_SLOTS)
                 memcpy(m->spell_known,
                        gff_file_bytes(charsave) + sp->location,
