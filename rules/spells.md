@@ -36,6 +36,10 @@ the script VM. That is exactly what the engine does.
 Measured against the local `DSUN.EXE`; the field order matches OpenDS
 `object-formats.md` section 6.
 
+Spell ids group by class: **1..69 preserver, 70..138 cleric/priest,
+139..172 psionic, 249..255 stat powers**. `ds_spells.first_cleric_spell`
+holds the 70 boundary so another ruleset can move it.
+
 ```
 +0  u8   data0          ai type / repeat count
 +1  i16  range          feet; -2 touch, -1 self
@@ -214,10 +218,11 @@ Combat now:
 - gates casting on the **known lists**: `SPST` (ids 1..138) and `PSST`
   (139..172) from CHARSAVE; scripted actors fall back to their small
   `spells[]` list;
-- uses the **casting class's** level and per-day slots from
-  `ds_rules_spell_slots()` (a fighter/preserver casts at the preserver
-  level, not the fighter one). Slots are per fight; psionics do not spend
-  slots yet because PSP costs are not decoded;
+- keeps **one slot pool per casting class** and picks the pool from the
+  spell id: ids 1..69 are preserver, 70..138 are priest (the data's
+  `first_cleric_spell`). A fighter/preserver casts at the preserver level,
+  and a cleric/preserver keeps the two pools apart. Slots are per fight;
+  psionics spend PSP instead;
 - looks spells up by id with `ds_spell_find()` (the app's spell bar already
   uses the same ids);
 - rolls damage with `ds_spell_damage_dice()` and scales area spells by
@@ -272,8 +277,6 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
   the revised Dark Sun tables are used instead.
 - Power-score feedback in the UI (the check happens, but the character
   sheet does not display the score yet).
-- Multi-class casters use the highest casting-class level for every spell;
-  separating slots and known lists per class is still open.
 - An explicit target picker: casting uses the mouse target or the first
   living foe; allies can be healed by clicking them.
 - Spell-specific art and sounds, and the original's exact beat timings.
