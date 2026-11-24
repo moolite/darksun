@@ -208,4 +208,13 @@ engine uses that (`DS_XP_ROW_GLADIATOR`). This is observable in a save: at
 The loader keeps the stored `level[]`, so a loaded character is exactly what
 the game had; only a recomputation would use the book value.
 
-**Still open:** the class names behind ids 0-7 and 13-16.
+The cleric variants are **not** a separate field: the class id itself is the
+variant. Two clerics of different ids carry different spell lists - a class 1
+cleric knows 35 spells and a class 3 cleric 37, with ids 83/115/122/123/129/132
+in one and 85/87/88/91/102/116/120/124/131/137 in the other - while two
+class 1 clerics share a list. So the element is `real_class` and nothing else
+has to be decoded; only the id-to-element order is unknown, and the game
+shows no indicator after character creation.
+
+**Still open:** the class names behind ids 0-7 and 13-16 (cosmetic: the
+engine already keeps the id and the spell list).
