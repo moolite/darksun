@@ -83,7 +83,12 @@ Planned (decided 2026-11-23), in order — see
   states).
 - **CRT shader last**, after all gameplay/UI work.
 
-Still open: combat formulas are placeholders; the arena bout uses Celgor as
+Combat attacks are now rated per combatant as a fraction of attacks per
+round (3/2 for the demo leader, matching the sheet's "1.5x1D8+11"; 1/1
+default), with the remainder carried between rounds — the AI and the player
+spend every attack the turn grants. Damage is still 1d6 + strength and the
+per-weapon dice (IT1R +12/+13/+14) and missile rates (sling 2, bow 4) are
+not wired yet. Still open: combat formulas are placeholders; the arena bout uses Celgor as
 a temporary allied combatant rather than the full original party-record
 model; the award amounts the fight scripts print are `0` (the xp
 computation's runtime semantics are unresolved, see
