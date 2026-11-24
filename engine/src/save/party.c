@@ -90,8 +90,11 @@ static int party_add_record(gpl_world *w, const ds1_party_record *r,
     memcpy(m->stats, r->stats, sizeof(m->stats));
     memcpy(m->combat, raw, DS1_COMBAT_RECORD_SIZE);
     m->main = is_main ? 1 : 0;
-    /* the character record carries the rate; see ds1_party_load's
-     * SAVE/6 pass below. This is the fallback for a save without it. */
+    /* The attack rate is computed from class and level, not stored in the
+     * record the combat block carries: +0x3f..+0x41 turned out to be
+     * high_level[3] (it duplicates the level triple in every live record).
+     * Until the class progression is located in the engine, the leader
+     * keeps the rate its sheet prints ("1.5*1D8+11"). */
     if (is_main) {
         m->attacks_num = 3;
         m->attacks_den = 2;
@@ -126,35 +129,6 @@ int ds1_party_load(gff_file *darkrun, gpl_world *w)
         if (!party_add_record(w, &r, b + i * DS1_COMBAT_RECORD_SIZE, is_main))
             break;
         added++;
-    }
-    /* SAVE/6 holds the 71-byte character records; index == the combat
-     * record's char_index (verified live: charrec[i]'s max HP/psp match
-     * combat[i]'s current HP/psp for the whole party). The attack rate is
-     * stored as half-attacks per class slot at +0x3f..+0x41 (row fields
-     * 0x5b..0x5d): the leader reads {3,0,0} = 1.5 and prints its sheet
-     * lines as "1.5*1D8+11", the others {2,2,2} = 1.0. The engine applies
-     * the class progression when a character is created or levels up; the
-     * combat model just reads the record, taking the best class slot. */
-    c = gff_find(darkrun, "SAVE", 6);
-    if (c) {
-        const uint8_t *cb = gff_file_bytes(darkrun) + c->location;
-        size_t cn = c->length / DS1_CHAR_RECORD_SIZE;
-        int k;
-        for (k = 0; k < w->nparty; k++) {
-            int idx = w->party[k].combat[4] | (w->party[k].combat[5] << 8);
-            int best;
-            if ((size_t)idx >= cn)
-                continue;
-            best = cb[idx * DS1_CHAR_RECORD_SIZE + 0x3f];
-            if (cb[idx * DS1_CHAR_RECORD_SIZE + 0x40] > best)
-                best = cb[idx * DS1_CHAR_RECORD_SIZE + 0x40];
-            if (cb[idx * DS1_CHAR_RECORD_SIZE + 0x41] > best)
-                best = cb[idx * DS1_CHAR_RECORD_SIZE + 0x41];
-            if (best > 0) {
-                w->party[k].attacks_num = (uint8_t)best;
-                w->party[k].attacks_den = 2;
-            }
-        }
     }
     /* the recorded main character may be missing from the combat block (or an
      * older save has no SAVE/45): fall back to the first member so exploration
