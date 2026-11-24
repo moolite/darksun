@@ -193,8 +193,8 @@ registration statements arm real triggers (see
   now carries AC/save/damage modifiers (Armor, Shield, Spirit Armor,
   Barkskin, Magical Vestment, Ironskin, Resist Fire/Cold, Protection from
   Lightning, Inertial Barrier), plus Stoneskin's absorbed hits, Minor
-  Globe's spell block and Mirror Image's duplicates. Still open: Cell
-  Adjustment, Lend Health, Psionic Blast, the stat powers, Flesh
+  Globe's spell block, Mirror Image's duplicates and Lend Health. Still
+  open: Cell Adjustment, Psionic Blast, the stat powers, Flesh
   Armor/Deflection and the `aoe_id` shape table (area spells hit every
   opponent today). PSP costs are now implemented from the manual (initial
   plus per-round upkeep), the manual's power check (d100 against power
