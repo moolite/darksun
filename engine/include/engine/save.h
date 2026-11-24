@@ -20,6 +20,8 @@
 #include "engine/gplworld.h"
 
 #define DS1_COMBAT_RECORD_SIZE GPL_COMBAT_RECORD_LEN
+/* 71-byte character record (SAVE/6); the attack rate lives at +0x3f..+0x41 */
+#define DS1_CHAR_RECORD_SIZE 71
 #define DS1_PARTY_HANDLE_BASE (-32000)
 #define DS1_NAME_LEN 18
 

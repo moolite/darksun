@@ -260,6 +260,13 @@ int main(void)
                 /* SAVE/45 selects the main character's party slot */
                 assert(mainp->object == DS1_PARTY_HANDLE_BASE - main_index);
                 assert(mainp->name[0] != '\0');
+                /* the attack rate comes from the character record's
+                 * half-attack slots (+0x3f..+0x41): the live cast reads
+                 * 3 for the leader (1.5) and 2 for the others (1.0) */
+                assert(mainp->attacks_den == 2);
+                assert(mainp->attacks_num >= 2 && mainp->attacks_num <= 6);
+                for (int i = 0; i < w->nparty; i++)
+                    assert(w->party[i].attacks_num >= 2);
                 assert(gpl_world_find_object(w, mainp->object) != NULL);
                 /* combat gives every member a position */
                 assert(gpl_world_combat_place(w) == n - 1);
