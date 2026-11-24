@@ -168,8 +168,19 @@ as `-1` and those powers are refused until a handler can pick the amount.
 Initial cost is spent once per cast; upkeep is charged at the start of
 every round while an effect is active. A caster whose `max_psp` is 0
 (scripted or unknown records) is not blocked by the cost but still has the
-pool decremented. The engine does not roll the manual's power check (the
-chance to activate a power), so a failed activation never costs half PSP.
+pool decremented.
+
+Each power also carries the manual's POWER SCORE line (ability and signed
+modifier), transcribed alongside the cost. Activation rolls d100 against
+`(ability + modifier) x 5%`, clamped to a score of 1..20; a roll of 100
+always fails, so even a 20 score can fail occasionally. A failed attempt
+uses the character's action and spends half the initial cost (rounded up).
+Actors with `max_psp == 0` skip the roll because their sheet is unknown.
+
+Enhanced Strength is the first variable-cost power implemented: it sets
+Strength to 24, charges twice the number of added points to activate and
+one PSP per added point per round, and restores the base score when the
+effect ends or the upkeep cannot be paid.
 
 ## Engine layout
 
@@ -204,9 +215,10 @@ Combat now:
 - reads the **handler-side dice/behaviour** for the spells whose damage
   word is empty: Cure Light (1d8), Cure Serious (2d8+1), Cure Critical
   (3d8+3), Detonate (1d10), Vampiric Touch (1d6 per two levels, drained to
-  the caster), Life Draining (1d6 drain) and Disintegrate (failed death
-  save kills). Project Force adds the target's effective AC to its 1d6.
-  Healing picks the wounded ally (or self) and the AI heals below half HP;
+  the caster), Life Draining (1d6 drain), Disintegrate (failed death save
+  kills) and Enhanced Strength (set to 24, variable cost). Project Force
+  adds the target's effective AC to its 1d6. Healing picks the wounded
+  ally (or self) and the AI heals below half HP;
 - applies effect rules through `ds_spell_effect_rule()` and keeps an
   active-effect list on each combatant, ticking one round at a time. AC
   effects change the effective AC (armour sets, barkskin/vestment add),
@@ -244,10 +256,11 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
 - Area geometry: the `aoe_id` shape table is not decoded; area spells
   currently hit every living opponent. Lightning is a line in the text but
   a point/area record in the data.
-- Power checks: the manual's activation roll (power score x 5%) is not
-  implemented, so every psionic power succeeds when paid for.
-- Variable-cost powers (Enhanced Strength, Domination, Mass Domination,
-  Superior Invisibility) are refused until a handler picks the amount.
+- Variable-cost powers other than Enhanced Strength (Domination, Mass
+  Domination, Superior Invisibility) are refused until a handler picks the
+  amount.
+- Power-score feedback in the UI (the check happens, but the character
+  sheet does not display the score yet).
 - Multi-class casters use the highest casting-class level for every spell;
   separating slots and known lists per class is still open.
 - An explicit target picker: casting uses the mouse target or the first

@@ -197,8 +197,9 @@ registration statements arm real triggers (see
   Adjustment, Lend Health, Psionic Blast, the stat powers, Flesh
   Armor/Deflection and the `aoe_id` shape table (area spells hit every
   opponent today). PSP costs are now implemented from the manual (initial
-  plus per-round upkeep); power checks and the variable-cost powers remain
-  open.
+  plus per-round upkeep) and the manual's power check (d100 against
+  power score x 5%, half cost on failure); the variable-cost powers remain
+  open, and Enhanced Strength's variable cost is implemented.
 - **Combat presentation**: `gpl_combat` records `combat_event`s and the app
   plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
   no longer resolves between two frames. Hits hold one `BMP 5014`
