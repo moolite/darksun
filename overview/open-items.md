@@ -195,8 +195,10 @@ registration statements arm real triggers (see
   Lightning, Inertial Barrier), plus Stoneskin's absorbed hits, Minor
   Globe's spell block and Mirror Image's duplicates. Still open: Cell
   Adjustment, Lend Health, Psionic Blast, the stat powers, Flesh
-  Armor/Deflection, the `aoe_id` shape table (area spells hit every
-  opponent today), and PSP costs.
+  Armor/Deflection and the `aoe_id` shape table (area spells hit every
+  opponent today). PSP costs are now implemented from the manual (initial
+  plus per-round upkeep); power checks and the variable-cost powers remain
+  open.
 - **Combat presentation**: `gpl_combat` records `combat_event`s and the app
   plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
   no longer resolves between two frames. Hits hold one `BMP 5014`

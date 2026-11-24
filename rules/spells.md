@@ -120,6 +120,57 @@ immunity), Resist Fire/Cold and Protection from Lightning (half damage of
 that type), and Inertial Barrier (half poison/gas, cold, piercing and
 acid). Effects without a rule stay uncastable.
 
+### PSP costs (psionics)
+
+The manual prints an INITIAL COST and MAINTENANCE COST for every power
+(book pp. 80-86). They are transcribed into `ds1_psionic_costs[]` in
+`engine/src/rules/spells_ds1.c`; the combat record's `+2` PSP and the
+character record's base PSP (`+0x0c`) supply the pool. "Varies" is stored
+as `-1` and those powers are refused until a handler can pick the amount.
+
+| id | power | initial | upkeep |
+|---:|---|---:|---:|
+| 139 | Detonate | 18 | - |
+| 140 | Disintegrate | 40 | - |
+| 141 | Project Force | 10 | - |
+| 142 | Ballistic Attack | 5 | - |
+| 143 | Control Body | 8 | 8 |
+| 144 | Inertial Barrier | 7 | 5 |
+| 145 | Animal Affinity | 15 | 4 |
+| 146 | Energy Containment | 10 | - |
+| 147 | Life Draining | 11 | - |
+| 148 | Absorb Disease | 12 | - |
+| 149 | Adrenalin Control | 8 | 4 |
+| 150 | Biofeedback | 6 | 3 |
+| 151 | Body Weaponry | 9 | 4 |
+| 152 | Cell Adjustment | 5 | - |
+| 153 | Displacement | 6 | 3 |
+| 154 | Enhanced Strength | varies | varies |
+| 155 | Flesh Armor | 8 | 4 |
+| 156 | Graft Weapon | 10 | 1 |
+| 157 | Lend Health | 4 | - |
+| 158 | Share Strength | 6 | 2 |
+| 159 | Domination | varies | varies |
+| 160 | Mass Domination | varies | varies |
+| 161 | Psychic Crush | 7 | - |
+| 162 | Superior Invisibility | varies | 5 |
+| 163 | Tower of Iron Will | 6 | - |
+| 164 | Ego Whip | 4 | - |
+| 165 | Id Insinuation | 5 | - |
+| 166 | Intellect Fortress | 4 | - |
+| 167 | Mental Barrier | 3 | - |
+| 168 | Mind Bar | 6 | 4 |
+| 169 | Mind Blank | 0 | - |
+| 170 | Psionic Blast | 10 | - |
+| 171 | Synaptic Static | 15 | 10 |
+| 172 | Thought Shield | 1 | - |
+
+Initial cost is spent once per cast; upkeep is charged at the start of
+every round while an effect is active. A caster whose `max_psp` is 0
+(scripted or unknown records) is not blocked by the cost but still has the
+pool decremented. The engine does not roll the manual's power check (the
+chance to activate a power), so a failed activation never costs half PSP.
+
 ## Engine layout
 
 Same data/code split as the ruleset:
@@ -193,8 +244,10 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
 - Area geometry: the `aoe_id` shape table is not decoded; area spells
   currently hit every living opponent. Lightning is a line in the text but
   a point/area record in the data.
-- Psionic points: PSP costs are not decoded, so psionics are unlimited
-  within a fight.
+- Power checks: the manual's activation roll (power score x 5%) is not
+  implemented, so every psionic power succeeds when paid for.
+- Variable-cost powers (Enhanced Strength, Domination, Mass Domination,
+  Superior Invisibility) are refused until a handler picks the amount.
 - Multi-class casters use the highest casting-class level for every spell;
   separating slots and known lists per class is still open.
 - An explicit target picker: casting uses the mouse target or the first
