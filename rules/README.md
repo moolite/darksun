@@ -208,13 +208,29 @@ engine uses that (`DS_XP_ROW_GLADIATOR`). This is observable in a save: at
 The loader keeps the stored `level[]`, so a loaded character is exactly what
 the game had; only a recomputation would use the book value.
 
-The cleric variants are **not** a separate field: the class id itself is the
-variant. Two clerics of different ids carry different spell lists - a class 1
-cleric knows 35 spells and a class 3 cleric 37, with ids 83/115/122/123/129/132
-in one and 85/87/88/91/102/116/120/124/131/137 in the other - while two
-class 1 clerics share a list. So the element is `real_class` and nothing else
-has to be decoded; only the id-to-element order is unknown, and the game
-shows no indicator after character creation.
+### The cleric element is a sphere bitmask, not a class id
+
+Four clerics created with one element each (Air, Earth, Fire, Water;
+save/14-17) are **all class id 1** and have byte-identical 71-byte character
+records. So the id space does not encode the element. The element lives in a
+sphere bitmask that differs per character:
+
+| element | mask |
+| --- | --- |
+| Air | `0x80` |
+| Earth | `0x40` |
+| Fire | `0x20` |
+| Water | `0x10` |
+
+i.e. bits 7-4 in the order Air, Earth, Fire, Water (bits 3-0 are presumably
+the paraelements). The bitmask sits in the character's spell data, which is
+why the four clerics differ only in their spell lists and in the structures
+holding them - never in `real_class`. An earlier note here claimed the
+element was the class id; that was wrong, it compared two different
+*classes*, not two elements of one class.
+
+The engine does not decode the mask: it keeps the spell list, which is what
+the element actually changes.
 
 **Still open:** the class names behind ids 0-7 and 13-16 (cosmetic: the
 engine already keeps the id and the spell list).
