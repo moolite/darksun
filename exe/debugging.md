@@ -405,3 +405,41 @@ stats.
 - [ ] Record CS:IP of the CHARSAVE parser + memory layout of the runtime CHAR
       struct.
 - [ ] Same session for `RGN*.GFF` load (ETAB/heap parse) later.
+
+## Attack-line renderer and the weapon-stats computer
+
+Traced from the sheet's damage format string `"%d%s*%dD%d%+d"` (DGROUP
+`0x1d46`, file `0x4a6a6`; DGROUP base file `0x48960`, so
+`DGROUP = file - 0x48960`).
+
+**Renderer** - file `0x72ab1`, one caller-visible signature:
+
+| arg | meaning |
+| --- | --- |
+| `[bp+0xa]` | attacks in **halves** (`>>1` printed, odd gets a literal `.5`) |
+| `[bp+0xc]` | dice |
+| `[bp+0xe]` | sides |
+| `[bp+0x10]` | damage bonus |
+
+Two callers, both in the same overlay module:
+
+- `0x72a05` - the equipped-weapon path. Bonus =
+  `arr20[si]+0xe` + `IT1R[di]+0x14` (enchant) + `0x508:0x5c(...)` +
+  `0x508:0x52(si, di)`; dice/sides come from `arr20[si]+0xd/+0xc`; the
+  rate comes from `charrec[combat[+4]] + 0x2a`.
+- `0x727c6` - the unarmed path. Calls `0x5b8:0x7a(di, si, &sides,
+  &dice, &attacks, &bonus)` first - **that is the weapon-stats computer**
+  - then adds `0x508:0x5c(di)` to the bonus.
+
+`arr20` is the array at DGROUP `0x1669` (stride `0x14`), indexed by the
+same `si` that the save parser would call a record index; it is **not**
+the 58-byte save combat record and its identity is still open.
+
+`0x508:0x5c` and `0x508:0x52` are cross-overlay far calls. Resolving them
+needs the VROOMM module map (overlay calls target fixed segments that the
+manager swaps). Until then the two helpers are known only as "character
+damage bonus" (`0x5c`) and a second `(si, di)` term (`0x52`).
+
+Confirmed by the trace: the attack rate is stored in the character record
+as half-attacks at `+0x2a` (live cast 3/3/2/2 = 1.5/1.5/1/1), which is
+what the party loader now reads.
