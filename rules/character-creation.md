@@ -32,6 +32,38 @@ indexes it by the combat record's `char_index`.
 | `+0x37` | 5 | saving throws | |
 | `+0x3f` | 3 | high_level[3] | mirrors `level[]` for every character seen |
 
+## The class list (from the shipped Manual.pdf)
+
+A full-text sweep of every game file found exactly **eight** class names, and
+the manual's *Character Classes* chapter lists the same eight:
+
+| class | ability requirements | races allowed | elemental choice |
+| --- | --- | --- | --- |
+| Fighter | Str 9 | all | - |
+| Gladiator | Dex 12, Str 13, Con 15 | all | - |
+| Ranger | Str 13, Dex 13, Wis 14, Con 14 | elf, half-elf, halfling, human, thri-kreen | **yes** |
+| Cleric | Wis 9 | all | **yes** (earth, air, fire, water) |
+| Druid | Wis 12, Cha 15 | half-elf, halfling, human, mul, thri-kreen | **yes** |
+| Preserver | Int 9 | elf, half-elf, human | - |
+| Psionicist | Con 11, Int 12, Wis 15 | all | - |
+| Thief | Dex 9 | all | - |
+
+Clerics get major access to their element's sphere and minor access to the
+Sphere of the Cosmos. Rangers pick an elemental sphere at creation and can
+cast from it once they reach 8th level. Druids likewise pick an element and
+hold major access to the Sphere of the Cosmos plus their element.
+
+Party alignments must be **good or neutral** - the manual forbids evil.
+
+Multi-class is for demihumans and thri-kreen (all XP divided equally);
+dual-class is human-only and may be done twice, giving three classes.
+
+This is why the id space has entries beyond the eight names: the game's
+class table is 18 entries but the game only ever *names* eight, so ids that
+share a row also share a name. An id like 3 is a real class entry that
+displays as "Cleric" and is not created by the four elemental cleric
+choices (those are all id 1).
+
 ## Races
 
 | id | race |
