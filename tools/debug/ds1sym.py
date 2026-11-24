@@ -62,6 +62,11 @@ COMBAT_FIELDS = [
     ("thac0", "b", 31),
 ]
 
+CHARREC_FIELDS = [
+    ("xp", "I", 0), ("xp_high", "I", 4), ("base_hp", "h", 8),
+    ("high_hp", "h", 10), ("base_psp", "h", 12), ("id", "h", 14),
+]
+
 IT1R_FIELDS = [
     ("class_bits", "H", 0), ("damage_type", "H", 2), ("weight", "H", 4),
     ("breakage", "B", 6), ("material", "B", 8), ("placement", "B", 9),
@@ -160,6 +165,22 @@ def combat(read_block, state_dir, base, index):
     rec["name"] = name
     rec["index"] = index
     return rec
+
+
+def charrec(read_block, state_dir, base, index):
+    data = _read(read_block, state_dir, base + index * CHARREC_SIZE,
+                 CHARREC_SIZE)
+    rec = unpack(CHARREC_FIELDS, data)
+    rec["index"] = index
+    rec["raw"] = data
+    return rec
+
+
+def charrecs(read_block, state_dir, dgroup, count=16):
+    """Character records (xp/HP/psp), the array the award opcode writes."""
+    base = table_base(read_block, state_dir, dgroup, "charrecs")
+    return base, [charrec(read_block, state_dir, base, i)
+                  for i in range(count)]
 
 
 def it1r(read_block, state_dir, base, index):

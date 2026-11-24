@@ -103,6 +103,8 @@ def main():
 
     sub.add_parser("ds")
     sub.add_parser("pool")
+    p_cr = sub.add_parser("charrecs", help="character records (xp/HP/psp)")
+    p_cr.add_argument("--count", type=int, default=10)
     p_item = sub.add_parser("item")
     p_item.add_argument("index", type=int)
     p_item.add_argument("--chain", action="store_true")
@@ -135,6 +137,16 @@ def main():
         print(f"names   {db.names:#07x}")
         table = db.handles(force)
         print(f"handles {table:#07x}" if table else "handles (not found)")
+        return 0
+    if a.cmd == "charrecs":
+        base, recs = ds1sym.charrecs(mcpc.read_block, db.dir, db.dgroup,
+                                     a.count)
+        print(f"charrecs {base:#07x} (stride {ds1sym.CHARREC_SIZE})")
+        for r in recs:
+            if r["xp"] or r["base_hp"] or r["id"]:
+                print(f"  [{r['index']:2d}] xp={r['xp']:>8d} "
+                      f"high={r['xp_high']:>8d} hp={r['base_hp']:>4d} "
+                      f"psp={r['base_psp']:>3d} id={r['id']:>6d}")
         return 0
     if a.cmd == "item":
         rec = db.item(a.index)
