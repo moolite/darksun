@@ -159,8 +159,9 @@ Combat now:
 - applies effect rules through `ds_spell_effect_rule()` and keeps an
   active-effect list on each combatant, ticking one round at a time. AC
   effects change the effective AC (armour sets, barkskin/vestment add),
-  save bonuses lower the target number, and resistance bits halve the
-  matching damage type;
+  save bonuses lower the target number, resistance bits halve the matching
+  damage type, Stoneskin spends a charge to absorb a hit, and a Minor
+  Globe rejects spells up to its level;
 - blocks movement/attacks/casting while HELD, makes a FEARED actor flee,
   and hides INVISIBLE actors from the AI's target search.
 
@@ -174,16 +175,17 @@ word. `tests/test_combat.c` pins the known-list gate, the 5th-level
 preserver's single 3rd-level slot, Cure Light healing and its HEAL event,
 Detonate's 1d10, Vampiric Touch's 2d6 drain at 4th, Disintegrate's failed
 save, Project Force's 1d6+AC, fear's flight, invisibility's
-untargetability, charm's side switch/expiry, and the AC stacking of Armor +
-Barkskin + Magical Vestment plus Ironskin's physical immunity. The hold
-test also pins 2 rounds/level and the lost turn.
+untargetability, charm's side switch/expiry, the AC stacking of Armor +
+Barkskin + Magical Vestment, Ironskin's physical immunity, Stoneskin's
+charge consumption and Minor Globe's spell block. The hold test also pins
+2 rounds/level and the lost turn.
 
 ## Still open
 
 - Remaining handler-side spells: Cell Adjustment, Lend Health, Psionic
-  Blast and the stat-boost powers. Stoneskin's charges, Mirror Image's
-  duplicates, Minor Globe's spell-level block, Flesh Armor's random table
-  and Deflection's projectile immunity are not implemented.
+  Blast and the stat-boost powers. Mirror Image's duplicates, Flesh
+  Armor's random table, Deflection's projectile immunity and the
+  anti-magic protections beyond Minor Globe are not implemented.
 - Alignment-dependent effects: Protection from Evil's +2 is not applied
   because combatants carry no alignment. Spirit Armor's +3 is applied to
   all saves (it is "versus magical attacks" in the text).
