@@ -242,3 +242,17 @@ produce.
 
 Imported reference tables (level advancement, racial ability adjustments,
 spell progression) live in `wiki/rules/manual.md`.
+
+## Code layout: data separate from the engine
+
+All rule *data* lives in `engine/src/rules/ruleset_ds1.c` as tables in a
+`ds_ruleset` (`engine/include/engine/ruleset.h`): attacks, THAC0, saving
+throws, the ability tables, racial adjustments, class ids, experience
+tables, hit dice, spell progression and the Wisdom bonus.
+
+`engine/src/engine/rules.c` contains no numbers at all - it walks whatever
+tables the active ruleset supplies. The engine asks for rules through
+`ds_rules_*()` (in `engine/include/engine/rules.h`) and never sees the
+tables, so another game or a house-ruled variant is a new ruleset file plus
+`ds_rules_use()`. `ds_rules_use(NULL)` restores the DS1 set, and the test
+suite installs a variant to prove the indirection is real.
