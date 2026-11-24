@@ -42,6 +42,7 @@ typedef enum {
     COMBAT_EV_ROUND,  /* a new round was rolled */
     COMBAT_EV_MOVE,   /* actor stepped to (x,y) */
     COMBAT_EV_ATTACK, /* actor swings at target */
+    COMBAT_EV_RANGED, /* actor shoots at target */
     COMBAT_EV_CAST,   /* actor casts `spell`; target may be 0 for area */
     COMBAT_EV_HIT,    /* target took `amount` damage */
     COMBAT_EV_HEAL,   /* target recovered `amount` hit points */
@@ -99,6 +100,9 @@ typedef struct combatant {
     int initiative;
     /* Readied melee weapon from the item tables (0/0 = unarmed 1d6). */
     int weapon_dice, weapon_sides, weapon_bonus, weapon_hit;
+    /* Readied missile weapon; range is in 10-ft map tiles. */
+    int missile_dice, missile_sides, missile_bonus, missile_hit;
+    int missile_range;
     int saves[DS_SAVE_CATEGORIES]; /* saving throws by category */
     int spells[GPL_COMBAT_SPELLS]; /* spell/psionic ids the actor can cast */
     int nspells;

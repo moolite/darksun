@@ -1273,6 +1273,87 @@ int main(void)
         assert(cm->class_slots_used[0][2] == 1); /* cleric 2nd */
     }
 
+
+    /* ranged attack: the readied missile weapon fires at map-tile range,
+     * and the melee weapon is still used when adjacent */
+    {
+        gpl_world *w30 = gpl_world_create(a, 16, 32);
+        gpl_combat *c30;
+        gpl_party_member *archer;
+        ds1_items *items;
+        gpl_object *foe_obj;
+        int32_t p1[1], f1[1];
+        combatant *ca, *foe;
+        int j, ranged = 0, attacks = 0, hp0;
+        assert(w30);
+        items = (ds1_items *)engine_arena_alloc(a, sizeof(*items), 8);
+        assert(items);
+        memset(items, 0, sizeof(*items));
+        items->nhandles = 1;
+        items->handle[0].type = DS1_OBJ_ITEM;
+        items->handle[0].index = 0;
+        items->nitems = 2;
+        items->item[0].id = -1;
+        items->item[0].item_index = 0;
+        items->item[0].next = 1;
+        items->item[1].id = -2;
+        items->item[1].item_index = 1;
+        items->item[1].next = DS1_HANDLE_NONE;
+        items->nit1r = 2;
+        items->it1r[0].class_bits = 1; /* melee 1d8 */
+        items->it1r[0].dice = 1;
+        items->it1r[0].sides = 8;
+        items->it1r[1].class_bits = 2; /* missile 1d4, range 15 tiles */
+        items->it1r[1].dice = 1;
+        items->it1r[1].sides = 4;
+        items->it1r[1].range = 15;
+        archer = member(w30, -32630, 30, 10, 12, 14);
+        archer->level = 5;
+        archer->combat[DS1_COMBAT_WEAPONS] = 0;
+        assert(gpl_world_add_object(w30, -32630, 1, 1, 0));
+        foe_obj = gpl_world_add_object(w30, -2068, 10, 1, 0);
+        assert(foe_obj);
+        p1[0] = -32630;
+        f1[0] = -2068;
+        c30 = gpl_combat_create(a, w30);
+        assert(c30);
+        gpl_combat_set_items(c30, items);
+        assert(gpl_combat_begin(c30, p1, 1, f1, 1) == 1);
+        ca = actor_by_object(c30, -32630);
+        foe = actor_by_object(c30, -2068);
+        assert(ca && foe);
+        assert(ca->weapon_sides == 8);
+        assert(ca->missile_sides == 4 && ca->missile_range == 15);
+        foe->ac = 20; /* always hit */
+        foe->hp = foe->max_hp = 100;
+        set_current(c30, -32630);
+        ca->attacks_left = 1;
+        hp0 = foe->hp;
+        assert(gpl_combat_attack(c30, -2068) == 1);
+        assert(foe->hp < hp0 && hp0 - foe->hp <= 4);
+        for (j = 0; j < gpl_combat_event_count(c30); j++) {
+            const combat_event *e = gpl_combat_event_at(c30, j);
+            if (e && e->type == COMBAT_EV_RANGED)
+                ranged = 1;
+        }
+        assert(ranged);
+        /* out of range: 29 tiles against a 15-tile bow */
+        foe_obj->x = 30;
+        ca->attacks_left = 1;
+        assert(gpl_combat_attack(c30, -2068) == 0);
+        /* adjacent: the melee weapon is used */
+        foe_obj->x = 2;
+        ca->attacks_left = 1;
+        gpl_combat_events_clear(c30);
+        assert(gpl_combat_attack(c30, -2068) == 1);
+        for (j = 0; j < gpl_combat_event_count(c30); j++) {
+            const combat_event *e = gpl_combat_event_at(c30, j);
+            if (e && e->type == COMBAT_EV_ATTACK)
+                attacks = 1;
+        }
+        assert(attacks);
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);

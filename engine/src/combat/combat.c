@@ -99,6 +99,20 @@ static int is_adjacent(gpl_combat *c, const combatant *a, const combatant *b)
     return dx <= 1 && dy <= 1;
 }
 
+/* Chebyshev distance in map tiles (the item table's range unit). */
+static int combat_distance(gpl_combat *c, const combatant *a,
+                           const combatant *b)
+{
+    gpl_object *oa = gpl_world_find_object(c->world, a->object);
+    gpl_object *ob = gpl_world_find_object(c->world, b->object);
+    int dx, dy;
+    if (!oa || !ob)
+        return 9999;
+    dx = abs(oa->x - ob->x);
+    dy = abs(oa->y - ob->y);
+    return dx > dy ? dx : dy;
+}
+
 static int tile_occupied(gpl_combat *c, int x, int y, int32_t except)
 {
     int i;
@@ -377,6 +391,40 @@ static int roll_damage(gpl_combat *c, const combatant *a)
     return d > 0 ? d : 1;
 }
 
+static int roll_ranged_attack(gpl_combat *c, const combatant *a,
+                              combatant *b)
+{
+    int n, need;
+    if (immune_physical(b))
+        return 0;
+    n = roll(c, 20) + ds_rules_dex_missile(a->dex) + a->missile_hit;
+    need = ds_rules_thac0((ds_rules_group)a->group, a->level) - effective_ac(b);
+    if (n >= need && absorb_attack(c, b))
+        return 0;
+    return n >= need;
+}
+
+static int ranged_attack(gpl_combat *c, combatant *a, combatant *b)
+{
+    int hit, damage, count, k;
+    event_push(c, COMBAT_EV_RANGED, a->object, b->object, 0, 0, 0, 0);
+    hit = roll_ranged_attack(c, a, b);
+    if (!hit) {
+        logf(c, "%s's shot misses %s.", a->name, b->name);
+        event_push(c, COMBAT_EV_MISS, a->object, b->object, 0, 0, 0, 0);
+        return 1;
+    }
+    count = a->missile_dice > 0 ? a->missile_dice : 1;
+    damage = a->missile_bonus;
+    for (k = 0; k < count; k++)
+        damage += roll(c, a->missile_sides);
+    if (damage < 1)
+        damage = 1;
+    logf(c, "%s shoots %s for %d.", a->name, b->name, damage);
+    apply_damage(c, a, b, damage, 0);
+    return 1;
+}
+
 int gpl_combat_attack(gpl_combat *c, int32_t target)
 {
     combatant *a, *b;
@@ -388,8 +436,14 @@ int gpl_combat_attack(gpl_combat *c, int32_t target)
     if (!a->alive || held(a) || feared(a) || !b || !b->alive ||
         b->side == a->side || a->attacks_left <= 0)
         return 0;
-    if (!is_adjacent(c, a, b))
-        return 0;
+    if (!is_adjacent(c, a, b)) {
+        int dist = combat_distance(c, a, b);
+        if (a->missile_range <= 0 || dist > a->missile_range)
+            return 0;
+        a->attacks_left--;
+        a->attacked = a->attacks_left <= 0;
+        return ranged_attack(c, a, b);
+    }
     a->attacks_left--;
     a->attacked = a->attacks_left <= 0;
     event_push(c, COMBAT_EV_ATTACK, a->object, b->object, 0, 0, 0, 0);
@@ -1321,6 +1375,11 @@ static void ai_actor(gpl_combat *c)
         if (spell && gpl_combat_cast(c, spell, target->object))
             return;
     }
+    if (!is_adjacent(c, a, target) && a->missile_range > 0 &&
+        combat_distance(c, a, target) <= a->missile_range) {
+        if (gpl_combat_attack(c, target->object))
+            return;
+    }
     if (is_adjacent(c, a, target)) {
         /* spend every attack this turn, re-targeting if one falls */
         while (a->attacks_left > 0) {
@@ -1413,20 +1472,35 @@ static void init_weapon(gpl_combat *c, combatant *a,
         return;
     if (ds1_party_inventory(c->items, m->combat, chains) < 0)
         return;
-    for (i = 0; i < chains[DS1_CHAIN_WEAPONS].count; i++) {
-        const ds1_item *item =
-            &c->items->item[chains[DS1_CHAIN_WEAPONS].index[i]];
-        const ds1_item1r *st = ds1_items_stats(c->items, item);
-        int bonus;
-        if (!st || st->sides == 0 || !(st->class_bits & 1))
-            continue;
-        /* enchant is a byte; out-of-range values mean "not magical" */
-        bonus = st->bonus + (item->enchant <= 20 ? item->enchant : 0);
-        a->weapon_dice = st->dice > 0 ? st->dice : 1;
-        a->weapon_sides = st->sides;
-        a->weapon_bonus = bonus;
-        a->weapon_hit = bonus;
-        return;
+    {
+        int have_melee = 0, have_missile = 0;
+        for (i = 0; i < chains[DS1_CHAIN_WEAPONS].count; i++) {
+            const ds1_item *item =
+                &c->items->item[chains[DS1_CHAIN_WEAPONS].index[i]];
+            const ds1_item1r *st = ds1_items_stats(c->items, item);
+            int bonus;
+            if (!st || st->sides == 0)
+                continue;
+            /* enchant is a byte; out-of-range values mean "not magical" */
+            bonus = st->bonus + (item->enchant <= 20 ? item->enchant : 0);
+            if (!have_melee && (st->class_bits & 1)) {
+                a->weapon_dice = st->dice > 0 ? st->dice : 1;
+                a->weapon_sides = st->sides;
+                a->weapon_bonus = bonus;
+                a->weapon_hit = bonus;
+                have_melee = 1;
+            }
+            if (!have_missile && (st->class_bits & 2) && st->range > 0) {
+                a->missile_dice = st->dice > 0 ? st->dice : 1;
+                a->missile_sides = st->sides;
+                a->missile_bonus = bonus;
+                a->missile_hit = bonus;
+                a->missile_range = st->range;
+                have_missile = 1;
+            }
+            if (have_melee && have_missile)
+                break;
+        }
     }
 }
 

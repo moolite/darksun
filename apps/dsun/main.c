@@ -2341,6 +2341,8 @@ static uint32_t app_event_duration(int type)
         return 150;
     case COMBAT_EV_ATTACK:
         return 180;
+    case COMBAT_EV_RANGED:
+        return 250;
     case COMBAT_EV_CAST:
         return 500;
     case COMBAT_EV_HIT:
@@ -2395,6 +2397,16 @@ static void app_event_apply(gpl_combat *c, const combat_event *e, uint32_t now)
             region_view_play_action(
                 APP_VIEW, APP_WORLD, e->actor, GPL_ACTION_ATTACK,
                 region_view_facing_to(APP_WORLD, e->actor, e->target), now);
+        break;
+    case COMBAT_EV_RANGED:
+        snprintf(APP_EV_MESSAGE, sizeof(APP_EV_MESSAGE), "%s shoots %s.",
+                 combat_name(c, e->actor), combat_name(c, e->target));
+        if (APP_VIEW && APP_WORLD)
+            region_view_play_action(
+                APP_VIEW, APP_WORLD, e->actor, GPL_ACTION_MISSILE,
+                region_view_facing_to(APP_WORLD, e->actor, e->target), now);
+        fprintf(stderr, "dsun: fx ranged %ld -> %ld at %ums\n",
+                (long)e->actor, (long)e->target, now);
         break;
     case COMBAT_EV_CAST: {
         char spell[40];
