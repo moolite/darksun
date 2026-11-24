@@ -83,9 +83,18 @@ Planned (decided 2026-11-23), in order — see
   states).
 - **CRT shader last**, after all gameplay/UI work.
 
-Combat attacks are now rated per combatant as a fraction of attacks per
-round (3/2 for the demo leader, matching the sheet's "1.5x1D8+11"; 1/1
-default), with the remainder carried between rounds — the AI and the player
+Combat attacks are rated per combatant as a fraction of attacks per round,
+with the remainder carried between rounds. The **rate itself is computed
+from class and level**; it is not in the character record (the bytes at
+`+0x3f..+0x41` are `high_level[3]` — they duplicate the level triple in
+every live record, so an earlier note calling them half-attacks was
+wrong). The sheet prints the computed value with the DGROUP format
+`"%d%s*%dD%d%+d"` and the literal `".5"`. The live leader (class 10,
+level 3) shows 1.5, which a stock 2e fighter would not have at level 3 —
+this game's class progression differs and its table is still to be found.
+Record layout verified meanwhile: `+33..+35` `real_class[3]`,
+`+36..+38` `level[3]`, `+39` base AC, `+40` base move, `+55..+59` the five
+saving throws — the AI and the player
 spend every attack the turn grants. Damage is still 1d6 + strength and the
 per-weapon dice (IT1R +12/+13/+14) and missile rates (sling 2, bow 4) are
 not wired yet. Still open: combat formulas are placeholders; the arena bout uses Celgor as
