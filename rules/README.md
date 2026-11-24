@@ -234,3 +234,8 @@ the element actually changes.
 
 **Still open:** the class names behind ids 0-7 and 13-16 (cosmetic: the
 engine already keeps the id and the spell list).
+
+See `wiki/rules/character-creation.md` for the packed form of all of
+this: the record fields, race/gender/alignment ids, the class-id to table
+map and the cleric element bitmask, i.e. what a character creator has to
+produce.
