@@ -17,6 +17,67 @@ data: it is an engine-side, per-entity-type table built at runtime.
 | **field getter** | `0x826:0009`, file `0xd669` | `get_field(slot, field_id)` — everything below |
 | offset lookup | `0x1A0A:0234`, file `0x1f6d4` | `offset = word[0x4CB4 + type*0xC6 + field_id*2]` (`0xFFFF` = invalid) |
 
+## The runtime field table — dumped 2026-11-24 (corrects the numbering below)
+
+Captured from the mid-combat checkpoint (`save/7`, DS `0x4b7a`, table at
+`DGROUP+0x4CB4`, 378 non-empty words) and cross-checked against the live
+party records (`0x77bd4`, four 58-byte records):
+
+```
+slot 0 hp=54 psp=47 char_idx=0 id=-32000 worn=9999 weapons=515 pack=9999
+       ac(26)=9 move=12 status=1 allegiance=1 name="Gerakis"
+```
+
+Pool sizes at `DGROUP+0x53F5`: type 1 = **21** (item instances), 2 = **58**
+(combat objects), 3 = **25**, 4 = **71** (character records), 5 = **20**
+(IT1R), 0 and 6+ = 0. The table has eight rows (types 0–7); rows past 7 are
+other DGROUP data.
+
+**Type 2 — combat object (58 B), verified field by field:**
+
+| field | off | live value | | field | off | live value |
+|---:|---:|---|---|---:|---:|---|
+| `0x44` | +0x02 | psp 47 | | `0x4d` | +0x08 | worn handle 9999 |
+| `0x47` | +0x04 | char_index 0 | | `0x4e` | +0x0a | weapons handle 515 |
+| `0x48` | +0x06 | object id −32000 | | `0x4f` | +0x0c | pack handle 9999 |
+| `0x45` | +0x1a | ac 9 | | `0x50` | +0x0e | data |
+| `0x46` | +0x1b | move 12 | | `0x51` | +0x10 | data |
+| `0x49` | +0x1c | status 1 | | `0x53` | +0x18 | icon |
+| `0x4a` | +0x1d | allegiance 1 | | `0x58` | +0x12 | data |
+| `0x4b` | +0x1e | data | | `0x59` | +0x16 | data |
+| `0x4c` | +0x1f | thac0 | | `0x5f` | +0x38 | tail word |
+| `0x13` | +0x28 | **name** | | `0x05` | +0x20 | priority |
+| `0x17`–`0x1c` | +0x22–+0x27 | stats[6] | | `0x10` | +0x21 | flags |
+
+**Type 1 — item instance (21 B):** `0x52`→+2 qty, `0x53`→+0xC icon,
+`0x55`→+0x11 slot, `0x56`→+0x0E charges, `0x4F`→+8 contents, `0x04`→+0x0A
+IT1R index, `0x02`→+0x12 NAME index, `0x07`→+6 value, `0x0F`→+0x14
+enchant, `0x01`→+4 next, `0x00`→+0x0F.
+
+**Type 4 — character record (71 B):** `0x11`→+0x12, `0x14`→+0x18,
+`0x2A`→+4, `0x2B`→+8, `0x53`→+0x18, `0x58`→+0x14, `0x5A`→+0x3E, plus a
+long ascending run (`0x14`–`0x42` → +0x18–+0x3B) that reads like the
+stat/level block.
+
+**Consequences — the older numbering in this page is wrong:**
+
+- Field `0x48` is the **object id** (`+0x06`), which is exactly what the
+  entity scan (`0x1fdc2`) matches against. Our engine treats `0x48` as the
+  engagement target in `gpl_object.target`; that was an inference from the
+  *wrong* map and needs reworking.
+- Field `0x49` is **status** (`+0x1C`), not psp; psp is `0x44`.
+- Field `0x47` is **char_index** (`+0x04`), which explains the corpus'
+  two-step form: `obj[X].47:15` = index the character-record array by
+  `char_index` and read field `0x15` (`+0x19`), `.47:2b` = `+0x08`
+  (base HP), `.47:2a` = `+0x04` (high xp), `.47:11` = `+0x12`.
+- Field `0x13` **does** have a type-2 row: `+0x28`, the inline name. The
+  earlier "no row, separate handler" note came from the wrong table.
+
+The engine's `fieldmap` still carries the old numbering (`0x46`→+8,
+`0x49`→+2, `0x4a`→+0xC, `0x4c`→+0x11, `0x4d`→+0x0E, `0x5f`→+0x20) and the
+`--scriptfight` scene was built around it; both need to be reworked before
+the numeric field semantics can be considered right.
+
 ## `get_field(slot, field_id)` (file `0xd669`)
 
 ```
