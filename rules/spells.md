@@ -177,10 +177,22 @@ always fails, so even a 20 score can fail occasionally. A failed attempt
 uses the character's action and spends half the initial cost (rounded up).
 Actors with `max_psp == 0` skip the roll because their sheet is unknown.
 
-Enhanced Strength is the first variable-cost power implemented: it sets
-Strength to 24, charges twice the number of added points to activate and
-one PSP per added point per round, and restores the base score when the
-effect ends or the upkeep cannot be paid.
+Variable costs follow the revised Dark Sun psionics tables:
+
+- **Domination** and **Mass Domination** pay by the subject's level/HD:
+  6/3, 12/6, 22/11, 32/16 or 50/25 (initial/upkeep) for 1-5, 6-10, 11-15,
+  16-20 and 21+. Mass Domination pays one such cost per subject, up to five,
+  and each charmed victim keeps its own upkeep.
+- **Superior Invisibility** costs 6 PSP per creature hidden from and 5/round.
+- **Enhanced Strength** sets Strength to 24, charges twice the added points
+  to activate and one PSP per added point per round.
+
+The engine data does not carry this table. The 32-byte power records have no
+cost field and no flat cost array matches the manual; the overlay 5 cast
+executor's PSP helper (`ovr5:0x20a1`, stub 18) receives the cost as an
+argument and subtracts it from the combat record's `+2`, so the callers
+compute the amount. The revised Dark Sun tables above are the source for
+the variable cases.
 
 ## Engine layout
 
@@ -256,9 +268,8 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
 - Area geometry: the `aoe_id` shape table is not decoded; area spells
   currently hit every living opponent. Lightning is a line in the text but
   a point/area record in the data.
-- Variable-cost powers other than Enhanced Strength (Domination, Mass
-  Domination, Superior Invisibility) are refused until a handler picks the
-  amount.
+- The engine's exact variable-cost formula was not recovered statically;
+  the revised Dark Sun tables are used instead.
 - Power-score feedback in the UI (the check happens, but the character
   sheet does not display the score yet).
 - Multi-class casters use the highest casting-class level for every spell;
