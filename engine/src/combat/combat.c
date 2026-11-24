@@ -958,6 +958,12 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
         target->effects[target->neffects].str_set = s->handler_str_to;
     if (s->handler == DS_SPELL_HANDLER_DEFLECT)
         target->effects[target->neffects].deflect_missiles = 1;
+    if (s->handler == DS_SPELL_HANDLER_FLESH_ARMOR) {
+        int r = roll(c, 20);
+        target->effects[target->neffects].ac_set =
+            r <= 1 ? 9 : r == 2 ? 8 : r <= 4 ? 7 : r <= 6 ? 6 :
+            r <= 8 ? 5 : r <= 10 ? 4 : 3;
+    }
     target->neffects++;
     if (flags & DS_EFFECT_HELD)
         logf(c, "%s is held!", target->name);

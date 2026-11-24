@@ -59,12 +59,13 @@ typedef enum {
 #define DS_EFFECT_RESIST_COLD 0x0020
 #define DS_EFFECT_MIRROR 0x0040     /* charges are mirror images */
 #define DS_EFFECT_STRENGTH 0x0080   /* handler sets the Strength score */
+#define DS_EFFECT_FLESH_ARMOR 0x0100 /* handler sets the AC */
 
 /* Behaviours the engine acts on. Effects outside this mask are still
  * usable when their rule carries AC/save/damage modifiers. */
 #define DS_EFFECT_IMPLEMENTED_FLAGS \
     (DS_EFFECT_HELD | DS_EFFECT_FEAR | DS_EFFECT_INVISIBLE | DS_EFFECT_CHARM | \
-     DS_EFFECT_MIRROR | DS_EFFECT_STRENGTH)
+     DS_EFFECT_MIRROR | DS_EFFECT_STRENGTH | DS_EFFECT_FLESH_ARMOR)
 
 typedef struct ds_effect_rule {
     int effect;      /* record's effect byte */
@@ -99,7 +100,8 @@ typedef enum {
     DS_SPELL_HANDLER_SAVE_OR_DIE,/* failed save kills the target */
     DS_SPELL_HANDLER_ENHANCE_STR,/* set Strength, variable PSP cost */
     DS_SPELL_HANDLER_LEND_HEALTH,/* transfer the caster's HP to an ally */
-    DS_SPELL_HANDLER_DEFLECT     /* small projectiles miss */
+    DS_SPELL_HANDLER_DEFLECT,    /* small projectiles miss */
+    DS_SPELL_HANDLER_FLESH_ARMOR /* AC from the power-check roll */
 } ds_spell_handler_kind;
 
 /* How a "Varies" cost is computed. The printed tables come from the

@@ -1391,6 +1391,45 @@ int main(void)
         assert(cp->hp == hp);
     }
 
+
+    /* Flesh Armor: the power-check roll chooses the AC (seed 21 -> AC 9,
+     * seed 8 -> AC 3, after the ten duration dice) */
+    {
+        gpl_world *w32 = gpl_world_create(a, 16, 16);
+        gpl_combat *c32;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        assert(w32);
+        psi = member(w32, -32650, 30, 14, 12, 14);
+        psi->level = 5;
+        psi->psp = psi->max_psp = 20;
+        psi->stats[2] = 20; /* Con -3 -> power score 17 */
+        psi->spells[0] = 155; /* FLESH ARMOR */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w32, -32650, 3, 3, 0));
+        assert(gpl_world_add_object(w32, -2070, 8, 3, 0));
+        p1[0] = -32650;
+        f1[0] = -2070;
+        c32 = gpl_combat_create(a, w32);
+        assert(c32);
+        assert(gpl_combat_begin(c32, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c32, -32650);
+        foe = actor_by_object(c32, -2070);
+        assert(cp && foe);
+        set_current(c32, -32650);
+        c32->rng = 21; /* d100 73, then d20 1 */
+        assert(gpl_combat_cast(c32, 155, -32650) == 1);
+        assert(cp->psp == 12);
+        assert(cp->effects[0].ac_set == 9);
+        assert(gpl_combat_effective_ac(c32, -32650) == 9);
+        c32->rng = 8; /* d100 71, then d20 11 */
+        assert(gpl_combat_cast(c32, 155, -32650) == 1);
+        assert(cp->psp == 4);
+        assert(cp->effects[1].ac_set == 3);
+        assert(gpl_combat_effective_ac(c32, -32650) == 3);
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);

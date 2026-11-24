@@ -371,6 +371,8 @@ static const ds_effect_rule ds1_effect_rules[] = {
     {25, DS_EFFECT_MIRROR, 0, 0, 0, 0, 0, 0, 0, 1, 4, 0, 0},
     /* Enhanced Strength is a handler that sets the Strength score. */
     {63, DS_EFFECT_STRENGTH},
+    /* Flesh Armor is a handler that sets the AC. */
+    {59, DS_EFFECT_FLESH_ARMOR},
 
     {36, DS_EFFECT_RESIST_COLD, 0, 0, 0, 0, 0, 4, 0},
     {40, DS_EFFECT_RESIST_FIRE, 0, 0, 0, 0, 0, 2, 0},
@@ -396,6 +398,7 @@ static const ds_spell_handler ds1_spell_handlers[] = {
     {154, DS_SPELL_HANDLER_ENHANCE_STR, {0, 0, 0}, 0, 0, 24, 2, 1},
     {157, DS_SPELL_HANDLER_LEND_HEALTH, {0, 0, 0}, 0, 0}, /* Lend Health */
     {130, DS_SPELL_HANDLER_DEFLECT, {0, 0, 0}, 0, 0}, /* Deflection */
+    {155, DS_SPELL_HANDLER_FLESH_ARMOR, {0, 0, 0}, 0, 0}, /* Flesh Armor */
 };
 
 /* PSP costs from the Manual's power descriptions (book pp. 80-86). -1 is
