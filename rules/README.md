@@ -135,6 +135,30 @@ with a mixed party.
 only the rogue/bard row (and paladin's 2250) is affected by the truncation.
 One rogue at 1200-1249 XP would settle it.
 
+## Character record layout (verified against a custom party)
+
+`save/10.sav` holds a hand-built party whose composition is known, which
+pins the fields:
+
+| offset | field | check |
+| --- | --- | --- |
+| `+0x00` | XP of the first class | Morbad 2120 (thief: 2nd level), Railune 4244 (fighter: 3rd) |
+| `+0x04` | XP of the second class | Morbad 3000 (fighter: 2nd), Roxpar 3000 (fighter: 2nd) |
+| `+0x18` | race | 1 human, 2 dwarf, 3 elf - matches all four |
+| `+0x19` | gender | 1 male, 2 female - matches all four |
+| `+0x24`,`+0x25`,`+0x26` | level per class | Railune 3/0/0; Morbad 2/2/0; Roxpar 2/2/0; **Killer 2/2/3** |
+
+Killer (Psionic/Preserver/Thief) is the first hard evidence of the
+three-class limit: three level slots, and the third class is a level above
+the other two. A single-class character leaves the trailing slots at zero
+and repeats its XP in both XP slots.
+
+The pairs check out against the stored tables: fighter 4244 -> 3rd
+(4000), fighter 3000 -> 2nd (2000), preserver 3000 -> 2nd (2500),
+thief 2120 -> 2nd (1250, and also 1200 truncated - this pair does not
+discriminate). A thief anywhere in 1200-1249 XP would still settle the
+truncation.
+
 ## Not yet wired
 
 - weapon dice and rate of fire (IT1R `+11..+14`): damage is 1d6 + STR
