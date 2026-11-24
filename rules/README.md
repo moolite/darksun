@@ -106,6 +106,35 @@ is 12). Small, but real: a rogue reaches 2nd level 50 XP early.
 The paladin and ranger rows are in the same block but do not align to whole
 20-entry rows; they are not transcribed yet.
 
+## Experience and level in the live character records
+
+Save states give the party's live records directly (71-byte stride; the pool
+is found by a signature of four consecutive records whose `+0x2a` rate byte
+reads 3/3/2/2 - the rate confirmed above). Fields:
+
+| offset | meaning | evidence |
+| --- | --- | --- |
+| `+0x00` | experience (u32), duplicated at `+0x04` | the only field that changes between states |
+| `+0x24` | level | 3/2/1/2 across the party |
+
+The states span one arena battle, so the same four characters read:
+
+| character | before | after | level |
+| --- | --- | --- | --- |
+| 0 | 4244 | 5428 | 3 |
+| 1 | 2580 | 2972 | 2 |
+| 2 | 1244 | 2428 | 1 |
+| 3 | 2580 | 2972 | 2 |
+
+Those pairs match the stored tables: 5428 sits between the warrior's 4000
+(3rd) and 8000 (4th), and 2428 is below the wizard's 2500 (2nd) but above
+the warrior's 2000 - so character 2 is not a warrior, which is consistent
+with a mixed party.
+
+**The 1250-vs-1200 question is still open**: this party has no rogue, and
+only the rogue/bard row (and paladin's 2250) is affected by the truncation.
+One rogue at 1200-1249 XP would settle it.
+
 ## Not yet wired
 
 - weapon dice and rate of fire (IT1R `+11..+14`): damage is 1d6 + STR
