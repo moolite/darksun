@@ -335,3 +335,54 @@ int ds_rules_con_poison(int con)
         con = 25;
     return adj[con];
 }
+
+/* Experience thresholds as the GAME stores them (DSUN.EXE file 0x3e5a4 ..
+ * 0x3e6dc). These are the AD&D 2e class tables divided by 100 and stored as
+ * 16-bit words, one per level starting at level 1 = 0. The division truncates,
+ * so a printed 1250 becomes 1200 in play. Rows confirmed against the image:
+ * priest 0x3e5a4, druid 0x3e5cc, warrior 0x3e5f4 and 0x3e61c (two identical
+ * rows - fighter and gladiator), wizard 0x3e644, rogue/bard 0x3e6bc. */
+static const int xp_warrior[21] = {
+    0, 2000, 4000, 8000, 16000, 32000, 64000, 125000, 250000, 500000,
+    750000, 1000000, 1250000, 1500000, 1750000, 2000000, 2250000,
+    2500000, 2750000, 3000000,
+};
+static const int xp_priest[21] = {
+    0, 1500, 3000, 6000, 13000, 27500, 55000, 110000, 225000, 450000,
+    675000, 900000, 1125000, 1350000, 1575000, 1800000, 2025000,
+    2250000, 2475000, 2700000,
+};
+static const int xp_rogue[21] = {
+    0, 1200, 2500, 5000, 10000, 20000, 40000, 70000, 110000, 160000,
+    220000, 440000, 660000, 880000, 1100000, 1320000, 1540000,
+    1760000, 1980000, 2200000,
+};
+static const int xp_wizard[21] = {
+    0, 2500, 5000, 10000, 20000, 40000, 60000, 90000, 135000,
+    250000, 375000, 750000, 1125000, 1500000, 1875000, 2250000,
+    2625000, 3000000, 3375000, 3750000,
+};
+
+int ds_rules_xp_threshold(ds_rules_group group, int level)
+{
+    const int *t;
+    if (level < 1)
+        return 0;
+    if (level > 20)
+        level = 20;
+    switch (group) {
+    case DS_RULES_PRIEST: t = xp_priest; break;
+    case DS_RULES_ROGUE:  t = xp_rogue;  break;
+    case DS_RULES_WIZARD: t = xp_wizard; break;
+    default:              t = xp_warrior; break;
+    }
+    return t[level];
+}
+
+int ds_rules_level_for_xp(ds_rules_group group, int xp)
+{
+    int lv = 1;
+    while (lv < 20 && xp >= ds_rules_xp_threshold(group, lv + 1))
+        lv++;
+    return lv;
+}
