@@ -97,7 +97,8 @@ typedef enum {
     DS_SPELL_HANDLER_DAMAGE,     /* damage the target */
     DS_SPELL_HANDLER_DRAIN,      /* damage the target, heal the caster */
     DS_SPELL_HANDLER_SAVE_OR_DIE,/* failed save kills the target */
-    DS_SPELL_HANDLER_ENHANCE_STR /* set Strength, variable PSP cost */
+    DS_SPELL_HANDLER_ENHANCE_STR,/* set Strength, variable PSP cost */
+    DS_SPELL_HANDLER_LEND_HEALTH /* transfer the caster's HP to an ally */
 } ds_spell_handler_kind;
 
 /* How a "Varies" cost is computed. The printed tables come from the

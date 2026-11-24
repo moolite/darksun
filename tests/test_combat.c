@@ -1175,6 +1175,61 @@ int main(void)
         assert(cp->psp == 43);
     }
 
+
+    /* Lend Health transfers HP to an ally, leaving the caster at least one */
+    {
+        gpl_world *w28 = gpl_world_create(a, 16, 16);
+        gpl_combat *c28;
+        gpl_party_member *caster, *ally;
+        int32_t p2[2], f1[1];
+        combatant *cc, *ca, *foe;
+        int j, healed = 0;
+        assert(w28);
+        caster = member(w28, -32610, 20, 14, 12, 14);
+        caster->level = 5;
+        caster->max_hp = 30;
+        caster->psp = caster->max_psp = 20;
+        caster->stats[2] = 20;
+        caster->spells[0] = 157; /* LEND HEALTH */
+        caster->nspells = 1;
+        ally = member(w28, -32611, 5, 14, 12, 14);
+        ally->max_hp = 20;
+        assert(gpl_world_add_object(w28, -32610, 3, 3, 0));
+        assert(gpl_world_add_object(w28, -32611, 3, 4, 0));
+        assert(gpl_world_add_object(w28, -2066, 8, 3, 0));
+        p2[0] = -32610;
+        p2[1] = -32611;
+        f1[0] = -2066;
+        c28 = gpl_combat_create(a, w28);
+        assert(c28);
+        assert(gpl_combat_begin(c28, p2, 2, f1, 1) == 1);
+        cc = actor_by_object(c28, -32610);
+        ca = actor_by_object(c28, -32611);
+        foe = actor_by_object(c28, -2066);
+        assert(cc && ca && foe);
+        assert(cc->hp == 20 && cc->max_hp == 30);
+        assert(ca->hp == 5 && ca->max_hp == 20);
+        set_current(c28, -32610);
+        c28->rng = 1; /* power check 47 <= 95 */
+        assert(gpl_combat_cast(c28, 157, -32611) == 1);
+        assert(cc->hp == 5);   /* 15 transferred: 20 -> 5 */
+        assert(ca->hp == 20);
+        assert(cc->psp == 16); /* cost 4 */
+        for (j = 0; j < gpl_combat_event_count(c28); j++) {
+            const combat_event *e = gpl_combat_event_at(c28, j);
+            if (e && e->type == COMBAT_EV_HEAL && e->target == -32611) {
+                healed = 1;
+                assert(e->amount == 15);
+            }
+        }
+        assert(healed);
+        /* at 1 HP the caster cannot lend */
+        cc->hp = 1;
+        ca->hp = 5;
+        assert(gpl_combat_cast(c28, 157, -32611) == 0);
+        assert(cc->psp == 16);
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);

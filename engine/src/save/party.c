@@ -95,6 +95,7 @@ int ds1_char_record_parse(const uint8_t *rec, size_t len, ds1_party_record *out)
 
     out->xp = rd_u32(rec + DS1_CHAR_XP);
     out->high_xp = rd_u32(rec + DS1_CHAR_HIGH_XP);
+    out->base_hp = (int)rd_u16(rec + DS1_CHAR_BASE_HP);
     out->base_psp = (int)rd_u16(rec + DS1_CHAR_BASE_PSP);
     out->race = rec[DS1_CHAR_RACE];
     out->gender = rec[DS1_CHAR_GENDER];
@@ -132,6 +133,7 @@ static int apply_char_record(gpl_party_member *m, const uint8_t *rec)
         return 0;
     m->xp = (long)r.xp;
     m->xp_high = r.high_xp;
+    m->max_hp = r.base_hp;
     m->max_psp = r.base_psp;
     m->race = r.race;
     m->gender = r.gender;
@@ -323,6 +325,7 @@ int ds1_party_fixture(gpl_world *w)
         if (i == 0)
             m->specialized = 1; /* the leader's "1.5*1D8+11" */
         m->ac = members[i].ac;
+        m->max_hp = members[i].hp;
         m->psp = m->max_psp = members[i].psp;
         memcpy(m->stats, members[i].stats, sizeof(m->stats));
         /* the fixture is the live save's party: its icons are base-figure

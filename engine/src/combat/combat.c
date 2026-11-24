@@ -754,6 +754,25 @@ static combatant *heal_target(gpl_combat *c, const combatant *a,
     return best;
 }
 
+/* Lend Health: the wanted ally, otherwise the most wounded other ally. */
+static combatant *lend_target(gpl_combat *c, const combatant *a,
+                              int32_t wanted)
+{
+    combatant *t = actor_of(c, wanted);
+    combatant *best = NULL;
+    int i;
+    if (t && t != a && t->alive && t->side == a->side && t->hp < t->max_hp)
+        return t;
+    for (i = 0; i < c->nactors; i++) {
+        combatant *b = &c->actors[i];
+        if (!b->alive || b->side != a->side || b == a || b->hp >= b->max_hp)
+            continue;
+        if (!best || b->hp * best->max_hp < best->hp * b->max_hp)
+            best = b;
+    }
+    return best;
+}
+
 static int roll_dice(gpl_combat *c, const ds_dice *d)
 {
     int total = d->bonus, i;
@@ -956,6 +975,51 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         }
         logf(c, "%s heals %d.", t->name, heal);
         event_push(c, COMBAT_EV_HEAL, a->object, t->object, heal, spell_id, 0,
+                   0);
+        slot_use(a, &s);
+        return 1;
+    }
+
+    /* Lend Health: move hit points from the caster to an ally, leaving the
+     * caster at least one. */
+    if (s.handler == DS_SPELL_HANDLER_LEND_HEALTH) {
+        combatant *t = lend_target(c, a, target);
+        int need, xfer, pay;
+        gpl_party_member *m;
+        if (!t || a->hp <= 1)
+            return 0;
+        need = t->max_hp - t->hp;
+        xfer = a->hp - 1;
+        if (xfer > need)
+            xfer = need;
+        if (xfer <= 0)
+            return 0;
+        cost = s.psp_cost;
+        upkeep = s.psp_maintenance;
+        pay = pay_psionic(c, a, &s, cost);
+        if (pay == 2)
+            return 1;
+        if (pay == 0)
+            return 0;
+        a->attacks_left = 0;
+        a->attacked = 1;
+        logf(c, "%s casts %s!", a->name, s.name);
+        event_push(c, COMBAT_EV_CAST, a->object, t->object, 0, spell_id, 0,
+                   0);
+        a->hp -= xfer;
+        t->hp += xfer;
+        if (a->side == 0) {
+            m = party_of(c->world, a->object);
+            if (m)
+                m->hp = a->hp;
+        }
+        if (t->side == 0) {
+            m = party_of(c->world, t->object);
+            if (m)
+                m->hp = t->hp;
+        }
+        logf(c, "%s lends %d hit points to %s.", a->name, xfer, t->name);
+        event_push(c, COMBAT_EV_HEAL, a->object, t->object, xfer, spell_id, 0,
                    0);
         slot_use(a, &s);
         return 1;
@@ -1346,7 +1410,10 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         memset(a, 0, sizeof(*a));
         a->object = party[i];
         a->side = 0;
-        a->hp = a->max_hp = m->hp;
+        a->hp = m->hp;
+        a->max_hp = m->max_hp > 0 ? m->max_hp : m->hp;
+        if (a->max_hp < a->hp)
+            a->max_hp = a->hp;
         a->ac = m->ac ? m->ac : 10;
         {
             int k;

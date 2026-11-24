@@ -91,6 +91,7 @@ typedef struct gpl_party_member {
     uint8_t type;
     uint8_t flags;
     int hp;
+    int max_hp;     /* base HP; 0 = unknown (fall back to hp) */
     int ac;
     uint8_t stats[6]; /* str, dex, con, int, wis, cha */
     uint8_t main;     /* the character shown and driven outside combat */

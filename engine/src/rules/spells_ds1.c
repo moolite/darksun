@@ -394,6 +394,7 @@ static const ds_spell_handler ds1_spell_handlers[] = {
     /* Enhanced Strength: set to 24, twice the added points to start and one
      * PSP per added point per round. */
     {154, DS_SPELL_HANDLER_ENHANCE_STR, {0, 0, 0}, 0, 0, 24, 2, 1},
+    {157, DS_SPELL_HANDLER_LEND_HEALTH, {0, 0, 0}, 0, 0}, /* Lend Health */
 };
 
 /* PSP costs from the Manual's power descriptions (book pp. 80-86). -1 is
