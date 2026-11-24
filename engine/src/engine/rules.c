@@ -247,9 +247,10 @@ int ds_rules_str_damage(int str, int exceptional)
 
 int ds_rules_dex_ac(int dex)
 {
+    /* PHB Table 2 (Dexterity), defensive column */
     static const int ac[26] = {
         0, 5, 5, 4, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-        -1, -2, -3, -4, -4, -4, -5, -5, -6, -6, -6,
+        -1, -2, -3, -4, -4, -4, -5, -5, -5, -6, -6,
     };
     if (dex < 1)
         dex = 1;
@@ -262,9 +263,11 @@ int ds_rules_dex_missile(int dex)
 {
     /* Missile Attack Adjustment (PHB Dexterity table); the starter set's
      * printed table confirms the low end: Dex 3 = -3, Dex 4 = -2. */
+    /* PHB Table 2 (Dexterity), missile attack column: Dex 1 is -6 and the
+     * 23 row stays at +4 (only 24-25 reach +5) */
     static const int adj[26] = {
-        0, -5, -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5,
+        0, -6, -4, -3, -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 1, 2, 2, 3, 3, 4, 4, 4, 5, 5,
     };
     if (dex < 1)
         dex = 1;

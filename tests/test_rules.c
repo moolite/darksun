@@ -64,8 +64,12 @@ int main(void)
     assert(ds_rules_dex_ac(15) == -1);
     assert(ds_rules_dex_ac(18) == -4);
     assert(ds_rules_dex_missile(18) == 2);
-    assert(ds_rules_dex_missile(3) == -3); /* starter set table */
+    assert(ds_rules_dex_missile(3) == -3); /* PHB Table 2 */
     assert(ds_rules_dex_missile(4) == -2);
+    assert(ds_rules_dex_missile(1) == -6); /* printed low row */
+    assert(ds_rules_dex_missile(23) == 4 && ds_rules_dex_missile(24) == 5);
+    assert(ds_rules_dex_ac(1) == 5 && ds_rules_dex_ac(23) == -5);
+    assert(ds_rules_dex_ac(24) == -6);
     assert(ds_rules_con_hp(16, DS_RULES_WARRIOR) == 2);
     assert(ds_rules_con_hp(16, DS_RULES_ROGUE) == 2);
     assert(ds_rules_con_hp(3, DS_RULES_WARRIOR) == -2);
