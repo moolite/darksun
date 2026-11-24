@@ -132,6 +132,14 @@ parses its operands, runs the value-producing handlers, propagates the
 accumulator, and yields 0 for engine-side ops (which still reach the effects
 callback). Nesting is limited to 2 levels as in the original VM.
 
+The *disassembler* used to print `retval(52)` and stop after the inner
+opcode byte, which desynchronised every following instruction (`gpldis`
+reported `??` and bogus operands). It now walks the inner instruction's
+operands through the same decoder (with a small recursion guard), so
+operand-carrying retvals decode: chunk 3's `retval(52)` is `rand(2)` and
+chunk 3 now disassembles end to end with no unknown bytes. `gplast` already
+modelled nested retvals; only the display path was short.
+
 ## GPL AST tooling (`gplast`)
 
 Compiled scripts can be lifted to an editable AST and lowered back without a
