@@ -187,13 +187,15 @@ registration statements arm real triggers (see
   power table, decodes the packed damage/save/duration words, rolls the
   target's real 2e saving throw and keeps an active-effect list. Casting
   is gated on the SPST/PSST known lists, uses the casting class's level and
-  per-day slots, and reads the handler dice for the Cure family and
-  Detonate. Hold, fear and invisibility are implemented; the intro
-  defiler's fireball/lightning/magic missile and any other damage-word
-  spell resolve through the same path. Still open: the other handler-side
-  spells (Vampiric Touch, Life Draining, Lend Health, Disintegrate, Psionic
-  Blast, stat powers), charm and the AC/resist modifiers, the `aoe_id`
-  shape table (area spells hit every opponent today), and PSP costs.
+  per-day slots, and reads the handler rules for the Cure family,
+  Detonate, Vampiric Touch, Life Draining, Disintegrate and Project Force.
+  Hold, fear, invisibility and charm are implemented, and the effect table
+  now carries AC/save/damage modifiers (Armor, Shield, Spirit Armor,
+  Barkskin, Magical Vestment, Ironskin, Resist Fire/Cold, Protection from
+  Lightning, Inertial Barrier). Still open: Cell Adjustment, Lend Health,
+  Psionic Blast, the stat powers, Stoneskin/Mirror Image/Minor Globe/Flesh
+  Armor, the `aoe_id` shape table (area spells hit every opponent today),
+  and PSP costs.
 - **Combat presentation**: `gpl_combat` records `combat_event`s and the app
   plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
   no longer resolves between two frames. Hits hold one `BMP 5014`

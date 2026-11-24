@@ -111,9 +111,14 @@ The engine keeps the same split: the data carries the effect byte and the
 duration; `engine/src/rules/spells_ds1.c` labels the effects whose meaning
 follows from the spell text, and the engine implements only what it can
 state exactly. Today that is **hold** (loses its turn), **fear** (flees
-instead of acting) and **invisibility** (the AI cannot find the target).
-Charm and the AC/resistance modifiers are recorded as flags but not acted
-on, so those spells are not offered as castable yet.
+instead of acting), **invisibility** (the AI cannot find the target) and
+**charm** (the target fights for the caster until expiry). The same rule
+table carries the numeric AC/save/damage modifiers: Armor (AC 6), Shield
+(AC 4), Spirit Armor (AC 4, +3 saves), Barkskin (+1 AC per 4 levels, +1
+saves), Magical Vestment (AC 5 +1 per 3 levels past 5), Ironskin (physical
+immunity), Resist Fire/Cold and Protection from Lightning (half damage of
+that type), and Inertial Barrier (half poison/gas, cold, piercing and
+acid). Effects without a rule stay uncastable.
 
 ## Engine layout
 
@@ -145,12 +150,17 @@ Combat now:
   `ds_spell_is_area()` (point/wall/cone records with a nonzero area);
 - rolls the target's saving throw from the 2e class/level tables
   (`combatant.saves`), applying `save_mod`;
-- reads the **handler-side dice** for the spells whose damage word is
-  empty: Cure Light (1d8), Cure Serious (2d8+1), Cure Critical (3d8+3) and
-  Detonate (1d10). Healing picks the wounded ally (or self) and the AI
-  heals below half HP;
-- applies effect bytes through `ds_spell_effect_flags()` and keeps an
-  active-effect list on each combatant, ticking one round at a time;
+- reads the **handler-side dice/behaviour** for the spells whose damage
+  word is empty: Cure Light (1d8), Cure Serious (2d8+1), Cure Critical
+  (3d8+3), Detonate (1d10), Vampiric Touch (1d6 per two levels, drained to
+  the caster), Life Draining (1d6 drain) and Disintegrate (failed death
+  save kills). Project Force adds the target's effective AC to its 1d6.
+  Healing picks the wounded ally (or self) and the AI heals below half HP;
+- applies effect rules through `ds_spell_effect_rule()` and keeps an
+  active-effect list on each combatant, ticking one round at a time. AC
+  effects change the effective AC (armour sets, barkskin/vestment add),
+  save bonuses lower the target number, and resistance bits halve the
+  matching damage type;
 - blocks movement/attacks/casting while HELD, makes a FEARED actor flee,
   and hides INVISIBLE actors from the AI's target search.
 
@@ -162,16 +172,21 @@ FIREBALL 9d6 at 9th, MAGIC MISSILE 5d4+1 at 9th, BURNING HANDS 1d3+6 at
 handler dice for the Cure family and Detonate, and DETONATE's empty damage
 word. `tests/test_combat.c` pins the known-list gate, the 5th-level
 preserver's single 3rd-level slot, Cure Light healing and its HEAL event,
-Detonate's 1d10, fear's flight and invisibility's untargetability. The hold
+Detonate's 1d10, Vampiric Touch's 2d6 drain at 4th, Disintegrate's failed
+save, Project Force's 1d6+AC, fear's flight, invisibility's
+untargetability, charm's side switch/expiry, and the AC stacking of Armor +
+Barkskin + Magical Vestment plus Ironskin's physical immunity. The hold
 test also pins 2 rounds/level and the lost turn.
 
 ## Still open
 
-- Remaining handler-side spells: Cell Adjustment, Vampiric Touch, Life
-  Draining, Lend Health, Project Force's AC bonus, Disintegrate's save-or-
-  die, Psionic Blast and the stat-boost powers.
-- The remaining effect behaviours: charm (side switch) and the AC/resist
-  modifiers (fire, cold, lightning, protection from evil).
+- Remaining handler-side spells: Cell Adjustment, Lend Health, Psionic
+  Blast and the stat-boost powers. Stoneskin's charges, Mirror Image's
+  duplicates, Minor Globe's spell-level block, Flesh Armor's random table
+  and Deflection's projectile immunity are not implemented.
+- Alignment-dependent effects: Protection from Evil's +2 is not applied
+  because combatants carry no alignment. Spirit Armor's +3 is applied to
+  all saves (it is "versus magical attacks" in the text).
 - Area geometry: the `aoe_id` shape table is not decoded; area spells
   currently hit every living opponent. Lightning is a line in the text but
   a point/area record in the data.
