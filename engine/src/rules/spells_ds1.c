@@ -363,6 +363,10 @@ static const ds_effect_rule ds1_effect_rules[] = {
     {57, 0, 0, 0, 4, 0, 1, 0, 0},  /* Barkskin: +1/4 levels, +1 saves */
     {60, 0, 5, 0, 3, 5, 0, 0, 0},  /* Magical Vestment: AC 5 +1/3 past 5 */
     {53, 0, 0, 0, 0, 0, 0, 0, 1},  /* Ironskin: physical immunity */
+    /* Stoneskin: 1d4 + 1 per 2 levels absorbed physical hits. */
+    {48, 0, 0, 0, 0, 0, 0, 0, 0, 1, 4, 2, 0},
+    /* Minor Globe: blocks spells of levels 1-3. */
+    {26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3},
 
     {36, DS_EFFECT_RESIST_COLD, 0, 0, 0, 0, 0, 4, 0},
     {40, DS_EFFECT_RESIST_FIRE, 0, 0, 0, 0, 0, 2, 0},

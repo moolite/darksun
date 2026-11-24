@@ -75,6 +75,9 @@ typedef struct ds_effect_rule {
     int save_bonus;      /* all saving throws */
     unsigned halve;      /* damage-type bits halved (2 fire, 4 cold, ...) */
     int immune_physical; /* melee attacks miss */
+    /* Stoneskin: absorb N physical hits (N = dice + level/per_levels). */
+    int charge_dice, charge_sides, charge_per_levels;
+    int block_spell_level; /* Minor Globe: spells up to this level fail */
 } ds_effect_rule;
 
 /* A dice expression: count d sides + bonus. count 0 means no dice. */

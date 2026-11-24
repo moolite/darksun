@@ -223,5 +223,6 @@ int ds_spell_effect_implemented(int effect)
     if (r->flags & DS_EFFECT_IMPLEMENTED_FLAGS)
         return 1;
     return r->ac_set != 0 || r->ac_bonus != 0 || r->ac_per_levels != 0 ||
-           r->save_bonus != 0 || r->halve != 0 || r->immune_physical != 0;
+           r->save_bonus != 0 || r->halve != 0 || r->immune_physical != 0 ||
+           r->charge_dice != 0 || r->block_spell_level != 0;
 }

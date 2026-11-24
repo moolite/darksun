@@ -119,6 +119,8 @@ static int feared(const combatant *a);
 static int invisible(const combatant *a);
 static int effective_ac(const combatant *t);
 static int immune_physical(const combatant *t);
+static int absorb_attack(gpl_combat *c, combatant *t);
+static int spell_blocked(const combatant *t, int level);
 
 static int side_alive(gpl_combat *c, int side)
 {
@@ -322,7 +324,7 @@ static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
     check_result(c);
 }
 
-static int roll_attack(gpl_combat *c, const combatant *a, const combatant *b)
+static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
 {
     /* 2e: d20 >= THAC0 - AC; Strength and the weapon's enchantment supply
      * the to-hit bonus. Ironskin makes physical attacks miss outright. */
@@ -331,6 +333,8 @@ static int roll_attack(gpl_combat *c, const combatant *a, const combatant *b)
         return 0;
     n = roll(c, 20) + ds_rules_str_hit(a->str, 0) + a->weapon_hit;
     need = ds_rules_thac0((ds_rules_group)a->group, a->level) - effective_ac(b);
+    if (n >= need && absorb_attack(c, b))
+        return 0;
     return n >= need;
 }
 
@@ -500,6 +504,30 @@ static int immune_physical(const combatant *t)
     return 0;
 }
 
+/* Stoneskin: consume one absorbed hit. Returns 1 when the blow is absorbed. */
+static int absorb_attack(gpl_combat *c, combatant *t)
+{
+    int i;
+    for (i = 0; i < t->neffects; i++)
+        if (t->effects[i].charges > 0) {
+            t->effects[i].charges--;
+            logf(c, "%s's stoneskin absorbs the blow.", t->name);
+            return 1;
+        }
+    return 0;
+}
+
+static int spell_blocked(const combatant *t, int level)
+{
+    int i;
+    if (level <= 0)
+        return 0;
+    for (i = 0; i < t->neffects; i++)
+        if (t->effects[i].block_spell_level >= level)
+            return 1;
+    return 0;
+}
+
 /* The class level that supplies spellcasting. A fighter/preserver uses the
  * preserver level, not the fighter one; scripted actors fall back to their
  * single level. */
@@ -621,6 +649,18 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
     target->effects[target->neffects].halve = rule->halve;
     target->effects[target->neffects].immune_physical =
         rule->immune_physical;
+    if (rule->charge_dice > 0) {
+        ds_dice cd;
+        cd.count = rule->charge_dice;
+        cd.sides = rule->charge_sides;
+        cd.bonus = 0;
+        target->effects[target->neffects].charges = roll_dice(c, &cd);
+        if (rule->charge_per_levels > 0)
+            target->effects[target->neffects].charges +=
+                caster_level(caster) / rule->charge_per_levels;
+    }
+    target->effects[target->neffects].block_spell_level =
+        rule->block_spell_level;
     target->neffects++;
     if (flags & DS_EFFECT_HELD)
         logf(c, "%s is held!", target->name);
@@ -763,6 +803,10 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
             continue;
         if (!area && t != single)
             continue;
+        if (spell_blocked(t, s.level)) {
+            logf(c, "%s's minor globe absorbs the spell.", t->name);
+            continue;
+        }
         saved = 0;
         if (save_cat >= 0) {
             int need = t->saves[save_cat] - s.save_modifier -

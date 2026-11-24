@@ -73,6 +73,8 @@ typedef struct combat_effect {
     int ac_set, ac_bonus, save_bonus;
     unsigned halve;   /* damage-type bits halved */
     int immune_physical;
+    int charges;          /* Stoneskin: hits still absorbed */
+    int block_spell_level;/* Minor Globe: spells up to this level fail */
 } combat_effect;
 
 typedef struct combatant {

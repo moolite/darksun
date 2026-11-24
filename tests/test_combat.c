@@ -772,6 +772,79 @@ int main(void)
         assert(cm->hp == hp);
     }
 
+
+    /* Stoneskin absorbs physical hits, one charge each */
+    {
+        gpl_world *w19 = gpl_world_create(a, 16, 16);
+        gpl_combat *c19;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        int charges, hp;
+        assert(w19);
+        mage = member(w19, -32520, 30, 10, 12, 14);
+        mage->level = 5;
+        mage->spells[0] = 53; /* STONESKIN */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w19, -32520, 3, 3, 0));
+        assert(gpl_world_add_object(w19, -2054, 4, 3, 0));
+        p1[0] = -32520;
+        f1[0] = -2054;
+        c19 = gpl_combat_create(a, w19);
+        assert(c19);
+        assert(gpl_combat_begin(c19, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c19, -32520);
+        foe = actor_by_object(c19, -2054);
+        assert(cm && foe);
+        set_current(c19, -32520);
+        assert(gpl_combat_cast(c19, 53, -32520) == 1);
+        charges = cm->effects[0].charges;
+        assert(charges >= 3 && charges <= 6); /* 1d4 + 5/2 */
+        cm->ac = 20; /* always hit */
+        set_current(c19, -2054);
+        foe->attacks_left = 1;
+        hp = cm->hp;
+        assert(gpl_combat_attack(c19, -32520) == 1);
+        assert(cm->hp == hp);
+        assert(cm->effects[0].charges == charges - 1);
+    }
+
+    /* Minor Globe blocks spells of levels 1-3 */
+    {
+        gpl_world *w20 = gpl_world_create(a, 16, 16);
+        gpl_combat *c20;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        int hp;
+        assert(w20);
+        mage = member(w20, -32530, 30, 10, 12, 14);
+        mage->level = 5;
+        mage->spells[0] = 48; /* MINOR GLOBE OF INVULNERABILITY */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w20, -32530, 3, 3, 0));
+        assert(gpl_world_add_object(w20, -2055, 8, 3, 0));
+        p1[0] = -32530;
+        f1[0] = -2055;
+        c20 = gpl_combat_create(a, w20);
+        assert(c20);
+        assert(gpl_combat_begin(c20, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c20, -32530);
+        foe = actor_by_object(c20, -2055);
+        assert(cm && foe);
+        set_current(c20, -32530);
+        assert(gpl_combat_cast(c20, 48, -32530) == 1);
+        assert(cm->effects[0].block_spell_level == 3);
+        foe->level = 9;
+        foe->caster_level = 9;
+        foe->spells[0] = 28; /* FIREBALL, level 3 */
+        foe->nspells = 1;
+        set_current(c20, -2055);
+        hp = cm->hp;
+        assert(gpl_combat_cast(c20, 28, -32530) == 1);
+        assert(cm->hp == hp);
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);
