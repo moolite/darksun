@@ -103,10 +103,11 @@ spend every attack the turn grants. Caution (2026-11-24): the save record's
 the sheet value must be computed; whether the DGROUP `0x47`-byte runtime
 record's `+0x2a` is the source or a cached result is still unresolved, and
 the game's own class/level attack progression (a level-3 gladiator shows
-1.5, unlike stock 2e) is the table to find. Melee damage is still 1d6 + strength and
-the per-weapon dice (IT1R +12/+13/+14) and missile rates (sling 2, bow 4)
-are not wired yet; spell damage now comes from the game's power table.
-Still open: melee formulas are placeholders; the arena bout uses Celgor as
+1.5, unlike stock 2e) is the table to find. Melee damage now uses the
+readied weapon's IT1R dice when the item tables are loaded (the unarmed
+fallback is 1d6), with the Strength damage column on top; missile rates
+(sling 2, bow 4) and ranged attacks are not wired yet. Spell damage comes
+from the game's power table. Still open: the arena bout uses Celgor as
 a temporary allied combatant rather than the full original party-record
 model; the award amounts the fight scripts print are `0` (the xp
 computation's runtime semantics are unresolved, see
@@ -184,15 +185,15 @@ registration statements arm real triggers (see
 - **Casting**: spells are engine data, not GPL; see
   [Spells](../rules/spells.md). The engine embeds the game's 196 x 32-byte
   power table, decodes the packed damage/save/duration words, rolls the
-  target's real 2e saving throw and keeps an active-effect list. Hold is
-  implemented; the intro defiler's fireball/lightning/magic missile and any
-  other damage-word spell resolve through the same path. Still open:
-  handler-side spells (healing, Detonate, Vampiric Touch, stat powers), the
-  remaining effect bytes (charm, fear, invisibility, AC/resist modifiers),
-  the `aoe_id` shape table (area spells hit every opponent today), and
-  using the SPST/PSST known lists for the cast gate instead of the
-  four-slot `spells[]` convenience list, so party members' powers currently
-  report "cannot be cast here".
+  target's real 2e saving throw and keeps an active-effect list. Casting
+  is gated on the SPST/PSST known lists, uses the casting class's level and
+  per-day slots, and reads the handler dice for the Cure family and
+  Detonate. Hold, fear and invisibility are implemented; the intro
+  defiler's fireball/lightning/magic missile and any other damage-word
+  spell resolve through the same path. Still open: the other handler-side
+  spells (Vampiric Touch, Life Draining, Lend Health, Disintegrate, Psionic
+  Blast, stat powers), charm and the AC/resist modifiers, the `aoe_id`
+  shape table (area spells hit every opponent today), and PSP costs.
 - **Combat presentation**: `gpl_combat` records `combat_event`s and the app
   plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
   no longer resolves between two frames. Hits hold one `BMP 5014`

@@ -489,12 +489,15 @@ DETONATE, BALLISTIC ATTACK, CONTROL BODY, INERTIAL BARRIER, MIND BLANK
 (indices 0, 3, 4, 5, 30). Button names are parsed from the RESOURCE `SPIN`
 text (the name before `:`). The bar is retained like the portrait strip,
 hidden with visible chrome, and a click logs `dsun: action <name>`.
-Player casting is not wired to the bar yet. The catalogue is now in the
-engine: `engine/src/rules/spells_ds1.c` holds the game's 196 x 32-byte power
-table, `engine/src/engine/spell.c` decodes the packed damage/save/duration
-words, and combat resolves them with the 2e saving throws and an active-
-effect list. There is **no GPL cast opcode** — casting is engine-native end
-to end, so there is no VM path to reuse; see `wiki/rules/spells.md`.
+Player casting is wired: clicking a known power casts it at the mouse
+target (or the first living foe). The catalogue is in the engine:
+`engine/src/rules/spells_ds1.c` holds the game's 196 x 32-byte power table,
+`engine/src/engine/spell.c` decodes the packed damage/save/duration words,
+and combat resolves them with the 2e saving throws and an active-effect
+list. Casting is gated on the SPST/PSST known lists and uses the casting
+class's level and slots. There is **no GPL cast opcode** — casting is
+engine-native end to end, so there is no VM path to reuse; see
+`wiki/rules/spells.md`.
 
 **Intro defiler spells (2026-11-19, generalised 2026-11-24).** The staged
 arena mage (the cloned `RDFF` 296 "Defiler", named Celgor) has level 9 and
@@ -502,18 +505,21 @@ FIREBALL (28), LIGHTNING BOLT (33) and MAGIC MISSILE (9). `gpl_combat_cast`
 now reads the game's power table rather than a hardcoded slice: fireball is
 `level d6`, magic missile `((level+1)/2)d4+1`, saves use the target's real
 2e saving throw, and any spell with a damage word resolves the same way.
-Hold effects have landed (duration and lost turns); healing and the
-remaining special effects are still handler-side. The
+Hold, fear and invisibility effects have landed (lost turns, flight and
+untargetability); the Cure family and Detonate read their handler-side
+dice. The
 combat AI casts before melee whenever it has a supported spell, so the
 intro bout is spell-driven: Celgor's fireball does 16/32/29 and the three
 foes fall in one turn, the result phase follows, and the bout camera then
 returns. The spell list/level are a modern intro choice (the native AI
 would pick from the defiler class list and the power table); the full
-catalogue, status effects, animations and player targeting are still open.
+remaining handler-side spells, charm/resistance effects, per-spell art and
+an explicit target picker are still open.
 
-Still open: player casting/effects, target selection and spell icons; the live
-DARKRUN party's spell masks are not decoded by this engine yet (the SAVE/5
-loader leaves them zero); leader selection via the manual's `1`-`4` keys
+Still open: the remaining spell handlers and effect behaviours, PSP costs
+and per-spell art/sounds (the mouse target works); the live DARKRUN party's
+spell masks are not decoded by this engine yet (the SAVE/5 loader leaves
+them zero); leader selection via the manual's `1`-`4` keys
 needs the platform input hook (mouse selection works), and the `5`/`6`
 icon-visibility toggle is not implemented.
 The path bands use the smallest trail index when the leader's path repeats a

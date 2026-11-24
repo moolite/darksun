@@ -110,9 +110,10 @@ Examples: 10 charm family, 17 fear, 23/24 invisibility, 34 hold,
 The engine keeps the same split: the data carries the effect byte and the
 duration; `engine/src/rules/spells_ds1.c` labels the effects whose meaning
 follows from the spell text, and the engine implements only what it can
-state exactly. Today that is **hold** (a held combatant loses its turn).
-Charm, fear, invisibility and the AC/resistance modifiers are recorded as
-flags but not acted on, so those spells are not offered as castable yet.
+state exactly. Today that is **hold** (loses its turn), **fear** (flees
+instead of acting) and **invisibility** (the AI cannot find the target).
+Charm and the AC/resistance modifiers are recorded as flags but not acted
+on, so those spells are not offered as castable yet.
 
 ## Engine layout
 
@@ -131,39 +132,53 @@ active ruleset and falls back to DS1.
 
 Combat now:
 
+- gates casting on the **known lists**: `SPST` (ids 1..138) and `PSST`
+  (139..172) from CHARSAVE; scripted actors fall back to their small
+  `spells[]` list;
+- uses the **casting class's** level and per-day slots from
+  `ds_rules_spell_slots()` (a fighter/preserver casts at the preserver
+  level, not the fighter one). Slots are per fight; psionics do not spend
+  slots yet because PSP costs are not decoded;
 - looks spells up by id with `ds_spell_find()` (the app's spell bar already
   uses the same ids);
 - rolls damage with `ds_spell_damage_dice()` and scales area spells by
   `ds_spell_is_area()` (point/wall/cone records with a nonzero area);
-- rolls the target's saving throw from the 2e tables (`combatant.saves`,
-  seeded from the CHARSAVE save bytes when present, otherwise
-  `ds_rules_saving_throw()`), applying `save_mod`;
+- rolls the target's saving throw from the 2e class/level tables
+  (`combatant.saves`), applying `save_mod`;
+- reads the **handler-side dice** for the spells whose damage word is
+  empty: Cure Light (1d8), Cure Serious (2d8+1), Cure Critical (3d8+3) and
+  Detonate (1d10). Healing picks the wounded ally (or self) and the AI
+  heals below half HP;
 - applies effect bytes through `ds_spell_effect_flags()` and keeps an
   active-effect list on each combatant, ticking one round at a time;
-- blocks movement/attacks/casting while HELD and makes the AI skip its turn.
+- blocks movement/attacks/casting while HELD, makes a FEARED actor flee,
+  and hides INVISIBLE actors from the AI's target search.
 
 ## Verified numbers
 
 `tests/test_spell.c` pins the formulas against the printed text:
 FIREBALL 9d6 at 9th, MAGIC MISSILE 5d4+1 at 9th, BURNING HANDS 1d3+6 at
-3rd, FLAME ARROW 5d6, WEB save at -2, HOLD PERSON 2 rounds/level, DETONATE
-handler-side (no damage word). `tests/test_combat.c` pins the hold effect:
-2/level rounds, the target loses its turn, and the save is certain to fail
-in the fixture.
+3rd, FLAME ARROW 5d6, WEB save at -2, HOLD PERSON 2 rounds/level, the
+handler dice for the Cure family and Detonate, and DETONATE's empty damage
+word. `tests/test_combat.c` pins the known-list gate, the 5th-level
+preserver's single 3rd-level slot, Cure Light healing and its HEAL event,
+Detonate's 1d10, fear's flight and invisibility's untargetability. The hold
+test also pins 2 rounds/level and the lost turn.
 
 ## Still open
 
-- Handler-side spells: healing (Cure family, Cell Adjustment), Detonate,
-  Vampiric Touch, the stat-boost powers. Their damage word is empty.
-- The remaining effect behaviours: charm (side switch), fear (flee),
-  invisibility (targeting), AC/resistance modifiers.
+- Remaining handler-side spells: Cell Adjustment, Vampiric Touch, Life
+  Draining, Lend Health, Project Force's AC bonus, Disintegrate's save-or-
+  die, Psionic Blast and the stat-boost powers.
+- The remaining effect behaviours: charm (side switch) and the AC/resist
+  modifiers (fire, cold, lightning, protection from evil).
 - Area geometry: the `aoe_id` shape table is not decoded; area spells
   currently hit every living opponent. Lightning is a line in the text but
   a point/area record in the data.
-- Known lists and slots: `SPST`/`PSST` are read into the party, and the
-  ruleset has the spell progression, but `gpl_combat_cast()` still gates on
-  the small `spells[4]` convenience list. The action bar is wired to the
-  cast call and uses the mouse target (or the first living foe), yet a
-  party member's known power usually fails the four-slot gate and reports
-  "cannot be cast here". Wiring the known lists and the per-class slots is
-  the next step; an explicit target picker is still open.
+- Psionic points: PSP costs are not decoded, so psionics are unlimited
+  within a fight.
+- Multi-class casters use the highest casting-class level for every spell;
+  separating slots and known lists per class is still open.
+- An explicit target picker: casting uses the mouse target or the first
+  living foe; allies can be healed by clicking them.
+- Spell-specific art and sounds, and the original's exact beat timings.
