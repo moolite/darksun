@@ -264,9 +264,8 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
 ## Still open
 
 - Remaining handler-side spells: Cell Adjustment, Psionic Blast and the
-  stat-boost powers. Flesh Armor's random table, Deflection's projectile
-  immunity and the anti-magic protections beyond Minor Globe are not
-  implemented.
+  stat-boost powers. Flesh Armor's random table and the anti-magic
+  protections beyond Minor Globe are not implemented.
 - Alignment-dependent effects: Protection from Evil's +2 is not applied
   because combatants carry no alignment. Spirit Armor's +3 is applied to
   all saves (it is "versus magical attacks" in the text).

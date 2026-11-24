@@ -98,12 +98,11 @@ experience row. Record layout verified: `+33..+35` `real_class[3]`,
 `+36..+38` `level[3]`, `+39` base AC, `+40` base move, `+55..+59` the five
 saving throws; see `wiki/formats/saves.md` for the full offset table and
 `wiki/rules/README.md` for the class-id to experience-table mapping — the AI and the player
-spend every attack the turn grants. Caution (2026-11-24): the save record's
-`+0x3f..+0x41` bytes are `high_level[3]`, not a rate (commit `09fc9d1`), so
-the sheet value must be computed; whether the DGROUP `0x47`-byte runtime
-record's `+0x2a` is the source or a cached result is still unresolved, and
-the game's own class/level attack progression (a level-3 gladiator shows
-1.5, unlike stock 2e) is the table to find. Melee damage now uses the
+spend every attack the turn grants. Resolved (2026-11-25): the sheet's
+1.5 for a level-3 gladiator is 2e **weapon specialization** (3/2 from 1st
+with a melee weapon), not a custom class progression; the engine models it
+with the `specialized` flag. The save record's `+0x3f..+0x41` are
+`high_level[3]` (commit `09fc9d1`); no separate rate table is needed. Melee damage now uses the
 readied weapon's IT1R dice when the item tables are loaded (the unarmed
 fallback is 1d6), with the Strength damage column on top; the readied
 missile weapon fires at the IT1R range (10-ft tiles) with the Dexterity
@@ -195,10 +194,10 @@ registration statements arm real triggers (see
   now carries AC/save/damage modifiers (Armor, Shield, Spirit Armor,
   Barkskin, Magical Vestment, Ironskin, Resist Fire/Cold, Protection from
   Lightning, Inertial Barrier), plus Stoneskin's absorbed hits, Minor
-  Globe's spell block, Mirror Image's duplicates and Lend Health. Still
-  open: Cell Adjustment, Psionic Blast, the stat powers, Flesh
-  Armor/Deflection and the `aoe_id` shape table (area spells hit every
-  opponent today). PSP costs are now implemented from the manual (initial
+  Globe's spell block, Mirror Image's duplicates, Lend Health and
+  Deflection. Still open: Cell Adjustment, Psionic Blast, the stat powers,
+  Flesh Armor and the `aoe_id` shape table (area spells hit every opponent
+  today). PSP costs are now implemented from the manual (initial
   plus per-round upkeep), the manual's power check (d100 against power
   score x 5%, half cost on failure), and the revised tables for Domination,
   Mass Domination and Superior Invisibility. The engine's own variable-cost
