@@ -66,12 +66,22 @@ choices (those are all id 1).
 
 ## Races
 
-| id | race |
-| --- | --- |
-| 1 | human |
-| 2 | dwarf |
-| 3 | elf |
-| 5, 8 | seen in the shipped party, not identified |
+The manual names eight races (dwarf, elf, half-elf, half-giant, halfling,
+human, mul, thri-kreen). The ids:
+
+| id | race | evidence |
+| --- | --- | --- |
+| 1 | human | Railune, Cermak |
+| 2 | dwarf | Morbad, Cenna, Deestan |
+| 3 | elf | Roxpar, Killer |
+| 4 | half-elf | inferred (order) |
+| 5 | **half-giant** | Gerakis has Strength 24, which only a half-giant reaches |
+| 6 | halfling | inferred (order) |
+| 7 | mul | inferred (order) |
+| 8 | **thri-kreen** | K'ratchek, the four-armed party member |
+
+Ids 4, 6 and 7 are the remaining slots in that order and are not yet
+confirmed by a character of known race.
 
 ## Classes
 
