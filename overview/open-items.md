@@ -31,9 +31,9 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 - DS2: 1, 2, 3, 6, 7, 15, 19, 20, 26, 27, 29/30, 33, 36, 38, 44, 46, 47, 48, 51.
 - Query arms 2/3/5 (typed hooks exist, original routines unconfirmed).
 
-## Modern engine status (2026-11-15)
+## Modern engine status (2026-11-24)
 
-The arena MVP is implemented and covered by headless tests (`ctest`, 36/36):
+The arena MVP is implemented and covered by headless tests (`ctest`, 46/46):
 
 - **Entity placements**: `ETAB` is the entity table (OpenDS layout); the
   engine seeds world objects from it (RGN2A 103, RGN02 465 on-grid). The old
@@ -98,9 +98,15 @@ experience row. Record layout verified: `+33..+35` `real_class[3]`,
 `+36..+38` `level[3]`, `+39` base AC, `+40` base move, `+55..+59` the five
 saving throws; see `wiki/formats/saves.md` for the full offset table and
 `wiki/rules/README.md` for the class-id to experience-table mapping — the AI and the player
-spend every attack the turn grants. Damage is still 1d6 + strength and the
-per-weapon dice (IT1R +12/+13/+14) and missile rates (sling 2, bow 4) are
-not wired yet. Still open: combat formulas are placeholders; the arena bout uses Celgor as
+spend every attack the turn grants. Caution (2026-11-24): the save record's
+`+0x3f..+0x41` bytes are `high_level[3]`, not a rate (commit `09fc9d1`), so
+the sheet value must be computed; whether the DGROUP `0x47`-byte runtime
+record's `+0x2a` is the source or a cached result is still unresolved, and
+the game's own class/level attack progression (a level-3 gladiator shows
+1.5, unlike stock 2e) is the table to find. Melee damage is still 1d6 + strength and
+the per-weapon dice (IT1R +12/+13/+14) and missile rates (sling 2, bow 4)
+are not wired yet; spell damage now comes from the game's power table.
+Still open: melee formulas are placeholders; the arena bout uses Celgor as
 a temporary allied combatant rather than the full original party-record
 model; the award amounts the fight scripts print are `0` (the xp
 computation's runtime semantics are unresolved, see
@@ -175,11 +181,18 @@ registration statements arm real triggers (see
   female (1). The 112 `PORT` faces are dialogue/NPC art. The exact original
   figure box crop (the game shows the standing figure clipped by a wider
   box) is approximated by the 32x32 top-centre crop.
-- **Casting**: the intro defiler uses the first native spell slice
-  (`gpl_combat_cast`: fireball/lightning/magic missile, damage/save/area,
-  AI casts before melee). The action bar lists known spells/psionics from
-  SPST/PSST/PSIN but clicking only logs; player targeting, the full power
-  table, statuses/durations and the live save party's masks remain open.
+- **Casting**: spells are engine data, not GPL; see
+  [Spells](../rules/spells.md). The engine embeds the game's 196 x 32-byte
+  power table, decodes the packed damage/save/duration words, rolls the
+  target's real 2e saving throw and keeps an active-effect list. Hold is
+  implemented; the intro defiler's fireball/lightning/magic missile and any
+  other damage-word spell resolve through the same path. Still open:
+  handler-side spells (healing, Detonate, Vampiric Touch, stat powers), the
+  remaining effect bytes (charm, fear, invisibility, AC/resist modifiers),
+  the `aoe_id` shape table (area spells hit every opponent today), and
+  using the SPST/PSST known lists for the cast gate instead of the
+  four-slot `spells[]` convenience list, so party members' powers currently
+  report "cannot be cast here".
 - **Combat presentation**: `gpl_combat` records `combat_event`s and the app
   plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
   no longer resolves between two frames. Hits hold one `BMP 5014`
@@ -197,9 +210,10 @@ registration statements arm real triggers (see
   `region_view_play_action`). Equipment overlays, projectiles and the
   original's per-record sound effects are not drawn/played yet; static
   scenery still uses frame 0.
-- **Action bar chrome**: 6-character labels and a basic MORE pager; spell
-  icons, context-sensitive actions (exploration vs combat) and target
-  selection remain.
+- **Action bar chrome**: icon-only 18x18 slots with hover tooltips and a
+  MORE pager; spells use `ICON 21000+id-1`, psionics `ICON 3000+id-139`.
+  Context-sensitive actions (exploration vs combat) and an explicit target
+  picker remain; casting uses the mouse target or the first living foe.
 - **Party follow bands**: followers path-follow the leader's trail at rest
   distances 2/3/4 with caps 3/4/5; a repeated tile in the leader's path is
   measured by its smallest trail index, so loops can look shorter than the

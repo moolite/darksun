@@ -161,7 +161,9 @@ in the fixture.
   currently hit every living opponent. Lightning is a line in the text but
   a point/area record in the data.
 - Known lists and slots: `SPST`/`PSST` are read into the party, and the
-  ruleset has the spell progression, but combat still uses the small
-  `spells[4]` convenience list.
-- Player casting: the action bar lists powers but is not wired to
-  `gpl_combat_cast()` yet, and there is no target picker.
+  ruleset has the spell progression, but `gpl_combat_cast()` still gates on
+  the small `spells[4]` convenience list. The action bar is wired to the
+  cast call and uses the mouse target (or the first living foe), yet a
+  party member's known power usually fails the four-slot gate and reports
+  "cannot be cast here". Wiring the known lists and the per-class slots is
+  the next step; an explicit target picker is still open.
