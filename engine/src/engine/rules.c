@@ -195,6 +195,29 @@ int ds_rules_saving_throw(ds_rules_group group, int level,
 }
 
 /* Strength: PHB "Ability Scores" tables, hit and damage columns. */
+/* Manual p. 89, "Racial Ability Adjustments Table". */
+static const signed char race_adj[9][6] = {
+    /* race 0 unused */ {0, 0, 0, 0, 0, 0},
+    /* 1 human     */ {0, 0, 0, 0, 0, 0},
+    /* 2 dwarf     */ {1, -1, 2, 0, 0, -2},
+    /* 3 elf       */ {0, 2, -2, 1, -1, 0},
+    /* 4 half-elf  */ {0, 1, -1, 0, 0, 0},
+    /* 5 half-giant*/ {4, 0, 2, -2, -2, -2},
+    /* 6 halfling  */ {-2, 2, -1, 0, 2, -1},
+    /* 7 mul       */ {2, 0, 1, -1, 0, -2},
+    /* 8 thri-kreen*/ {0, 2, 0, -1, 1, -2},
+};
+
+int ds_rules_race_adj(int race, int adj[6])
+{
+    int i;
+    if (!adj || race < 0 || race > 8)
+        return -1;
+    for (i = 0; i < 6; i++)
+        adj[i] = race_adj[race][i];
+    return 0;
+}
+
 int ds_rules_str_hit(int str, int exceptional)
 {
     static const int hit[26] = {

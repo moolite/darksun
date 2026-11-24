@@ -134,6 +134,37 @@ int main(void)
     assert(strcmp(ds_rules_row_name(DS_XP_ROW_GLADIATOR), "Gladiator") == 0);
     assert(strcmp(ds_rules_row_name((ds_xp_row)99), "?") == 0);
 
+    /* Racial ability adjustments (Manual p. 89). Order: str dex con int
+     * wis cha. */
+    {
+        int adj[6];
+        assert(ds_rules_race_adj(1, adj) == 0);
+        assert(adj[0] == 0 && adj[1] == 0 && adj[2] == 0 && adj[3] == 0 &&
+               adj[4] == 0 && adj[5] == 0); /* human */
+        assert(ds_rules_race_adj(2, adj) == 0); /* dwarf: +2 Con, +1 Str,
+                                                 * -1 Dex, -2 Cha */
+        assert(adj[0] == 1 && adj[1] == -1 && adj[2] == 2 && adj[5] == -2);
+        assert(ds_rules_race_adj(3, adj) == 0); /* elf: +2 Dex, +1 Int,
+                                                 * -1 Wis, -2 Con */
+        assert(adj[1] == 2 && adj[2] == -2 && adj[3] == 1 && adj[4] == -1);
+        assert(ds_rules_race_adj(4, adj) == 0); /* half-elf: +1 Dex, -1 Con */
+        assert(adj[1] == 1 && adj[2] == -1 && adj[0] == 0);
+        /* half-giant: +4 Str, +2 Con, -2 Int, -2 Wis, -2 Cha - the reason
+         * the pregenerated Gerakis has Strength 24 */
+        assert(ds_rules_race_adj(5, adj) == 0);
+        assert(adj[0] == 4 && adj[2] == 2 && adj[3] == -2 && adj[4] == -2 &&
+               adj[5] == -2);
+        assert(ds_rules_race_adj(6, adj) == 0); /* halfling */
+        assert(adj[0] == -2 && adj[1] == 2 && adj[4] == 2);
+        assert(ds_rules_race_adj(7, adj) == 0); /* mul */
+        assert(adj[0] == 2 && adj[2] == 1 && adj[3] == -1);
+        assert(ds_rules_race_adj(8, adj) == 0); /* thri-kreen */
+        assert(adj[1] == 2 && adj[3] == -1 && adj[4] == 1);
+        assert(ds_rules_race_adj(9, adj) == -1);
+        assert(ds_rules_race_adj(-1, adj) == -1);
+        assert(ds_rules_race_adj(1, NULL) == -1);
+    }
+
     printf("test_rules: OK\n");
     return 0;
 }

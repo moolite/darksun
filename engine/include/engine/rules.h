@@ -49,6 +49,12 @@ int ds_rules_thac0(ds_rules_group group, int level);
 int ds_rules_saving_throw(ds_rules_group group, int level,
                           ds_save_category category);
 
+/* Racial ability adjustments (Manual p. 89). `race` is the character
+ * record's race byte: 1 human, 2 dwarf, 3 elf, 4 half-elf, 5 half-giant,
+ * 6 halfling, 7 mul, 8 thri-kreen. Fills adj[] as str, dex, con, int, wis,
+ * cha deltas and returns 0, or returns -1 for an unknown race. */
+int ds_rules_race_adj(int race, int adj[6]);
+
 /* Strength to-hit and damage bonuses. `exceptional` is 1..100 for warrior
  * Strength 18/xx, else 0. */
 int ds_rules_str_hit(int str, int exceptional);
