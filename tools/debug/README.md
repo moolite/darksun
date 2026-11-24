@@ -1,0 +1,138 @@
+# tools/debug — driving the original in DOSBox-X
+
+Two layers:
+
+- **mcpc.py** — server + CLI for the upstream debugger MCP control channel
+  (`mcp_server=<port>`). Needs the debug build from the devShell
+  (`nix/packages/dosbox-x-debug.nix`).
+- **ds1sym.py / ds1dbg.py** — the DS1 runtime symbol map and typed readers
+  built on top of it.
+
+## Quick start
+
+```sh
+# 1. start the control server + DOSBox-X (game dir mounted by its conf)
+python3 tools/debug/mcpc.py start --state-dir /tmp/ds1 --cwd /tmp/dsl \
+    --dbx "$(nix develop -c which dosbox-x)" \
+    --conf /tmp/dsl/dosbox_darksun_single.conf
+
+# 2. pause the guest (EXEC only runs while the debugger is active)
+python3 tools/debug/mcpc.py exec BREAK --state-dir /tmp/ds1
+
+# 3. inspect
+python3 tools/debug/ds1dbg.py --state-dir /tmp/ds1 ds
+python3 tools/debug/ds1dbg.py --state-dir /tmp/ds1 party --chains
+python3 tools/debug/ds1dbg.py --state-dir /tmp/ds1 item 193
+python3 tools/debug/ds1dbg.py --state-dir /tmp/ds1 chain 514
+```
+
+Resume with `mcpc.py run --state-dir ...`.
+
+## mcpc commands
+
+| command | what it does |
+|---|---|
+| `exec CMD` | one debugger command, reply printed |
+| `read ADDR [LEN] [--out F]` | dump bytes (hex + ASCII, or raw to a file) |
+| `write ADDR HEX` | set bytes (`SMV`, linear address) |
+| `find HEX [--start A --len N]` | search guest memory |
+| `shot OUT.png` | VGA A000:0 + `VGA DACPAL` → PNG (**chain-4 modes only**; planar Mode X needs an X capture) |
+| `regs` | `CPU` dump |
+| `key NAME [down\|up]` | inject one key into the emulated 8042 (works with the game's own INT 09 path) |
+| `type TEXT` | type a string (queued, throttled to the keyboard buffer) |
+| `loadstate N` / `savestate N` | save-state slot N (1..100), no GUI |
+| `writebin FILE SEG:OFF` | copy a host file into guest memory |
+| `run` | resume via the debugger pty |
+| `console TEXT` | type a command into the debugger UI |
+| `status` / `stop` | daemon state |
+
+Addresses accept `seg:off`, `0xHEX` or `HEX` (hex).
+
+`MEMDUMPBIN` writes into the DOSBox process CWD; `start` records it in
+`<state-dir>/cwd`, and `read` matches the file case-insensitively (the
+debugger may upper-case names).
+
+Limits worth knowing:
+
+- `MEMDUMPBIN` addresses are `seg:off`, so `read`/`shot` top out below 1 MB.
+- `BPM` fires on **writes**; `BPMR seg:off [len]` (patched build) adds read
+  watchpoints, which need `-set "cpu core=normal"` because the dynamic cores
+  inline their loads.
+- `EXEC` is only serviced while the debugger is paused (`BREAK`, or
+  `-break-start`).
+- Save states written by the *release* DOSBox-X crash the patched debug
+  build on resume (the two builds register different state components; the
+  memory still reads correctly, execution does not). Make states with
+  `mcpc.py savestate N` from the debug build and reuse those.
+
+## ds1dbg
+
+`ds1dbg.py [--state-dir D] [--ds HEX] [--handles LINEAR] CMD`
+
+| command | output |
+|---|---|
+| `ds` | DS / DGROUP |
+| `pool` | item pool, combat, charrec, IT1R, NAME and handle-table bases |
+| `item N [--chain]` | one 21-byte instance (name, slot, IT1R dice/AC, special) |
+| `chain H` | walk `handle -> item -> next` |
+| `party [--chains]` | the four combat records and their three chains |
+| `it1r N` / `name N` | base-stat row / name pool entry |
+| `handles [--lin A]` | locate and list the live handle table |
+
+The DGROUP pointers come from the original's own code (`les bx,[0x165d]`
+etc., see `wiki/formats/objects.md`). The handle table is found
+structurally (free rows carry their own ordinal).
+
+**Note:** these structures only exist once a save is loaded; at the main
+menu the DGROUP pointers are zero.
+
+## Gotcha: the game writes its data dir
+
+DS1 rewrites `DARKRUN.GFF` while it runs (starting a new game replaced our
+110 KB save with the 991-byte placeholder). Copy the data to a scratch dir
+and mount that; keep `tmp/ds1-mcp-data` for the engine tests.
+
+## Verified with the patched build (2026-11-24)
+
+| feature | evidence |
+|---|---|
+| `KEY`/`TYPE` | `type "ver"` at the Z: prompt printed the DOSBox-X banner; in-game `key Escape` opens the EXIT/SAVE menu and Escape closes it (the main menu itself is mouse-driven) |
+| `LOADSTATE`/`SAVESTATE` | `savestate 9` wrote `save/9.sav`; `loadstate 9` restored it and `EV DS` kept working (the daemon reconnects after the load drops the socket) |
+| `BPMR` | `BPMR 40:1A` + a key press stopped at `F000:CFC5` and emitted `readwatch watch=0 ...` (`BPMRLIST` shows the hit) |
+
+Not verified live: the Ctrl+Alt chords (XTest modifier combos are unreliable
+in this Xvfb session; stock DOSBox chords fail the same way). The binds are
+created through the same `CreateStringBind` path as the stock ones, and
+`tools/debug/ds1.map` is the fallback if a real keyboard shows otherwise.
+
+## Key bindings without function keys
+
+The defaults are F-key chords (`F12`+`L` load state, `Alt+Pause` debugger,
+`Ctrl+F1` mapper, …). Two workarounds:
+
+1. **Mouse only** — the DOSBox-X menu bar is always visible; `Main` has the
+   mapper editor and the state save/load entries.
+2. **Custom mapper file** — `tools/debug/ds1.map` (generated by
+   `gen-mapper.py` from DOSBox-X's `DefaultKeys` table) keeps every key
+   passthrough and adds:
+
+   | chord | action |
+   |---|---|
+   | Ctrl+Alt+S / L | save / load state |
+   | Ctrl+Alt+N / P | next / previous slot |
+   | Ctrl+Alt+M | mapper editor |
+   | Ctrl+Alt+T | toggle menu bar |
+   | Ctrl+Alt+F | fullscreen |
+   | Ctrl+Alt+Space | pause |
+   | Ctrl+Alt+X | screenshot |
+   | Ctrl+Alt+D | debugger |
+   | Ctrl+Alt+Q / R | quit / reset |
+
+   Use it with `-set "sdl mapperfile=$PWD/tools/debug/ds1.map"` (or
+   `mapperfile =` in the conf). The file is `[sdl]` lines of
+   `<event> "<mods> key <scancode>"`; `mod1`=Ctrl, `mod2`=Alt, `mod3`=Shift
+   and the key is an SDL2 scancode.
+   `-set "sdl mapperfile=PATH"` points DOSBox-X at it.
+
+Once the DOSBox patch lands (`tools/debug/dosbox-patches/`), these chords
+can be default binds instead of a separate file.

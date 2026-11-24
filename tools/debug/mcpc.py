@@ -19,6 +19,17 @@ Usage:
     mcpc.py start --port 58991 [--conf FILE ...] [--dbx PATH] [-c CMD ...]
     mcpc.py exec "CPU"                 # one debugger command
     mcpc.py exec "BP 0530:004C"
+    mcpc.py read 0x756BC 64 [--out F]  # memory bytes (hex + ASCII)
+    mcpc.py write 0x756BC "04 FF"      # set bytes (SMV)
+    mcpc.py find "DE AD BE EF" [--start ADDR --len N]
+    mcpc.py shot screen.png            # VGA A000:0 + DACPAL -> PNG
+    mcpc.py regs                       # CPU register dump
+    mcpc.py key Enter [down|up]        # inject a key (emulated 8042)
+    mcpc.py type "hello"               # type a string
+    mcpc.py loadstate 6                # load save-state slot 6
+    mcpc.py savestate 6                # save save-state slot 6
+    mcpc.py writebin file.bin 0756:BC  # host file -> guest memory
+    mcpc.py run                        # resume (debugger pty RUN)
     mcpc.py stop
     mcpc.py status
 
@@ -39,6 +50,11 @@ import threading
 import time
 
 DEFAULT_PORT = 58991
+
+# Verbs the DOSBox-X MCP server handles directly (everything else is a
+# debugger command and is sent as EXEC).
+CONTROL_VERBS = ("PING", "BREAK", "EXEC", "KEY", "TYPE", "LOADSTATE",
+                 "SAVESTATE", "WRITEBIN")
 
 
 def state_dir(arg):
@@ -203,6 +219,8 @@ def cmd_start(a):
                                 cwd=a.cwd or os.getcwd())
     with open(pidfile, "w") as f:
         f.write(str(os.getpid()))
+    with open(os.path.join(d, "cwd"), "w") as f:
+        f.write(os.path.abspath(a.cwd or os.getcwd()))
 
     stop = [False]
 
@@ -212,17 +230,34 @@ def cmd_start(a):
     signal.signal(signal.SIGINT, on_signal)
 
     try:
-        conn, addr = srv.accept()
-        srv.close()
-        log_write(logf, f"# connected from {addr}\n")
-        if a.cmd:
-            fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
-            for c in a.cmd:
-                os.write(fd, (c + "\n").encode())
-            os.close(fd)
         fd = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
         cfd = os.open(confifo, os.O_RDWR | os.O_NONBLOCK)
-        serve(conn, fd, cfd, logf, stop, master)
+        one_shot = list(a.cmd)
+        while not stop[0]:
+            try:
+                conn, addr = srv.accept()
+            except socket.timeout:
+                log_write(logf, "# timeout waiting for DOSBox-X connection\n")
+                break
+            log_write(logf, f"# connected from {addr}\n")
+            if one_shot:
+                for c in one_shot:
+                    os.write(fd, (c + "\n").encode())
+                one_shot = []
+            # SaveState::load() drops the control socket (the emulator's MCP
+            # thread reconnects), so keep the listener open for a new client.
+            srv.settimeout(3600)
+            try:
+                serve(conn, fd, cfd, logf, stop, master)
+            except (ConnectionError, OSError):
+                pass  # emulator dropped the socket (state load) - reconnect
+            try:
+                conn.close()
+            except OSError:
+                pass
+            if stop[0]:
+                break
+            log_write(logf, "# control connection closed; waiting for reconnect\n")
     except socket.timeout:
         log_write(logf, "# timeout waiting for DOSBox-X connection\n")
     finally:
@@ -254,21 +289,19 @@ def daemon_paths(a):
     return paths(state_dir(a.state_dir))
 
 
-def cmd_exec(a):
-    d = state_dir(a.state_dir)
+def read_block(d, command, timeout=15.0):
+    """Run one debugger command and return its reply lines."""
     fifo, _confifo, log, _ = paths(d)
     if not os.path.exists(fifo):
         sys.exit(f"no mcpc daemon at {fifo}; run 'mcpc.py start' first")
     rid = str(time.time_ns())
     start = os.path.getsize(log) if os.path.exists(log) else 0
-    verb = a.command.split()[0].upper() if a.command.split() else ""
-    req = a.command if verb in ("PING", "BREAK", "EXEC") else "EXEC " + a.command
+    verb = command.split()[0].upper() if command.split() else ""
+    req = command if verb in CONTROL_VERBS else "EXEC " + command
     fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
     os.write(fd, f"{rid} {req}\n".encode())
     os.close(fd)
-    end = f"END {rid}"
-    deadline = time.time() + a.timeout
-    shown = 0
+    deadline = time.time() + timeout
     while time.time() < deadline:
         if os.path.exists(log):
             with open(log, errors="replace") as f:
@@ -279,11 +312,256 @@ def cmd_exec(a):
                 if ln.startswith(f"BEGIN {rid}"):
                     block = lines[i:]
                     if any(x.startswith("END ") for x in block):
-                        print("\n".join(block))
-                        return 0
+                        body = []
+                        for x in block[1:]:
+                            if x.startswith("END "):
+                                break
+                            body.append(x)
+                        return body
                     break
-        time.sleep(0.05)
-    sys.exit(f"timeout waiting for response to {a.command!r}")
+        time.sleep(0.03)
+    sys.exit(f"timeout waiting for response to {command!r}")
+
+
+def cmd_exec(a):
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, a.command, a.timeout):
+        print(ln)
+    return 0
+
+
+def state_cwd(d):
+    try:
+        with open(os.path.join(d, "cwd")) as f:
+            cwd = f.read().strip()
+            if cwd:
+                return cwd
+    except OSError:
+        pass
+    return os.getcwd()
+
+
+def parse_addr(text):
+    """seg:off / 0xHEX / HEX / decimal -> (linear, seg, off)."""
+    if ":" in text:
+        seg_s, off_s = text.split(":", 1)
+        seg = int(seg_s, 16)
+        off = int(off_s, 16)
+        return seg * 16 + off, seg, off
+    try:
+        value = int(text, 0)
+    except ValueError:
+        value = int(text, 16)
+    return value, value >> 4, value & 0xF
+
+
+def wait_dump(cwd, name, timeout=8.0):
+    """MEMDUMPBIN writes `name` into the DOSBox CWD (the debugger may
+    upper-case it, so match case-insensitively). Returns the bytes."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            entries = os.listdir(cwd)
+        except OSError:
+            entries = []
+        for entry in entries:
+            if entry.lower() == name.lower():
+                path = os.path.join(cwd, entry)
+                try:
+                    data = open(path, "rb").read()
+                except OSError:
+                    data = b""
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+                return data
+        time.sleep(0.02)
+    sys.exit(f"dump file {name} did not appear in {cwd}")
+
+
+def mem_dump(d, linear, length, chunk=0x8000):
+    """Dump guest bytes at a linear address (< 1 MB; MEMDUMPBIN is seg:off)."""
+    cwd = state_cwd(d)
+    out = bytearray()
+    done = 0
+    index = 0
+    while done < length:
+        take = min(chunk, length - done)
+        addr = linear + done
+        if addr > 0xFFFFF:
+            sys.exit("mem_dump: address above 1 MB (use BPLM/SMV for high memory)")
+        seg, off = (addr >> 4) & 0xFFFF, addr & 0xF
+        name = f"MCP{index:03d}.BIN"
+        read_block(d, f"MEMDUMPBIN {seg:04X}:{off:04X} {take:X} {name}")
+        data = wait_dump(cwd, name)
+        if len(data) < take:
+            sys.exit(f"mem_dump: short dump at {addr:#x} ({len(data)}/{take})")
+        out += data[:take]
+        done += take
+        index += 1
+    return bytes(out)
+
+
+def cmd_read(a):
+    d = state_dir(a.state_dir)
+    linear, _seg, _off = parse_addr(a.addr)
+    data = mem_dump(d, linear, a.length)
+    if a.out:
+        with open(a.out, "wb") as f:
+            f.write(data)
+        print(f"{len(data)} bytes -> {a.out}")
+        return 0
+    for row in range(0, len(data), 16):
+        chunk = data[row:row + 16]
+        hexs = " ".join(f"{b:02x}" for b in chunk)
+        text = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk)
+        print(f"{linear + row:07x}  {hexs:<47}  {text}")
+    return 0
+
+
+def cmd_write(a):
+    d = state_dir(a.state_dir)
+    linear, _seg, _off = parse_addr(a.addr)
+    try:
+        data = bytes.fromhex(a.hex.replace(" ", "").replace(",", ""))
+    except ValueError:
+        sys.exit("write: expected hex bytes, e.g. \"04 ff\"")
+    if not data:
+        sys.exit("write: empty payload")
+    vals = " ".join(f"{b:02X}" for b in data)
+    for ln in read_block(d, f"SMV {linear:X} {vals}"):
+        print(ln)
+    return 0
+
+
+def cmd_find(a):
+    d = state_dir(a.state_dir)
+    try:
+        needle = bytes.fromhex(a.pattern.replace(" ", "").replace(",", ""))
+    except ValueError:
+        sys.exit("find: expected hex bytes")
+    start = parse_addr(a.start)[0] if a.start else 0
+    length = a.length if a.length else 0x100000 - start
+    data = mem_dump(d, start, length)
+    hits = []
+    pos = data.find(needle)
+    while pos >= 0:
+        hits.append(start + pos)
+        pos = data.find(needle, pos + 1)
+    for h in hits[:a.limit]:
+        print(f"{h:#08x}  {h >> 4:04x}:{h & 0xF:04x}")
+    if len(hits) > a.limit:
+        print(f"... {len(hits) - a.limit} more")
+    return 0 if hits else 1
+
+
+def dac_palette(d):
+    """Parse `VGA DACPAL` into 256 (r,g,b) triples, scaled to 0..255."""
+    values = []
+    for ln in read_block(d, "VGA DACPAL"):
+        ln = ln.strip()
+        if not ln or ":" not in ln:
+            continue
+        head, _, rest = ln.partition(":")
+        try:
+            index = int(head, 16)
+        except ValueError:
+            continue
+        for item in rest.replace("-", " ").split():
+            if len(item) == 6:
+                try:
+                    r, g, b = int(item[0:2], 16), int(item[2:4], 16), int(item[4:6], 16)
+                except ValueError:
+                    continue
+                conv = lambda v: (v << 2) | (v >> 4)
+                values.append((index, conv(r), conv(g), conv(b)))
+                index += 1
+    if len(values) < 256:
+        sys.exit(f"dac_palette: got {len(values)} entries, need 256")
+    pal = [(0, 0, 0)] * 256
+    for i, r, g, b in values:
+        if 0 <= i < 256:
+            pal[i] = (r, g, b)
+    return pal
+
+
+def write_png(path, width, height, rgb):
+    """Minimal RGB PNG writer (stdlib only)."""
+    import struct
+    import zlib
+
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw += rgb[y * width * 3:(y + 1) * width * 3]
+
+    def chunk(tag, payload):
+        return (struct.pack(">I", len(payload)) + tag + payload +
+                struct.pack(">I", zlib.crc32(tag + payload) & 0xFFFFFFFF))
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+    png += chunk(b"IEND", b"")
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+def cmd_shot(a):
+    d = state_dir(a.state_dir)
+    width, height = a.width, a.height
+    data = mem_dump(d, 0xA0000, width * height)
+    pal = dac_palette(d)
+    rgb = bytearray()
+    for index in data:
+        r, g, b = pal[index]
+        rgb += bytes((r, g, b))
+    write_png(a.out, width, height, bytes(rgb))
+    print(f"{width}x{height} -> {a.out}")
+    return 0
+
+
+def cmd_regs(a):
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, "CPU"):
+        print(ln)
+    return 0
+
+
+def cmd_key(a):
+    d = state_dir(a.state_dir)
+    payload = a.name if not a.mode else f"{a.name} {a.mode}"
+    for ln in read_block(d, f"KEY {payload}"):
+        print(ln)
+    return 0
+
+
+def cmd_type(a):
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, f"TYPE {a.text}"):
+        print(ln)
+    return 0
+
+
+def cmd_state(a, save):
+    d = state_dir(a.state_dir)
+    verb = "SAVESTATE" if save else "LOADSTATE"
+    for ln in read_block(d, f"{verb} {a.slot}", timeout=a.timeout):
+        print(ln)
+    return 0
+
+
+def cmd_writebin(a):
+    d = state_dir(a.state_dir)
+    path = os.path.abspath(a.file)
+    for ln in read_block(d, f"WRITEBIN {path} {a.addr}", timeout=a.timeout):
+        print(ln)
+    return 0
+
+
+def cmd_run(a):
+    return cmd_console(argparse.Namespace(state_dir=a.state_dir, text="RUN"))
 
 
 def cmd_stop(a):
@@ -370,6 +648,68 @@ def main():
                         help="type a debugger command into the DOSBox-X pty")
     co.add_argument("text")
     co.set_defaults(func=cmd_console)
+
+    def auto_int(text):
+        try:
+            return int(text, 0)
+        except ValueError:
+            return int(text, 16)
+
+    rd = sub.add_parser("read", parents=[common], help="dump guest memory")
+    rd.add_argument("addr", help="seg:off, 0xHEX or HEX")
+    rd.add_argument("length", nargs="?", type=auto_int, default=64)
+    rd.add_argument("--out", default=None, help="write raw bytes to this file")
+    rd.set_defaults(func=cmd_read)
+
+    wr = sub.add_parser("write", parents=[common], help="set guest memory")
+    wr.add_argument("addr", help="seg:off, 0xHEX or HEX")
+    wr.add_argument("hex", help="hex bytes, e.g. \"04 ff\"")
+    wr.set_defaults(func=cmd_write)
+
+    fd = sub.add_parser("find", parents=[common], help="search guest memory")
+    fd.add_argument("pattern", help="hex bytes")
+    fd.add_argument("--start", default=None)
+    fd.add_argument("--len", dest="length", type=auto_int, default=0)
+    fd.add_argument("--limit", type=int, default=32)
+    fd.set_defaults(func=cmd_find)
+
+    sh = sub.add_parser("shot", parents=[common], help="VGA frame -> PNG")
+    sh.add_argument("out")
+    sh.add_argument("--width", type=int, default=320)
+    sh.add_argument("--height", type=int, default=200)
+    sh.set_defaults(func=cmd_shot)
+
+    rg = sub.add_parser("regs", parents=[common], help="CPU register dump")
+    rg.set_defaults(func=cmd_regs)
+
+    rn = sub.add_parser("run", parents=[common], help="resume execution (RUN)")
+    rn.set_defaults(func=cmd_run)
+
+    ky = sub.add_parser("key", parents=[common], help="inject one key")
+    ky.add_argument("name", help="enter, esc, space, up, a, 0, f1, ...")
+    ky.add_argument("mode", nargs="?", choices=["down", "up"], default=None)
+    ky.set_defaults(func=cmd_key)
+
+    ty = sub.add_parser("type", parents=[common], help="type a string")
+    ty.add_argument("text")
+    ty.set_defaults(func=cmd_type)
+
+    ls = sub.add_parser("loadstate", parents=[common], help="load a save state")
+    ls.add_argument("slot", type=int)
+    ls.add_argument("--timeout", type=float, default=60)
+    ls.set_defaults(func=lambda a: cmd_state(a, False))
+
+    ss = sub.add_parser("savestate", parents=[common], help="save a save state")
+    ss.add_argument("slot", type=int)
+    ss.add_argument("--timeout", type=float, default=60)
+    ss.set_defaults(func=lambda a: cmd_state(a, True))
+
+    wb = sub.add_parser("writebin", parents=[common],
+                        help="copy a host file into guest memory")
+    wb.add_argument("file")
+    wb.add_argument("addr", help="segment:offset")
+    wb.add_argument("--timeout", type=float, default=30)
+    wb.set_defaults(func=cmd_writebin)
 
     sp = sub.add_parser("stop", parents=[common])
     sp.set_defaults(func=cmd_stop)
