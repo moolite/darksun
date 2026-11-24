@@ -169,3 +169,37 @@ row is 12, so the game uses 1200. No capture needed.
 - XP tables and level-up gains
 - spell/psionic effects and their saves
 - encumbrance and movement rates beyond the record's base move
+
+## Classes: ids, experience tables and levels
+
+The character record stores `real_class[3]` (save `+0x21..+0x23`). The game
+maps a class id to one of eight experience tables with the byte table at
+`DSUN.EXE 0x45f69`:
+
+| id | 0-7 | 8 | 9 | 10 | 11 | 12-13 | 14-16 | 17 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| table | priest | druid | fighter | gladiator | wizard | psionic | ranger | rogue |
+
+Ids confirmed against live characters: **1 cleric, 9 fighter, 10 gladiator,
+11 preserver, 12 psionicist, 17 thief**. The ids 0-7 all point at the
+priest table and 13-16 repeat the psionic and ranger rows; their class names
+are not yet identified (the game stores only the eight row names).
+
+XP is shared by every class of a character, and each class levels on its own
+table when that value crosses the threshold. Eight live characters (the
+shipped party and a hand-built one) satisfy this exactly - e.g. a
+psionicist/preserver/thief at 2522 XP is 2nd (2,200), 2nd (2,500) and 3rd
+(2,500). The engine derives the levels from the stored XP and checks them
+against `level[3]` in its tests.
+
+The psionic table is the Complete Psionics Handbook one (2,200 / 4,400 /
+8,800 / 16,500 / 30,000 ...), which matches the stored row exactly, and
+CPsiH Table 7 gives psionicists the rogue THAC0 progression - so
+`ds_rules_class_group` maps them to the rogue group. Their saving throws
+differ slightly from a rogue's; the engine has no psionicist save table yet.
+
+The game points the gladiator at the fighter row, but Dark Sun Campaign
+Setting (revised) p. 24 gives the gladiator the Paladin/Ranger table, so the
+engine uses that (`DS_XP_ROW_GLADIATOR`).
+
+**Still open:** the class names behind ids 0-7 and 13-16.

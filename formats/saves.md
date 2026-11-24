@@ -35,6 +35,39 @@ psi_group, palette…`
 Live verification (our save, 2026-11-11): Gerakis HP54/PSP27, K'ratchek 18,
 Cermak 45, Cilla 7 — matched the in-game display exactly.
 
+### Character records (SAVE/6) — offsets verified 2026-11-24
+
+71 bytes each; `SAVE/6` holds 17 of them (1207 B in the live save), indexed
+by the combat record's `char_index`. The same structure is the pool the sheet
+renderer walks through the DGROUP `0x1661` pointer, and it is copied verbatim
+into `CHARSAVE.GFF` (chunk payload `+0x4e`, after the 58-byte combat record
+and a 10-byte sub-header).
+
+| off | size | field |
+| --- | --- | --- |
+| `+0x00` | 4 | current XP — **shared by every class** |
+| `+0x04` | 4 | high XP (equal to current for single-class and for the shipped party) |
+| `+0x08` | 2 | base HP |
+| `+0x0a` | 2 | high HP |
+| `+0x0c` | 2 | base PSP |
+| `+0x10` | 2 | object handle (`0x800a + slot`) |
+| `+0x12` | 2 | legal-class bitmask |
+| `+0x18` | 1 | race: 1 human, 2 dwarf, 3 elf, 5 ?, 8 ? |
+| `+0x19` | 1 | gender: 1 male, 2 female |
+| `+0x1a` | 1 | alignment |
+| `+0x1b` | 6 | stats: str dex con int wis cha |
+| `+0x21` | 3 | `real_class[3]` — class ids, 0 = empty slot |
+| `+0x24` | 3 | `level[3]` |
+| `+0x27` | 1 | base AC (10) |
+| `+0x28` | 1 | base move (12) |
+| `+0x2a` | 1 | attacks per round in halves (3 = 3/2) |
+| `+0x37` | 5 | saving throws |
+| `+0x3f` | 3 | `high_level[3]` (duplicates `level[]` for every character seen) |
+
+XP is not split per class: a fighter/thief at 2120 is 2nd in both, and a
+psionicist/preserver/thief at 2522 is 2nd/2nd/3rd, each class checking the
+same value against its own table (`ds_rules_class_xp_row`).
+
 ### Combat records (SAVE/5) — offsets verified 2026-11-15
 
 The `SAVE` chunk group holds sub-blocks by index: **SAVE/5 = combat

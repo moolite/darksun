@@ -92,11 +92,12 @@ record's `char_index` (`imul 0x47` into the DGROUP `0x1661` pool) and feeds
 optional `.5`). Live cast: 3 (1.5), 3, 2, 2. (The `+0x3f..+0x41` triple
 is `high_level[3]`; an earlier note confused the two.) The sheet prints the computed value with the DGROUP format
 `"%d%s*%dD%d%+d"` and the literal `".5"`. The live leader (class 10,
-level 3) shows 1.5, which a stock 2e fighter would not have at level 3 —
-this game's class progression differs and its table is still to be found.
-Record layout verified meanwhile: `+33..+35` `real_class[3]`,
+level 3) shows 1.5. Class 10 is the gladiator (the game's own name for the
+row), which does get 3/2 at low level; the game points it at the fighter
+experience row. Record layout verified: `+33..+35` `real_class[3]`,
 `+36..+38` `level[3]`, `+39` base AC, `+40` base move, `+55..+59` the five
-saving throws — the AI and the player
+saving throws; see `wiki/formats/saves.md` for the full offset table and
+`wiki/rules/README.md` for the class-id to experience-table mapping — the AI and the player
 spend every attack the turn grants. Damage is still 1d6 + strength and the
 per-weapon dice (IT1R +12/+13/+14) and missile rates (sling 2, bow 4) are
 not wired yet. Still open: combat formulas are placeholders; the arena bout uses Celgor as
