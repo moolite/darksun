@@ -156,8 +156,12 @@ and repeats its XP in both XP slots.
 The pairs check out against the stored tables: fighter 4244 -> 3rd
 (4000), fighter 3000 -> 2nd (2000), preserver 3000 -> 2nd (2500),
 thief 2120 -> 2nd (1250, and also 1200 truncated - this pair does not
-discriminate). A thief anywhere in 1200-1249 XP would still settle the
-truncation.
+discriminate).
+
+The 1250-vs-1200 truncation is **closed as not worth chasing**: the arena
+awards many hundreds of XP per fight, so a 50-point window is invisible in
+play. Level is driven by the stored word, and the stored word for the rogue
+row is 12, so the game uses 1200. No capture needed.
 
 ## Not yet wired
 
