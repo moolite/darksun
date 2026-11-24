@@ -1,0 +1,354 @@
+--- a/src/debug/debug_mcp.cpp
++++ b/src/debug/debug_mcp.cpp
+@@ -8,6 +8,18 @@
+ 
+ #include "debug.h"
+ 
++#include "dosbox.h"
++#include "keyboard.h"
++#include "mem.h"
++
++#include <cstdlib>
++#include <cstring>
++#include <fstream>
++
++/* Defined in src/misc/savestates.cpp. Forced on while saving from the MCP so
++ * the "enter a remark" dialog never opens in a headless run. */
++extern bool noremark_save_state;
++
+ #if defined(C_SDL2_NET) && C_SDL2_NET
+ #include <SDL2/SDL_net.h>
+ #else
+@@ -485,13 +497,21 @@
+ 
+     if (request.command != "PING" &&
+             request.command != "BREAK" &&
+-            request.command != "EXEC") {
++            request.command != "EXEC" &&
++            request.command != "KEY" &&
++            request.command != "TYPE" &&
++            request.command != "LOADSTATE" &&
++            request.command != "SAVESTATE" &&
++            request.command != "WRITEBIN") {
+         error = "unknown request command";
+         return false;
+     }
+ 
+-    if (request.command == "EXEC" && request.payload.empty()) {
+-        error = "missing debugger command";
++    if ((request.command == "EXEC" || request.command == "KEY" ||
++         request.command == "TYPE" || request.command == "LOADSTATE" ||
++         request.command == "SAVESTATE" || request.command == "WRITEBIN") &&
++            request.payload.empty()) {
++        error = "missing request payload";
+         return false;
+     }
+ 
+@@ -542,6 +562,269 @@
+     }
+ }
+ 
++
++//
++// Extended verbs: key injection, save states and raw memory writes.
++//
++// They run on the emulation thread (ControlServer_Poll), so KEYBOARD_AddKey()
++// and SaveState::instance() are safe to call here.
++//
++
++struct PendingKey {
++    KBD_KEYS key;
++    bool pressed;
++};
++
++std::deque<PendingKey> g_pending_keys;
++
++void QueueKey(const KBD_KEYS key, const bool pressed)
++{
++    PendingKey pending = { key, pressed };
++    g_pending_keys.push_back(pending);
++}
++
++// Inject queued keys a few at a time so the emulated 8042 buffer is never
++// overrun by a long TYPE payload.
++void PumpPendingKeys()
++{
++    // KEYBOARD_BufferSpaceAvail() is in 16-bit words; keep a margin.
++    while (!g_pending_keys.empty() && KEYBOARD_BufferSpaceAvail() > 4) {
++        const PendingKey pending = g_pending_keys.front();
++        g_pending_keys.pop_front();
++        KEYBOARD_AddKey(pending.key, pending.pressed);
++    }
++}
++
++struct KeyNameEntry {
++    const char *name;
++    KBD_KEYS key;
++};
++
++const KeyNameEntry g_key_names[] = {
++    { "esc", KBD_esc }, { "escape", KBD_esc }, { "enter", KBD_enter },
++    { "return", KBD_enter }, { "space", KBD_space }, { "tab", KBD_tab },
++    { "backspace", KBD_backspace }, { "up", KBD_up }, { "down", KBD_down },
++    { "left", KBD_left }, { "right", KBD_right }, { "home", KBD_home },
++    { "end", KBD_end }, { "pageup", KBD_pageup }, { "pagedown", KBD_pagedown },
++    { "insert", KBD_insert }, { "delete", KBD_delete },
++    { "ctrl", KBD_leftctrl }, { "alt", KBD_leftalt }, { "shift", KBD_leftshift },
++    { "minus", KBD_minus }, { "equals", KBD_equals }, { "comma", KBD_comma },
++    { "period", KBD_period }, { "slash", KBD_slash },
++    { "semicolon", KBD_semicolon }, { "quote", KBD_quote },
++    { "backslash", KBD_backslash }, { "lbracket", KBD_leftbracket },
++    { "rbracket", KBD_rightbracket }, { "grave", KBD_grave },
++    { "f1", KBD_f1 }, { "f2", KBD_f2 }, { "f3", KBD_f3 }, { "f4", KBD_f4 },
++    { "f5", KBD_f5 }, { "f6", KBD_f6 }, { "f7", KBD_f7 }, { "f8", KBD_f8 },
++    { "f9", KBD_f9 }, { "f10", KBD_f10 }, { "f11", KBD_f11 },
++    { "f12", KBD_f12 },
++    { NULL, KBD_NONE },
++};
++
++// The KBD_* letter constants follow the QWERTY rows, not the alphabet:
++// q w e r t y u i o p / a s d f g h j k l / z x c v b n m.
++const char g_letter_order[] = "qwertyuiopasdfghjklzxcvbnm";
++
++bool LetterToKey(const char c, KBD_KEYS& key)
++{
++    const char lower = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
++    const char *at = std::strchr(g_letter_order, lower);
++    if (at == NULL || lower == 0)
++        return false;
++    key = static_cast<KBD_KEYS>(KBD_q + (at - g_letter_order));
++    return true;
++}
++
++bool DigitToKey(const char c, KBD_KEYS& key)
++{
++    if (c < '0' || c > '9')
++        return false;
++    key = (c == '0') ? KBD_0 : static_cast<KBD_KEYS>(KBD_1 + (c - '1'));
++    return true;
++}
++
++bool KeyFromName(const std::string& raw, KBD_KEYS& key)
++{
++    const std::string name = UpperAscii(raw);
++    if (name.size() == 1) {
++        if (LetterToKey(name[0], key) || DigitToKey(name[0], key))
++            return true;
++    }
++    for (const KeyNameEntry *entry = g_key_names; entry->name; entry++) {
++        if (UpperAscii(entry->name) == name) {
++            key = entry->key;
++            return true;
++        }
++    }
++    return false;
++}
++
++bool KeyFromChar(const char c, KBD_KEYS& key, bool& shift)
++{
++    shift = false;
++    if (c >= 'a' && c <= 'z')
++        return LetterToKey(c, key);
++    if (c >= 'A' && c <= 'Z') {
++        shift = true;
++        return LetterToKey(c, key);
++    }
++    if (c >= '0' && c <= '9')
++        return DigitToKey(c, key);
++    switch (c) {
++    case ' ':  key = KBD_space; return true;
++    case '\n': case '\r': key = KBD_enter; return true;
++    case '\t': key = KBD_tab; return true;
++    case '-':  key = KBD_minus; return true;
++    case '=':  key = KBD_equals; return true;
++    case ',':  key = KBD_comma; return true;
++    case '.':  key = KBD_period; return true;
++    case '/':  key = KBD_slash; return true;
++    case ';':  key = KBD_semicolon; return true;
++    case '\'': key = KBD_quote; return true;
++    case '\\': key = KBD_backslash; return true;
++    case '[':  key = KBD_leftbracket; return true;
++    case ']':  key = KBD_rightbracket; return true;
++    case '`':  key = KBD_grave; return true;
++    case '!':  key = KBD_1; break;
++    case '@':  key = KBD_2; break;
++    case '#':  key = KBD_3; break;
++    case '$':  key = KBD_4; break;
++    case '%':  key = KBD_5; break;
++    case '^':  key = KBD_6; break;
++    case '&':  key = KBD_7; break;
++    case '*':  key = KBD_8; break;
++    case '(':  key = KBD_9; break;
++    case ')':  key = KBD_0; break;
++    case '_':  key = KBD_minus; break;
++    case '+':  key = KBD_equals; break;
++    case '{':  key = KBD_leftbracket; break;
++    case '}':  key = KBD_rightbracket; break;
++    case '|':  key = KBD_backslash; break;
++    case ':':  key = KBD_semicolon; break;
++    case '"':  key = KBD_quote; break;
++    case '<':  key = KBD_comma; break;
++    case '>':  key = KBD_period; break;
++    case '?':  key = KBD_slash; break;
++    case '~':  key = KBD_grave; break;
++    default: return false;
++    }
++    shift = true;
++    return true;
++}
++
++bool HandleKey(const std::string& payload, std::vector<std::string>& out,
++               std::string& error)
++{
++    const auto split = payload.find_first_of(" \t");
++    const std::string name = split == std::string::npos
++            ? payload : payload.substr(0, split);
++    const std::string mode = split == std::string::npos
++            ? std::string() : TrimLeft(payload.substr(split));
++    KBD_KEYS key;
++    if (!KeyFromName(name, key)) {
++        error = "unknown key name: " + name;
++        return false;
++    }
++    const std::string upper = UpperAscii(mode);
++    if (upper == "DOWN") {
++        QueueKey(key, true);
++    } else if (upper == "UP") {
++        QueueKey(key, false);
++    } else {
++        QueueKey(key, true);
++        QueueKey(key, false);
++    }
++    out.push_back("queued " + name);
++    return true;
++}
++
++bool HandleType(const std::string& payload, std::vector<std::string>& out,
++                std::string& error)
++{
++    for (size_t i = 0; i < payload.size(); i++) {
++        const char c = payload[i];
++        KBD_KEYS key;
++        bool shift = false;
++        if (!KeyFromChar(c, key, shift)) {
++            error = std::string("cannot type byte ") +
++                    std::to_string((unsigned)(unsigned char)c);
++            return false;
++        }
++        if (shift) QueueKey(KBD_leftshift, true);
++        QueueKey(key, true);
++        QueueKey(key, false);
++        if (shift) QueueKey(KBD_leftshift, false);
++    }
++    out.push_back("queued " + std::to_string(payload.size()) + " character(s)");
++    return true;
++}
++
++bool HandleState(const std::string& payload, const bool save,
++                 std::vector<std::string>& out, std::string& error)
++{
++    const char *text = payload.c_str();
++    char *end = NULL;
++    const long slot = std::strtol(text, &end, 10);
++    if (end == text || slot < 1 || slot > 100) {
++        error = "expected a slot number 1..100";
++        return false;
++    }
++    const bool restore = noremark_save_state;
++    noremark_save_state = true; /* no remark dialog in a headless run */
++    bool ok = true;
++    try {
++        if (save)
++            SaveState::instance().save((size_t)(slot - 1));
++        else
++            SaveState::instance().load((size_t)(slot - 1));
++        out.push_back(std::string(save ? "saved" : "loaded") +
++                      " state slot " + std::to_string(slot));
++    } catch (const SaveState::Error& err) {
++        error = err;
++        ok = false;
++    }
++    noremark_save_state = restore;
++    return ok;
++}
++
++bool HandleWriteBin(const std::string& payload, std::vector<std::string>& out,
++                    std::string& error)
++{
++    const auto split = payload.find_first_of(" \t");
++    if (split == std::string::npos) {
++        error = "expected <file> <segment>:<offset>";
++        return false;
++    }
++    const std::string file = payload.substr(0, split);
++    const std::string addr = TrimLeft(payload.substr(split));
++    const auto colon = addr.find(':');
++    if (colon == std::string::npos) {
++        error = "expected <segment>:<offset>";
++        return false;
++    }
++    const unsigned long seg = std::strtoul(addr.substr(0, colon).c_str(), NULL, 16);
++    const unsigned long off = std::strtoul(addr.substr(colon + 1).c_str(), NULL, 16);
++    const uint32_t linear = (uint32_t)((seg << 4) + off);
++
++    std::ifstream in(file.c_str(), std::ios::binary);
++    if (!in) {
++        error = "cannot open " + file;
++        return false;
++    }
++    char buffer[4096];
++    size_t total = 0;
++    uint32_t address = linear;
++    while (in) {
++        in.read(buffer, sizeof(buffer));
++        const std::streamsize got = in.gcount();
++        for (std::streamsize i = 0; i < got; i++)
++            mem_writeb(address + (uint32_t)i, (uint8_t)buffer[i]);
++        address += (uint32_t)got;
++        total += (size_t)got;
++    }
++    out.push_back("wrote " + std::to_string(total) + " byte(s) at " + addr);
++    return true;
++}
++
+ void ProcessControlCommand(const std::string& line)
+ {
+     ControlRequest request;
+@@ -557,6 +840,28 @@
+         return;
+     }
+ 
++    if (request.command == "KEY" || request.command == "TYPE" ||
++            request.command == "LOADSTATE" || request.command == "SAVESTATE" ||
++            request.command == "WRITEBIN") {
++        std::vector<std::string> out;
++        std::string error_text;
++        bool ok = false;
++        if (request.command == "KEY")
++            ok = HandleKey(request.payload, out, error_text);
++        else if (request.command == "TYPE")
++            ok = HandleType(request.payload, out, error_text);
++        else if (request.command == "LOADSTATE")
++            ok = HandleState(request.payload, false, out, error_text);
++        else if (request.command == "SAVESTATE")
++            ok = HandleState(request.payload, true, out, error_text);
++        else
++            ok = HandleWriteBin(request.payload, out, error_text);
++        if (!ok)
++            out.push_back(error_text);
++        SendResponse(request.id, ok, out);
++        return;
++    }
++
+     if (request.command == "EXEC" &&
+             IsResumeDebuggerCommand(request.payload)) {
+         SendResponse(request.id, true, {"OK"});
+@@ -669,6 +974,8 @@
+ 
+ void ControlServer_Poll()
+ {
++    PumpPendingKeys();
++
+     std::string command;
+     while (PopIncoming(command)) {
+         std::fprintf(stderr,

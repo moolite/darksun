@@ -1,0 +1,38 @@
+--- a/src/gui/sdl_mapper.cpp
++++ b/src/gui/sdl_mapper.cpp
+@@ -4723,6 +4723,35 @@
+         CreateStringBind(buffer);
+     }
+ 
++    /* Extra Ctrl+Alt chords so the emulator is usable on keyboards without
++     * function keys. These are additive: the standard F-key binds above stay.
++     * The key spec is "key <SDL scancode>" and mod1/mod2 are Ctrl/Alt. */
++    {
++        static const struct {
++            const char *event;
++            int scancode;
++        } extra_binds[] = {
++            { "savestate", 22 },  /* S */
++            { "loadstate", 15 },  /* L */
++            { "nextslot",  17 },  /* N */
++            { "prevslot",  19 },  /* P */
++            { "mapper",    16 },  /* M */
++            { "togmenu",   23 },  /* T */
++            { "fullscr",    9 },  /* F */
++            { "pause",     44 },  /* Space */
++            { "scrshot",   27 },  /* X */
++            { "debugger",   7 },  /* D */
++            { "shutdown",  20 },  /* Q */
++            { "reset",     21 },  /* R */
++        };
++        for (size_t i = 0; i < sizeof(extra_binds) / sizeof(extra_binds[0]); i++) {
++            char extra[128];
++            snprintf(extra, sizeof(extra), "%s \"mod1 mod2 key %d\"",
++                     extra_binds[i].event, extra_binds[i].scancode);
++            CreateStringBind(extra);
++        }
++    }
++
+     /* joystick1, buttons 1-6 */
+     sprintf(buffer,"jbutton_0_0 \"stick_0 button 0\" ");CreateStringBind(buffer);
+     sprintf(buffer,"jbutton_0_1 \"stick_0 button 1\" ");CreateStringBind(buffer);

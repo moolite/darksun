@@ -22,15 +22,10 @@ pkgs: {
     # scripts in tools/ghidra/ (see tools/ghidra/README.md)
     ghidra
 
-    # DOSBox-X (SDL2) built with the internal debugger + heavy debug.
-    # Correct configure switch is --enable-debug[=heavy] (NOT --enable-debugger).
-    # This also compiles the upstream debugger MCP control server
-    # (src/debug/debug_mcp.cpp, mcp_server=<port> in [dosbox]); nixpkgs
-    # already supplies SDL2_net, so no extra flags are needed.
-    (dosbox-x.overrideAttrs (a: {
-      configureFlags = (a.configureFlags or []) ++ [ "--enable-debug=heavy" ];
-      buildInputs = (a.buildInputs or []) ++ [ ncurses ];
-    }))
+    # DOSBox-X (SDL2) with the internal debugger + heavy debug and the
+    # debugger MCP control server; local patches are applied from
+    # tools/debug/dosbox-patches/ (see nix/packages/dosbox-x-debug.nix).
+    (import ./packages/dosbox-x-debug.nix { inherit pkgs; })
 
     # runtime
     libGL

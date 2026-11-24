@@ -1,0 +1,174 @@
+--- a/include/paging.h
++++ b/include/paging.h
+@@ -438,13 +438,26 @@
+ 
+ /* Special inlined memory reading/writing */
+ 
++#if C_HEAVY_DEBUG
++/* Read watchpoints: armed only for targeted traces (BPMR), so the fast path
++ * pays a single predictable branch. The touch hook never reads guest memory. */
++extern bool debug_read_watch_armed;
++extern void DEBUG_ReadWatchTouch(const LinearPt address);
++#endif
++
+ static INLINE uint8_t mem_readb_inline(const LinearPt address) {
++#if C_HEAVY_DEBUG
++	if (debug_read_watch_armed) DEBUG_ReadWatchTouch(address);
++#endif
+ 	const HostPt tlb_addr=get_tlb_read(address);
+ 	if (tlb_addr) return host_readb(tlb_addr+address);
+ 	else return (uint8_t)(get_tlb_readhandler(address))->readb(address);
+ }
+ 
+ static INLINE uint16_t mem_readw_inline(const LinearPt address) {
++#if C_HEAVY_DEBUG
++	if (debug_read_watch_armed) DEBUG_ReadWatchTouch(address);
++#endif
+ 	if ((address & 0xfff)<0xfff) {
+ 		const HostPt tlb_addr=get_tlb_read(address);
+ 		if (tlb_addr) return host_readw(tlb_addr+address);
+@@ -453,6 +466,9 @@
+ }
+ 
+ static INLINE uint32_t mem_readd_inline(const LinearPt address) {
++#if C_HEAVY_DEBUG
++	if (debug_read_watch_armed) DEBUG_ReadWatchTouch(address);
++#endif
+ 	if ((address & 0xfff)<0xffd) {
+ 		const HostPt tlb_addr=get_tlb_read(address);
+ 		if (tlb_addr) return host_readd(tlb_addr+address);
+--- a/src/debug/debug.cpp
++++ b/src/debug/debug.cpp
+@@ -872,6 +872,59 @@
+ 	return false;
+ }
+ 
++//
++// Read watchpoints (debugger command BPMR).
++//
++// paging.h calls DEBUG_ReadWatchTouch() from the CPU's inline memory readers
++// while debug_read_watch_armed is set. The per-instruction hook
++// (DEBUG_HeavyIsBreakpoint) turns the first hit into a debugger stop and an
++// MCP event. Works with the interpreter cores (normal/simple/full); the
++// dynamic cores inline their loads and will not report every read.
++//
++bool debug_read_watch_armed = false;
++
++namespace {
++
++struct ReadWatchPoint {
++    bool used;
++    uint32_t linear;
++    uint32_t length;
++    unsigned long hits;
++    uint32_t last_address;
++    uint16_t last_cs;
++    uint32_t last_eip;
++};
++
++const int kReadWatchMax = 8;
++ReadWatchPoint read_watch_points[kReadWatchMax];
++int read_watch_hit = -1;
++uint32_t read_watch_hit_address = 0;
++uint16_t read_watch_hit_cs = 0;
++uint32_t read_watch_hit_eip = 0;
++
++} // namespace
++
++void DEBUG_ReadWatchTouch(const LinearPt address)
++{
++    for (int i = 0; i < kReadWatchMax; i++) {
++        ReadWatchPoint &point = read_watch_points[i];
++        if (!point.used) continue;
++        if (address < point.linear) continue;
++        if (address >= point.linear + point.length) continue;
++        point.hits++;
++        point.last_address = address;
++        point.last_cs = SegValue(cs);
++        point.last_eip = reg_eip;
++        if (read_watch_hit < 0) {
++            read_watch_hit = i;
++            read_watch_hit_address = address;
++            read_watch_hit_cs = SegValue(cs);
++            read_watch_hit_eip = reg_eip;
++        }
++        return;
++    }
++}
++
+ bool CBreakpoint::CheckIntBreakpoint(PhysPt adr, uint8_t intNr, uint16_t ahValue, uint16_t alValue)
+ // Checks if interrupt breakpoint is valid and should stop execution
+ {
+@@ -2787,6 +2840,52 @@
+ 		return true;
+ 	}
+ 
++	if (command == "BPMR") { // read watchpoint: BPMR seg:off [len]
++		uint16_t seg = (uint16_t)GetHexValue(found,found);found++; // skip ":"
++		uint32_t ofs = GetHexValue(found,found);
++		uint32_t len = 1;
++		if (*found) len = GetHexValue(found,found);
++		if (len == 0) len = 1;
++		int slot = -1;
++		for (int i = 0; i < kReadWatchMax; i++)
++			if (!read_watch_points[i].used) { slot = i; break; }
++		if (slot < 0) {
++			DEBUG_ShowMsg("DEBUG: read watch table full\n");
++			return true;
++		}
++		ReadWatchPoint &point = read_watch_points[slot];
++		point.used = true;
++		point.linear = (uint32_t)GetAddress(seg, ofs);
++		point.length = len;
++		point.hits = 0;
++		read_watch_hit = -1;
++		debug_read_watch_armed = true;
++		DEBUG_ShowMsg("DEBUG: read watch %d at %04X:%04X len %X (linear %08X)\n",
++			slot, seg, ofs, (unsigned int)len, (unsigned int)point.linear);
++		return true;
++	}
++
++	if (command == "BPMRLIST") {
++		DEBUG_BeginPagedContent();
++		for (int i = 0; i < kReadWatchMax; i++) {
++			ReadWatchPoint &point = read_watch_points[i];
++			if (!point.used) continue;
++			DEBUG_ShowMsg("DEBUG: read watch %d linear %08X len %X hits %lu last %04X:%08X\n",
++				i, (unsigned int)point.linear, (unsigned int)point.length,
++				point.hits, point.last_cs, (unsigned int)point.last_eip);
++		}
++		DEBUG_EndPagedContent();
++		return true;
++	}
++
++	if (command == "BPMRCLEAR") {
++		for (int i = 0; i < kReadWatchMax; i++) read_watch_points[i].used = false;
++		read_watch_hit = -1;
++		debug_read_watch_armed = false;
++		DEBUG_ShowMsg("DEBUG: read watches cleared\n");
++		return true;
++	}
++
+ 	if (command == "BPPM") { // Add new breakpoint
+ 		uint16_t seg = (uint16_t)GetHexValue(found,found);found++; // skip ":"
+ 		uint32_t ofs = GetHexValue(found,found);
+@@ -6606,6 +6705,19 @@
+ 		skipFirstInstruction = false;
+ 		return false;
+ 	}
++	if (debug_read_watch_armed && read_watch_hit >= 0) {
++		char event[96];
++		DEBUG_ShowMsg("DEBUG: read watch %d hit: %04X:%08X reads %08X\n",
++			read_watch_hit, read_watch_hit_cs, read_watch_hit_eip,
++			(unsigned int)read_watch_hit_address);
++		snprintf(event, sizeof(event), "watch=%d cs=%04X eip=%08X addr=%08X",
++			read_watch_hit, read_watch_hit_cs, read_watch_hit_eip,
++			(unsigned int)read_watch_hit_address);
++		ControlServer_SendEvent("readwatch", event);
++		read_watch_hit = -1;
++		return true;
++	}
++
+ 	if (!CBreakpoint::BPoints.empty() && CBreakpoint::CheckBreakpoint(SegValue(cs),reg_eip)) {
+ 		return true;
+ 	}
