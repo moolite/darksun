@@ -139,8 +139,8 @@ against every item the live party carries. The record has **no name** —
 | 7 | 1 | never read (authoring residue) |
 | 8 | 1 | material |
 | 9 | 1 | placement: 1 chest, 3 arm, 5 hand/shield, 6 head, 7 neck, 8 cloak, 9 finger, 10 legs, 11 ammo, 12 missile weapon, 0 none |
-| 10 | 1 | range |
-| 11 | 1 | attacks per round (sling 2, bow 4) |
+| 10 | 1 | range in 10-ft map tiles (bows 15/21, sling 9) |
+| 11 | 1 | attacks per round (sling 2, bow 4); not used by the engine yet |
 | 12 | 1 | die sides |
 | 13 | 1 | dice count |
 | 14 | 1 | damage/to-hit bonus (i8) |
@@ -148,6 +148,11 @@ against every item the live party carries. The record has **no name** —
 | 16 | 2 | legal-class bitmask (drives `USEABLE BY:`) |
 | 18 | 1 | base AC (i8; armor rows, doors 10) |
 | 19 | 1 | never read (authoring residue) |
+
+The engine's ranged attack uses the first missile row (`class_bits & 2`) in
+the readied weapon chain: to-hit with the Dexterity missile adjustment,
+damage from the IT1R dice/bonus, and Chebyshev distance against the range
+column. Ammo and thrown weapons are not tracked.
 
 Note the **placement numbering is not the instance `slot` numbering**:
 `IT1R` +9 is 1/3/5/6/11/12 for chest/arm/shield-head/ammo/missile, while

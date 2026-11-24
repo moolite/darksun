@@ -105,8 +105,10 @@ record's `+0x2a` is the source or a cached result is still unresolved, and
 the game's own class/level attack progression (a level-3 gladiator shows
 1.5, unlike stock 2e) is the table to find. Melee damage now uses the
 readied weapon's IT1R dice when the item tables are loaded (the unarmed
-fallback is 1d6), with the Strength damage column on top; missile rates
-(sling 2, bow 4) and ranged attacks are not wired yet. Spell damage comes
+fallback is 1d6), with the Strength damage column on top; the readied
+missile weapon fires at the IT1R range (10-ft tiles) with the Dexterity
+missile adjustment. Ammo, thrown weapons and the missile rate column are
+not wired yet. Spell damage comes
 from the game's power table. Still open: the arena bout uses Celgor as
 a temporary allied combatant rather than the full original party-record
 model; the award amounts the fight scripts print are `0` (the xp

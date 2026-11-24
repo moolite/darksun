@@ -192,7 +192,8 @@ menu/cinematic, and a complete 38-region story graph.
    combatants on the map grid, initiative order, one move + one attack per
    turn, AC-based to-hit and HP damage, death, and victory when all opponents
    fall / defeat on a party wipe. Melee plus a first native spell slice
-   (see the intro-defiler paragraph); no ranged weapons, tactics or XP.
+   (see the intro-defiler paragraph); ranged weapons use the readied missile
+IT1R row, while tactics and XP remain open.
    Combat owns its own context and blocks exploration.
 8. **Replay harness.** A headless, deterministic run of the whole scene from a
    recorded input script, with a golden transcript, plus a branch test and a
@@ -270,7 +271,7 @@ behind it (`region_view_render_scene`).
 ## Out of scope
 
 - Combat beyond the arena fight: player spell targeting, the full
-  power-table AI, status effects/durations, ranged attacks, monster AI
+  power-table AI, status effects/durations, monster AI
   beyond "move to nearest and attack", morale, XP/level-up, combat
   inventory.
 - New game / character creation, save and load.
