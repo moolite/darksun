@@ -103,6 +103,8 @@ typedef struct gpl_party_member {
     uint8_t psi_known[GPL_PSI_SLOTS];
     uint8_t psi_spheres[GPL_PSI_SPHERES];
     int level;      /* class level (combat casting; 1 when unset) */
+    int psp;        /* current psionic strength points */
+    int max_psp;    /* base PSP; 0 = unknown/scripted (no cost enforcement) */
     int spells[GPL_COMBAT_SPELLS]; /* combat spell ids the actor can cast */
     int nspells;
     uint8_t combat[GPL_COMBAT_RECORD_LEN]; /* type-2 record bytes */

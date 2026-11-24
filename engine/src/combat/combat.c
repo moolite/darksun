@@ -583,6 +583,29 @@ static void slot_use(combatant *a, const ds_spell_info *s)
         a->spell_slots_used[s->level]++;
 }
 
+/* Spend PSP. max_psp 0 marks a scripted/unknown actor: the points are
+ * tracked but never block the power. */
+static int psp_spend(gpl_combat *c, combatant *a, int cost)
+{
+    gpl_party_member *m;
+    if (cost <= 0)
+        return 1;
+    if (a->max_psp > 0 && a->psp < cost)
+        return 0;
+    a->psp -= cost;
+    if (a->psp < 0)
+        a->psp = 0;
+    if (a->side != 0)
+        return 1;
+    m = party_of(c->world, a->object);
+    if (m) {
+        m->psp = a->psp;
+        m->combat[2] = (uint8_t)(a->psp & 0xff);
+        m->combat[3] = (uint8_t)((a->psp >> 8) & 0xff);
+    }
+    return 1;
+}
+
 /* The wanted ally if it needs healing, otherwise the most wounded ally. */
 static combatant *heal_target(gpl_combat *c, const combatant *a,
                               int32_t wanted)
@@ -673,6 +696,8 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
     }
     target->effects[target->neffects].block_spell_level =
         rule->block_spell_level;
+    target->effects[target->neffects].psp_upkeep = s->psp_maintenance;
+    target->effects[target->neffects].caster_object = caster->object;
     target->neffects++;
     if (flags & DS_EFFECT_HELD)
         logf(c, "%s is held!", target->name);
@@ -689,6 +714,19 @@ static void tick_effects(gpl_combat *c)
     for (i = 0; i < c->nactors; i++) {
         combatant *a = &c->actors[i];
         for (j = 0; j < a->neffects;) {
+            if (a->effects[j].psp_upkeep > 0) {
+                combatant *caster = actor_of(c, a->effects[j].caster_object);
+                if (!caster ||
+                    !psp_spend(c, caster, a->effects[j].psp_upkeep)) {
+                    logf(c, "%s's %s lapses.", a->name,
+                         ds_spell_name(a->effects[j].spell));
+                    memmove(&a->effects[j], &a->effects[j + 1],
+                            (size_t)(a->neffects - j - 1) *
+                                sizeof(a->effects[0]));
+                    a->neffects--;
+                    continue;
+                }
+            }
             if (a->effects[j].remaining > 0) {
                 a->effects[j].remaining--;
                 if (a->effects[j].remaining == 0) {
@@ -728,6 +766,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         return 0;
     if (!slot_ok(a, &s))
         return 0;
+    if (s.psp_cost < 0)
+        return 0; /* printed cost is "Varies"; no handler to choose it */
     level = caster_level(a);
 
     /* Healing: the die is handler-side and the target is an ally or self. */
@@ -735,6 +775,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         combatant *t = heal_target(c, a, target);
         int heal;
         if (!t)
+            return 0;
+        if (!psp_spend(c, a, s.psp_cost))
             return 0;
         a->attacks_left = 0;
         a->attacked = 1;
@@ -767,6 +809,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         combatant *t = actor_of(c, target);
         if (!t || !t->alive || t->side != a->side)
             t = a;
+        if (!psp_spend(c, a, s.psp_cost))
+            return 0;
         a->attacks_left = 0;
         a->attacked = 1;
         logf(c, "%s casts %s!", a->name, s.name);
@@ -797,6 +841,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     if (!area && !single)
         single = nearest_opponent(c, a);
     if (!area && !single)
+        return 0;
+    if (!psp_spend(c, a, s.psp_cost))
         return 0;
 
     save_cat = ds_spell_save_category(&s);
@@ -1126,6 +1172,8 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->dex = m->stats[1] ? m->stats[1] : 12;
         a->level = m->level > 0 ? m->level : 1;
         a->group = m->group ? m->group : DS_RULES_WARRIOR;
+        a->psp = m->psp;
+        a->max_psp = m->max_psp;
         init_weapon(c, a, m);
         if (m->attacks_num && m->attacks_den)
             gpl_combat_set_attacks(a, m->attacks_num, m->attacks_den);

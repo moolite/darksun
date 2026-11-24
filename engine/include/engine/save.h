@@ -44,6 +44,7 @@
 /* character-record offsets */
 #define DS1_CHAR_XP       0x00
 #define DS1_CHAR_HIGH_XP  0x04
+#define DS1_CHAR_BASE_PSP 0x0c
 #define DS1_CHAR_RACE     0x18
 #define DS1_CHAR_GENDER   0x19
 #define DS1_CHAR_ALIGN    0x1a
@@ -72,6 +73,7 @@ typedef struct ds1_party_record {
     /* character record (ds1_char_record_parse) */
     uint32_t xp;      /* current experience, shared by every class */
     uint32_t high_xp; /* the record's high-XP field */
+    int base_psp;     /* maximum PSP from the character record (+0x0c) */
     uint8_t race;     /* 1 human, 2 dwarf, 3 elf, ... */
     uint8_t gender;   /* 1 male, 2 female */
     uint8_t alignment;

@@ -888,6 +888,104 @@ int main(void)
         assert(found);
     }
 
+
+    /* PSP costs: Detonate spends 18, a second cast fails, and a "Varies"
+     * power is refused; spells cost no PSP */
+    {
+        gpl_world *w22 = gpl_world_create(a, 16, 16);
+        gpl_combat *c22;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        assert(w22);
+        psi = member(w22, -32550, 30, 14, 12, 14);
+        psi->level = 5;
+        psi->psp = psi->max_psp = 27;
+        psi->spells[0] = 139; /* DETONATE */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w22, -32550, 3, 3, 0));
+        assert(gpl_world_add_object(w22, -2057, 8, 3, 0));
+        p1[0] = -32550;
+        f1[0] = -2057;
+        c22 = gpl_combat_create(a, w22);
+        assert(c22);
+        assert(gpl_combat_begin(c22, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c22, -32550);
+        foe = actor_by_object(c22, -2057);
+        assert(cp && foe);
+        foe->hp = foe->max_hp = 100;
+        assert(cp->psp == 27 && cp->max_psp == 27);
+        set_current(c22, -32550);
+        assert(gpl_combat_cast(c22, 139, -2057) == 1);
+        assert(cp->psp == 9);
+        assert(gpl_combat_cast(c22, 139, -2057) == 0); /* 9 < 18 */
+        assert(cp->psp == 9);
+        cp->spells[0] = 159; /* DOMINATION: cost Varies */
+        assert(gpl_combat_cast(c22, 159, -2057) == 0);
+        /* a normal spell does not touch PSP */
+        cp->psp = 27;
+        cp->spells[0] = 28; /* FIREBALL */
+        foe->hp = foe->max_hp = 100;
+        assert(gpl_combat_cast(c22, 28, -2057) == 1);
+        assert(cp->psp == 27);
+    }
+
+    /* PSP maintenance: Inertial Barrier costs 7, then 5 per round */
+    {
+        gpl_world *w23 = gpl_world_create(a, 16, 16);
+        gpl_combat *c23;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        int r0, j, found = 0;
+        assert(w23);
+        psi = member(w23, -32560, 30, 14, 12, 14);
+        psi->level = 5;
+        psi->psp = psi->max_psp = 20;
+        psi->spells[0] = 144; /* INERTIAL BARRIER */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w23, -32560, 3, 3, 0));
+        assert(gpl_world_add_object(w23, -2058, 12, 12, 0));
+        p1[0] = -32560;
+        f1[0] = -2058;
+        c23 = gpl_combat_create(a, w23);
+        assert(c23);
+        assert(gpl_combat_begin(c23, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c23, -32560);
+        foe = actor_by_object(c23, -2058);
+        assert(cp && foe);
+        /* move the foe out of reach so the rounds are quiet */
+        {
+            gpl_object *o = gpl_world_find_object(w23, -2058);
+            assert(o);
+            o->x = 12;
+            o->y = 12;
+        }
+        set_current(c23, -32560);
+        assert(gpl_combat_cast(c23, 144, -32560) == 1);
+        assert(cp->psp == 13);
+        assert(cp->neffects == 1);
+        assert(cp->effects[0].psp_upkeep == 5);
+        r0 = gpl_combat_round(c23);
+        while (gpl_combat_round(c23) == r0)
+            gpl_combat_end_turn(c23);
+        assert(cp->psp == 8);
+        r0 = gpl_combat_round(c23);
+        while (gpl_combat_round(c23) == r0)
+            gpl_combat_end_turn(c23);
+        assert(cp->psp == 3);
+        r0 = gpl_combat_round(c23);
+        while (gpl_combat_round(c23) == r0)
+            gpl_combat_end_turn(c23);
+        assert(cp->psp == 3); /* cannot pay the 5, the power lapses */
+        assert(cp->neffects == 0);
+        for (j = 0; j < gpl_combat_log_count(c23); j++)
+            if (strstr(gpl_combat_log_line(c23, j), "lapses."))
+                found = 1;
+        assert(found);
+        assert(w23->party[0].psp == 3);
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);

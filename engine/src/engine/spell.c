@@ -73,6 +73,13 @@ static int decode(const ds_spells *set, int index, ds_spell_info *out)
             break;
         }
     }
+    for (i = 0; set->psi_costs && i < set->psi_cost_count; i++) {
+        if (set->psi_costs[i].id == out->id) {
+            out->psp_cost = set->psi_costs[i].initial;
+            out->psp_maintenance = set->psi_costs[i].maintenance;
+            break;
+        }
+    }
     return 1;
 }
 

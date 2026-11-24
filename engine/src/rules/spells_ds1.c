@@ -391,6 +391,46 @@ static const ds_spell_handler ds1_spell_handlers[] = {
     {141, DS_SPELL_HANDLER_NONE, {0, 0, 0}, 0, 1},   /* Project Force */
 };
 
+/* PSP costs from the Manual's power descriptions (book pp. 80-86). -1 is
+ * the printed "Varies"; the engine refuses those until a handler picks the
+ * amount. Maintenance is per round (0 = none). */
+static const ds_psionic_cost ds1_psionic_costs[] = {
+    {139, 18, 0},  /* Detonate */
+    {140, 40, 0},  /* Disintegrate */
+    {141, 10, 0},  /* Project Force */
+    {142, 5, 0},   /* Ballistic Attack */
+    {143, 8, 8},   /* Control Body */
+    {144, 7, 5},   /* Inertial Barrier */
+    {145, 15, 4},  /* Animal Affinity */
+    {146, 10, 0},  /* Energy Containment */
+    {147, 11, 0},  /* Life Draining */
+    {148, 12, 0},  /* Absorb Disease */
+    {149, 8, 4},   /* Adrenalin Control */
+    {150, 6, 3},   /* Biofeedback */
+    {151, 9, 4},   /* Body Weaponry */
+    {152, 5, 0},   /* Cell Adjustment */
+    {153, 6, 3},   /* Displacement */
+    {154, -1, -1}, /* Enhanced Strength (twice the points) */
+    {155, 8, 4},   /* Flesh Armor */
+    {156, 10, 1},  /* Graft Weapon */
+    {157, 4, 0},   /* Lend Health */
+    {158, 6, 2},   /* Share Strength */
+    {159, -1, -1}, /* Domination */
+    {160, -1, -1}, /* Mass Domination */
+    {161, 7, 0},   /* Psychic Crush */
+    {162, -1, 5},  /* Superior Invisibility */
+    {163, 6, 0},   /* Tower of Iron Will */
+    {164, 4, 0},   /* Ego Whip */
+    {165, 5, 0},   /* Id Insinuation */
+    {166, 4, 0},   /* Intellect Fortress */
+    {167, 3, 0},   /* Mental Barrier */
+    {168, 6, 4},   /* Mind Bar */
+    {169, 0, 0},   /* Mind Blank */
+    {170, 10, 0},  /* Psionic Blast */
+    {171, 15, 10}, /* Synaptic Static */
+    {172, 1, 0},   /* Thought Shield */
+};
+
 const ds_spells ds_spells_ds1 = {
     .records = ds1_spell_records,
     .ids = ds1_spell_ids,
@@ -402,6 +442,9 @@ const ds_spells ds_spells_ds1 = {
     .handlers = ds1_spell_handlers,
     .handler_count = (int)(sizeof(ds1_spell_handlers) /
                            sizeof(ds1_spell_handlers[0])),
+    .psi_costs = ds1_psionic_costs,
+    .psi_cost_count = (int)(sizeof(ds1_psionic_costs) /
+                            sizeof(ds1_psionic_costs[0])),
     .count = 196,
     .level_count = 138,
 };

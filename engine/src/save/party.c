@@ -10,6 +10,11 @@ static int32_t rd_s16(const uint8_t *b)
     return (int16_t)((uint32_t)b[0] | ((uint32_t)b[1] << 8));
 }
 
+static uint32_t rd_u16(const uint8_t *b)
+{
+    return (uint32_t)b[0] | ((uint32_t)b[1] << 8);
+}
+
 static uint32_t rd_u32(const uint8_t *b)
 {
     return (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) |
@@ -90,6 +95,7 @@ int ds1_char_record_parse(const uint8_t *rec, size_t len, ds1_party_record *out)
 
     out->xp = rd_u32(rec + DS1_CHAR_XP);
     out->high_xp = rd_u32(rec + DS1_CHAR_HIGH_XP);
+    out->base_psp = (int)rd_u16(rec + DS1_CHAR_BASE_PSP);
     out->race = rec[DS1_CHAR_RACE];
     out->gender = rec[DS1_CHAR_GENDER];
     out->alignment = rec[DS1_CHAR_ALIGN];
@@ -126,6 +132,7 @@ static int apply_char_record(gpl_party_member *m, const uint8_t *rec)
         return 0;
     m->xp = (long)r.xp;
     m->xp_high = r.high_xp;
+    m->max_psp = r.base_psp;
     m->race = r.race;
     m->gender = r.gender;
     m->alignment = r.alignment;
@@ -158,6 +165,7 @@ static int party_add_record(gpl_world *w, const ds1_party_record *r,
     m->ac = r->ac;
     memcpy(m->stats, r->stats, sizeof(m->stats));
     memcpy(m->combat, raw, DS1_COMBAT_RECORD_SIZE);
+    m->psp = r->psp;
     m->main = is_main ? 1 : 0;
     return 1;
 }
@@ -315,6 +323,7 @@ int ds1_party_fixture(gpl_world *w)
         if (i == 0)
             m->specialized = 1; /* the leader's "1.5*1D8+11" */
         m->ac = members[i].ac;
+        m->psp = m->max_psp = members[i].psp;
         memcpy(m->stats, members[i].stats, sizeof(m->stats));
         /* the fixture is the live save's party: its icons are base-figure
          * indices (half-giant male, thri-kreen female, human male,

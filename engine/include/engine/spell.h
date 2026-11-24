@@ -98,6 +98,14 @@ typedef enum {
     DS_SPELL_HANDLER_SAVE_OR_DIE /* failed save kills the target */
 } ds_spell_handler_kind;
 
+/* PSP cost of a psionic power. -1 means the printed cost is "Varies"; the
+ * handler would decide, and the engine refuses those powers for now. */
+typedef struct ds_psionic_cost {
+    int id;          /* SPIN id 139..172 */
+    int initial;
+    int maintenance; /* per round; 0 = none */
+} ds_psionic_cost;
+
 typedef struct ds_spell_handler {
     int id;                 /* SPIN id */
     int kind;               /* ds_spell_handler_kind */
@@ -118,6 +126,8 @@ typedef struct ds_spells {
     int effect_rule_count;
     const ds_spell_handler *handlers;
     int handler_count;
+    const ds_psionic_cost *psi_costs;
+    int psi_cost_count;
     int count;
     int level_count;
 } ds_spells;
@@ -147,6 +157,8 @@ typedef struct ds_spell_info {
     ds_dice handler_dice;   /* handler-side die (heal/damage) */
     int handler_level_div;  /* count = ceil(level / level_div) when > 0 */
     int handler_add_ac;     /* add the target's AC to the damage */
+    int psp_cost;           /* initial PSP cost (0 for spells, -1 varies) */
+    int psp_maintenance;    /* PSP per round while active */
     int special;            /* special bitmask */
     int hit;                /* hit/FX word */
     int aoe_id;             /* area-shape selector */

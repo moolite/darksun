@@ -159,6 +159,20 @@ int main(void)
     assert(dice_eq(&s.handler_dice, 1, 10, 0));
     assert(ds_spell_damage_dice(&s, 9, &d) == 0);
 
+    /* PSP costs from the Manual's power blocks. */
+    assert(ds_spell_find(139, &s) == 1);
+    assert(s.psp_cost == 18 && s.psp_maintenance == 0);
+    assert(ds_spell_find(144, &s) == 1);
+    assert(s.psp_cost == 7 && s.psp_maintenance == 5);
+    assert(ds_spell_find(159, &s) == 1);
+    assert(s.psp_cost == -1 && s.psp_maintenance == -1); /* Varies */
+    assert(ds_spell_find(162, &s) == 1);
+    assert(s.psp_cost == -1 && s.psp_maintenance == 5);
+    assert(ds_spell_find(169, &s) == 1);
+    assert(s.psp_cost == 0 && s.psp_maintenance == 0);
+    assert(ds_spell_find(28, &s) == 1);
+    assert(s.psp_cost == 0 && s.psp_maintenance == 0);
+
     /* Stat powers keep their SPIN ids 249..255; innate records have no
      * SPIN id but are still reachable by index. */
     assert(ds_spell_find(249, &s) == 1);

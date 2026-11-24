@@ -75,6 +75,8 @@ typedef struct combat_effect {
     int immune_physical;
     int charges;          /* Stoneskin: hits still absorbed */
     int block_spell_level;/* Minor Globe: spells up to this level fail */
+    int psp_upkeep;       /* PSP per round while the effect lasts */
+    int32_t caster_object;/* who pays the upkeep */
 } combat_effect;
 
 typedef struct combatant {
@@ -107,6 +109,8 @@ typedef struct combatant {
     int spell_slots[6];
     int spell_slots_used[6];
     int slots_enforced;
+    /* Psionics spend PSP; max_psp 0 means unknown/scripted (unlimited). */
+    int psp, max_psp;
     combat_effect effects[COMBAT_MAX_EFFECTS];
     int neffects;
     char name[GPL_WORLD_NAME_LEN];
