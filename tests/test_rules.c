@@ -4,6 +4,7 @@
  * weapon specialization, THAC0 by class group, the saving-throw brackets
  * and the Strength/Dexterity/Constitution modifiers. */
 #include "engine/rules.h"
+#include "engine/ruleset.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -163,6 +164,54 @@ int main(void)
         assert(ds_rules_race_adj(9, adj) == -1);
         assert(ds_rules_race_adj(-1, adj) == -1);
         assert(ds_rules_race_adj(1, NULL) == -1);
+    }
+
+    /* Hit dice per class (Manual p. 90). */
+    assert(ds_rules_hit_die(1) == 8);   /* cleric */
+    assert(ds_rules_hit_die(8) == 8);   /* druid */
+    assert(ds_rules_hit_die(9) == 10);  /* fighter */
+    assert(ds_rules_hit_die(10) == 10); /* gladiator */
+    assert(ds_rules_hit_die(11) == 4);  /* preserver */
+    assert(ds_rules_hit_die(12) == 6);  /* psionicist */
+    assert(ds_rules_hit_die(17) == 6);  /* thief */
+    assert(ds_rules_hit_die(99) == 0);
+
+    /* Spell progression (Manual p. 91). */
+    assert(ds_rules_spell_slots(1, 1, 1) == 1);
+    assert(ds_rules_spell_slots(1, 3, 2) == 1);
+    assert(ds_rules_spell_slots(1, 3, 3) == 0);
+    assert(ds_rules_spell_slots(1, 9, 5) == 1);
+    assert(ds_rules_spell_slots(11, 5, 1) == 4); /* preserver */
+    assert(ds_rules_spell_slots(11, 5, 3) == 1);
+    assert(ds_rules_spell_slots(9, 5, 1) == 0);  /* fighter casts nothing */
+    assert(ds_rules_spell_slots(1, 0, 1) == 0);
+    assert(ds_rules_spell_slots(1, 1, 9) == 0);
+    /* Cleric Wisdom bonus table (Manual p. 91). */
+    assert(ds_rules_wisdom_bonus(15, 1) == 2);
+    assert(ds_rules_wisdom_bonus(15, 2) == 1);
+    assert(ds_rules_wisdom_bonus(15, 3) == 0);
+    assert(ds_rules_wisdom_bonus(22, 5) == 2);
+    assert(ds_rules_wisdom_bonus(14, 1) == 0);
+
+    /* The engine reads the ACTIVE ruleset, not a built-in one: a variant
+     * with a different clamp must take effect, and clearing it must restore
+     * the DS1 data. This is what keeps the engine rule-agnostic. */
+    {
+        ds_ruleset variant = ds_ruleset_ds1;
+        variant.name = "test-variant";
+        variant.thac0_max = 15;
+        variant.thac0_min = 3;
+        variant.default_attacks = 4;
+        ds_rules_use(&variant);
+        assert(ds_rules_active() == &variant);
+        assert(ds_rules_thac0(DS_RULES_WARRIOR, 1) == 15);  /* clamped down */
+        assert(ds_rules_thac0(DS_RULES_WARRIOR, 20) == 3);  /* clamped up */
+        assert(ds_rules_attacks(DS_RULES_ROGUE, 1, 1) == 4);
+        ds_rules_use(NULL);
+        assert(ds_rules_active() == &ds_ruleset_ds1);
+        assert(ds_rules_thac0(DS_RULES_WARRIOR, 1) == 20);
+        assert(ds_rules_thac0(DS_RULES_WARRIOR, 20) == 1);
+        assert(ds_rules_attacks(DS_RULES_ROGUE, 1, 1) == 2);
     }
 
     printf("test_rules: OK\n");

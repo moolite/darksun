@@ -32,6 +32,7 @@ add_library(darksun
     engine/src/save/items.c
     engine/src/combat/combat.c
     engine/src/engine/rules.c
+    engine/src/rules/ruleset_ds1.c
 )
 target_include_directories(darksun PUBLIC engine/include
                                    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/clay)

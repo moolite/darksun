@@ -99,6 +99,16 @@ int ds_rules_class_xp_row(int class_id);
 ds_rules_group ds_rules_class_group(int class_id);
 int ds_rules_class_level(int class_id, long xp);
 
+/* Hit die for a class id (0 when the class has no hit die).
+ * The tables themselves live in engine/src/rules/ruleset_ds1.c. */
+int ds_rules_hit_die(int class_id);
+
+/* Spell slots a class has at a caster level, and the extra spells a high
+ * casting ability grants. Both 0 when the class does not cast / the score
+ * gives nothing. */
+int ds_rules_spell_slots(int class_id, int caster_level, int spell_level);
+int ds_rules_wisdom_bonus(int wisdom, int spell_level);
+
 /* Threshold for a table directly, in game units. */
 int ds_rules_row_threshold(ds_xp_row row, int level);
 int ds_rules_row_level(ds_xp_row row, long xp);
