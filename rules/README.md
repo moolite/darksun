@@ -239,3 +239,6 @@ See `wiki/rules/character-creation.md` for the packed form of all of
 this: the record fields, race/gender/alignment ids, the class-id to table
 map and the cleric element bitmask, i.e. what a character creator has to
 produce.
+
+Imported reference tables (level advancement, racial ability adjustments,
+spell progression) live in `wiki/rules/manual.md`.
