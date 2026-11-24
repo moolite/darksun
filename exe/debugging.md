@@ -200,6 +200,97 @@ Earlier 2026-11-16 (arena intro, save slot 1, same recipe):
   within the observed window. Both states wait for player input, so overlays
   load on script execution they do not reach without a deterministic trigger.
 
+### Recheck 2026-11-24 (item work)
+
+Rebuilt the off-screen rig without `xdotool` (a ~40-line XTest sender,
+`XTestFakeKeyEvent`/`XTestFakeMotionEvent`; declare the prototypes by hand
+and link the 64-bit `libX11`/`libXtst` from the store — the first
+`libX11.so` found in `/nix/store` is 32-bit and the linker skips it).
+`XGetInputFocus` **returns a Status, not the window** — read the out
+parameter, or every check looks like PointerRoot.
+
+Result: typing into a bare DOSBox-X prompt under Xvfb works (verified with
+`ver`), so the pipeline is sound. The game is still deaf: after the video
+mode switch neither keys (`Down`/`Return`/`Escape`, Alt+Enter fullscreen)
+nor clicks on the main menu do anything, while the title screen advances on
+a ~12 s timeout with no input at all — which is what made an earlier
+"Return worked" look true. This matches the note above that the game uses
+its own input path. Reaching a live screen therefore needs a checkpoint
+load and mouse-only interactions, not keystrokes.
+
+Static fallbacks used instead: `objdump -D -b binary -m i386 -M
+intel,addr16,data16` decodes the 16-bit real-mode image correctly (this is
+how the item field map and the DGROUP table pointers in
+[objects](../formats/objects.md) were proven).
+
+### Patched DOSBox-X: input, save states, read watchpoints (2026-11-24)
+
+`tools/debug/dosbox-patches/` now carries three patches applied by
+`nix/packages/dosbox-x-debug.nix`:
+
+| patch | what it adds |
+|---|---|
+| `0001-key-chords` | Ctrl+Alt chords as *default* binds (S/L state, N/P slot, M mapper, T menu, F fullscreen, Space pause, X screenshot, D debugger, Q quit, R reset) — additive, the F-key binds stay |
+| `0002-mcp-verbs` | new MCP verbs: `KEY <name> [down\|up]`, `TYPE <text>`, `LOADSTATE <n>`, `SAVESTATE <n>`, `WRITEBIN <file> <seg>:<off>` |
+| `0003-read-watch` | `BPMR seg:off [len]`, `BPMRLIST`, `BPMRCLEAR` — read watchpoints |
+
+Why these matter:
+
+- **`KEY`/`TYPE` inject at the emulated 8042** (`KEYBOARD_AddKey()`), below SDL
+  and X, so the game's own INT 09 handler sees real scancodes. This is the fix
+  for "synthetic keys never reach DS1". Keys are queued and pumped from
+  `ControlServer_Poll()` so the 96-word keyboard buffer is never overrun.
+- **`LOADSTATE`/`SAVESTATE`** call `SaveState::instance().load/save(slot-1)`
+  (UI slot numbers, 1..100) with `noremark_save_state` forced on, so a run is
+  `start → loadstate 8 → break → inspect` with no GUI.
+- **`BPMR`** hooks the inline memory readers in `paging.h`
+  (`mem_readb_inline`/`w`/`d`) behind `C_HEAVY_DEBUG`; a hit is reported at the
+  next instruction boundary by `DEBUG_HeavyIsBreakpoint()` and also emitted as
+  an MCP `readwatch` event. The hook costs one predictable branch while armed.
+  **Requires `-set "cpu core=normal"`** — the dynamic cores inline their loads
+  and bypass the hook.
+
+Host side (`mcpc.py`): `key`, `type`, `loadstate`, `savestate`, `writebin` wrap
+the new verbs.
+
+**Verified with the patched build (2026-11-24):**
+
+- `TYPE "ver"` at the Z: prompt ran `ver`; in game, `KEY Escape` opens the
+  EXIT/SAVE menu and Escape closes it. The scancodes reach DS1's own INT 09
+  handler (vector 3839:00AF), so the earlier "synthetic input never works"
+  was an SDL/X delivery problem, not the game.
+- `SAVESTATE 9` wrote `save/9.sav`; `LOADSTATE 9` restored it and the daemon
+  survived (the emulator drops the control socket on load and reconnects;
+  `mcpc.py start` now re-accepts).
+- `BPMR 40:1A` + a key press stopped at `F000:CFC5` and emitted
+  `readwatch watch=0 cs=F000 eip=0000CFC5 addr=0000041A`.
+
+State compatibility: a state saved by the **release** build loads (memory is
+correct and readable) but crashes on resume in the debug build — the two
+builds register different state components. Use states written by this build
+(`mcpc.py savestate N`) for anything that has to run.
+
+### MCP host layer (2026-11-24)
+
+`tools/debug/mcpc.py` gained `read`/`write`/`find`/`shot`/`regs`/`run` on top
+of the raw `exec`, and `tools/debug/ds1sym.py` + `ds1dbg.py` map the runtime
+structures (item pool, combat array, IT1R, NAME, handle table) through the
+DGROUP pointers the original's own code uses. `nix/packages/dosbox-x-debug.nix`
+now owns the debug build so local patches can be applied from
+`tools/debug/dosbox-patches/`.
+
+Notes from wiring it up:
+
+- `EV DS` works; the `CPU` dump is paged and the MCP capture sees only the
+  first page (it stops before the segment registers).
+- `MEMDUMPBIN` is `seg:off`, so host reads are limited to the first 1 MB.
+- `mcpc.py shot` reads `A000:0` + `VGA DACPAL`; it is correct for chain-4
+  modes (e.g. 13h) but the game's Mode X planar buffer comes out as
+  interleaved stripes, so use an X capture under Xvfb for screenshots.
+- `EXEC` only runs while the guest is paused (`BREAK` / `-break-start`), and
+  at the main menu the DS1 DGROUP pointers are still zero — the structures
+  appear only after a save is loaded.
+
 ## Runtime seek trace (boot)
 
 `BPINT 21 42` at boot, reading `AX/BX/CX:DX` (handle 5 = `DSUN.EXE`):
