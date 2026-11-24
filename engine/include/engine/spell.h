@@ -57,11 +57,13 @@ typedef enum {
 #define DS_EFFECT_INVISIBLE 0x0008 /* cannot be targeted */
 #define DS_EFFECT_RESIST_FIRE 0x0010
 #define DS_EFFECT_RESIST_COLD 0x0020
+#define DS_EFFECT_MIRROR 0x0040     /* charges are mirror images */
 
 /* Behaviours the engine acts on. Effects outside this mask are still
  * usable when their rule carries AC/save/damage modifiers. */
 #define DS_EFFECT_IMPLEMENTED_FLAGS \
-    (DS_EFFECT_HELD | DS_EFFECT_FEAR | DS_EFFECT_INVISIBLE | DS_EFFECT_CHARM)
+    (DS_EFFECT_HELD | DS_EFFECT_FEAR | DS_EFFECT_INVISIBLE | DS_EFFECT_CHARM | \
+     DS_EFFECT_MIRROR)
 
 typedef struct ds_effect_rule {
     int effect;      /* record's effect byte */

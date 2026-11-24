@@ -504,16 +504,28 @@ static int immune_physical(const combatant *t)
     return 0;
 }
 
-/* Stoneskin: consume one absorbed hit. Returns 1 when the blow is absorbed. */
+/* Stoneskin absorbs a hit; Mirror Image may redirect it to an image.
+ * Returns 1 when the blow did not reach the real target. */
 static int absorb_attack(gpl_combat *c, combatant *t)
 {
     int i;
-    for (i = 0; i < t->neffects; i++)
-        if (t->effects[i].charges > 0) {
-            t->effects[i].charges--;
-            logf(c, "%s's stoneskin absorbs the blow.", t->name);
-            return 1;
+    for (i = 0; i < t->neffects; i++) {
+        combat_effect *e = &t->effects[i];
+        if (e->charges <= 0)
+            continue;
+        if (e->flags & DS_EFFECT_MIRROR) {
+            /* 1 in (images + 1) strikes the real target */
+            if (roll(c, e->charges + 1) != 1) {
+                e->charges--;
+                logf(c, "%s's mirror image shatters.", t->name);
+                return 1;
+            }
+            return 0;
         }
+        e->charges--;
+        logf(c, "%s's stoneskin absorbs the blow.", t->name);
+        return 1;
+    }
     return 0;
 }
 

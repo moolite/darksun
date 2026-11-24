@@ -367,6 +367,8 @@ static const ds_effect_rule ds1_effect_rules[] = {
     {48, 0, 0, 0, 0, 0, 0, 0, 0, 1, 4, 2, 0},
     /* Minor Globe: blocks spells of levels 1-3. */
     {26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3},
+    /* Mirror Image: 1d4 images; a hit destroys one instead of the caster. */
+    {25, DS_EFFECT_MIRROR, 0, 0, 0, 0, 0, 0, 0, 1, 4, 0, 0},
 
     {36, DS_EFFECT_RESIST_COLD, 0, 0, 0, 0, 0, 4, 0},
     {40, DS_EFFECT_RESIST_FIRE, 0, 0, 0, 0, 0, 2, 0},

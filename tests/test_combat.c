@@ -845,6 +845,49 @@ int main(void)
         assert(cm->hp == hp);
     }
 
+
+    /* Mirror Image: a hit can shatter an image instead of striking the
+     * caster (seed 3 makes the to-hit roll hit and the image roll 2) */
+    {
+        gpl_world *w21 = gpl_world_create(a, 16, 16);
+        gpl_combat *c21;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        int hp, j, found = 0;
+        assert(w21);
+        mage = member(w21, -32540, 30, 10, 12, 14);
+        mage->level = 5;
+        mage->spells[0] = 20; /* MIRROR IMAGE */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w21, -32540, 3, 3, 0));
+        assert(gpl_world_add_object(w21, -2056, 4, 3, 0));
+        p1[0] = -32540;
+        f1[0] = -2056;
+        c21 = gpl_combat_create(a, w21);
+        assert(c21);
+        assert(gpl_combat_begin(c21, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c21, -32540);
+        foe = actor_by_object(c21, -2056);
+        assert(cm && foe);
+        set_current(c21, -32540);
+        assert(gpl_combat_cast(c21, 20, -32540) == 1);
+        assert(cm->effects[0].flags & DS_EFFECT_MIRROR);
+        cm->effects[0].charges = 1;
+        cm->ac = 20; /* always hit */
+        set_current(c21, -2056);
+        foe->attacks_left = 1;
+        hp = cm->hp;
+        c21->rng = 3; /* d20 -> 19 (hit); image roll -> 2 (image) */
+        assert(gpl_combat_attack(c21, -32540) == 1);
+        assert(cm->hp == hp);
+        assert(cm->effects[0].charges == 0);
+        for (j = 0; j < gpl_combat_log_count(c21); j++)
+            if (strstr(gpl_combat_log_line(c21, j), "mirror image shatters."))
+                found = 1;
+        assert(found);
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);
