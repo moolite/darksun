@@ -12,7 +12,7 @@ data: it is an engine-side, per-entity-type table built at runtime.
 
 | step | address (linked / file) | role |
 |---|---|---|
-| complex-operand evaluator | `0xC7A0`-ish fn, file `0xc7a0..0xc876` | id < `0x8000` → record path; id ≥ `0x8000` → 6-entry special-id table (reads VM globals at `0x3781:0x35F..0x369`) |
+| operand formatter | fn at file `0xc79c..0xc876` (entry `0xc79c`; the `c7a0` prologue is 4 bytes in) | copies an operand into text: id < `0x8000` → record path (`0x1A0A:0623`); id ≥ `0x8000` → the 6-entry **special-id table** (see below), else AL=0 |
 | id → entity slot scan | `0x1A0A:0234`+ callers, file `0x1fdc2` | scans up to `0x140` slots, matching each entity's **field `0x48`** against the object id |
 | **field getter** | `0x826:0009`, file `0xd669` | `get_field(slot, field_id)` — everything below |
 | offset lookup | `0x1A0A:0234`, file `0x1f6d4` | `offset = word[0x4CB4 + type*0xC6 + field_id*2]` (`0xFFFF` = invalid) |
@@ -160,12 +160,33 @@ by the table dump, not an engine bug.
       fight (2026-11-17): runtime trigger-registration statements,
       `fight` opcode callback, inlos dispatch, award entries; field reads
       (`0x49` psp, `0x48` targets, `0x13` names) execute live.
-- [ ] The special-id table (CS-relative `0x30A6` in the evaluator's module,
-      6 ids + 6-word jump table) is **BSS with relocated jump offsets** —
-      not in the file, and the runtime segment base of the evaluator's
-      module is still unknown (Ghidra force-created `173a:0000`; its real
-      segment boundary is elsewhere). Find via a runtime search for the
-      six ascending jump words near the module, or by walking callers.
+- [x] The special-id table — **resolved 2026-11-24: it is never
+      populated, in DS1 or DS2.** It is six dwords of ids at `CS:0x30A6`
+      followed by six near jump words at `CS:0x30BE` (DS2: `CS:0x2a6b` /
+      `0x2a83`) that dispatch to six getters returning `VM:0x35F+2i`.
+      Evidence:
+        * the reader is `mov cx,6 / mov bx,0x30a6 / mov eax,cs:[bx] /
+          cmp / add bx,4 / loop`, then `jmp cs:[bx+0xc]`; no match falls
+          through to `0xc849` → **AL=0** (the caller treats it as
+          unresolved), and every caller does exactly that check
+          (`0xaf56`, `0xafa4`, `0xb005`, `0xc68f`, `0xc72f`);
+        * the whole DS1 image contains **one** reference to `0x30a6` (that
+          reader) and DS2's contains **one** to `0x2a6b`; a scan for every
+          store encoding with `cs:`/`es:`/`ds:` overrides finds no writer,
+          and neither file contains a jump-table template (searched for
+          the six handler offsets in both orders);
+        * the table is zero in all six interactive checkpoints
+          (`save/1,2,3,4,6,8`), and the live arena state reads zero at
+          `2E4:30A6` (module base `0x2e40`, CS `0x2e4`; the formatter is at
+          live `0xf5dc`);
+        * no script in the corpus prints a bare `obj[...]` (every print is
+          `obj[...].field`, which goes through `get_field`), so the branch
+          is unreachable from DS1 data.
+      The getters would return the six live VM globals; in the arena state
+      they read `(521, 42, 9999, 0, 47, 0)` — 42 is the region (RGN2A),
+      9999 is the item/handle sentinel, 47 an entity slot. This is the
+      "special id" idea the engine must *not* synthesise: an id ≥ `0x8000`
+      arriving here resolves to nothing.
 - [ ] The `.13` (name) path for special ids / party records (inline name at
       type-2 +0x28; separate handler suspected).
 - [ ] The builder that fills `0x4CB4`/`0x537A` from the GFF struct table.
