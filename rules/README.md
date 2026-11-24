@@ -181,9 +181,12 @@ maps a class id to one of eight experience tables with the byte table at
 | table | priest | druid | fighter | gladiator | wizard | psionic | ranger | rogue |
 
 Ids confirmed against live characters: **1 cleric, 9 fighter, 10 gladiator,
-11 preserver, 12 psionicist, 17 thief**. The ids 0-7 all point at the
-priest table and 13-16 repeat the psionic and ranger rows; their class names
-are not yet identified (the game stores only the eight row names).
+11 preserver, 12 psionicist, 17 thief**, and **8 druid** (a druid at 4000 XP
+is 3rd level, which only the druid row gives). **3** is a priest-table class
+(a dwarf fighter/psionicist/x at 2200 XP is 2nd in all three) whose name is
+not yet known; the ids 0-7 all point at the priest table and 13-16 repeat
+the psionic and ranger rows. The game stores only the eight row names, so
+the names behind 0-7 and 13-16 are still open.
 
 XP is shared by every class of a character, and each class levels on its own
 table when that value crosses the threshold. Eight live characters (the
@@ -200,6 +203,9 @@ differ slightly from a rogue's; the engine has no psionicist save table yet.
 
 The game points the gladiator at the fighter row, but Dark Sun Campaign
 Setting (revised) p. 24 gives the gladiator the Paladin/Ranger table, so the
-engine uses that (`DS_XP_ROW_GLADIATOR`).
+engine uses that (`DS_XP_ROW_GLADIATOR`). This is observable in a save: at
+4000 XP the game stores a 3rd-level gladiator while the book table says 2nd.
+The loader keeps the stored `level[]`, so a loaded character is exactly what
+the game had; only a recomputation would use the book value.
 
 **Still open:** the class names behind ids 0-7 and 13-16.
