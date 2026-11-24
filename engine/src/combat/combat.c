@@ -117,6 +117,8 @@ static void tick_effects(gpl_combat *c);
 static int held(const combatant *a);
 static int feared(const combatant *a);
 static int invisible(const combatant *a);
+static int effective_ac(const combatant *t);
+static int immune_physical(const combatant *t);
 
 static int side_alive(gpl_combat *c, int side)
 {
@@ -207,6 +209,17 @@ int gpl_combat_attacks_left(const gpl_combat *c)
     if (!c || c->current < 0)
         return 0;
     return c->actors[c->current].attacks_left;
+}
+
+int gpl_combat_effective_ac(const gpl_combat *c, int32_t object)
+{
+    int i;
+    if (!c)
+        return 0;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].object == object)
+            return effective_ac(&c->actors[i]);
+    return 0;
 }
 
 static void new_round(gpl_combat *c)
@@ -312,9 +325,12 @@ static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
 static int roll_attack(gpl_combat *c, const combatant *a, const combatant *b)
 {
     /* 2e: d20 >= THAC0 - AC; Strength and the weapon's enchantment supply
-     * the to-hit bonus */
-    int n = roll(c, 20) + ds_rules_str_hit(a->str, 0) + a->weapon_hit;
-    int need = ds_rules_thac0((ds_rules_group)a->group, a->level) - b->ac;
+     * the to-hit bonus. Ironskin makes physical attacks miss outright. */
+    int n, need;
+    if (immune_physical(b))
+        return 0;
+    n = roll(c, 20) + ds_rules_str_hit(a->str, 0) + a->weapon_hit;
+    need = ds_rules_thac0((ds_rules_group)a->group, a->level) - effective_ac(b);
     return n >= need;
 }
 
@@ -414,12 +430,9 @@ static combatant *nearest_opponent(gpl_combat *c, combatant *a)
  * this file only applies them to combatants. Spell ids are the SPIN ids the
  * save/CHARSAVE power lists use. */
 
-/* Effect behaviours this engine actually implements. Data may describe
- * more (charm, fear, invisibility, resistances); those spells remain
- * uncastable until their behaviour lands, so a caster never wastes a turn
- * on a no-op. */
-#define EFFECTS_IMPLEMENTED \
-    (DS_EFFECT_HELD | DS_EFFECT_FEAR | DS_EFFECT_INVISIBLE)
+/* What the engine can act on is decided by the effect rule: a behaviour
+ * flag or an AC/save/damage modifier. Spells outside that set stay
+ * uncastable, so a caster never wastes a turn on a no-op. */
 
 static int held(const combatant *a)
 {
@@ -444,6 +457,45 @@ static int invisible(const combatant *a)
     int i;
     for (i = 0; i < a->neffects; i++)
         if (a->effects[i].flags & DS_EFFECT_INVISIBLE)
+            return 1;
+    return 0;
+}
+
+/* Descending AC after armour/shield/barkskin effects. */
+static int effective_ac(const combatant *t)
+{
+    int ac = t->ac, i;
+    for (i = 0; i < t->neffects; i++) {
+        const combat_effect *e = &t->effects[i];
+        if (e->ac_set > 0 && e->ac_set < ac)
+            ac = e->ac_set;
+        ac -= e->ac_bonus;
+    }
+    return ac;
+}
+
+static int save_bonus(const combatant *t)
+{
+    int bonus = 0, i;
+    for (i = 0; i < t->neffects; i++)
+        bonus += t->effects[i].save_bonus;
+    return bonus;
+}
+
+static int halves_damage(const combatant *t, unsigned type)
+{
+    int i;
+    for (i = 0; i < t->neffects; i++)
+        if (t->effects[i].halve & type)
+            return 1;
+    return 0;
+}
+
+static int immune_physical(const combatant *t)
+{
+    int i;
+    for (i = 0; i < t->neffects; i++)
+        if (t->effects[i].immune_physical)
             return 1;
     return 0;
 }
@@ -539,11 +591,13 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
                          combatant *target, const ds_spell_info *s)
 {
     ds_dice dur;
-    unsigned flags = ds_spell_effect_flags(s->effect);
+    const ds_effect_rule *rule = ds_spell_effect_rule(s->effect);
+    unsigned flags;
     int unit = 0, units, rounds;
-    if (!s->effect || !(flags & EFFECTS_IMPLEMENTED) ||
+    if (!rule || !ds_spell_effect_implemented(s->effect) ||
         target->neffects >= COMBAT_MAX_EFFECTS)
         return;
+    flags = rule->flags;
     if (!ds_spell_duration_dice(s, caster_level(caster), &dur, &unit))
         return;
     units = roll_dice(c, &dur);
@@ -554,9 +608,27 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
     target->effects[target->neffects].effect = s->effect;
     target->effects[target->neffects].flags = flags;
     target->effects[target->neffects].remaining = rounds;
+    target->effects[target->neffects].old_side = target->side;
+    target->effects[target->neffects].ac_set = rule->ac_set;
+    target->effects[target->neffects].ac_bonus = rule->ac_bonus;
+    if (rule->ac_per_levels > 0) {
+        int lvl = caster_level(caster);
+        if (lvl > rule->ac_level_base)
+            target->effects[target->neffects].ac_bonus +=
+                (lvl - rule->ac_level_base) / rule->ac_per_levels;
+    }
+    target->effects[target->neffects].save_bonus = rule->save_bonus;
+    target->effects[target->neffects].halve = rule->halve;
+    target->effects[target->neffects].immune_physical =
+        rule->immune_physical;
     target->neffects++;
     if (flags & DS_EFFECT_HELD)
         logf(c, "%s is held!", target->name);
+    if (flags & DS_EFFECT_CHARM) {
+        target->side = caster->side;
+        logf(c, "%s is charmed!", target->name);
+        check_result(c);
+    }
 }
 
 static void tick_effects(gpl_combat *c)
@@ -568,6 +640,11 @@ static void tick_effects(gpl_combat *c)
             if (a->effects[j].remaining > 0) {
                 a->effects[j].remaining--;
                 if (a->effects[j].remaining == 0) {
+                    if (a->effects[j].flags & DS_EFFECT_CHARM) {
+                        a->side = a->effects[j].old_side;
+                        logf(c, "%s's charm ends.", a->name);
+                        check_result(c);
+                    }
                     logf(c, "%s shakes off %s.", a->name,
                          ds_spell_name(a->effects[j].spell));
                     memmove(&a->effects[j], &a->effects[j + 1],
@@ -633,7 +710,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     /* Support spells (ally/self target): apply the effect, no damage. */
     support = (s.target == DS_SPELL_TARGET_ALLY ||
                s.target == DS_SPELL_TARGET_SELF) &&
-              (ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED);
+              ds_spell_effect_implemented(s.effect);
     if (support) {
         combatant *t = actor_of(c, target);
         if (!t || !t->alive || t->side != a->side)
@@ -649,11 +726,16 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     }
 
     has_dice = ds_spell_damage_dice(&s, level, &dice);
-    if (!has_dice && s.handler == DS_SPELL_HANDLER_DAMAGE) {
+    if (!has_dice && (s.handler == DS_SPELL_HANDLER_DAMAGE ||
+                      s.handler == DS_SPELL_HANDLER_DRAIN)) {
         dice = s.handler_dice;
+        if (s.handler_level_div > 0)
+            dice.count = (level + s.handler_level_div - 1) /
+                         s.handler_level_div;
         has_dice = dice.count > 0 || dice.bonus != 0;
     }
-    if (!has_dice && !(ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED))
+    if (!has_dice && s.handler != DS_SPELL_HANDLER_SAVE_OR_DIE &&
+        !ds_spell_effect_implemented(s.effect))
         return 0;
 
     area = ds_spell_is_area(&s);
@@ -683,7 +765,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
             continue;
         saved = 0;
         if (save_cat >= 0) {
-            int need = t->saves[save_cat] - s.save_modifier;
+            int need = t->saves[save_cat] - s.save_modifier -
+                       save_bonus(t);
             if (need < 2)
                 need = 2;
             if (roll(c, 20) >= need) {
@@ -691,11 +774,24 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
                 logf(c, "%s saves.", t->name);
             }
         }
+        if (s.handler == DS_SPELL_HANDLER_SAVE_OR_DIE) {
+            if (!saved) {
+                logf(c, "%s is disintegrated!", t->name);
+                apply_damage(c, a, t, t->hp > 0 ? t->hp : 1, spell_id);
+            }
+            if (c->result != COMBAT_ONGOING)
+                break;
+            continue;
+        }
         if (dice.count > 0 || dice.bonus != 0) {
             n = roll_dice(c, &dice);
             if (saved)
                 n /= 2;
+            if (n > 0 && halves_damage(t, (unsigned)s.effect_type))
+                n /= 2;
             dmg = n < 1 ? 1 : n;
+            if (s.handler_add_ac)
+                dmg += effective_ac(t);
         }
         if (dmg == 0) {
             /* no damage: an effect-only spell, and a successful save
@@ -703,8 +799,23 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
             if (!s.effect || saved)
                 continue;
         } else {
+            int before = t->hp;
             logf(c, "%s takes %d damage.", t->name, dmg);
             apply_damage(c, a, t, dmg, spell_id);
+            if (s.handler == DS_SPELL_HANDLER_DRAIN && before > t->hp) {
+                int gain = before - t->hp;
+                a->hp += gain;
+                if (a->hp > a->max_hp)
+                    a->hp = a->max_hp;
+                if (a->side == 0) {
+                    gpl_party_member *m = party_of(c->world, a->object);
+                    if (m)
+                        m->hp = a->hp;
+                }
+                logf(c, "%s drains %d.", a->name, gain);
+                event_push(c, COMBAT_EV_HEAL, a->object, a->object, gain,
+                           spell_id, 0, 0);
+            }
         }
         if (!saved)
             apply_effect(c, a, t, &s);
@@ -744,11 +855,16 @@ static int pick_spell(gpl_combat *c, combatant *a)
         if (!actor_knows(c, a, s.id) || !slot_ok(a, &s))
             continue;
         has = ds_spell_damage_dice(&s, level, &d);
-        if (!has && s.handler == DS_SPELL_HANDLER_DAMAGE) {
+        if (!has && (s.handler == DS_SPELL_HANDLER_DAMAGE ||
+                     s.handler == DS_SPELL_HANDLER_DRAIN)) {
             d = s.handler_dice;
+            if (s.handler_level_div > 0)
+                d.count = (level + s.handler_level_div - 1) /
+                          s.handler_level_div;
             has = d.count > 0 || d.bonus != 0;
         }
-        if (!has && !(ds_spell_effect_flags(s.effect) & EFFECTS_IMPLEMENTED))
+        if (!has && s.handler != DS_SPELL_HANDLER_SAVE_OR_DIE &&
+            !ds_spell_effect_implemented(s.effect))
             continue;
         if (s.target == DS_SPELL_TARGET_ALLY ||
             s.target == DS_SPELL_TARGET_SELF)

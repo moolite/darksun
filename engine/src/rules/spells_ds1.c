@@ -349,22 +349,40 @@ static const uint8_t ds1_spell_levels[138] = {
 /* Effect bytes whose meaning follows from the spell text. The original
  * dispatches these in compiled case chains; unknown bytes are inert. */
 static const ds_effect_rule ds1_effect_rules[] = {
+    /* effect, flags, ac_set, ac_bonus, per_levels, level_base, save,
+     * halve, immune_physical */
     {10, DS_EFFECT_CHARM},        /* charm person/monster, domination */
     {17, DS_EFFECT_FEAR},         /* scare, cause fear, fear */
     {23, DS_EFFECT_INVISIBLE},    /* invisibility family */
     {24, DS_EFFECT_INVISIBLE},    /* invisibility to undead */
     {34, DS_EFFECT_HELD},         /* hold person/undead/monster */
-    {36, DS_EFFECT_RESIST_COLD},  /* resist cold */
-    {40, DS_EFFECT_RESIST_FIRE},  /* resist/protection from fire */
+
+    {2, 0, 6, 0, 0, 0, 0, 0, 0},   /* Armor: AC 6 */
+    {46, 0, 4, 0, 0, 0, 0, 0, 0},  /* Shield: AC 4 (PHB) */
+    {56, 0, 4, 0, 0, 0, 3, 0, 0},  /* Spirit Armor: AC 4, +3 saves */
+    {57, 0, 0, 0, 4, 0, 1, 0, 0},  /* Barkskin: +1/4 levels, +1 saves */
+    {60, 0, 5, 0, 3, 5, 0, 0, 0},  /* Magical Vestment: AC 5 +1/3 past 5 */
+    {53, 0, 0, 0, 0, 0, 0, 0, 1},  /* Ironskin: physical immunity */
+
+    {36, DS_EFFECT_RESIST_COLD, 0, 0, 0, 0, 0, 4, 0},
+    {40, DS_EFFECT_RESIST_FIRE, 0, 0, 0, 0, 0, 2, 0},
+    {41, 0, 0, 0, 0, 0, 0, 0x80, 0}, /* Protection from Lightning */
+    /* Inertial Barrier halves poison/gas, cold/ice, piercing missiles and
+     * acid (the text's list). */
+    {28, 0, 0, 0, 0, 0, 0, 1 | 4 | 0x20 | 0x40, 0},
 };
 
 /* Handler-side dice, from the SPIN descriptions. Everything else with an
  * empty damage word is still unseparated from its compiled handler. */
 static const ds_spell_handler ds1_spell_handlers[] = {
-    {72, DS_SPELL_HANDLER_HEAL, {1, 8, 0}},    /* Cure Light: 1-8 */
-    {113, DS_SPELL_HANDLER_HEAL, {2, 8, 1}},   /* Cure Serious: 3-17 */
-    {128, DS_SPELL_HANDLER_HEAL, {3, 8, 3}},   /* Cure Critical: 6-27 */
-    {139, DS_SPELL_HANDLER_DAMAGE, {1, 10, 0}},/* Detonate: 1-10 */
+    {72, DS_SPELL_HANDLER_HEAL, {1, 8, 0}, 0, 0},    /* Cure Light: 1-8 */
+    {113, DS_SPELL_HANDLER_HEAL, {2, 8, 1}, 0, 0},   /* Cure Serious */
+    {128, DS_SPELL_HANDLER_HEAL, {3, 8, 3}, 0, 0},   /* Cure Critical */
+    {139, DS_SPELL_HANDLER_DAMAGE, {1, 10, 0}, 0, 0},/* Detonate: 1-10 */
+    {40, DS_SPELL_HANDLER_DRAIN, {1, 6, 0}, 2, 0},   /* Vampiric Touch */
+    {147, DS_SPELL_HANDLER_DRAIN, {1, 6, 0}, 0, 0},  /* Life Draining */
+    {140, DS_SPELL_HANDLER_SAVE_OR_DIE, {0, 0, 0}, 0, 0}, /* Disintegrate */
+    {141, DS_SPELL_HANDLER_NONE, {0, 0, 0}, 0, 1},   /* Project Force */
 };
 
 const ds_spells ds_spells_ds1 = {

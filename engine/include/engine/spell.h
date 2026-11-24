@@ -58,9 +58,23 @@ typedef enum {
 #define DS_EFFECT_RESIST_FIRE 0x0010
 #define DS_EFFECT_RESIST_COLD 0x0020
 
+/* Behaviours the engine acts on. Effects outside this mask are still
+ * usable when their rule carries AC/save/damage modifiers. */
+#define DS_EFFECT_IMPLEMENTED_FLAGS \
+    (DS_EFFECT_HELD | DS_EFFECT_FEAR | DS_EFFECT_INVISIBLE | DS_EFFECT_CHARM)
+
 typedef struct ds_effect_rule {
     int effect;      /* record's effect byte */
     unsigned flags;  /* DS_EFFECT_* */
+    /* AC and resistance modifiers. AC is descending, so a bonus subtracts
+     * and ac_set takes the better (lower) value. */
+    int ac_set;          /* set AC to this (0 = none) */
+    int ac_bonus;        /* fixed improvement */
+    int ac_per_levels;   /* +1 per N caster levels */
+    int ac_level_base;   /* levels below this give nothing (Vestment) */
+    int save_bonus;      /* all saving throws */
+    unsigned halve;      /* damage-type bits halved (2 fire, 4 cold, ...) */
+    int immune_physical; /* melee attacks miss */
 } ds_effect_rule;
 
 /* A dice expression: count d sides + bonus. count 0 means no dice. */
@@ -73,14 +87,21 @@ typedef struct ds_dice {
  * transcribed here. */
 typedef enum {
     DS_SPELL_HANDLER_NONE = 0,
-    DS_SPELL_HANDLER_HEAL,
-    DS_SPELL_HANDLER_DAMAGE
+    DS_SPELL_HANDLER_HEAL,       /* heal the target */
+    DS_SPELL_HANDLER_DAMAGE,     /* damage the target */
+    DS_SPELL_HANDLER_DRAIN,      /* damage the target, heal the caster */
+    DS_SPELL_HANDLER_SAVE_OR_DIE /* failed save kills the target */
 } ds_spell_handler_kind;
 
 typedef struct ds_spell_handler {
     int id;                 /* SPIN id */
     int kind;               /* ds_spell_handler_kind */
     ds_dice dice;
+    /* dice.count = ceil(caster_level / level_div) when level_div > 0;
+     * 0 keeps the fixed count (Vampiric Touch is 1d6 per two levels). */
+    int level_div;
+    /* Project Force adds the target's AC to the damage. */
+    int add_target_ac;
 } ds_spell_handler;
 
 typedef struct ds_spells {
@@ -119,6 +140,8 @@ typedef struct ds_spell_info {
     int effect_type;        /* damage-type bitmask */
     int handler;            /* ds_spell_handler_kind */
     ds_dice handler_dice;   /* handler-side die (heal/damage) */
+    int handler_level_div;  /* count = ceil(level / level_div) when > 0 */
+    int handler_add_ac;     /* add the target's AC to the damage */
     int special;            /* special bitmask */
     int hit;                /* hit/FX word */
     int aoe_id;             /* area-shape selector */
@@ -147,6 +170,10 @@ int ds_spell_duration_dice(const ds_spell_info *s, int caster_level,
 int ds_spell_save_category(const ds_spell_info *s);
 /* Effect behaviour flags for an effect byte (0 for unknown/inert). */
 unsigned ds_spell_effect_flags(int effect);
+/* The full rule for an effect byte, or NULL. */
+const ds_effect_rule *ds_spell_effect_rule(int effect);
+/* 1 when the engine can act on the effect (a behaviour or a modifier). */
+int ds_spell_effect_implemented(int effect);
 
 extern const ds_spells ds_spells_ds1;
 

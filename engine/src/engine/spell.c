@@ -68,6 +68,8 @@ static int decode(const ds_spells *set, int index, ds_spell_info *out)
         if (set->handlers[i].id == out->id) {
             out->handler = set->handlers[i].kind;
             out->handler_dice = set->handlers[i].dice;
+            out->handler_level_div = set->handlers[i].level_div;
+            out->handler_add_ac = set->handlers[i].add_target_ac;
             break;
         }
     }
@@ -195,14 +197,31 @@ int ds_spell_save_category(const ds_spell_info *s)
     }
 }
 
-unsigned ds_spell_effect_flags(int effect)
+const ds_effect_rule *ds_spell_effect_rule(int effect)
 {
     const ds_spells *set = ds_spells_active();
     int i;
     if (!set || !set->effect_rules)
-        return 0;
+        return NULL;
     for (i = 0; i < set->effect_rule_count; i++)
         if (set->effect_rules[i].effect == effect)
-            return set->effect_rules[i].flags;
-    return 0;
+            return &set->effect_rules[i];
+    return NULL;
+}
+
+unsigned ds_spell_effect_flags(int effect)
+{
+    const ds_effect_rule *r = ds_spell_effect_rule(effect);
+    return r ? r->flags : 0;
+}
+
+int ds_spell_effect_implemented(int effect)
+{
+    const ds_effect_rule *r = ds_spell_effect_rule(effect);
+    if (!r)
+        return 0;
+    if (r->flags & DS_EFFECT_IMPLEMENTED_FLAGS)
+        return 1;
+    return r->ac_set != 0 || r->ac_bonus != 0 || r->ac_per_levels != 0 ||
+           r->save_bonus != 0 || r->halve != 0 || r->immune_physical != 0;
 }

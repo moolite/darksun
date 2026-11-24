@@ -85,6 +85,29 @@ int main(void)
     assert(ds_spell_effect_flags(0) == 0);
     assert(ds_spell_effect_flags(99) == 0);
 
+    /* AC and resistance effect rules. */
+    {
+        const ds_effect_rule *r;
+        r = ds_spell_effect_rule(2); /* ARMOR */
+        assert(r && r->ac_set == 6);
+        r = ds_spell_effect_rule(56); /* SPIRIT ARMOR */
+        assert(r && r->ac_set == 4 && r->save_bonus == 3);
+        r = ds_spell_effect_rule(57); /* BARKSKIN */
+        assert(r && r->ac_per_levels == 4 && r->save_bonus == 1);
+        r = ds_spell_effect_rule(60); /* MAGICAL VESTMENT */
+        assert(r && r->ac_set == 5 && r->ac_per_levels == 3 &&
+               r->ac_level_base == 5);
+        r = ds_spell_effect_rule(53); /* IRONSKIN */
+        assert(r && r->immune_physical);
+        r = ds_spell_effect_rule(40); /* RESIST FIRE */
+        assert(r && (r->halve & 2));
+        assert(ds_spell_effect_implemented(2));
+        assert(ds_spell_effect_implemented(40));
+        assert(ds_spell_effect_implemented(53));
+        assert(!ds_spell_effect_implemented(99));
+        assert(ds_spell_effect_rule(99) == NULL);
+    }
+
     /* FEAR: 1d1 + 1 per level rounds. */
     assert(ds_spell_find(44, &s) == 1);
     assert(s.effect == 17);
@@ -105,6 +128,27 @@ int main(void)
     assert(dice_eq(&s.handler_dice, 3, 8, 3));    /* Cure Critical 6-27 */
     assert(ds_spell_find(9, &s) == 1);
     assert(s.handler == DS_SPELL_HANDLER_NONE);
+
+    /* Vampiric Touch: 1d6 per two caster levels, drained to the caster. */
+    assert(ds_spell_find(40, &s) == 1);
+    assert(s.handler == DS_SPELL_HANDLER_DRAIN);
+    assert(dice_eq(&s.handler_dice, 1, 6, 0));
+    assert(s.handler_level_div == 2);
+    assert(ds_spell_damage_dice(&s, 9, &d) == 0);
+
+    /* Life Draining: a flat 1d6 drain. */
+    assert(ds_spell_find(147, &s) == 1);
+    assert(s.handler == DS_SPELL_HANDLER_DRAIN);
+    assert(dice_eq(&s.handler_dice, 1, 6, 0));
+    assert(s.handler_level_div == 0);
+
+    /* Disintegrate: a failed save kills; Project Force adds the target AC. */
+    assert(ds_spell_find(140, &s) == 1);
+    assert(s.handler == DS_SPELL_HANDLER_SAVE_OR_DIE);
+    assert(ds_spell_find(141, &s) == 1);
+    assert(s.handler_add_ac == 1);
+    assert(ds_spell_damage_dice(&s, 9, &d) == 1);
+    assert(dice_eq(&d, 1, 6, 0));
 
     /* Psionics share the table but have no spell level; DETONATE's die is
      * handler-side (1-10). */

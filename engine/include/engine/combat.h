@@ -68,6 +68,11 @@ typedef struct combat_effect {
     int effect;    /* effect byte */
     unsigned flags;/* DS_EFFECT_* from engine/spell.h */
     int remaining; /* rounds left, -1 indefinite */
+    int old_side;  /* CHARM: the side to restore on expiry */
+    /* Resolved AC/save/damage modifiers from the effect rule. */
+    int ac_set, ac_bonus, save_bonus;
+    unsigned halve;   /* damage-type bits halved */
+    int immune_physical;
 } combat_effect;
 
 typedef struct combatant {
@@ -147,6 +152,9 @@ int gpl_combat_move_step(gpl_combat *c, int dx, int dy);
 int gpl_combat_attack(gpl_combat *c, int32_t target);
 /* Attacks still available to the current actor this turn. */
 int gpl_combat_attacks_left(const gpl_combat *c);
+
+/* AC after active armour/shield/barkskin effects (descending). */
+int gpl_combat_effective_ac(const gpl_combat *c, int32_t object);
 /* Set an actor's attack rate (num/den per round; den > 0). Used at setup. */
 void gpl_combat_set_attacks(combatant *a, int num, int den);
 /* Attack the first adjacent opponent, if any; returns 1 when attacked. */

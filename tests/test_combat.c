@@ -572,6 +572,206 @@ int main(void)
         assert(hp - foe->hp >= 3 && hp - foe->hp <= 9); /* 2d4+1, Str 12 */
     }
 
+
+    /* Vampiric Touch: 1d6 per two levels, and the caster gains the damage
+     * actually dealt */
+    {
+        gpl_world *w14 = gpl_world_create(a, 16, 16);
+        gpl_combat *c14;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        int hp0, dealt;
+        assert(w14);
+        mage = member(w14, -32470, 30, 14, 12, 14);
+        mage->level = 4;
+        mage->spells[0] = 40; /* VAMPIRIC TOUCH */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w14, -32470, 3, 3, 0));
+        assert(gpl_world_add_object(w14, -2048, 8, 3, 0));
+        p1[0] = -32470;
+        f1[0] = -2048;
+        c14 = gpl_combat_create(a, w14);
+        assert(c14);
+        assert(gpl_combat_begin(c14, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c14, -32470);
+        foe = actor_by_object(c14, -2048);
+        assert(cm && foe);
+        foe->hp = foe->max_hp = 100;
+        cm->hp = 5;
+        hp0 = cm->hp;
+        set_current(c14, -32470);
+        assert(gpl_combat_cast(c14, 40, -2048) == 1);
+        dealt = 100 - foe->hp;
+        assert(dealt >= 2 && dealt <= 12); /* 2d6 at 4th level */
+        assert(cm->hp == hp0 + dealt);
+    }
+
+    /* Disintegrate: a failed death-magic save kills outright */
+    {
+        gpl_world *w15 = gpl_world_create(a, 16, 16);
+        gpl_combat *c15;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        assert(w15);
+        psi = member(w15, -32480, 20, 14, 12, 14);
+        psi->level = 9;
+        psi->spells[0] = 140; /* DISINTEGRATE */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w15, -32480, 3, 3, 0));
+        assert(gpl_world_add_object(w15, -2049, 8, 3, 0));
+        p1[0] = -32480;
+        f1[0] = -2049;
+        c15 = gpl_combat_create(a, w15);
+        assert(c15);
+        assert(gpl_combat_begin(c15, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c15, -32480);
+        foe = actor_by_object(c15, -2049);
+        assert(cp && foe);
+        foe->saves[DS_SAVE_PARALYZATION] = 25;
+        set_current(c15, -32480);
+        assert(gpl_combat_cast(c15, 140, -2049) == 1);
+        assert(!foe->alive);
+        assert(gpl_combat_result_of(c15) == COMBAT_VICTORY);
+    }
+
+    /* Project Force: 1d6 plus the target's AC */
+    {
+        gpl_world *w16 = gpl_world_create(a, 16, 16);
+        gpl_combat *c16;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        int hp0;
+        assert(w16);
+        psi = member(w16, -32490, 20, 14, 12, 14);
+        psi->level = 5;
+        psi->spells[0] = 141; /* PROJECT FORCE */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w16, -32490, 3, 3, 0));
+        assert(gpl_world_add_object(w16, -2050, 8, 3, 0));
+        p1[0] = -32490;
+        f1[0] = -2050;
+        c16 = gpl_combat_create(a, w16);
+        assert(c16);
+        assert(gpl_combat_begin(c16, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c16, -32490);
+        foe = actor_by_object(c16, -2050);
+        assert(cp && foe);
+        foe->ac = 7;
+        foe->hp = foe->max_hp = 100;
+        hp0 = foe->hp;
+        set_current(c16, -32490);
+        assert(gpl_combat_cast(c16, 141, -2050) == 1);
+        assert(hp0 - foe->hp >= 8 && hp0 - foe->hp <= 13); /* 1d6+7 */
+    }
+
+
+    /* charm: the target fights for the caster until the effect expires */
+    {
+        gpl_world *w17 = gpl_world_create(a, 16, 16);
+        gpl_combat *c17;
+        gpl_party_member *psi;
+        int32_t p1[1], f2[2];
+        combatant *cp, *a1, *b1;
+        int j, round0, found_charm = 0, found_end = 0;
+        assert(w17);
+        psi = member(w17, -32500, 20, 14, 12, 14);
+        psi->level = 5;
+        psi->spells[0] = 143; /* CONTROL BODY: charm, 5d1 rounds */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w17, -32500, 3, 3, 0));
+        assert(gpl_world_add_object(w17, -2051, 8, 3, 0));
+        assert(gpl_world_add_object(w17, -2052, 8, 5, 0));
+        p1[0] = -32500;
+        f2[0] = -2051;
+        f2[1] = -2052;
+        c17 = gpl_combat_create(a, w17);
+        assert(c17);
+        assert(gpl_combat_begin(c17, p1, 1, f2, 2) == 1);
+        cp = actor_by_object(c17, -32500);
+        a1 = actor_by_object(c17, -2051);
+        b1 = actor_by_object(c17, -2052);
+        assert(cp && a1 && b1);
+        a1->saves[DS_SAVE_PARALYZATION] = 25;
+        set_current(c17, -32500);
+        assert(gpl_combat_cast(c17, 143, -2051) == 1);
+        assert(a1->side == 0);
+        assert(a1->neffects == 1);
+        assert(a1->effects[0].flags & DS_EFFECT_CHARM);
+        assert(a1->effects[0].old_side == 1);
+        assert(a1->effects[0].remaining == 5);
+        for (j = 0; j < gpl_combat_log_count(c17); j++) {
+            if (strstr(gpl_combat_log_line(c17, j), "is charmed!"))
+                found_charm = 1;
+        }
+        assert(found_charm);
+        /* expire it: one more round tick restores the original side */
+        a1->effects[0].remaining = 1;
+        round0 = gpl_combat_round(c17);
+        while (gpl_combat_active(c17) && gpl_combat_round(c17) == round0)
+            gpl_combat_end_turn(c17);
+        assert(a1->side == 1);
+        assert(a1->neffects == 0);
+        for (j = 0; j < gpl_combat_log_count(c17); j++) {
+            if (strstr(gpl_combat_log_line(c17, j), "charm ends."))
+                found_end = 1;
+        }
+        assert(found_end);
+    }
+
+
+    /* AC effects: armour/shield/barkskin/vestment stack as descending AC,
+     * and ironskin makes physical attacks miss */
+    {
+        gpl_world *w18 = gpl_world_create(a, 16, 16);
+        gpl_combat *c18;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        int hp;
+        assert(w18);
+        mage = member(w18, -32510, 30, 10, 12, 14);
+        mage->level = 8;
+        mage->spells[0] = 1;   /* ARMOR: AC 6 */
+        mage->spells[1] = 82;  /* BARKSKIN: +1/4 levels, +1 saves */
+        mage->spells[2] = 100; /* MAGICAL VESTMENT: AC 5 +1/3 past 5 */
+        mage->spells[3] = 134; /* IRONSKIN */
+        mage->nspells = 4;
+        assert(gpl_world_add_object(w18, -32510, 3, 3, 0));
+        assert(gpl_world_add_object(w18, -2053, 4, 3, 0));
+        p1[0] = -32510;
+        f1[0] = -2053;
+        c18 = gpl_combat_create(a, w18);
+        assert(c18);
+        assert(gpl_combat_begin(c18, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c18, -32510);
+        foe = actor_by_object(c18, -2053);
+        assert(cm && foe);
+        foe->hp = foe->max_hp = 100;
+        set_current(c18, -32510);
+        assert(gpl_combat_cast(c18, 1, -32510) == 1);
+        assert(cm->effects[0].ac_set == 6);
+        assert(gpl_combat_effective_ac(c18, -32510) == 6);
+        assert(gpl_combat_cast(c18, 82, -32510) == 1);
+        assert(cm->effects[1].ac_bonus == 2); /* 8th level / 4 */
+        assert(cm->effects[1].save_bonus == 1);
+        assert(gpl_combat_effective_ac(c18, -32510) == 4);
+        assert(gpl_combat_cast(c18, 100, -32510) == 1);
+        assert(cm->effects[2].ac_set == 5);
+        assert(cm->effects[2].ac_bonus == 1); /* (8-5)/3 */
+        assert(gpl_combat_effective_ac(c18, -32510) == 3);
+        assert(gpl_combat_cast(c18, 134, -32510) == 1);
+        assert(cm->effects[3].immune_physical);
+        /* a physical attack now misses outright */
+        set_current(c18, -2053);
+        foe->attacks_left = 1;
+        hp = cm->hp;
+        assert(gpl_combat_attack(c18, -32510) == 1);
+        assert(cm->hp == hp);
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);
