@@ -51,9 +51,28 @@ Checked so far:
   -5/-4/-3/-2/-1/0 for 1-6, +1 at 16, +2 at 17-18;
 - **THAC0 20 at 1st level** for a fighter, as implemented.
 
-Still unverified from a printed page: the class/level THAC0 and saving
-throw progressions, attacks per round and specialization. Those need the
-full PHB (or DMG) tables.
+`/home/lor/Documents/'Players Handbook Revised (Premium Edition).pdf'`
+has the class tables. Verified against it:
+
+- **Table 15 (warrior melee attacks)**: 1-6 = 1, 7-12 = 3/2, 13+ = 2 —
+  matches;
+- **Table 35 (specialist attacks)**: melee 3/2 at 1-6, 2 at 7-12, 5/2 at
+  13+ — matches (the other columns are missile types we do not use yet);
+- **Table 53 (calculated THAC0s)**: warriors 20→1 one per level; priests
+  20 (1-3), 18, 16, 14, 12, 10, 8; **rogues** 20 (1-2) then 19/18/17/…
+  every two levels; **wizards** 20 (1-3) then 19/18/17/… every three. The
+  first cut had the rogue and wizard brackets starting one step late, and
+  the wizard THAC0 at 6th level wrong — both corrected;
+- **Table 60 (character saving throws)**: warrior, priest and rogue rows
+  matched exactly; the **wizard rod column was one bracket off**
+  (13/11/9/7/5 instead of 11/9/7/5/3) — corrected.
+
+Table 54 confirms the improvement rates used (priest 2/3, rogue 1/2,
+warrior 1/1, wizard 1/3). Table 1 (Strength) also matches row for row,
+including the exceptional ranges (18/51-75 = +2/+3, 18/00 = +3/+6) and
+19-25 (+3/+7 through +7/+14).
+
+Still page-unverified: the Dexterity 19+ and Constitution 19+ rows.
 
 ## Not yet wired
 
