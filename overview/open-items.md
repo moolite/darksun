@@ -84,11 +84,13 @@ Planned (decided 2026-11-23), in order — see
 - **CRT shader last**, after all gameplay/UI work.
 
 Combat attacks are rated per combatant as a fraction of attacks per round,
-with the remainder carried between rounds. The **rate itself is computed
-from class and level**; it is not in the character record (the bytes at
-`+0x3f..+0x41` are `high_level[3]` — they duplicate the level triple in
-every live record, so an earlier note calling them half-attacks was
-wrong). The sheet prints the computed value with the DGROUP format
+with the remainder carried between rounds. The **rate is stored in the
+character record as half-attacks at `+0x2a`** — traced in `DSUN.EXE` at
+`0x72a77`, where the sheet renderer loads the record through the combat
+record's `char_index` (`imul 0x47` into the DGROUP `0x1661` pool) and feeds
+`byte [bx+0x2a]` to the `"%d%s*%dD%d%+d"` formatter (`halves>>1` plus an
+optional `.5`). Live cast: 3 (1.5), 3, 2, 2. (The `+0x3f..+0x41` triple
+is `high_level[3]`; an earlier note confused the two.) The sheet prints the computed value with the DGROUP format
 `"%d%s*%dD%d%+d"` and the literal `".5"`. The live leader (class 10,
 level 3) shows 1.5, which a stock 2e fighter would not have at level 3 —
 this game's class progression differs and its table is still to be found.
