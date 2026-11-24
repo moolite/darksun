@@ -187,9 +187,41 @@ by the table dump, not an engine bug.
       9999 is the item/handle sentinel, 47 an entity slot. This is the
       "special id" idea the engine must *not* synthesise: an id ≥ `0x8000`
       arriving here resolves to nothing.
-- [ ] The `.13` (name) path for special ids / party records (inline name at
-      type-2 +0x28; separate handler suspected).
-- [ ] The builder that fills `0x4CB4`/`0x537A` from the GFF struct table.
+- [x] The `.13` (name) path — moot, and already implemented. The party
+      name is inline at type-2 record `+0x28`; no type-2 table row exists
+      for `0x13` because the name is read by the *string* operand path, not
+      `get_field`. The special-id variant cannot occur (that table is never
+      populated, see the item above), and `dsun_field_resolve_str` already
+      returns the inline name (the arena intro prints "Gerakis").
+- [~] The builder of `0x4CB4`/`0x537A` — narrowed, not closed. In the two
+      checkpoints where DS was *measured* (`save/5`, `save/8`, both DS
+      `0x4b7a`) the table at `DGROUP+0x4CB4` reads all zero, so whatever
+      fills it had not run — or had already cleared it — at those points.
+      No instruction in the image stores to it: the immediate `0x4CB4`
+      occurs three times (DOS `AH=4Ch`, a jump-table byte coincidence, and
+      the lookup's own read `8b 87 b4 4c` at file `0x1f6eb`, unchanged at
+      runtime). A fill therefore has to go through a computed pointer or a
+      copy routine that never spells the address; that path is still open.
+      Do **not** trust offline reads of `DGROUP+…` in the checkpoint images:
+      DGROUP moves between boots (the `save/1` image is emphatically not
+      `0x4b7a` — its chunk-pointer window holds plain text), so the
+      per-state DGROUP has to be recovered first (e.g. from the state's DS
+      in `CPU`, or by locating the chunk-pointer table).
+- [ ] Entity types other than 2 — `get_field`'s type index is the
+      **handle-table type** (`ctx:0xC36`, 3-byte `{u8 type, u16 index}`
+      entries), i.e. 1 = item (21-byte pool), 2 = combat object (58),
+      plus the other pools the chunk table points at. The per-type record
+      sizes come from `0x53F5` and the pools from `0x53DD`; both are
+      DGROUP values and must be read with a *measured* DGROUP. Capturing
+      the type byte for a known entity (a party slot, a carried item) is
+      the next step.
+- [ ] Field `0x47` — used 100+ times in the corpus, always as a *two-step*
+      path (`obj[32805].47:15`, `.47:11`, `.47:14`, `.47:2b`), and it has
+      no row in either table for type 2. It is not the `0x48` column: chunk
+      3 `@0x433` reads `.43` and `.47:2b` in one expression, and `0x48` is
+      the engine-side engagement target. The engine currently resolves the
+      *last* field of the chain (`0x15` etc.) through the generic RDFF
+      resolver; a dedicated `0x47` accessor is still to be found.
 - [ ] `0xda28` = entity-slot **allocator** (sets `ctx:0xC36/0xC37` from the
       global next-slot counter at `0x5378`) — not a value converter; the
       tcode<0x10 post-processing in the getter's tail still unidentified.

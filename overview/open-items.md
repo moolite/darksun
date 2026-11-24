@@ -198,6 +198,23 @@ registration statements arm real triggers (see
   current actor's keys; the original exposes per-character selection, Guard
   (`G`), Wait (`W`), opponent cycling (`N`/`P`) and computer control (Space).
 
+## Field-resolver status (2026-11-24)
+
+Closed this session: the special-id table (never populated, DS1 or DS2), the
+`.13` name path (inline type-2 `+0x28`, string-operand path; special ids
+cannot occur), and the `GNUM[16]` "xp computation" (the caller supplies it;
+the arena bout awards nothing).
+
+Narrowed: the `0x4CB4` offsets table reads zero in the two checkpoints where
+DS was measured (`save/5`, `save/8`), and nothing in the image stores to it
+— the only reference is the lookup's own read. The fill path is unknown.
+Caution: DGROUP moves between boots, so offline `DGROUP+…` reads in the
+checkpoint images are only valid after recovering that state's DGROUP.
+
+Open: entity types other than 2 (the type index is the handle-table type;
+capture it for a known entity), and field `0x47` (always a two-step path,
+`obj[X].47:NN`, no type-2 row, not the `0x48` column).
+
 ## Next probes
 
 1. Deterministic trigger: patch an active GPL chunk (or the VM state) to issue
