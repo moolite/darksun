@@ -35,6 +35,26 @@ extracts to text with `nix shell nixpkgs#poppler-utils -c pdftotext`.
 - Dwarf focus (+1 saves, +2 proficiencies), thri-kreen and half-giant
   ability ranges: see the race chapter.
 
+## Verification against the books
+
+`/home/lor/Documents/'AD&D 2e Complete Starter Set (Yellow Box).pdf'`
+(81 MB, OCR text layer, extract with `pdftotext -layout`) carries the
+ability tables and the basic combat procedure but **not** the class
+progression tables — it is the intro set, with the PC numbers on cards.
+
+Checked so far:
+
+- **Strength** hit/damage 3-18 match exactly (18 = +1/+2);
+- **Constitution** 3-18 match (warrior parenthesised bonus at 17/18);
+- **Dexterity** defensive column matches; the *missile* column was wrong in
+  the first cut (I had copied the defensive values) — corrected to
+  -5/-4/-3/-2/-1/0 for 1-6, +1 at 16, +2 at 17-18;
+- **THAC0 20 at 1st level** for a fighter, as implemented.
+
+Still unverified from a printed page: the class/level THAC0 and saving
+throw progressions, attacks per round and specialization. Those need the
+full PHB (or DMG) tables.
+
 ## Not yet wired
 
 - weapon dice and rate of fire (IT1R `+11..+14`): damage is 1d6 + STR
