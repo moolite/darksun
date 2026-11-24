@@ -77,8 +77,11 @@ in full too: the missile column is -6 at Dex 1, and 23 stays at +4 (only
 24-25 reach +5); the defensive column reaches -5 at 23, -6 at 24. Two
 entries in the first cut were off by one (Dex 1 missile, Dex 23 missile).
 
-Still page-unverified: the Constitution 19+ rows (Table 3, compiled
-appendix p. 309 / PDF 310).
+Constitution (Table 3) is transcribed in full, including the warrior
+parenthetical column (17 +3, 18 +4, 19 +5, 20 +5, 21-23 +6, 24-25 +7)
+and the system-shock / resurrection / poison rows; two warrior entries in
+the first cut were wrong (17 was +2, 23 was +7). Every book table the
+engine uses is now page-verified.
 
 ## Not yet wired
 
