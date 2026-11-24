@@ -202,12 +202,15 @@ static long app_service(void *ud, unsigned opcode, const long *params,
 static long field_reads;
 static gpl_combat *APP_BATTLE; /* the script-fight callback's combat */
 
-/* Engagement target (field 0x48). The scripts read it in object contexts
- * (hunt/wait/clear-los operands, `== -87` beast comparisons) and the
- * original engine's own entity scan keys slots on it — it is the object a
- * combatant is engaging, not a record byte: the decoded type-2 offset row
- * has no 0x48 entry (wiki/exe/gpl-field-resolver.md). We keep it in the
- * world's movement-order target column, the same one hunt/follow write. */
+/* Field 0x48 stand-in. The runtime table (save/7 dump, 2026-11-24) maps
+ * 0x48 to record +0x06, the object id — that is exactly the column the
+ * original's entity scan matches when resolving an object id to a slot. The
+ * arena choreography's use of it (`obj[a].48 == obj[b].48`, `== -87`) reads
+ * like an engagement comparison, which a plain id column cannot express for
+ * two distinct party-bound objects, so this world model keeps the
+ * movement-order target in that role and reads it here. Re-deriving the
+ * arena gates under the id semantics is still open
+ * (wiki/exe/gpl-field-resolver.md). */
 static long app_field_target(gpl_world *w, unsigned object)
 {
     gpl_party_member *m = gpl_world_party_for_object(w, object);
@@ -218,10 +221,10 @@ static long app_field_target(gpl_world *w, unsigned object)
     return o ? o->target : 0;
 }
 
-/* Numeric fields. Party-bound objects read the decoded type-2 field map off
- * their 58-byte combat record (wiki/exe/gpl-field-resolver.md); field 0x48
- * is the engine-side engagement target like the .13 name is engine-side;
- * everything else keeps the RDFF candidate resolver. */
+/* Numeric fields. Party-bound objects read the verified type-2 field map
+ * off their 58-byte combat record (0x44 psp, 0x49 status, 0x4d/0x4e/0x4f
+ * item handles, ...; wiki/exe/gpl-field-resolver.md); field 0x48 is the
+ * stand-in described above; everything else keeps the RDFF resolver. */
 static long app_field(void *ud, unsigned object, const uint8_t *fields,
                       int depth, long pc)
 {
@@ -2844,9 +2847,10 @@ static void scriptfight_strike(dsun_context_stack *ctx, gpl_vm *vm,
     nparty = place_party_around(w, NULL);
     fprintf(stderr, "dsun: scriptfight: gladiators forward: %d on the floor\n",
             nparty);
-    /* the sequence gates on the party psionic's psp; the no-save fixture
-     * carries none (only the main member's record is live-verified), so
-     * the third member stands in with a mid value */
+    /* the handler gates on field 0x49 (status in the verified table); the
+     * no-save fixture carries 0 there, so the third member stands in with
+     * a mid value — writer and reader use the same field id, so the scene
+     * drives the script either way */
     if (w->nparty > 2 && psp_off >= 0 &&
         w->party[2].combat[psp_off] == 0 &&
         w->party[2].combat[psp_off + 1] == 0)

@@ -6,18 +6,27 @@
  * type code (DGROUP 0x537A) and a size-class table (DGROUP 0x1C2) that
  * selects the load width. Nothing of this lives in the game data.
  *
- * Only the party record family is carried here: type 2 = the 58-byte combat
- * records (the same bytes as SAVE/5, see wiki/formats/saves.md). Its row was
- * extracted from the running game and verified field-for-field against the
- * save schema (0x49 -> +2 psp = 27, 0x4a -> +0xC pack = 9999, ...).
+ * Three rows are carried, all read from the running engine in the
+ * mid-combat checkpoint (save/7, 2026-11-24) and verified against live
+ * records: type 1 = 21-byte item instances, type 2 = 58-byte combat
+ * objects, type 4 = 71-byte character records. The type-2 row is the
+ * authoritative numbering: 0x44 -> +2 psp, 0x48 -> +6 object id,
+ * 0x49 -> +0x1C status, 0x13 -> +0x28 name, 0x4d/0x4e/0x4f -> the three
+ * item handles. (An earlier revision carried 0x49 -> +2 psp and
+ * 0x46 -> +8 ready; that numbering came from the wrong table.)
  */
 #ifndef ENGINE_FIELDMAP_H
 #define ENGINE_FIELDMAP_H
 
 #include <stdint.h>
 
-/* The record family used for party combat records in the original engine. */
+/* Record families decoded from the runtime table (DGROUP 0x4CB4). The type
+ * is the handle-table type (ctx:0xC36): 1 = item instances (21 B),
+ * 2 = combat objects (58 B), 4 = character records (71 B). Types 0, 3 and
+ * 5-7 are runtime rows we have not carried. */
+#define DSUN_FIELD_TYPE_ITEM 1u
 #define DSUN_FIELD_TYPE_COMBAT 2u
+#define DSUN_FIELD_TYPE_CHAR 4u
 
 /* Record offset for `field` in `type`'s records, or -1 when the type has no
  * such field (the original's 0xFFFF). Only type 2 is decoded. */

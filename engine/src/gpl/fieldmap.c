@@ -33,30 +33,85 @@ static const uint8_t size_class[0x18] = {
     1, 1, 2, 2, 4, 2, 2, 0,
 };
 
-/* Type-2 offsets (original DGROUP 0x4CB4 + 2*0xC6). Verified live against
- * the party records: 0x49 -> +2 = psp, 0x4a -> +0xC = pack, 0x46 -> +8 =
- * ready item (wiki/exe/gpl-field-resolver.md). */
+/* Offset rows read from the running engine (DGROUP 0x4CB4, stride 0xC6)
+ * in the mid-combat checkpoint (save/7, 2026-11-24) and verified field by
+ * field against the live party records. Pool sizes at DGROUP 0x53F5:
+ * 1 = 21 (item instances), 2 = 58 (combat objects), 3 = 25, 4 = 71
+ * (character records), 5 = 20 (IT1R). The table has eight rows; ids past
+ * 7 are not field tables. */
 static const struct {
     uint8_t field, off;
-} combat_fields[] = {
-    {0x06, 0x14}, /* data[6] */
-    {0x46, 0x08}, /* ready item index */
-    {0x49, 0x02}, /* psp */
-    {0x4a, 0x0c}, /* pack index */
-    {0x4c, 0x11}, /* data[3] */
-    {0x4d, 0x0e}, /* data[0] */
-    {0x5f, 0x20}, /* priority */
+} item_fields[] = {
+    /* type 1: 21-byte item instance */
+    {0x00, 0x0f}, {0x01, 0x04}, {0x02, 0x12}, {0x04, 0x0a}, {0x05, 0x10},
+    {0x07, 0x06}, {0x0f, 0x14}, {0x4f, 0x08}, {0x52, 0x02}, {0x53, 0x0c},
+    {0x55, 0x11}, {0x56, 0x0e},
+}, combat_fields[] = {
+    /* type 2: 58-byte combat object */
+    {0x05, 0x20}, /* priority */
+    {0x10, 0x21}, /* flags */
+    {0x13, 0x28}, /* name (inline) */
+    {0x17, 0x22}, {0x18, 0x23}, {0x19, 0x24}, /* stats str/dex/con */
+    {0x1a, 0x25}, {0x1b, 0x26}, {0x1c, 0x27}, /* stats int/wis/cha */
+    {0x44, 0x02}, /* psp */
+    {0x45, 0x1a}, /* ac */
+    {0x46, 0x1b}, /* move */
+    {0x47, 0x04}, /* char_index */
+    {0x48, 0x06}, /* object id */
+    {0x49, 0x1c}, /* status */
+    {0x4a, 0x1d}, /* allegiance */
+    {0x4b, 0x1e}, /* data */
+    {0x4c, 0x1f}, /* thac0 */
+    {0x4d, 0x08}, /* worn item handle */
+    {0x4e, 0x0a}, /* weapons handle */
+    {0x4f, 0x0c}, /* pack handle */
+    {0x50, 0x0e}, {0x51, 0x10}, /* data */
+    {0x53, 0x18}, /* icon */
+    {0x58, 0x12}, {0x59, 0x16}, /* data */
+    {0x5f, 0x38}, /* tail word */
+}, char_fields[] = {
+    /* type 4: 71-byte character record */
+    {0x06, 0x0e}, {0x11, 0x12},
+    {0x14, 0x18}, {0x15, 0x19}, {0x16, 0x1a},
+    {0x1d, 0x1b}, {0x1e, 0x1c}, {0x1f, 0x1d}, {0x20, 0x1e},
+    {0x21, 0x1f}, {0x22, 0x20}, {0x23, 0x21}, {0x24, 0x22},
+    {0x25, 0x23}, {0x26, 0x24}, {0x27, 0x25}, {0x28, 0x26},
+    {0x2a, 0x04}, {0x2b, 0x08}, {0x2c, 0x0a}, {0x2d, 0x0c},
+    {0x2e, 0x27}, {0x2f, 0x28}, {0x30, 0x29}, {0x31, 0x2a},
+    {0x32, 0x2b}, {0x33, 0x2c}, {0x34, 0x2d}, {0x35, 0x2e},
+    {0x36, 0x2f}, {0x37, 0x30}, {0x38, 0x31}, {0x39, 0x32},
+    {0x3a, 0x33}, {0x3b, 0x34}, {0x3c, 0x35}, {0x3d, 0x36},
+    {0x3e, 0x37}, {0x3f, 0x38}, {0x40, 0x39}, {0x41, 0x3a},
+    {0x42, 0x3b}, {0x48, 0x10}, {0x4a, 0x3c}, {0x57, 0x3d},
+    {0x58, 0x14}, {0x5a, 0x3e}, {0x5b, 0x3f}, {0x5c, 0x40},
+    {0x5d, 0x41}, {0x60, 0x42}, {0x61, 0x44}, {0x62, 0x46},
 };
+
+static long lookup(const void *rows, unsigned n, unsigned field)
+{
+    const struct { uint8_t field, off; } *r = (const void *)rows;
+    unsigned i;
+    for (i = 0; i < n; i++)
+        if (r[i].field == field)
+            return r[i].off;
+    return -1;
+}
 
 long dsun_field_offset(unsigned type, unsigned field)
 {
-    unsigned i;
-    if (type != DSUN_FIELD_TYPE_COMBAT)
-        return -1; /* other families are runtime-built; see the wiki */
-    for (i = 0; i < sizeof(combat_fields) / sizeof(combat_fields[0]); i++)
-        if (combat_fields[i].field == field)
-            return combat_fields[i].off;
-    return -1;
+    switch (type) {
+    case DSUN_FIELD_TYPE_ITEM:
+        return lookup(item_fields, sizeof(item_fields) / sizeof(item_fields[0]),
+                      field);
+    case DSUN_FIELD_TYPE_COMBAT:
+        return lookup(combat_fields,
+                      sizeof(combat_fields) / sizeof(combat_fields[0]), field);
+    case DSUN_FIELD_TYPE_CHAR:
+        return lookup(char_fields, sizeof(char_fields) / sizeof(char_fields[0]),
+                      field);
+    default:
+        return -1; /* the other rows are runtime-built; see the wiki */
+    }
 }
 
 int dsun_field_width(unsigned field)
