@@ -192,11 +192,11 @@ registration statements arm real triggers (see
   Hold, fear, invisibility and charm are implemented, and the effect table
   now carries AC/save/damage modifiers (Armor, Shield, Spirit Armor,
   Barkskin, Magical Vestment, Ironskin, Resist Fire/Cold, Protection from
-  Lightning, Inertial Barrier), plus Stoneskin's absorbed hits and Minor
-  Globe's spell block. Still open: Cell Adjustment, Lend Health, Psionic
-  Blast, the stat powers, Mirror Image/Flesh Armor/Deflection, the
-  `aoe_id` shape table (area spells hit every opponent today), and PSP
-  costs.
+  Lightning, Inertial Barrier), plus Stoneskin's absorbed hits, Minor
+  Globe's spell block and Mirror Image's duplicates. Still open: Cell
+  Adjustment, Lend Health, Psionic Blast, the stat powers, Flesh
+  Armor/Deflection, the `aoe_id` shape table (area spells hit every
+  opponent today), and PSP costs.
 - **Combat presentation**: `gpl_combat` records `combat_event`s and the app
   plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
   no longer resolves between two frames. Hits hold one `BMP 5014`
