@@ -64,12 +64,16 @@ static int decode(const ds_spells *set, int index, ds_spell_info *out)
     if (out->save_modifier >= 8)
         out->save_modifier -= 16;
     out->save = (r[31] & 1) ? (r[31] >> 5) : DS_SPELL_SAVE_NONE;
+    out->psp_score_ability = -1;
     for (i = 0; set->handlers && i < set->handler_count; i++) {
         if (set->handlers[i].id == out->id) {
             out->handler = set->handlers[i].kind;
             out->handler_dice = set->handlers[i].dice;
             out->handler_level_div = set->handlers[i].level_div;
             out->handler_add_ac = set->handlers[i].add_target_ac;
+            out->handler_str_to = set->handlers[i].str_to;
+            out->handler_cost_per_point = set->handlers[i].cost_per_point;
+            out->handler_upkeep_per_point = set->handlers[i].upkeep_per_point;
             break;
         }
     }
@@ -77,6 +81,8 @@ static int decode(const ds_spells *set, int index, ds_spell_info *out)
         if (set->psi_costs[i].id == out->id) {
             out->psp_cost = set->psi_costs[i].initial;
             out->psp_maintenance = set->psi_costs[i].maintenance;
+            out->psp_score_ability = set->psi_costs[i].ability;
+            out->psp_score_mod = set->psi_costs[i].ability_mod;
             break;
         }
     }

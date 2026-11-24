@@ -369,6 +369,8 @@ static const ds_effect_rule ds1_effect_rules[] = {
     {26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3},
     /* Mirror Image: 1d4 images; a hit destroys one instead of the caster. */
     {25, DS_EFFECT_MIRROR, 0, 0, 0, 0, 0, 0, 0, 1, 4, 0, 0},
+    /* Enhanced Strength is a handler that sets the Strength score. */
+    {63, DS_EFFECT_STRENGTH},
 
     {36, DS_EFFECT_RESIST_COLD, 0, 0, 0, 0, 0, 4, 0},
     {40, DS_EFFECT_RESIST_FIRE, 0, 0, 0, 0, 0, 2, 0},
@@ -389,46 +391,50 @@ static const ds_spell_handler ds1_spell_handlers[] = {
     {147, DS_SPELL_HANDLER_DRAIN, {1, 6, 0}, 0, 0},  /* Life Draining */
     {140, DS_SPELL_HANDLER_SAVE_OR_DIE, {0, 0, 0}, 0, 0}, /* Disintegrate */
     {141, DS_SPELL_HANDLER_NONE, {0, 0, 0}, 0, 1},   /* Project Force */
+    /* Enhanced Strength: set to 24, twice the added points to start and one
+     * PSP per added point per round. */
+    {154, DS_SPELL_HANDLER_ENHANCE_STR, {0, 0, 0}, 0, 0, 24, 2, 1},
 };
 
 /* PSP costs from the Manual's power descriptions (book pp. 80-86). -1 is
  * the printed "Varies"; the engine refuses those until a handler picks the
  * amount. Maintenance is per round (0 = none). */
 static const ds_psionic_cost ds1_psionic_costs[] = {
-    {139, 18, 0},  /* Detonate */
-    {140, 40, 0},  /* Disintegrate */
-    {141, 10, 0},  /* Project Force */
-    {142, 5, 0},   /* Ballistic Attack */
-    {143, 8, 8},   /* Control Body */
-    {144, 7, 5},   /* Inertial Barrier */
-    {145, 15, 4},  /* Animal Affinity */
-    {146, 10, 0},  /* Energy Containment */
-    {147, 11, 0},  /* Life Draining */
-    {148, 12, 0},  /* Absorb Disease */
-    {149, 8, 4},   /* Adrenalin Control */
-    {150, 6, 3},   /* Biofeedback */
-    {151, 9, 4},   /* Body Weaponry */
-    {152, 5, 0},   /* Cell Adjustment */
-    {153, 6, 3},   /* Displacement */
-    {154, -1, -1}, /* Enhanced Strength (twice the points) */
-    {155, 8, 4},   /* Flesh Armor */
-    {156, 10, 1},  /* Graft Weapon */
-    {157, 4, 0},   /* Lend Health */
-    {158, 6, 2},   /* Share Strength */
-    {159, -1, -1}, /* Domination */
-    {160, -1, -1}, /* Mass Domination */
-    {161, 7, 0},   /* Psychic Crush */
-    {162, -1, 5},  /* Superior Invisibility */
-    {163, 6, 0},   /* Tower of Iron Will */
-    {164, 4, 0},   /* Ego Whip */
-    {165, 5, 0},   /* Id Insinuation */
-    {166, 4, 0},   /* Intellect Fortress */
-    {167, 3, 0},   /* Mental Barrier */
-    {168, 6, 4},   /* Mind Bar */
-    {169, 0, 0},   /* Mind Blank */
-    {170, 10, 0},  /* Psionic Blast */
-    {171, 15, 10}, /* Synaptic Static */
-    {172, 1, 0},   /* Thought Shield */
+    /* id, initial, upkeep, power-score ability (0 str..5 cha), modifier */
+    {139, 18, 0, 2, -3},  /* Detonate: Con -3 */
+    {140, 40, 0, 4, -4},  /* Disintegrate: Wis -4 */
+    {141, 10, 0, 2, -2},  /* Project Force: Con -2 */
+    {142, 5, 0, 2, -2},   /* Ballistic Attack: Con -2 */
+    {143, 8, 8, 2, -2},   /* Control Body: Con -2 */
+    {144, 7, 5, 2, -3},   /* Inertial Barrier: Con -3 */
+    {145, 15, 4, 2, -4},  /* Animal Affinity: Con -4 */
+    {146, 10, 0, 2, -2},  /* Energy Containment: Con -2 */
+    {147, 11, 0, 2, -3},  /* Life Draining: Con -3 */
+    {148, 12, 0, 2, -3},  /* Absorb Disease: Con -3 */
+    {149, 8, 4, 2, -3},   /* Adrenalin Control: Con -3 */
+    {150, 6, 3, 2, -2},   /* Biofeedback: Con -2 */
+    {151, 9, 4, 2, -3},   /* Body Weaponry: Con -3 */
+    {152, 5, 0, 2, -3},   /* Cell Adjustment: Con -3 */
+    {153, 6, 3, 2, -3},   /* Displacement: Con -3 */
+    {154, -1, -1, 4, -3}, /* Enhanced Strength: Wis -3 */
+    {155, 8, 4, 2, -3},   /* Flesh Armor: Con -3 */
+    {156, 10, 1, 2, -5},  /* Graft Weapon: Con -5 */
+    {157, 4, 0, 2, -1},   /* Lend Health: Con -1 */
+    {158, 6, 2, 2, -4},   /* Share Strength: Con -4 */
+    {159, -1, -1, 4, -4}, /* Domination: Wis -4 */
+    {160, -1, -1, 4, -6}, /* Mass Domination: Wis -6 */
+    {161, 7, 0, 4, -4},   /* Psychic Crush: Wis -4 */
+    {162, -1, 5, 3, -5},  /* Superior Invisibility: Int -5 */
+    {163, 6, 0, 4, -2},   /* Tower of Iron Will: Wis -2 */
+    {164, 4, 0, 4, -3},   /* Ego Whip: Wis -3 */
+    {165, 5, 0, 4, -4},   /* Id Insinuation: Wis -4 */
+    {166, 4, 0, 4, -3},   /* Intellect Fortress: Wis -3 */
+    {167, 3, 0, 4, -2},   /* Mental Barrier: Wis -2 */
+    {168, 6, 4, 3, -2},   /* Mind Bar: Int -2 */
+    {169, 0, 0, 4, -7},   /* Mind Blank: Wis -7 */
+    {170, 10, 0, 4, -5},  /* Psionic Blast: Wis -5 */
+    {171, 15, 10, 3, -4}, /* Synaptic Static: Int -4 */
+    {172, 1, 0, 4, -3},   /* Thought Shield: Wis -3 */
 };
 
 const ds_spells ds_spells_ds1 = {

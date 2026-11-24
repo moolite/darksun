@@ -77,6 +77,7 @@ typedef struct combat_effect {
     int block_spell_level;/* Minor Globe: spells up to this level fail */
     int psp_upkeep;       /* PSP per round while the effect lasts */
     int32_t caster_object;/* who pays the upkeep */
+    int str_set;          /* Enhanced Strength: effective Strength score */
 } combat_effect;
 
 typedef struct combatant {
@@ -85,6 +86,7 @@ typedef struct combatant {
     int hp, max_hp;
     int ac;
     int str, dex;
+    int stats[6]; /* str, dex, con, int, wis, cha (power checks) */
     int level;
     int group; /* ds_rules_group (attack rate, THAC0) */
     int alive;
@@ -161,6 +163,8 @@ int gpl_combat_attacks_left(const gpl_combat *c);
 
 /* AC after active armour/shield/barkskin effects (descending). */
 int gpl_combat_effective_ac(const gpl_combat *c, int32_t object);
+/* Strength after Enhanced Strength effects. */
+int gpl_combat_effective_str(const gpl_combat *c, int32_t object);
 /* Set an actor's attack rate (num/den per round; den > 0). Used at setup. */
 void gpl_combat_set_attacks(combatant *a, int num, int den);
 /* Attack the first adjacent opponent, if any; returns 1 when attacked. */

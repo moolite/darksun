@@ -58,12 +58,13 @@ typedef enum {
 #define DS_EFFECT_RESIST_FIRE 0x0010
 #define DS_EFFECT_RESIST_COLD 0x0020
 #define DS_EFFECT_MIRROR 0x0040     /* charges are mirror images */
+#define DS_EFFECT_STRENGTH 0x0080   /* handler sets the Strength score */
 
 /* Behaviours the engine acts on. Effects outside this mask are still
  * usable when their rule carries AC/save/damage modifiers. */
 #define DS_EFFECT_IMPLEMENTED_FLAGS \
     (DS_EFFECT_HELD | DS_EFFECT_FEAR | DS_EFFECT_INVISIBLE | DS_EFFECT_CHARM | \
-     DS_EFFECT_MIRROR)
+     DS_EFFECT_MIRROR | DS_EFFECT_STRENGTH)
 
 typedef struct ds_effect_rule {
     int effect;      /* record's effect byte */
@@ -95,7 +96,8 @@ typedef enum {
     DS_SPELL_HANDLER_HEAL,       /* heal the target */
     DS_SPELL_HANDLER_DAMAGE,     /* damage the target */
     DS_SPELL_HANDLER_DRAIN,      /* damage the target, heal the caster */
-    DS_SPELL_HANDLER_SAVE_OR_DIE /* failed save kills the target */
+    DS_SPELL_HANDLER_SAVE_OR_DIE,/* failed save kills the target */
+    DS_SPELL_HANDLER_ENHANCE_STR /* set Strength, variable PSP cost */
 } ds_spell_handler_kind;
 
 /* PSP cost of a psionic power. -1 means the printed cost is "Varies"; the
@@ -104,6 +106,8 @@ typedef struct ds_psionic_cost {
     int id;          /* SPIN id 139..172 */
     int initial;
     int maintenance; /* per round; 0 = none */
+    int ability;     /* power-score ability: 0 str, 1 dex, 2 con, ... */
+    int ability_mod; /* signed modifier from the manual's POWER SCORE */
 } ds_psionic_cost;
 
 typedef struct ds_spell_handler {
@@ -115,6 +119,10 @@ typedef struct ds_spell_handler {
     int level_div;
     /* Project Force adds the target's AC to the damage. */
     int add_target_ac;
+    /* Enhanced Strength: set the score, and charge per added point. */
+    int str_to;
+    int cost_per_point;
+    int upkeep_per_point;
 } ds_spell_handler;
 
 typedef struct ds_spells {
@@ -157,8 +165,13 @@ typedef struct ds_spell_info {
     ds_dice handler_dice;   /* handler-side die (heal/damage) */
     int handler_level_div;  /* count = ceil(level / level_div) when > 0 */
     int handler_add_ac;     /* add the target's AC to the damage */
+    int handler_str_to;     /* Enhanced Strength target score */
+    int handler_cost_per_point;
+    int handler_upkeep_per_point;
     int psp_cost;           /* initial PSP cost (0 for spells, -1 varies) */
     int psp_maintenance;    /* PSP per round while active */
+    int psp_score_ability;  /* power-score ability, -1 when not psionic */
+    int psp_score_mod;      /* signed power-score modifier */
     int special;            /* special bitmask */
     int hit;                /* hit/FX word */
     int aoe_id;             /* area-shape selector */

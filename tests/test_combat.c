@@ -901,6 +901,7 @@ int main(void)
         psi = member(w22, -32550, 30, 14, 12, 14);
         psi->level = 5;
         psi->psp = psi->max_psp = 27;
+        psi->stats[2] = 20; /* Con 20: Detonate power score 17 */
         psi->spells[0] = 139; /* DETONATE */
         psi->nspells = 1;
         assert(gpl_world_add_object(w22, -32550, 3, 3, 0));
@@ -916,6 +917,7 @@ int main(void)
         foe->hp = foe->max_hp = 100;
         assert(cp->psp == 27 && cp->max_psp == 27);
         set_current(c22, -32550);
+        c22->rng = 1; /* power check 47 <= 85 */
         assert(gpl_combat_cast(c22, 139, -2057) == 1);
         assert(cp->psp == 9);
         assert(gpl_combat_cast(c22, 139, -2057) == 0); /* 9 < 18 */
@@ -942,6 +944,7 @@ int main(void)
         psi = member(w23, -32560, 30, 14, 12, 14);
         psi->level = 5;
         psi->psp = psi->max_psp = 20;
+        psi->stats[2] = 20;
         psi->spells[0] = 144; /* INERTIAL BARRIER */
         psi->nspells = 1;
         assert(gpl_world_add_object(w23, -32560, 3, 3, 0));
@@ -962,6 +965,7 @@ int main(void)
             o->y = 12;
         }
         set_current(c23, -32560);
+        c23->rng = 1; /* power check 47 <= 85 */
         assert(gpl_combat_cast(c23, 144, -32560) == 1);
         assert(cp->psp == 13);
         assert(cp->neffects == 1);
@@ -984,6 +988,102 @@ int main(void)
                 found = 1;
         assert(found);
         assert(w23->party[0].psp == 3);
+    }
+
+
+    /* power check failure: Con 1 gives a score of 1 (5%), seed 1 rolls 47,
+     * so the power fails and half the initial cost is spent */
+    {
+        gpl_world *w24 = gpl_world_create(a, 16, 16);
+        gpl_combat *c24;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        int hp, j, found = 0;
+        assert(w24);
+        psi = member(w24, -32570, 30, 14, 12, 14);
+        psi->level = 5;
+        psi->psp = psi->max_psp = 27;
+        psi->stats[2] = 1; /* Con 1 - 3 clamps to power score 1 */
+        psi->spells[0] = 139; /* DETONATE */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w24, -32570, 3, 3, 0));
+        assert(gpl_world_add_object(w24, -2059, 8, 3, 0));
+        p1[0] = -32570;
+        f1[0] = -2059;
+        c24 = gpl_combat_create(a, w24);
+        assert(c24);
+        assert(gpl_combat_begin(c24, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c24, -32570);
+        foe = actor_by_object(c24, -2059);
+        assert(cp && foe);
+        foe->hp = foe->max_hp = 100;
+        hp = foe->hp;
+        set_current(c24, -32570);
+        c24->rng = 1; /* d100 -> 47, above the 5% chance */
+        assert(gpl_combat_cast(c24, 139, -2059) == 1); /* attempt used turn */
+        assert(cp->psp == 18); /* half of 18 */
+        assert(foe->hp == hp);
+        assert(cp->attacks_left == 0);
+        for (j = 0; j < gpl_combat_log_count(c24); j++)
+            if (strstr(gpl_combat_log_line(c24, j), "fails to manifest"))
+                found = 1;
+        assert(found);
+    }
+
+
+    /* Enhanced Strength: +6 Str from 18 costs 12 PSP, upkeep 6/round, and
+     * the effective Strength is 24 while it lasts */
+    {
+        gpl_world *w25 = gpl_world_create(a, 16, 16);
+        gpl_combat *c25;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        int r0;
+        assert(w25);
+        psi = member(w25, -32580, 30, 14, 18, 14);
+        psi->level = 5;
+        psi->psp = psi->max_psp = 30;
+        psi->stats[4] = 20; /* Wis 20: power score 17 */
+        psi->spells[0] = 154; /* ENHANCED STRENGTH */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w25, -32580, 3, 3, 0));
+        assert(gpl_world_add_object(w25, -2060, 12, 12, 0));
+        p1[0] = -32580;
+        f1[0] = -2060;
+        c25 = gpl_combat_create(a, w25);
+        assert(c25);
+        assert(gpl_combat_begin(c25, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c25, -32580);
+        foe = actor_by_object(c25, -2060);
+        assert(cp && foe);
+        set_current(c25, -32580);
+        c25->rng = 1; /* power check 47 <= 85 */
+        assert(gpl_combat_cast(c25, 154, -32580) == 1);
+        assert(cp->psp == 18); /* 6 added points x 2 */
+        assert(cp->neffects == 1);
+        assert(cp->effects[0].str_set == 24);
+        assert(cp->effects[0].psp_upkeep == 6);
+        assert(gpl_combat_effective_str(c25, -32580) == 24);
+        r0 = gpl_combat_round(c25);
+        while (gpl_combat_round(c25) == r0)
+            gpl_combat_end_turn(c25);
+        assert(cp->psp == 12);
+        r0 = gpl_combat_round(c25);
+        while (gpl_combat_round(c25) == r0)
+            gpl_combat_end_turn(c25);
+        assert(cp->psp == 6);
+        r0 = gpl_combat_round(c25);
+        while (gpl_combat_round(c25) == r0)
+            gpl_combat_end_turn(c25);
+        assert(cp->psp == 0);
+        r0 = gpl_combat_round(c25);
+        while (gpl_combat_round(c25) == r0)
+            gpl_combat_end_turn(c25);
+        assert(cp->psp == 0);
+        assert(cp->neffects == 0);
+        assert(gpl_combat_effective_str(c25, -32580) == 18);
     }
 
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);

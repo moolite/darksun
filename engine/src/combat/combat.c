@@ -118,6 +118,7 @@ static int held(const combatant *a);
 static int feared(const combatant *a);
 static int invisible(const combatant *a);
 static int effective_ac(const combatant *t);
+static int effective_str(const combatant *t);
 static int immune_physical(const combatant *t);
 static int absorb_attack(gpl_combat *c, combatant *t);
 static int spell_blocked(const combatant *t, int level);
@@ -221,6 +222,17 @@ int gpl_combat_effective_ac(const gpl_combat *c, int32_t object)
     for (i = 0; i < c->nactors; i++)
         if (c->actors[i].object == object)
             return effective_ac(&c->actors[i]);
+    return 0;
+}
+
+int gpl_combat_effective_str(const gpl_combat *c, int32_t object)
+{
+    int i;
+    if (!c)
+        return 0;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].object == object)
+            return effective_str(&c->actors[i]);
     return 0;
 }
 
@@ -331,7 +343,7 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
     int n, need;
     if (immune_physical(b))
         return 0;
-    n = roll(c, 20) + ds_rules_str_hit(a->str, 0) + a->weapon_hit;
+    n = roll(c, 20) + ds_rules_str_hit(effective_str(a), 0) + a->weapon_hit;
     need = ds_rules_thac0((ds_rules_group)a->group, a->level) - effective_ac(b);
     if (n >= need && absorb_attack(c, b))
         return 0;
@@ -347,7 +359,7 @@ static int roll_damage(gpl_combat *c, const combatant *a)
     int d = a->weapon_bonus, k;
     for (k = 0; k < count; k++)
         d += roll(c, sides);
-    d += ds_rules_str_damage(a->str, 0);
+    d += ds_rules_str_damage(effective_str(a), 0);
     return d > 0 ? d : 1;
 }
 
@@ -478,6 +490,15 @@ static int effective_ac(const combatant *t)
     return ac;
 }
 
+static int effective_str(const combatant *t)
+{
+    int str = t->str, i;
+    for (i = 0; i < t->neffects; i++)
+        if (t->effects[i].str_set > str)
+            str = t->effects[i].str_set;
+    return str;
+}
+
 static int save_bonus(const combatant *t)
 {
     int bonus = 0, i;
@@ -583,6 +604,23 @@ static void slot_use(combatant *a, const ds_spell_info *s)
         a->spell_slots_used[s->level]++;
 }
 
+/* The manual's power check: power score x 5%, rolled on d100; 100 always
+ * fails, so even a 20 score can fail occasionally. */
+static int power_check(gpl_combat *c, const combatant *a,
+                       const ds_spell_info *s)
+{
+    int score, rollv;
+    if (s->psp_score_ability < 0 || s->psp_score_ability > 5)
+        return 1;
+    score = a->stats[s->psp_score_ability] + s->psp_score_mod;
+    if (score < 1)
+        score = 1;
+    if (score > 20)
+        score = 20;
+    rollv = roll(c, 100);
+    return rollv <= score * 5 && rollv != 100;
+}
+
 /* Spend PSP. max_psp 0 marks a scripted/unknown actor: the points are
  * tracked but never block the power. */
 static int psp_spend(gpl_combat *c, combatant *a, int cost)
@@ -604,6 +642,27 @@ static int psp_spend(gpl_combat *c, combatant *a, int cost)
         m->combat[3] = (uint8_t)((a->psp >> 8) & 0xff);
     }
     return 1;
+}
+
+/* Pay for a cast. Returns 1 to proceed, 0 when the cost cannot be paid,
+ * 2 when the power check failed (the action and half the cost are spent). */
+static int pay_psionic(gpl_combat *c, combatant *a, const ds_spell_info *s,
+                       int cost)
+{
+    if (s->id < 139 || s->id > 172)
+        return psp_spend(c, a, cost) ? 1 : 0;
+    if (a->max_psp <= 0)
+        return psp_spend(c, a, cost) ? 1 : 0;
+    if (a->psp < cost)
+        return 0;
+    if (!power_check(c, a, s)) {
+        psp_spend(c, a, (cost + 1) / 2);
+        a->attacks_left = 0;
+        a->attacked = 1;
+        logf(c, "%s fails to manifest %s.", a->name, s->name);
+        return 2;
+    }
+    return psp_spend(c, a, cost) ? 1 : 0;
 }
 
 /* The wanted ally if it needs healing, otherwise the most wounded ally. */
@@ -651,7 +710,8 @@ static int duration_rounds(int units, int unit)
 }
 
 static void apply_effect(gpl_combat *c, const combatant *caster,
-                         combatant *target, const ds_spell_info *s)
+                         combatant *target, const ds_spell_info *s,
+                         int upkeep)
 {
     ds_dice dur;
     const ds_effect_rule *rule = ds_spell_effect_rule(s->effect);
@@ -696,8 +756,10 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
     }
     target->effects[target->neffects].block_spell_level =
         rule->block_spell_level;
-    target->effects[target->neffects].psp_upkeep = s->psp_maintenance;
+    target->effects[target->neffects].psp_upkeep = upkeep;
     target->effects[target->neffects].caster_object = caster->object;
+    if (s->handler == DS_SPELL_HANDLER_ENHANCE_STR)
+        target->effects[target->neffects].str_set = s->handler_str_to;
     target->neffects++;
     if (flags & DS_EFFECT_HELD)
         logf(c, "%s is held!", target->name);
@@ -766,6 +828,26 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         return 0;
     if (!slot_ok(a, &s))
         return 0;
+    if (s.handler == DS_SPELL_HANDLER_ENHANCE_STR) {
+        int add = s.handler_str_to - effective_str(a);
+        int cost, upkeep, pay;
+        if (add <= 0)
+            return 0;
+        cost = add * s.handler_cost_per_point;
+        upkeep = add * s.handler_upkeep_per_point;
+        pay = pay_psionic(c, a, &s, cost);
+        if (pay == 2)
+            return 1;
+        if (pay == 0)
+            return 0;
+        a->attacks_left = 0;
+        a->attacked = 1;
+        logf(c, "%s casts %s!", a->name, s.name);
+        event_push(c, COMBAT_EV_CAST, a->object, a->object, 0, spell_id, 0,
+                   0);
+        apply_effect(c, a, a, &s, upkeep);
+        return 1;
+    }
     if (s.psp_cost < 0)
         return 0; /* printed cost is "Varies"; no handler to choose it */
     level = caster_level(a);
@@ -776,8 +858,13 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         int heal;
         if (!t)
             return 0;
-        if (!psp_spend(c, a, s.psp_cost))
-            return 0;
+        {
+            int pay = pay_psionic(c, a, &s, s.psp_cost);
+            if (pay == 2)
+                return 1;
+            if (pay == 0)
+                return 0;
+        }
         a->attacks_left = 0;
         a->attacked = 1;
         logf(c, "%s casts %s!", a->name, s.name);
@@ -809,14 +896,19 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         combatant *t = actor_of(c, target);
         if (!t || !t->alive || t->side != a->side)
             t = a;
-        if (!psp_spend(c, a, s.psp_cost))
-            return 0;
+        {
+            int pay = pay_psionic(c, a, &s, s.psp_cost);
+            if (pay == 2)
+                return 1;
+            if (pay == 0)
+                return 0;
+        }
         a->attacks_left = 0;
         a->attacked = 1;
         logf(c, "%s casts %s!", a->name, s.name);
         event_push(c, COMBAT_EV_CAST, a->object, t->object, 0, spell_id, 0,
                    0);
-        apply_effect(c, a, t, &s);
+        apply_effect(c, a, t, &s, s.psp_maintenance);
         slot_use(a, &s);
         return 1;
     }
@@ -842,8 +934,13 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         single = nearest_opponent(c, a);
     if (!area && !single)
         return 0;
-    if (!psp_spend(c, a, s.psp_cost))
-        return 0;
+    {
+        int pay = pay_psionic(c, a, &s, s.psp_cost);
+        if (pay == 2)
+            return 1;
+        if (pay == 0)
+            return 0;
+    }
 
     save_cat = ds_spell_save_category(&s);
     a->attacks_left = 0;
@@ -920,7 +1017,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
             }
         }
         if (!saved)
-            apply_effect(c, a, t, &s);
+            apply_effect(c, a, t, &s, s.psp_maintenance);
         if (c->result != COMBAT_ONGOING)
             break;
     }
@@ -1168,8 +1265,13 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->side = 0;
         a->hp = a->max_hp = m->hp;
         a->ac = m->ac ? m->ac : 10;
-        a->str = m->stats[0] ? m->stats[0] : 12;
-        a->dex = m->stats[1] ? m->stats[1] : 12;
+        {
+            int k;
+            for (k = 0; k < 6; k++)
+                a->stats[k] = m->stats[k] ? m->stats[k] : 12;
+        }
+        a->str = a->stats[0];
+        a->dex = a->stats[1];
         a->level = m->level > 0 ? m->level : 1;
         a->group = m->group ? m->group : DS_RULES_WARRIOR;
         a->psp = m->psp;
@@ -1250,6 +1352,9 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         a->ac = ENEMY_AC;
         a->str = ENEMY_STR;
         a->dex = ENEMY_DEX;
+        a->stats[0] = ENEMY_STR;
+        a->stats[1] = ENEMY_DEX;
+        a->stats[2] = a->stats[3] = a->stats[4] = a->stats[5] = 12;
         a->level = ENEMY_LEVEL;
         a->group = DS_RULES_WARRIOR;
         {
