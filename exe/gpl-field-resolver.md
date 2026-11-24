@@ -73,10 +73,19 @@ stat/level block.
 - Field `0x13` **does** have a type-2 row: `+0x28`, the inline name. The
   earlier "no row, separate handler" note came from the wrong table.
 
-The engine's `fieldmap` still carries the old numbering (`0x46`→+8,
-`0x49`→+2, `0x4a`→+0xC, `0x4c`→+0x11, `0x4d`→+0x0E, `0x5f`→+0x20) and the
-`--scriptfight` scene was built around it; both need to be reworked before
-the numeric field semantics can be considered right.
+**Engine adoption (2026-11-24, commit `999e925`):** `engine/fieldmap.c` now
+carries all three rows (types 1, 2, 4) exactly as dumped above, with
+`DSUN_FIELD_TYPE_ITEM`/`_COMBAT`/`_CHAR`; `test_fieldmap` pins every offset
+and reads the captured live record (hp 54, psp 47, char_index 0, id −32000,
+worn 9999, weapons 515, ac 9, move 12, status 1).
+
+Still open on the engine side: the arena choreography's gates. `0x48`
+compares across two *party-bound* objects in chunk 3, which an object-id
+column cannot express, so `app_field` keeps the world's target column as a
+documented stand-in; the gates need re-deriving under the id semantics. The
+`obj[X].47:NN` chain (char_index → character record → field) is understood
+and the type-4 row is in place, but the world model has no 71-byte character
+records yet, so the generic resolver still answers those reads.
 
 ## `get_field(slot, field_id)` (file `0xd669`)
 
