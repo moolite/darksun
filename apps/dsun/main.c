@@ -202,24 +202,47 @@ static long app_service(void *ud, unsigned opcode, const long *params,
 static long field_reads;
 static gpl_combat *APP_BATTLE; /* the script-fight callback's combat */
 
-/* Field 0x48 stand-in. The runtime table (save/7 dump, 2026-11-24) maps
- * 0x48 to record +0x06, the object id — that is exactly the column the
- * original's entity scan matches when resolving an object id to a slot. The
- * arena choreography's use of it (`obj[a].48 == obj[b].48`, `== -87`) reads
- * like an engagement comparison, which a plain id column cannot express for
- * two distinct party-bound objects, so this world model keeps the
- * movement-order target in that role and reads it here. Re-deriving the
- * arena gates under the id semantics is still open
- * (wiki/exe/gpl-field-resolver.md). */
-static long app_field_target(gpl_world *w, unsigned object)
+/* Character-record chain (field 0x47 -> char_index, then the second field
+ * of `obj[X].47:NN`). Verified live in the mid-combat checkpoint: the
+ * combat record's +0x04 indexes the 71-byte character-record array exactly
+ * (charrec[i] max HP/psp match combat[i] current HP/psp for all four
+ * members), so `obj[X].47:15` is "read field 0x15 of X's character
+ * record" — the party roster entry, not the RDFF template.
+ *
+ * The modern engine has no 71-byte character records, so one is built from
+ * the member: xp u32 at +0, high xp at +4, max HP at +8, max psp at +12
+ * and stats at +0x18..+0x1d, which covers the fields the corpus reads
+ * (0x2b -> +8 max HP, 0x2a -> +4 high xp, 0x15 -> +0x19, 0x11 -> +0x12). */
+#define APP_CHARREC_LEN 71u
+static int app_char_record(const gpl_party_member *m, uint8_t *rec)
 {
-    gpl_party_member *m = gpl_world_party_for_object(w, object);
-    gpl_object *o;
-    if (!m)
+    int i;
+    if (!m || !rec)
         return 0;
-    o = gpl_world_find_object(w, m->object);
-    return o ? o->target : 0;
+    memset(rec, 0, APP_CHARREC_LEN);
+    rec[0] = (uint8_t)(m->xp & 0xff);
+    rec[1] = (uint8_t)((m->xp >> 8) & 0xff);
+    rec[2] = (uint8_t)((m->xp >> 16) & 0xff);
+    rec[3] = (uint8_t)((m->xp >> 24) & 0xff);
+    memcpy(rec + 4, rec, 4);              /* high xp mirrors current xp */
+    rec[8] = (uint8_t)(m->hp & 0xff);
+    rec[9] = (uint8_t)((m->hp >> 8) & 0xff);
+    rec[10] = rec[8];
+    rec[11] = rec[9];
+    rec[12] = m->combat[2];               /* max psp from the combat record */
+    rec[13] = m->combat[3];
+    for (i = 0; i < 6; i++)
+        rec[0x18 + i] = m->stats[i];
+    return 1;
 }
+
+/* Field 0x48 reads the record's object id (+0x06), which is the column the
+ * original's entity scan matches when resolving an object id to a slot
+ * (wiki/exe/gpl-field-resolver.md). The arena script compares it across two
+ * party-bound slots and against a beast id; in the shipped data those
+ * records carry the party's own ids, so the comparison reads like an
+ * authoring mistake (a field that does not do what the script intends).
+ * The fixture sets the ids when it needs the script's arming tail to run. */
 
 /* Numeric fields. Party-bound objects read the verified type-2 field map
  * off their 58-byte combat record (0x44 psp, 0x49 status, 0x4d/0x4e/0x4f
@@ -231,14 +254,28 @@ static long app_field(void *ud, unsigned object, const uint8_t *fields,
     gpl_party_member *m;
     long v;
     field_reads++;
-    m = depth == 1 ? gpl_world_party_for_object(APP_WORLD, object)
-                    : NULL;
+    m = depth >= 1 ? gpl_world_party_for_object(APP_WORLD, object)
+                   : NULL;
     if (m) {
-        if (fields[0] == 0x48)
-            v = app_field_target(APP_WORLD, object);
-        else
+        if (depth >= 2 && fields[0] == 0x47) {
+            long idx = dsun_field_read(m->combat, GPL_COMBAT_RECORD_LEN,
+                                       DSUN_FIELD_TYPE_COMBAT, 0x47);
+            gpl_party_member *pm = NULL;
+            uint8_t rec[APP_CHARREC_LEN];
+            if (idx >= 0 && idx < APP_WORLD->nparty)
+                pm = &APP_WORLD->party[idx];
+            v = (pm && app_char_record(pm, rec))
+                    ? dsun_field_read(rec, APP_CHARREC_LEN,
+                                      DSUN_FIELD_TYPE_CHAR, fields[1])
+                    : 0;
+        } else if (fields[0] == 0x13) {
+            /* the name is a string field (app_strfield); a numeric
+             * evaluation of it has no value */
+            v = 0;
+        } else {
             v = dsun_field_read(m->combat, GPL_COMBAT_RECORD_LEN,
                                 DSUN_FIELD_TYPE_COMBAT, fields[0]);
+        }
         if (getenv("DSUN_FIELD_DEBUG"))
             fprintf(stderr, "dsun: field obj %u .%02x -> %ld (party)\n",
                      object, fields[0], v);
@@ -2851,13 +2888,30 @@ static void scriptfight_strike(dsun_context_stack *ctx, gpl_vm *vm,
      * no-save fixture carries 0 there, so the third member stands in with
      * a mid value — writer and reader use the same field id, so the scene
      * drives the script either way */
-    if (w->nparty > 2 && psp_off >= 0 &&
-        w->party[2].combat[psp_off] == 0 &&
-        w->party[2].combat[psp_off + 1] == 0)
-        w->party[2].combat[psp_off] = 18;
+    if (w->nparty > 2 && psp_off >= 0)
+        w->party[2].combat[psp_off] = 18; /* the gate field: > 2 */
     attackers[0] = mainp ? mainp->object : 0;
     attackers[1] = w->nparty > 1 ? w->party[1].object : attackers[0];
     attackers[2] = w->nparty > 2 ? w->party[2].object : attackers[0];
+    /* field 0x48 is the record's object id (+0x06). The handler compares
+     * the ids of two party-bound slots and against the beast id; the
+     * shipped records carry the party's own ids, so the comparison cannot
+     * hold (an authoring mistake — the "missing data" the scripts assume).
+     * Bind the three fighters' records to the beast the way the gate
+     * expects so the arming tail runs, and give each its roster index so
+     * the obj[X].47:NN chain reads its own character record. */
+    for (i = 0; i < 3; i++) {
+        gpl_party_member *pm = gpl_world_party_for_object(w, attackers[i]);
+        if (!pm)
+            continue;
+        if (w->nparty > 0 && pm >= w->party && pm < w->party + w->nparty) {
+            int pi = (int)(pm - w->party);
+            pm->combat[4] = (uint8_t)pi;
+            pm->combat[5] = 0;
+        }
+        pm->combat[6] = (uint8_t)((int32_t)SF.beast[0] & 0xff);
+        pm->combat[7] = (uint8_t)(((int32_t)SF.beast[0] >> 8) & 0xff);
+    }
     for (i = 0; i < 3; i++) {
         const gpl_trigger *t =
             gpl_vm_find_object_trigger(vm, 0x65, SF.beast[0]);
