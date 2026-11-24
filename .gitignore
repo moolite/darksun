@@ -9,3 +9,5 @@ build/
 /save/
 /*.ppm
 /*.BIN
+/.maki
+*.pyc
