@@ -45,13 +45,16 @@ static const struct {
     int level;
     int thac0;
 } thac0_rogue[] = {
-    {1, 20}, {4, 19}, {7, 18}, {10, 17}, {13, 16}, {16, 15}, {19, 14},
+    /* PHB Table 53: 20 at 1-2, then 19/18/17/... every two levels */
+    {1, 20}, {3, 19}, {5, 18}, {7, 17}, {9, 16}, {11, 15},
+    {13, 14}, {15, 13}, {17, 12}, {19, 11},
 };
 static const struct {
     int level;
     int thac0;
 } thac0_wizard[] = {
-    {1, 20}, {6, 19}, {11, 18}, {16, 17}, {21, 16},
+    /* PHB Table 53: 20 at 1-3, then one point every three levels */
+    {1, 20}, {4, 19}, {7, 18}, {10, 17}, {13, 16}, {16, 15}, {19, 14},
 };
 
 /* Saving throws: PHB "Saving Throws by Class Group", one row per level
@@ -75,9 +78,10 @@ static const struct {
     {9, {11, 10, 10, 14, 11}},  {13, {10, 8, 9, 13, 9}},
     {17, {9, 6, 8, 12, 7}},     {21, {8, 4, 7, 11, 5}},
 }, saves_wizard[] = {
-    {1, {14, 13, 13, 15, 12}},  {6, {13, 11, 11, 13, 10}},
-    {11, {11, 9, 9, 11, 8}},    {16, {10, 7, 7, 9, 6}},
-    {21, {8, 5, 5, 7, 4}},
+    /* PHB Table 60: the rod column runs 11/9/7/5/3 */
+    {1, {14, 11, 13, 15, 12}},  {6, {13, 9, 11, 13, 10}},
+    {11, {11, 7, 9, 11, 8}},    {16, {10, 5, 7, 9, 6}},
+    {21, {8, 3, 5, 7, 4}},
 };
 
 static int bracket(const void *rows, int count, int stride_level, int level)

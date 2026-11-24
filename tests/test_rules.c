@@ -33,8 +33,12 @@ int main(void)
     assert(ds_rules_thac0(DS_RULES_WARRIOR, 25) == 1);
     assert(ds_rules_thac0(DS_RULES_PRIEST, 1) == 20);
     assert(ds_rules_thac0(DS_RULES_PRIEST, 4) == 18);
-    assert(ds_rules_thac0(DS_RULES_ROGUE, 7) == 18);
-    assert(ds_rules_thac0(DS_RULES_WIZARD, 6) == 19);
+    assert(ds_rules_thac0(DS_RULES_ROGUE, 7) == 17);  /* Table 53 */
+    assert(ds_rules_thac0(DS_RULES_ROGUE, 3) == 19);
+    assert(ds_rules_thac0(DS_RULES_WIZARD, 4) == 19);
+    assert(ds_rules_thac0(DS_RULES_WIZARD, 6) == 19); /* 4-6 in Table 53 */
+    assert(ds_rules_thac0(DS_RULES_WIZARD, 7) == 18);
+    assert(ds_rules_thac0(DS_RULES_WIZARD, 10) == 17);
 
     /* saving throws, warrior row 1 and the 13th-level row */
     assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_PARALYZATION) == 14);
@@ -46,6 +50,8 @@ int main(void)
     assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 13, DS_SAVE_SPELL) == 8);
     assert(ds_rules_saving_throw(DS_RULES_PRIEST, 1, DS_SAVE_SPELL) == 15);
     assert(ds_rules_saving_throw(DS_RULES_WIZARD, 6, DS_SAVE_SPELL) == 10);
+    assert(ds_rules_saving_throw(DS_RULES_WIZARD, 1, DS_SAVE_ROD) == 11);
+    assert(ds_rules_saving_throw(DS_RULES_WIZARD, 21, DS_SAVE_ROD) == 3);
 
     /* Strength: 18/xx exceptional, plain 24 from the half-giant */
     assert(ds_rules_str_hit(18, 0) == 1 && ds_rules_str_damage(18, 0) == 2);
