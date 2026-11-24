@@ -19,6 +19,7 @@
 #include "engine/field.h"
 #include "engine/fieldmap.h"
 #include "engine/fonts.h"
+#include "engine/items.h"
 #include "engine/uiart.h"
 #include "engine/uiwidget.h"
 #include "engine/gpl.h"
@@ -69,6 +70,7 @@ static const struct {
  * then runs the native arm. The bridge is a single instance per process. */
 static gpl_ui *APP_UI;
 static gpl_world *APP_WORLD;
+static ds1_items *APP_ITEMS; /* party inventory model (NULL without a save) */
 static dsun_region_view *APP_VIEW; /* current view, for effect anchors */
 static gpl_vm *APP_VM;
 static int APP_NEW_GAME;
@@ -3362,6 +3364,27 @@ int main(int argc, char **argv)
         }
         if (new_game)
             fprintf(stderr, "dsun: new game: %d CHARSAVE templates\n", nparty);
+        /* Items: SAVE/3 handle table + SAVE/7 instances, plus IT1R/NAME from
+         * GPLDATA.GFF. Only saves carry the item blocks; a new game starts
+         * with the CHARSAVE templates, which have no live instances yet. */
+        if (!new_game) {
+            char gplp[512];
+            gff_file *gpl;
+            snprintf(gplp, sizeof(gplp), "%s/GPLDATA.GFF", datadir);
+            gpl = gff_open(game, gplp);
+            APP_ITEMS = engine_arena_alloc(game, sizeof(*APP_ITEMS), 8);
+            if (APP_ITEMS) {
+                int layers = ds1_items_load(save, gpl, APP_ITEMS);
+                if (layers > 0)
+                    fprintf(stderr,
+                            "dsun: items: %d records, %d handles, "
+                            "%d IT1R rows, %d names\n",
+                            APP_ITEMS->nitems, APP_ITEMS->nhandles,
+                            APP_ITEMS->nit1r, APP_ITEMS->nnames);
+                else
+                    APP_ITEMS = NULL;
+            }
+        }
         {
             gpl_party_member *mainp = gpl_world_main(world);
             fprintf(stderr, "dsun: party: %d members (main: %s)\n",

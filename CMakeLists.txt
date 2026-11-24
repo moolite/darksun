@@ -29,6 +29,7 @@ add_library(darksun
     engine/src/ui/uicmd.c
     engine/src/ui/uicmd_clay.c
     engine/src/save/party.c
+    engine/src/save/items.c
     engine/src/combat/combat.c
 )
 target_include_directories(darksun PUBLIC engine/include
@@ -70,6 +71,9 @@ target_link_libraries(dstrig PRIVATE darksun)
 
 add_executable(dsfield tools/dsfield.c)
 target_link_libraries(dsfield PRIVATE darksun)
+
+add_executable(dsitems tools/dsitems.c)
+target_link_libraries(dsitems PRIVATE darksun)
 
 add_executable(dsscene tools/dsscene.c)
 target_link_libraries(dsscene PRIVATE darksun)
@@ -137,6 +141,10 @@ add_test(NAME fieldmap COMMAND test_fieldmap)
 add_executable(test_party tests/test_party.c)
 target_link_libraries(test_party PRIVATE darksun)
 add_test(NAME party COMMAND test_party)
+
+add_executable(test_items tests/test_items.c)
+target_link_libraries(test_items PRIVATE darksun)
+add_test(NAME items COMMAND test_items)
 
 # end-to-end: the static scene renderer (floors/walls, whole map)
 add_test(NAME scene_tool
