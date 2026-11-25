@@ -123,6 +123,10 @@ with `ps2=0`, so this only matters for games that hook the callback.)
 because the game samples the INT 33h button state once per frame — a
 press/release inside one frame is invisible.
 
+Buttons follow INT 33h numbering: `MOUSEBUTTON 0` = left, `1` = **right**,
+`2` = middle (the `left|right|middle` names map accordingly). Getting that
+backwards silently swaps right and middle.
+
 Coordinates are guest pixels (320x200 for DS1), not window pixels: divide a
 screenshot position by the scale factor (an 832x584 capture is 2.6x).
 
