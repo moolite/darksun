@@ -124,6 +124,25 @@ immunity), Resist Fire/Cold and Protection from Lightning (half damage of
 that type), and Inertial Barrier (half poison/gas, cold, piercing and
 acid). Effects without a rule stay uncastable.
 
+### Psionic disciplines
+
+The 34 powers fall into the manual's three disciplines by id range:
+**psychokinesis (Kinetics) 139-144, psychometabolism (Metabolic) 145-158,
+telepathy (Telepath) 159-172**. This is the manual's chapter order
+(Detonate/Disintegrate/Project Force, then the psychokinetic devotions;
+Animal Affinity/Energy Containment/Life Draining, then the psychometabolic
+devotions; Domination .. Thought Shield), and it matches the per-character
+`PSIN` chunk.
+
+`PSIN` is 7 bytes = **three 16-bit discipline flags plus an `0xff`
+terminator**: flag 0 Kinetics, flag 1 Metabolic, flag 2 Telepath. A
+psionicist may hold all three (the creation screen's PSIONICS toggle
+selects them like clerical spheres); a wild talent has one. Verified on
+CHARSAVE: Garn/Killer/Ulf (fighter/rangers) have one flag each and their
+`PSST` powers sit in that discipline (plus the shared Mind Blank); the
+psionicist pool characters have all three flags and powers from all three
+ranges.
+
 ### PSP costs (psionics)
 
 The manual prints an INITIAL COST and MAINTENANCE COST for every power
@@ -192,11 +211,14 @@ Variable costs follow the revised Dark Sun psionics tables:
   to activate and one PSP per added point per round.
 
 The engine data does not carry this table. The 32-byte power records have no
-cost field and no flat cost array matches the manual; the overlay 5 cast
-executor's PSP helper (`ovr5:0x20a1`, stub 18) receives the cost as an
-argument and subtracts it from the combat record's `+2`, so the callers
-compute the amount. The revised Dark Sun tables above are the source for
-the variable cases.
+cost field and no flat cost array matches the manual. The routine earlier
+taken for a PSP helper is not one: `ovr5` file `0x56cc0+0x20a1` indexes the
+21-byte **item** pool and the 20-byte IT1R pool, checks IT1R flags bit
+`0x02` (psionic-capable item), subtracts the cost from the item's `+2`
+(charges) and returns the remainder, calling `0xa0:0x1cd6` when it is
+empty - a charged-item helper. The callers still compute the amount, so the
+variable-cost formula remains unlocated; the revised Dark Sun tables above
+are the source for the variable cases.
 
 ### Area geometry
 
@@ -342,10 +364,15 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
 
 ## Still open
 
-- Remaining handler-side spells: the seven stat-boost powers
-  (`SPIN 249..255`). Their handlers are status-flag setters rather than
-  stat writes, so they may not be castable at all.
-  The anti-magic protections beyond Minor Globe are not implemented.
+- The stat powers `SPIN 249..255` (records 172..178). Only two reach the
+  ovr32 dispatch: 249 (record 172) is a real **restore PSP** power
+  (`0x09C6`, effect `0x44`), and 255 (record 178) shares handler `0x0C82`
+  with innate monster records 186/187 (it reaches an item/armor message
+  path, not a stat write). 250-254 have no handler and their records are
+  stray copies (effect byte `0x22` hold, `0x33` web). None of 249-255 is in
+  `PSST`, which covers 139-172 only, so they are not player-castable.
+- Minor Spell Turning (49, effect byte 0) is the only anti-magic spell
+  beyond Minor Globe; its behaviour is not located (no ovr32 handler).
 - The `aoe_id` table is extracted (see above): it carries the owning spell
   record plus per-spell area data, and no shape enum. Area geometry uses the
   record's `area`/`target` fields. Lightning Bolt is target 1 / area 40 in

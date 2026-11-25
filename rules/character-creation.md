@@ -130,10 +130,20 @@ list.
 
 ## Psionics
 
-The game distinguishes three kinds (player-confirmed), but only two psionic
-ids exist in the table (12, 13) and every psionicist seen so far is id 12.
-Which field carries the kind is still open; the `PSIN` chunk in the character
-pool holds three selection markers, which is the likely place.
+The three kinds are the manual's psionic **disciplines**: psychokinesis
+(Kinetics), psychometabolism (Metabolic) and telepathy (Telepath). They are
+stored in the per-character `PSIN` chunk as **three 16-bit flags** plus an
+`0xff` terminator (`01 00 01 00 01 00 ff` = all three). A psionicist may
+select all three (the creation screen's PSIONICS toggle works like the
+clerical sphere list); a wild talent gets one.
+
+The flag order is Kinetics/Metabolic/Telepath, confirmed by the `PSST`
+known lists: Garn's powers are psychokinetic with flag 0, Killer's are
+psychometabolic with flag 1, Ulf's are telepathic with flag 2, and the
+psionicist pool characters have all three flags and powers from every
+range. The powers themselves group by id range: **139-144 Kinetics,
+145-158 Metabolic, 159-172 Telepath** (the manual's chapter order; see
+[Spells](spells.md)).
 
 ## CHARSAVE.GFF is the pre-made character pool
 

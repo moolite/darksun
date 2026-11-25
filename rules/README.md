@@ -20,7 +20,7 @@ extracts to text with `nix shell nixpkgs#poppler-utils -c pdftotext`.
 | attacks per round | PHB, warrior column | half-attacks: 1, 3/2 at 7, 2 at 13 |
 | weapon specialization | PHB | 3/2 at 1, 2 at 7, 5/2 at 13 |
 | THAC0 | PHB by class group | warriors 21-level; priest/rogue/wizard brackets |
-| saving throws | PHB by class group | five categories, level brackets |
+| saving throws | game formula (`DSUN.EXE 0x45F7C`) | five categories, per-level base/rate/cap |
 | Strength | PHB | hit/damage, 18/xx, 19-25 |
 | Dexterity | PHB | AC and missile adjustment |
 | Constitution | PHB | HP per die, warrior vs other |
@@ -63,9 +63,15 @@ has the class tables. Verified against it:
   every two levels; **wizards** 20 (1-3) then 19/18/17/… every three. The
   first cut had the rogue and wizard brackets starting one step late, and
   the wizard THAC0 at 6th level wrong — both corrected;
-- **Table 60 (character saving throws)**: warrior, priest and rogue rows
-  matched exactly; the **wizard rod column was one bracket off**
-  (13/11/9/7/5 instead of 11/9/7/5/3) — corrected.
+- **Saving throws are not the PHB brackets.** `DSUN.EXE 0x45F7C` holds
+  three bytes per save (base, rate, cap) for the four groups (file order
+  priest, warrior, wizard, rogue) and the code computes
+  `base - min(rate*(level-1)/100, cap)`. This is what the creator and the
+  level-up code use: a ranger (warrior) is 13/15/14/16/16 at 3rd and
+  12/14/13/15/15 at 4th; a psionicist (rogue) is 13/13/12/16/14 at 3rd
+  where the PHB rogue bracket says 13/14/12/16/15. The engine implements
+  the formula (`ds_save_growth`); the PHB Table 60 rows remain only as a
+  fallback for rulesets without growth data.
 
 Table 54 confirms the improvement rates used (priest 2/3, rogue 1/2,
 warrior 1/1, wizard 1/3). Table 1 (Strength) also matches row for row,
@@ -202,7 +208,9 @@ The psionic table is the Complete Psionics Handbook one (2,200 / 4,400 /
 8,800 / 16,500 / 30,000 ...), which matches the stored row exactly, and
 CPsiH Table 7 gives psionicists the rogue THAC0 progression - so
 `ds_rules_class_group` maps them to the rogue group. Their saving throws
-differ slightly from a rogue's; the engine has no psionicist save table yet.
+follow the game's per-level formula with the rogue row: 13/13/12/16/14 at
+3rd level (live human psionicist, save/11), where the PHB rogue bracket
+is 13/14/12/16/15. No separate psionicist save table is needed.
 
 The game points the gladiator at the fighter row, but Dark Sun Campaign
 Setting (revised) p. 24 gives the gladiator the Paladin/Ranger table, so the
