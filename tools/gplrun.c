@@ -97,6 +97,12 @@ static long on_field(void *ud, unsigned object, const uint8_t *fields,
         if (r) {
             const uint8_t *p = gff_file_bytes(ctx->objects) + r->location;
             fprintf(stderr, " rec=%u len=%u", rec, r->length);
+            /* Only the depth-1 case is a real resolution. A longer chain is
+             * `obj[X].a:b` - id `a` picks another record and `b` addresses
+             * it - and this dump does not follow it, so the bytes below are
+             * read from the same record and are informational only. */
+            if (depth > 1)
+                fprintf(stderr, " chain(not followed)");
             for (i = 0; i < depth; i++) {
                 unsigned off = fields[i];
                 if (off < r->length)
