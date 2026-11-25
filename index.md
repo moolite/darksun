@@ -19,7 +19,7 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 3. [Open items and runtime status](overview/open-items.md) — what is runtime-verified, what is still static inference, and the next probes.
 4. [Engine architecture and next features](overview/engine-architecture.md) — call-surface coverage, UI placeholders, and the roadmap.
 5. [MVP — the arena scene](overview/mvp.md) — the first playable slice: scene, scope, acceptance tests and work items.
-6. [Debug console](overview/debug-console.md) — live scene/script/UI/world snapshot (Nuklear today; Clay display list planned).
+6. [Debug console](overview/debug-console.md) — live scene/script/UI/world snapshot as a Clay panel in the frame.
 7. [Scene explorer](overview/scene-explorer.md) — the F1 debugger plan: tabbed resource browser (tree/list + image and script previews).
 8. [SDL3 platform](overview/platform-sdl3.md) — video driver/renderer choice, Wayland vs X11, the SDL 3.4.10 trap, headless checks.
 9. [Widget layer](overview/ui-widgets.md) — Clay layout, the palette display list and the software replay.

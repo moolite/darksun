@@ -4,29 +4,30 @@ title: Debug console
 
 # Debug console
 
-The SDL3 build has a live debug console drawn with Nuklear over the game
-frame. It is passive: it observes the engine, it does not change it.
-
-> **Planned change (2026-11-26).** Nuklear is being replaced by a Clay
-> display-list panel (`engine_debug` → `ui_cmd_list`), drawn by the software
-> replay first and by the SDL_GPU layer later. The snapshot content, keys and
-> `--debug --transcript` output stay as documented below. See
-> [SDL_GPU presentation plan](sdl-gpu.md).
+The F1 debug console is a Clay panel drawn into the game's 320x200
+framebuffer. It is passive: it observes the engine, it does not change it.
 
 ## Open it
 
-- `F1` or the backquote key toggles the overlay.
+- `F1` or the backquote key toggles the console.
 - `--debug` opens it at startup:
 
   ```
   build/dsun -p sdl3 --scene arena --debug
   ```
 
-- Headless builds have no overlay, but `--debug --transcript FILE` writes
-  the same snapshot as `DEBUG` lines. `tests/run_debug_snapshot.sh`
-  (`ctest` name `debug_snapshot`) checks those lines.
+- The console is frame content, so every backend shows it. The headless
+  backend can dump it as a still:
 
-## High-resolution split
+  ```
+  build/dsun -p null --scene arena --debug --ppm /tmp/console.ppm
+  ```
+
+- `--debug --transcript FILE` still writes the snapshot as `DEBUG` lines
+  without a video backend. `tests/run_debug_snapshot.sh` (`ctest` name
+  `debug_snapshot`) checks those lines.
+
+## Presentation
 
 The window is independent of the game's 320x200 framebuffer:
 
@@ -35,22 +36,21 @@ The window is independent of the game's 320x200 framebuffer:
 - **Game:** the paletted 320x200 frame is uploaded to a texture and drawn
   into an integer-scaled, centred rectangle (letterboxed). Nearest scaling by
   default; `ENGINE_GAME_SCALE=linear` selects linear filtering.
-- **Debug UI:** Nuklear draws in native window pixels. The font is baked at
-  `window_height / 45` (12–24 px) and the panel uses 72% of the window width
-  (full width on small windows). It is not stretched by the game scale, so
-  text stays crisp at 4x/5x.
+- **Console:** `engine_debug` → Clay panel → `ui_cmd_list` → the software
+  replay (`ui_cmd_render`) into the same 320x200 frame, so it upscales with
+  the game. The display list is the same one the SDL_GPU layer will draw in
+  [M2](sdl-gpu.md); native-resolution shell text is an M3 decision.
 - **Screenshot:** `ENGINE_SDL_SCREENSHOT=out.bmp` saves one rendered frame
-  after the game and the debug overlay, for checking layout without an
-  external capture tool.
+  after the game and the console, for checking layout without an external
+  capture tool.
 
-The game's own paletted UI (console, dialogue panels) is part of the game
-surface and is upscaled with it; only the debug/extra UI is native. Rendering
-the in-game UI separately at native resolution would be a further step.
+The game's own paletted UI (console, dialogue panels) and the debug panel are
+part of the game surface and share the same integer scale.
 
 ## What it shows
 
 The snapshot is filled every frame in `apps/dsun/main.c` (`debug_fill`) and
-drawn by `platform/sdl3/nuklear_debug.c`.
+built as a Clay panel in `apps/dsun/debug_console.c`.
 
 | line | meaning |
 |---|---|
@@ -89,12 +89,14 @@ MENU    ...
 ## Implementation
 
 - `engine/include/engine/debug.h` — portable snapshot (`engine_debug`).
-- `engine_platform.debug` — the app fills it; platforms may draw it.
-- `platform/sdl3/nuklear_debug.c` — Nuklear (single header, MIT,
-  `third_party/nuklear/`) rendered through `SDL_RenderGeometry`.
+- `apps/dsun/debug_console.c` — the Clay panel: title, up to
+  `ENGINE_DEBUG_MAX_LINES` body lines, clipped at the panel edge.
+- `apps/dsun/ui_shell.c` — one Clay arena/context, the frame's display list,
+  and the software replay; the debug console is its first consumer.
 - `apps/dsun/main.c` — `debug_fill()` plus the F1/backquote and `--debug`
-  wiring.
+  wiring; the panel is drawn after the game and before present.
 - `tests/run_debug_snapshot.sh` — headless assertion of the snapshot lines.
 
-The overlay is SDL3-only by design; the null backend ignores it, and the
-snapshot remains available in the transcript for tests.
+There is no platform-specific debug drawing any more: the panel is ordinary
+frame content, so the null, SDL3 and future Amiga backends all show it the
+same way.

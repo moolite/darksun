@@ -99,7 +99,7 @@ original engine.
   drivers without a usable GPU backend. Implementation plan:
   [SDL_GPU presentation plan](sdl-gpu.md) (2026-11-26); `sdl3` auto-selects
   GPU with fallback, shaders are built offline with a prebuilt blob
-  fallback, and the debug console moves from Nuklear to a Clay display list.
+  fallback, and the debug console is a Clay display list (Nuklear removed).
 - **Determinism**: the software rasterizer stays the reference. Clay's
   command list has a software replay (`ui_cmd_render`) so the null backend
   and the PPM/golden tests keep working; the GPU path is validated visually,

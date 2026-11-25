@@ -4,9 +4,10 @@ title: SDL_GPU presentation plan
 
 # SDL_GPU presentation plan
 
-Status: agreed 2026-11-26, implementation not started. This page supersedes
-the one-paragraph "Next: SDL_GPU" note in [SDL3 platform](platform-sdl3.md)
-and extends the UI direction in
+Status: M0 (shader pipeline) and M1.1 (Clay debug console, Nuklear removed)
+implemented 2026-11-26. Next: M1.2 backend split and M1.3 GPU present. This
+page supersedes the one-paragraph "Next: SDL_GPU" note in
+[SDL3 platform](platform-sdl3.md) and extends the UI direction in
 [Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23).
 
 ## Decisions (2026-11-26)
@@ -23,7 +24,7 @@ and extends the UI direction in
 3. **Debug console: rebuilt with Clay.** No Nuklear-on-GPU port. The F1
    snapshot becomes an `engine_debug` → Clay → `ui_cmd_list` panel, drawn by
    the software replay now and by the GPU display-list renderer in M2.
-   Nuklear leaves the build.
+   Nuklear has left the build.
 4. **First milestone is presentation only.** Palette LUT, integer
    scale/letterbox, palette animation, screenshots and the debug console.
    The GPU display list is M2.
@@ -153,7 +154,7 @@ GPU; no app/platform change yet.
 Order matters: the debug console migration lands before GPU becomes the
 default, so F1 never disappears.
 
-### M1.1 Clay debug console (all backends)
+### M1.1 Clay debug console (all backends) — done
 
 - App-side Clay runtime (`apps/dsun/ui_shell.c`): one arena
   (`Clay_MinMemorySize()`, ~6 MB), `Clay_Initialize` at 320x200,

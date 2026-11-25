@@ -9,10 +9,11 @@ tabs are a scene resource browser — a tree/list on the left, a preview on
 the right, with tabs splitting images from scripts/data. This page is the
 plan (2026-11-17); status updates land here as milestones close.
 
-> **Frontend change (2026-11-26).** The Nuklear overlay is superseded by the
-> Clay display-list frontend used by the debug console migration. The model
-> and the in-frame/headless path below are unchanged; read "Nuklear overlay"
-> as "the Clay panel rendered at native resolution by SDL_GPU". See
+> **Frontend change (2026-11-26).** The Nuklear overlay was removed. The F1
+> console is now a Clay display-list panel drawn into the 320x200 frame; the
+> same list moves to the SDL_GPU layer in M2, and native-resolution shell
+> rendering is deferred to M3. Read the "Nuklear overlay" frontend below as
+> "the Clay/GPU display-list frontend". See
 > [SDL_GPU presentation plan](sdl-gpu.md).
 
 ## Decisions
@@ -20,9 +21,9 @@ plan (2026-11-17); status updates land here as milestones close.
 1. **The model is separate from the frontends.** The tree, the filters and
    the preview generation live in one place (`apps/dsun/explorer.[ch]`) and
    are backend-agnostic. Two frontends consume it:
-   - **Nuklear overlay** (SDL3): the real interactive debugger — native
-     resolution, tab/tree/split widgets, keyboard input fed to Nuklear
-     (today the overlay is passive).
+   - **Clay display list** (all backends): the real interactive debugger —
+     tab/tree/split widgets laid out with Clay, with keyboard input feeding
+     the display-list frontend (today the console is passive).
    - **In-frame renderer** (all backends): the same model drawn as a game
      panel (list + preview) for headless tests — replay-driven via the
      `DEBUG` button the null backend already injects, asserted through
@@ -37,9 +38,9 @@ plan (2026-11-17); status updates land here as milestones close.
    `dsun_context_tick` (movement orders, timers) so the scene does not run
    away under the debugger. Scripts keep their suspended state.
 4. **Previews are palette-index blits.** The frame is indexed; image
-   previews blit indices and inherit the uploaded palette. The Nuklear
-   frontend converts the same bitmap to RGBA with the scene palette for
-   its SDL texture.
+   previews blit indices and inherit the uploaded palette. The GPU
+   display-list frontend uploads the same indices to its atlas (M2) instead
+   of expanding them on the CPU.
 
 ## Tabs
 
@@ -113,8 +114,7 @@ renders on Wayland and on Xvfb/X11) — without `--region` it is the
 selector view. Key injection for behaviour checks: Xvfb + XTEST (see
 [SDL3 platform](platform-sdl3.md)).
 
-The browser's UI is hand-rolled SDL3, *not* Nuklear (Nuklear is only the F1
-console's backend, `platform/sdl3/nuklear_debug.c`). Its canvas follows the
+The browser's UI is hand-rolled SDL3. Its canvas follows the
 window: the logical size is the window's pixel size divided by
 `PIXEL_SCALE` (2), applied with
 `SDL_SetRenderLogicalPresentation(..., SDL_LOGICAL_PRESENTATION_INTEGER_SCALE)`
@@ -138,7 +138,7 @@ Catalog for RGN2A: 230 tiles, 9 walls, 2417 object BMPs, 2773 sprites,
 105 RESOURCE BMPs, 292 ICONs, 112 portraits, 217 GPL scripts, 48 palettes
 (the region arm, GPLDATA `PAL `, RESOURCE `CPAL`).
 
-The in-frame/Nuklear milestones below fold into the F1 plan and stay
+The in-frame and Clay milestones below fold into the F1 plan and stay
 deferred until the live-state tabs are wanted again.
 
 - **M1 — model + tests (headless).** `explorer.[ch]`: build the tree from
@@ -148,20 +148,20 @@ deferred until the live-state tabs are wanted again.
 - **M2 — in-frame frontend.** The debug context + panel: tabs, list,
   preview; replay-driven walkthrough test (`DEBUG`, arrows, `P`) asserting
   transcript lines and a PPM frame probe.
-- **M3 — Nuklear frontend.** Feed key events while open; render tabs, the
+- **M3 — Clay/GPU frontend.** Feed key events while open; render tabs, the
   split tree/preview; pause-on-open; screenshot path
-  (`ENGINE_SDL_SCREENSHOT`) for layout.
+  (`ENGINE_SDL_SCREENSHOT`) for layout, then the M2 GPU layer.
 - **M4 — image previews.** Tiles, sprites (animated frames), RESOURCE art,
-  portraits; zoom 1x–4x; the RGBA upload path for Nuklear.
+  portraits; zoom 1x–4x; the atlas/RGBA upload path for the GPU layer.
 - **M5 — runtime views.** Live VM globals/triggers/contexts, object
   inspector (click a world object → its template + sprite), search
   (id/name jump).
 
 ## Risks / notes
 
-- The only genuinely new platform code is feeding keyboard events to
-  Nuklear while the console is open; keep it a small pump
-  (`nk_input_begin/key/sym/end` from SDL_KeyboardEvent).
+- The only genuinely new input code is feeding keyboard events to the
+  Clay/display-list frontend while the console is open; keep it a small
+  pump from SDL_KeyboardEvent.
 - Palette correctness for previews: region art uses the region palette,
   RESOURCE art the dialogue palette; both are already loaded — the
   explorer just picks per group.

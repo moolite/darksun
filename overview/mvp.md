@@ -66,12 +66,11 @@ build/dsun -p null --scene arena -x 4,1 \
   five responses after the `0x16` variable-write fix.
 - `fight_scene`: `--fight` resolves the 4-vs-2 encounter in a deterministic
   victory; `test_combat` also covers a forced defeat.
-- **Debug console**: `F1`/backquote or `--debug` opens a Nuklear overlay with
-  the scene, context stack, active script chunk/entry/PC/steps/suspended, top
-  UI panel and pending panels, world/party/combat and the last signals. The
-  window is high-resolution: the game texture is integer-scaled while the
-  debug UI renders at native pixels; `debug_snapshot` checks the headless
-  `DEBUG` transcript.
+- **Debug console**: `F1`/backquote or `--debug` opens a Clay panel with the
+  scene, context stack, active script chunk/entry/PC/steps/suspended, top UI
+  panel and pending panels, world/party/combat and the last signals. It is
+  drawn into the 320x200 frame (software display-list replay) and upscales
+  with the game; `debug_snapshot` checks the headless `DEBUG` transcript.
 - Units: `test_combat`, `test_ui` (combat card + paging), `test_gplworld`
   (place/spawn/clone), `test_party` (fixture + AC/stats).
 

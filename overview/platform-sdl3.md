@@ -59,7 +59,8 @@ decision:
   forces GPU; `ENGINE_SDL_GPU=0|1` overrides.
 - One HLSL source is compiled to SPIR-V + DXIL + MSL at build time and
   embedded; committed blobs are the fallback when `shadercross` is absent.
-- The Nuklear overlay is replaced by a Clay display-list debug console.
+- The Nuklear overlay was replaced by a Clay display-list debug console
+  (frame content, software replay until the M2 GPU layer).
 - First milestone is presentation only; the GPU display list follows in M2.
 
 ## Headless video checks
