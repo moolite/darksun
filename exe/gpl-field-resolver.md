@@ -285,13 +285,17 @@ by the table dump, not an engine bug.
       DGROUP values and must be read with a *measured* DGROUP. Capturing
       the type byte for a known entity (a party slot, a carried item) is
       the next step.
-- [ ] Field `0x47` — used 100+ times in the corpus, always as a *two-step*
-      path (`obj[32805].47:15`, `.47:11`, `.47:14`, `.47:2b`), and it has
-      no row in either table for type 2. It is not the `0x48` column: chunk
-      3 `@0x433` reads `.43` and `.47:2b` in one expression, and `0x48` is
-      the engine-side engagement target. The engine currently resolves the
-      *last* field of the chain (`0x15` etc.) through the generic RDFF
-      resolver; a dedicated `0x47` accessor is still to be found.
+- [x] Field `0x47` — the type-2 row is `+0x04` (char_index), and the live
+      corpus confirms the two-step form. A full DS1 sweep
+      (`gplrun GPLDATA.GFF <chunk> 1 20000 SEGOBJEX.GFF`, chunks 1–220)
+      produced **1,815** depth-2 accesses, 1,811 of them from chunk 174
+      (Father Garyn's dialogue) as `obj[0x8028].47:14`; the remaining
+      second ids are `0x15` (chunk 29/135) and `0x3e` (chunk 29). All three
+      exist in the character-record row (`0x14`→`+0x18`, `0x15`→`+0x19`,
+      `0x3e`→`+0x37`), so `.47:NN` really is "char_index, then a character
+      field". The engine still resolves only the **last** id through the
+      generic RDFF resolver; a dedicated `0x47` accessor that follows the
+      index is still to be written.
 - [ ] `0xda28` = entity-slot **allocator** (sets `ctx:0xC36/0xC37` from the
       global next-slot counter at `0x5378`) — not a value converter; the
       tcode<0x10 post-processing in the getter's tail still unidentified.

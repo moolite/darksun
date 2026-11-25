@@ -270,8 +270,9 @@ Caution: DGROUP moves between boots, so offline `DGROUP+…` reads in the
 checkpoint images are only valid after recovering that state's DGROUP.
 
 Open: entity types other than 2 (the type index is the handle-table type;
-capture it for a known entity), and field `0x47` (always a two-step path,
-`obj[X].47:NN`, no type-2 row, not the `0x48` column).
+capture it for a known entity), and the dedicated `0x47` accessor - the
+type-2 row is `+0x04` (char_index) and the corpus confirms the two-step
+`obj[X].47:NN` form, but the engine still resolves only the last id.
 
 ## Next probes
 
@@ -280,7 +281,15 @@ capture it for a known entity), and field `0x47` (always a two-step path,
    base; arm `base+0x11C` and `base+0x15E`.
 2. Party/save screen: `BPINT 21 3D` + name dump to capture the CHARSAVE open
    and the parser.
-3. DS2 corpus: run `gplrun` with `OBJEX.GFF` to find a live `B1–BF` access for
-   the RDFF proof.
+3. ~~DS2 corpus: run `gplrun` with `OBJEX.GFF` to find a live `B1–BF`
+   access for the RDFF proof.~~ **Done (2026-11-25).** The earlier "no
+   `B1–BF` in 20k steps" was an artifact: `gplrun`'s ENTRY argument defaults
+   to 1 and passing `0` runs a single step. With entry 1 the sweeps give
+   1,815 depth-2 accesses over DS1 chunks 1–220 (chunk 174 alone: 1,811,
+   `obj[0x8028].47:14`) and 1,853 over DS2 chunks 1–340 (`0f:25` ×1,818,
+   `0f:28`, `0f:2a`, `0f:29`). DS1 resolves 9,655 of 9,660 record lookups
+   and 19 field-`0x13` names (e.g. `obj[0x8025]` → "Templar"); DS2's objects
+   in these chunks (37–44) are not RDFF ids at all, they only exist as
+   `BMP ` chunks, so DS2 record values cannot be proven this way.
 4. Arena encounter + idle triggers: trace the original fight trigger and the
    `noorders` schedule, and arm runtime `0x1B/0x1C/0x6F` registrations.
