@@ -1,6 +1,6 @@
 --- a/include/mouse.h
 +++ b/include/mouse.h
-@@ -42,6 +42,12 @@
+@@ -42,6 +42,17 @@
  #endif
  void Mouse_ButtonPressed(uint8_t button);
  void Mouse_ButtonReleased(uint8_t button);
@@ -10,12 +10,17 @@
 +void Mouse_DebugSetPosition(int x, int y);
 +/* Debugger/MCP: report the guest pointer and button mask. */
 +void Mouse_DebugGetState(int &x, int &y, unsigned &buttons);
++/* Debugger/MCP: press/release while bypassing the PS/2-callback guard,
++ * so the INT 33h event queue (function 5/6) still sees it. */
++void Mouse_DebugButton(uint8_t button, bool down);
++/* Debugger/MCP: true when the guest installed a PS/2 mouse callback. */
++bool Mouse_DebugPS2Callback(void);
  void Mouse_WheelMoved(int32_t scroll);
  
  void Mouse_AutoLock(bool enable);
 --- a/src/ints/mouse.cpp
 +++ b/src/ints/mouse.cpp
-@@ -1334,6 +1334,21 @@
+@@ -1334,6 +1334,40 @@
      on_mouse_event_for_serial(0,0,mouse.buttons);
  }
  
@@ -32,6 +37,25 @@
 +    x = mouse.x;
 +    y = mouse.y;
 +    buttons = mouse.buttons;
++}
++
++bool Mouse_DebugPS2Callback(void) {
++    return useps2callback;
++}
++
++void Mouse_DebugButton(uint8_t button, bool down) {
++    /* Mouse_AddEvent() drops the event while a PS/2 callback is installed,
++     * which leaves a guest that polls INT 33h function 5/6 blind: mouse.buttons
++     * changes but no event is ever queued. Lift the guard for this call so
++     * both the state and the event queue update. The PS/2 packet path in
++     * Mouse_ButtonPressed() is unaffected. */
++    bool saved = useps2callback;
++    useps2callback = false;
++    if (down)
++        Mouse_ButtonPressed(button);
++    else
++        Mouse_ButtonReleased(button);
++    useps2callback = saved;
 +}
 +
  void Mouse_WheelMoved(int32_t scroll) {
@@ -65,7 +89,7 @@
           request.command == "TYPE" || request.command == "LOADSTATE" ||
           request.command == "SAVESTATE" || request.command == "WRITEBIN") &&
              request.payload.empty()) {
-@@ -840,6 +845,58 @@
+@@ -840,6 +845,60 @@
          return;
      }
  
@@ -74,7 +98,9 @@
 +        unsigned mask = 0;
 +        Mouse_DebugGetState(mx, my, mask);
 +        char buf[64];
-+        std::snprintf(buf, sizeof(buf), "x=%d y=%d buttons=%u", mx, my, mask);
++        std::snprintf(buf, sizeof(buf),
++                      "x=%d y=%d buttons=%u ps2=%d", mx, my, mask,
++                      Mouse_DebugPS2Callback() ? 1 : 0);
 +        SendResponse(request.id, true, {buf});
 +        return;
 +    }
@@ -110,9 +136,9 @@
 +            return;
 +        }
 +        if (!std::strcmp(state, "down"))
-+            Mouse_ButtonPressed(static_cast<uint8_t>(button));
++            Mouse_DebugButton(static_cast<uint8_t>(button), true);
 +        else if (!std::strcmp(state, "up"))
-+            Mouse_ButtonReleased(static_cast<uint8_t>(button));
++            Mouse_DebugButton(static_cast<uint8_t>(button), false);
 +        else {
 +            SendResponse(request.id, false, {"expected down or up"});
 +            return;

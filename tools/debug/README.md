@@ -112,8 +112,11 @@ MOUSEMOVE x y            # absolute *guest* coordinates (INT 33h pixels)
 MOUSEBUTTON left|middle|right down|up
 ```
 
-`MOUSESTATE` reports `x=… y=… buttons=…`, which is how the helper is
-verified: a press must leave `buttons=1` set.
+`MOUSESTATE` reports `x=… y=… buttons=… ps2=…`, which is how the helper is
+verified: a press must leave `buttons=1` set. `ps2` is the guest's PS/2
+mouse-callback flag; `Mouse_AddEvent()` drops button events while it is set,
+so the debug press/release lifts it for the duration of the call. (DS1 runs
+with `ps2=0`, so this only matters for games that hook the callback.)
 
 `mcpc.py` wraps them as `mouse X Y`, `button WHICH down|up`,
 `click X Y [WHICH] [--hold 0.12]` and `mousestate`. `click` holds the button for 120 ms
