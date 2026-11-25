@@ -112,6 +112,10 @@ MOUSEMOVE x y            # absolute *guest* coordinates (INT 33h pixels)
 MOUSEBUTTON left|middle|right down|up
 ```
 
+A read watch (`BPMR`) also STOPS the CPU when it fires, so arming one on a
+frequently-read address (e.g. `40:1A`) freezes the game; clear it with
+`BPMRCLEAR` before interactive work.
+
 `MOUSESTATE` reports `x=… y=… buttons=… ps2=…`, which is how the helper is
 verified: a press must leave `buttons=1` set. `ps2` is the guest's PS/2
 mouse-callback flag; `Mouse_AddEvent()` drops button events while it is set,
@@ -127,8 +131,13 @@ Buttons follow INT 33h numbering: `MOUSEBUTTON 0` = left, `1` = **right**,
 `2` = middle (the `left|right|middle` names map accordingly). Getting that
 backwards silently swaps right and middle.
 
-Coordinates are guest pixels (320x200 for DS1), not window pixels: divide a
-screenshot position by the scale factor (an 832x584 capture is 2.6x).
+Coordinates are guest pixels (320x200 for DS1), not window pixels. The
+832x584 Xvfb capture is NOT a uniform 2.6x: the CRTC picture sits inside the
+window, so calibrate with two points instead of dividing. Measured here
+(DS1, 832x584 window): image_x ~= 3.05 * guest_x, image_y ~= 3.88 * guest_y,
+no offset - dividing both axes by 2.6 lands clicks tens of pixels away and
+some UI ignores them. Easiest check: `mousemove X Y`, screenshot, and look at
+where the arrow tip landed.
 
 Why it exists: X injection into a windowed DOSBox on a bare Xvfb display was
 unreliable — without a window manager focus keeps changing, and only the
