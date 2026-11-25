@@ -242,6 +242,39 @@ Cell Adjustment's exact engine value is also known: the per-spell handler
 at ovr32:0xA02 pushes 2 before the shared heal routine, so it heals a flat
 2 hit points.
 
+### Psionic Blast
+
+The ovr32 dispatch table is two parallel 38-entry arrays at module
+`0xD96` (record index) and `0xDE2` (handler offset); record 169 (SPIN 170)
+maps to `0x0B2B`. That handler:
+
+```
+mov al,[bp+0x10] ; arg 0 = apply, anything else skips
+les bx,[bp-0x8]  ; the target's charrec
+mov ax,es:[bx+8] ; base_hp
+shl ax,1 ; cwtd ; idiv 10   ; base_hp * 2 / 10
+les bx,[bp-0xc]  ; the target's combat record
+mov dx,es:[bx]   ; hp
+sub dx,ax        ; hp - a fifth of the maximum
+jg  apply        ; only when the result is still positive
+jmp tail         ; otherwise no hit at all
+```
+
+So it removes a fifth of the target's maximum and **cannot kill**: when
+the subtraction would reach zero the original skips the hit entirely.
+The SPIN text says "thinks it has lost 80% ... when it loses 20% it falls
+unconscious", which does not match a single 20% hit; the compiled handler
+is the authority here, and the engine follows it (one fifth, spent PSP,
+no lethal case).
+
+The same table gives record 172 (RESTORE PSIONIC STRENGTH POINTS) the
+handler at `0x09C6`, which is a stub pushing `0x44` and its argument into
+a shared routine, and records 178/186 the shared `0x0C82` - a status-flag
+setter, not a stat write. The seven stat powers (`SPIN 249..255`,
+records 172..178) therefore do not look like castable "+1 stat" effects;
+they stay unimplemented pending a closer read.
+
+
 ## Engine layout
 
 Same data/code split as the ruleset:
@@ -278,8 +311,10 @@ Combat now:
   (3d8+3), Detonate (1d10), Vampiric Touch (1d6 per two levels, drained to
   the caster), Life Draining (1d6 drain), Disintegrate (failed death save
   kills) and Enhanced Strength (set to 24, variable cost). Project Force
-  adds the target's effective AC to its 1d6. Healing picks the wounded
-  ally (or self) and the AI heals below half HP;
+  adds the target's effective AC to its 1d6. Psionic Blast takes a fifth
+  of the target's maximum hit points and skips the hit when that would
+  reach zero, so it never kills. Healing picks the wounded ally (or self)
+  and the AI heals below half HP;
 - applies effect rules through `ds_spell_effect_rule()` and keeps an
   active-effect list on each combatant, ticking one round at a time. AC
   effects change the effective AC (armour sets, barkskin/vestment add),
@@ -307,7 +342,9 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
 
 ## Still open
 
-- Remaining handler-side spells: Psionic Blast and the stat-boost powers.
+- Remaining handler-side spells: the seven stat-boost powers
+  (`SPIN 249..255`). Their handlers are status-flag setters rather than
+  stat writes, so they may not be castable at all.
   The anti-magic protections beyond Minor Globe are not implemented.
 - The `aoe_id` table is extracted (see above): it carries the owning spell
   record plus per-spell area data, and no shape enum. Area geometry uses the

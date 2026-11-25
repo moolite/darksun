@@ -196,9 +196,12 @@ registration statements arm real triggers (see
   Barkskin, Magical Vestment, Ironskin, Resist Fire/Cold, Protection from
   Lightning, Inertial Barrier), plus Stoneskin's absorbed hits, Minor
   Globe's spell block, Mirror Image's duplicates, Lend Health and
-  Deflection and Flesh Armor. Still open: Psionic Blast and the stat
-  powers. Area geometry uses the record's area/target fields (sphere,
-  line/wall, cone); the `aoe_id` table is extracted and closed - it names
+  Deflection and Flesh Armor. Psionic Blast is implemented: a fifth of the
+  target's maximum hit points and never lethal, following its compiled
+  handler. Still open: the stat powers, whose handlers look like status-flag
+  setters rather than castable "+1 stat" effects. Area geometry uses the
+  record's area/target fields (sphere, line/wall, cone); the `aoe_id` table
+  is extracted and closed - it names
   the owning spell record and carries per-spell area data, and no field in
   it separates the shapes (see [Spells](../rules/spells.md)). PSP costs are
   now implemented from the manual (initial plus per-round upkeep), the
