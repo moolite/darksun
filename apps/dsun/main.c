@@ -3,6 +3,7 @@
  * Usage: dsun [-p null|sdl3|sdl3gpu] [-d DATADIR] [-r REGION_HEX] [-P PAL_ID]
  *             [--scene NAME] [--debug] [--fight] [-x CHUNK[,ENTRY]]
  *             [--ppm OUT] [--replay FILE] [--transcript FILE]
+ *             [--frames N]
  * Defaults: -p sdl3, DATADIR=~/Games/DOS/DarkSun/SL/data, region 2, CPAL 300.
  *
  * F1 or the backquote key toggles the SDL3 debug console; --debug opens it
@@ -3384,6 +3385,7 @@ int main(int argc, char **argv)
     ui_combat combat_panel;
     engine_debug dbg;
     int debug_open = 0;
+    unsigned frames_limit = 0, frames_done = 0;
     unsigned frame_no = 0;
     engine_palette pal;
     uint8_t *frame, *pan_frame;
@@ -3441,6 +3443,8 @@ int main(int argc, char **argv)
             new_game = 1;
         else if (strcmp(argv[i], "--debug") == 0)
             debug_open = 1;
+        else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
+            frames_limit = (unsigned)strtoul(argv[++i], NULL, 0);
         else if (strcmp(argv[i], "-x") == 0 && i + 1 < argc) {
             char *spec = argv[++i];
             char *comma = strchr(spec, ',');
@@ -3448,6 +3452,12 @@ int main(int argc, char **argv)
             if (comma)
                 script_entry = (int)strtol(comma + 1, NULL, 0);
         }
+    }
+
+    if (!frames_limit) {
+        const char *env = getenv("ENGINE_FRAMES");
+        if (env)
+            frames_limit = (unsigned)strtoul(env, NULL, 0);
     }
 
     APP_NEW_GAME = new_game;
@@ -4356,6 +4366,9 @@ int main(int argc, char **argv)
             dsun_shell_end(&ui_ctx, shell_pal);
         }
         plat->video_present(plat, frame, FRAME_W);
+        frames_done++;
+        if (frames_limit && frames_done >= frames_limit)
+            break;
 
         /* frame pacing (no sleep hook yet; platforms with real ticks spin) */
         do {

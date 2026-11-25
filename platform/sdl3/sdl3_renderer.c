@@ -92,11 +92,10 @@ void sdl3_renderer_present(engine_platform *p, const uint8_t *frame8, int pitch)
     {
         /* development aid: ENGINE_SDL_SCREENSHOT=out.bmp saves one frame
          * (after the game and its own UI are drawn) */
-        const char *shot = getenv("ENGINE_SDL_SCREENSHOT");
-        if (shot && s->shot_frame == 3) {
+        if (sdl3_screenshot_due(s)) {
             SDL_Surface *surf = SDL_RenderReadPixels(s->ren, NULL);
             if (surf) {
-                SDL_SaveBMP(surf, shot);
+                SDL_SaveBMP(surf, getenv("ENGINE_SDL_SCREENSHOT"));
                 SDL_DestroySurface(surf);
             }
         }

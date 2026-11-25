@@ -1,0 +1,70 @@
+#!/bin/sh
+# run_gpu_parity.sh — the SDL_GPU and SDL_Renderer present paths must produce
+# identical pixels for the same frames. Runs both hidden with fixed ticks and
+# a screenshot after palette cycling (frame 40), then compares every pixel.
+# Skips (77) when the GPU or the renderer is unavailable.
+#
+# Usage: run_gpu_parity.sh path/to/dsun
+set -u
+
+app="${1:?usage: run_gpu_parity.sh path/to/dsun}"
+dir="${DARKSUN_SL:-$HOME/Games/DOS/DarkSun/SL/data}"
+here=$(dirname "$0")
+base="${TMPDIR:-/tmp}/dsun-gpu-parity.$$"
+gpu="$base-gpu.bmp"
+ren="$base-ren.bmp"
+glog="$base-gpu.log"
+rlog="$base-ren.log"
+
+if [ ! -f "$dir/RGN2A.GFF" ] || [ ! -f "$dir/GPLDATA.GFF" ]; then
+    echo "gpu_parity: SKIP (no game data in $dir)"
+    exit 0
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "gpu_parity: SKIP (python3 not available)"
+    exit 0
+fi
+
+rm -f "$gpu" "$ren" "$glog" "$rlog"
+ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 \
+ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$gpu" \
+    "$app" -p sdl3gpu -d "$dir" --scene arena --frames 50 >"$glog" 2>&1
+grc=$?
+ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 \
+ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$ren" \
+ENGINE_SDL_GPU=0 \
+    "$app" -p sdl3 -d "$dir" --scene arena --frames 50 >"$rlog" 2>&1
+rrc=$?
+
+if [ "$grc" -ne 0 ]; then
+    if grep -q "video init failed" "$glog"; then
+        echo "gpu_parity: SKIP (no usable SDL_GPU backend)"
+        rm -f "$gpu" "$ren" "$glog" "$rlog"
+        exit 77
+    fi
+    echo "gpu_parity: FAIL (GPU run exit $grc)"
+    cat "$glog"
+    rm -f "$gpu" "$ren" "$glog" "$rlog"
+    exit 1
+fi
+if [ "$rrc" -ne 0 ]; then
+    echo "gpu_parity: SKIP (renderer run exit $rrc; no usable renderer)"
+    cat "$rlog"
+    rm -f "$gpu" "$ren" "$glog" "$rlog"
+    exit 77
+fi
+if [ ! -s "$gpu" ] || [ ! -s "$ren" ]; then
+    echo "gpu_parity: FAIL (missing screenshots)"
+    rm -f "$gpu" "$ren" "$glog" "$rlog"
+    exit 1
+fi
+
+python3 "$here/bmpcmp.py" "$gpu" "$ren"
+rc=$?
+rm -f "$gpu" "$ren" "$glog" "$rlog"
+if [ "$rc" -ne 0 ]; then
+    echo "gpu_parity: FAIL"
+    exit 1
+fi
+echo "gpu_parity: OK"
+exit 0

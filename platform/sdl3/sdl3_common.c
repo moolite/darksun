@@ -166,6 +166,23 @@ void sdl3_output_size(sdl3_state *s, int *w, int *h)
     }
 }
 
+int sdl3_screenshot_due(sdl3_state *s)
+{
+    const char *shot;
+    const char *frame;
+    unsigned want = 3;
+
+    if (!s)
+        return 0;
+    shot = getenv("ENGINE_SDL_SCREENSHOT");
+    if (!shot)
+        return 0;
+    frame = getenv("ENGINE_SDL_SCREENSHOT_FRAME");
+    if (frame)
+        want = (unsigned)strtoul(frame, NULL, 0);
+    return (unsigned)s->shot_frame == want;
+}
+
 void sdl3_game_rect(engine_platform *p, int out_w, int out_h, int *x, int *y,
                     int *w, int *h)
 {

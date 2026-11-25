@@ -603,7 +603,7 @@ void sdl3_gpu_present(engine_platform *p, const uint8_t *frame8, int pitch)
 
     if (!g || !s->gpu)
         return;
-    if (s->shot_frame == 3 && getenv("ENGINE_SDL_SCREENSHOT")) {
+    if (sdl3_screenshot_due(s)) {
         screenshot(p, frame8, pitch);
         s->shot_frame++;
         return;

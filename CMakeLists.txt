@@ -381,4 +381,15 @@ if(WITH_SDL3)
                           SDL3::SDL3)
     add_test(NAME gpu_shader COMMAND test_gpu_shader)
     set_tests_properties(gpu_shader PROPERTIES SKIP_RETURN_CODE 77)
+
+    # desktop present path: forced GPU smoke + GPU/renderer pixel parity.
+    # Both skip (77) when the machine has no usable GPU or renderer.
+    add_test(NAME gpu_smoke
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_smoke.sh
+                     $<TARGET_FILE:dsun>)
+    set_tests_properties(gpu_smoke PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME gpu_parity
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
+                     $<TARGET_FILE:dsun>)
+    set_tests_properties(gpu_parity PROPERTIES SKIP_RETURN_CODE 77)
 endif()
