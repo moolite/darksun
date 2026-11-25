@@ -172,6 +172,12 @@ def cmd_start(a):
     if a.break_start:
         args.append("-break-start")
     args += ["-set", f"mcp_server={a.port}"]
+    # A headless run has nobody to answer DOSBox-X's save-state dialogs, and a
+    # modal blocks the emulator (and every MCP command) until it is dismissed.
+    # forceloadstate skips the version/program/memory/machine load warnings,
+    # saveremark skips the save-remark prompt.
+    args += ["-set", "dosbox forceloadstate=true",
+             "-set", "dosbox saveremark=false"]
     for c in a.conf:
         args += ["-conf", c]
     for c in a.set_opt:

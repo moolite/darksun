@@ -100,6 +100,24 @@ and mount that; keep `tmp/ds1-mcp-data` for the engine tests.
 | `LOADSTATE`/`SAVESTATE` | `savestate 9` wrote `save/9.sav`; `loadstate 9` restored it and `EV DS` kept working (the daemon reconnects after the load drops the socket) |
 | `BPMR` | `BPMR 40:1A` + a key press stopped at `F000:CFC5` and emitted `readwatch watch=0 ...` (`BPMRLIST` shows the hit) |
 
+## Save-state dialogs are suppressed
+
+A state saved by one program and loaded by another makes DOSBox-X raise a
+**modal** ("Program name mismatch. Load the state anyway?"), and a modal
+blocks the emulator *and* every MCP command until someone clicks it —
+terminal for a headless run. `mcpc.py start` therefore always passes:
+
+```
+-set "dosbox forceloadstate=true"   -set "dosbox saveremark=false"
+```
+
+`forceloadstate` also covers the version, memory-size and machine-type
+warnings (all four go through `loadstateconfirm()` in
+`src/misc/savestates.cpp`), and `saveremark` skips the save-remark prompt.
+Both are stock DOSBox-X options, so no patch is needed; `-set` overrides the
+config files regardless of argument order. Verified by loading slot 95 (saved
+program `DSUN`) straight into the slavepens scene with no prompt.
+
 Not verified live: the Ctrl+Alt chords (XTest modifier combos are unreliable
 in this Xvfb session; stock DOSBox chords fail the same way). The binds are
 created through the same `CreateStringBind` path as the stock ones, and
