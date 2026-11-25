@@ -112,8 +112,11 @@ MOUSEMOVE x y            # absolute *guest* coordinates (INT 33h pixels)
 MOUSEBUTTON left|middle|right down|up
 ```
 
-`mcpc.py` wraps them as `mouse X Y`, `button WHICH down|up` and
-`click X Y [WHICH] [--hold 0.12]`. `click` holds the button for 120 ms
+`MOUSESTATE` reports `x=… y=… buttons=…`, which is how the helper is
+verified: a press must leave `buttons=1` set.
+
+`mcpc.py` wraps them as `mouse X Y`, `button WHICH down|up`,
+`click X Y [WHICH] [--hold 0.12]` and `mousestate`. `click` holds the button for 120 ms
 because the game samples the INT 33h button state once per frame — a
 press/release inside one frame is invisible.
 

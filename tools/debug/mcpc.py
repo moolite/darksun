@@ -54,7 +54,8 @@ DEFAULT_PORT = 58991
 # Verbs the DOSBox-X MCP server handles directly (everything else is a
 # debugger command and is sent as EXEC).
 CONTROL_VERBS = ("PING", "BREAK", "EXEC", "KEY", "TYPE", "LOADSTATE",
-                 "SAVESTATE", "WRITEBIN", "MOUSEMOVE", "MOUSEBUTTON")
+                 "SAVESTATE", "WRITEBIN", "MOUSEMOVE", "MOUSEBUTTON",
+                 "MOUSESTATE")
 
 
 def state_dir(arg):
@@ -550,6 +551,13 @@ def cmd_mouse(a):
     return 0
 
 
+def cmd_mousestate(a):
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, "MOUSESTATE"):
+        print(ln)
+    return 0
+
+
 def cmd_button(a):
     d = state_dir(a.state_dir)
     for ln in read_block(d, f"MOUSEBUTTON {a.which} {a.state}"):
@@ -734,6 +742,10 @@ def main():
     mo.add_argument("x", type=int)
     mo.add_argument("y", type=int)
     mo.set_defaults(func=cmd_mouse)
+
+    ms = sub.add_parser("mousestate", parents=[common],
+                        help="report guest pointer and button mask")
+    ms.set_defaults(func=cmd_mousestate)
 
     bt = sub.add_parser("button", parents=[common],
                         help="press or release a guest mouse button")

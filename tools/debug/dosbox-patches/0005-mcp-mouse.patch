@@ -1,6 +1,6 @@
 --- a/include/mouse.h
 +++ b/include/mouse.h
-@@ -42,6 +42,10 @@
+@@ -42,6 +42,12 @@
  #endif
  void Mouse_ButtonPressed(uint8_t button);
  void Mouse_ButtonReleased(uint8_t button);
@@ -8,12 +8,14 @@
 + * clamped to the range the guest registered with INT 33h. Bypasses SDL and
 + * the debugger's motion filter, so it works headless. */
 +void Mouse_DebugSetPosition(int x, int y);
++/* Debugger/MCP: report the guest pointer and button mask. */
++void Mouse_DebugGetState(int &x, int &y, unsigned &buttons);
  void Mouse_WheelMoved(int32_t scroll);
  
  void Mouse_AutoLock(bool enable);
 --- a/src/ints/mouse.cpp
 +++ b/src/ints/mouse.cpp
-@@ -1334,6 +1334,15 @@
+@@ -1334,6 +1334,21 @@
      on_mouse_event_for_serial(0,0,mouse.buttons);
  }
  
@@ -24,6 +26,12 @@
 +    if (mouse.x < mouse.min_x) mouse.x = mouse.min_x;
 +    if (mouse.y > mouse.max_y) mouse.y = mouse.max_y;
 +    if (mouse.y < mouse.min_y) mouse.y = mouse.min_y;
++}
++
++void Mouse_DebugGetState(int &x, int &y, unsigned &buttons) {
++    x = mouse.x;
++    y = mouse.y;
++    buttons = mouse.buttons;
 +}
 +
  void Mouse_WheelMoved(int32_t scroll) {
@@ -39,16 +47,17 @@
  #include "mem.h"
  
  #include <cstdlib>
-@@ -499,6 +500,8 @@
+@@ -499,6 +500,9 @@
              request.command != "BREAK" &&
              request.command != "EXEC" &&
              request.command != "KEY" &&
 +            request.command != "MOUSEMOVE" &&
++            request.command != "MOUSESTATE" &&
 +            request.command != "MOUSEBUTTON" &&
              request.command != "TYPE" &&
              request.command != "LOADSTATE" &&
              request.command != "SAVESTATE" &&
-@@ -508,6 +511,7 @@
+@@ -508,6 +512,7 @@
      }
  
      if ((request.command == "EXEC" || request.command == "KEY" ||
@@ -56,10 +65,20 @@
           request.command == "TYPE" || request.command == "LOADSTATE" ||
           request.command == "SAVESTATE" || request.command == "WRITEBIN") &&
              request.payload.empty()) {
-@@ -840,6 +844,48 @@
+@@ -840,6 +845,58 @@
          return;
      }
  
++    if (request.command == "MOUSESTATE") {
++        int mx = 0, my = 0;
++        unsigned mask = 0;
++        Mouse_DebugGetState(mx, my, mask);
++        char buf[64];
++        std::snprintf(buf, sizeof(buf), "x=%d y=%d buttons=%u", mx, my, mask);
++        SendResponse(request.id, true, {buf});
++        return;
++    }
++
 +    if (request.command == "MOUSEMOVE") {
 +        int x = 0, y = 0;
 +        if (std::sscanf(request.payload.c_str(), "%d %d", &x, &y) != 2) {
