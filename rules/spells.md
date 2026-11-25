@@ -198,6 +198,24 @@ argument and subtracts it from the combat record's `+2`, so the callers
 compute the amount. The revised Dark Sun tables above are the source for
 the variable cases.
 
+### Area geometry
+
+The original selects an area shape through the record's `aoe_id` byte and
+an 18-byte row table in the cast engine's data segment `0x3A8` (ovr32
+module `0x33A`; the word at row +3 is a `0xffff` sentinel). The table is
+loaded at a runtime segment and could not be located in the file
+statically, so the engine uses the records' own fields instead:
+`area`/`area_per_level` in feet (10-ft map tiles) and the `target` field -
+value 1 is a sphere, 2 a one-tile-wide line/wall, 6 a 90-degree cone.
+Fireball is therefore an 8-tile sphere, Wall of Fire a line, Cone of Cold
+a cone; Lightning is a 4-tile sphere because its true line shape lives in
+the undecoded `aoe_id` table. Other area targets (Mass Domination) fall
+back to every opponent.
+
+Cell Adjustment's exact engine value is also known: the per-spell handler
+at ovr32:0xA02 pushes 2 before the shared heal routine, so it heals a flat
+2 hit points.
+
 ## Engine layout
 
 Same data/code split as the ruleset:
@@ -263,15 +281,14 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
 
 ## Still open
 
-- Remaining handler-side spells: Cell Adjustment, Psionic Blast and the
-  stat-boost powers. The anti-magic protections beyond Minor Globe are not
-  implemented.
+- Remaining handler-side spells: Psionic Blast and the stat-boost powers.
+  The anti-magic protections beyond Minor Globe are not implemented.
+- The `aoe_id` shape table itself is not extracted; area geometry uses the
+  record's `area`/`target` fields (see above), so Lightning is a sphere
+  rather than a line until the table is read at runtime.
 - Alignment-dependent effects: Protection from Evil's +2 is not applied
   because combatants carry no alignment. Spirit Armor's +3 is applied to
   all saves (it is "versus magical attacks" in the text).
-- Area geometry: the `aoe_id` shape table is not decoded; area spells
-  currently hit every living opponent. Lightning is a line in the text but
-  a point/area record in the data.
 - The engine's exact variable-cost formula was not recovered statically;
   the revised Dark Sun tables are used instead.
 - Power-score feedback in the UI (the check happens, but the character
