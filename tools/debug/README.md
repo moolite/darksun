@@ -139,13 +139,19 @@ Buttons follow INT 33h numbering: `MOUSEBUTTON 0` = left, `1` = **right**,
 `2` = middle (the `left|right|middle` names map accordingly). Getting that
 backwards silently swaps right and middle.
 
-Coordinates are guest pixels (320x200 for DS1), not window pixels. The
-832x584 Xvfb capture is NOT a uniform 2.6x: the CRTC picture sits inside the
-window, so calibrate with two points instead of dividing. Measured here
-(DS1, 832x584 window): image_x ~= 3.05 * guest_x, image_y ~= 3.88 * guest_y,
-no offset - dividing both axes by 2.6 lands clicks tens of pixels away and
-some UI ignores them. Easiest check: `mousemove X Y`, screenshot, and look at
-where the arrow tip landed.
+Coordinates are guest pixels (320x200 for DS1). Map them to the 960x720
+window with image_x = 3.0 * guest_x and image_y = 3.6 * guest_y.
+
+TWO CAPTURE TRAPS, both hit during the inventory work:
+- DOSBox places its window at (192,184) on the 1024x768 Xvfb screen, so the
+  bottom ~140 px (the party screen's coloured view buttons and the
+  CLERIC/LEVEL row) are OFF SCREEN. `import -window <id>` then returns a
+  cropped 832x584 image and menus look complete when they are not. Fix:
+  `xdotool windowmove <id> 0 0` once, and capture the root window cropped to
+  960x720+0+0.
+- Screenshots fed back for inspection may be downscaled, so measuring them
+  gives the wrong scale. Crop the region of interest instead of measuring a
+  scaled full shot.
 
 Why it exists: X injection into a windowed DOSBox on a bare Xvfb display was
 unreliable — without a window manager focus keeps changing, and only the
