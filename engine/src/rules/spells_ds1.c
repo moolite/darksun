@@ -388,6 +388,7 @@ static const ds_spell_handler ds1_spell_handlers[] = {
     {72, DS_SPELL_HANDLER_HEAL, {1, 8, 0}, 0, 0},    /* Cure Light: 1-8 */
     {113, DS_SPELL_HANDLER_HEAL, {2, 8, 1}, 0, 0},   /* Cure Serious */
     {128, DS_SPELL_HANDLER_HEAL, {3, 8, 3}, 0, 0},   /* Cure Critical */
+    {152, DS_SPELL_HANDLER_HEAL, {0, 0, 2}, 0, 0},   /* Cell Adjustment: 2 */
     {139, DS_SPELL_HANDLER_DAMAGE, {1, 10, 0}, 0, 0},/* Detonate: 1-10 */
     {40, DS_SPELL_HANDLER_DRAIN, {1, 6, 0}, 2, 0},   /* Vampiric Touch */
     {147, DS_SPELL_HANDLER_DRAIN, {1, 6, 0}, 0, 0},  /* Life Draining */

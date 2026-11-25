@@ -127,6 +127,9 @@ int main(void)
     assert(ds_spell_find(128, &s) == 1);
     assert(s.handler == DS_SPELL_HANDLER_HEAL);
     assert(dice_eq(&s.handler_dice, 3, 8, 3));    /* Cure Critical 6-27 */
+    assert(ds_spell_find(152, &s) == 1);
+    assert(s.handler == DS_SPELL_HANDLER_HEAL);
+    assert(dice_eq(&s.handler_dice, 0, 0, 2)); /* Cell Adjustment: 2 HP */
     assert(ds_spell_find(9, &s) == 1);
     assert(s.handler == DS_SPELL_HANDLER_NONE);
 

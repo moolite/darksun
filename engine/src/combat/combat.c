@@ -820,6 +820,59 @@ static void spell_cost(const gpl_combat *c, const combatant *a,
     }
 }
 
+/* Area size in 10-ft map tiles from the record's feet. */
+static int area_tiles(const ds_spell_info *s, int level)
+{
+    int feet = s->area + s->area_per_level * level;
+    int tiles = (feet + 9) / 10;
+    return tiles < 1 ? 1 : tiles;
+}
+
+/* Whether `t` lies in an area centred on (cx,cy). POINT is a sphere,
+ * WALL a one-tile-wide segment from the caster to the centre, CONE a
+ * 90-degree cone from the caster. Other targets fall back to every enemy. */
+static int area_hit(gpl_combat *c, const combatant *a, const combatant *t,
+                    int cx, int cy, int radius, int shape)
+{
+    gpl_object *oa = gpl_world_find_object(c->world, a->object);
+    gpl_object *ot = gpl_world_find_object(c->world, t->object);
+    int dx, dy, cdx, cdy, dot, cross, len2;
+    if (!oa || !ot)
+        return 0;
+    dx = ot->x - oa->x;
+    dy = ot->y - oa->y;
+    cdx = cx - oa->x;
+    cdy = cy - oa->y;
+    switch (shape) {
+    case DS_SPELL_TARGET_POINT: {
+        int px = ot->x - cx;
+        int py = ot->y - cy;
+        return px * px + py * py <= radius * radius;
+    }
+    case DS_SPELL_TARGET_CONE:
+        dot = dx * cdx + dy * cdy;
+        cross = abs(dx * cdy - dy * cdx);
+        return dx * dx + dy * dy <= radius * radius && dot > 0 &&
+               cross <= dot;
+    case DS_SPELL_TARGET_WALL:
+        len2 = cdx * cdx + cdy * cdy;
+        if (len2 == 0)
+            return dx * dx + dy * dy <= 1;
+        dot = dx * cdx + dy * cdy;
+        if (dot < 0 || dot > len2) {
+            int ex = dot < 0 ? 0 : cdx;
+            int ey = dot < 0 ? 0 : cdy;
+            int px = dx - ex;
+            int py = dy - ey;
+            return px * px + py * py <= 1;
+        }
+        cross = abs(dx * cdy - dy * cdx);
+        return cross * cross <= len2;
+    default:
+        return 1;
+    }
+}
+
 /* Pay for a cast. Returns 1 to proceed, 0 when the cost cannot be paid,
  * 2 when the power check failed (the action and half the cost are spent). */
 static int pay_psionic(gpl_combat *c, combatant *a, const ds_spell_info *s,
@@ -1022,6 +1075,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     ds_dice dice;
     int i, area, save_cat, saved, level, has_dice, support;
     int cost = 0, upkeep = 0;
+    int area_radius = 0, area_shape = 0, area_cx = 0, area_cy = 0;
+    gpl_object *area_center = NULL;
     if (!c || c->result != COMBAT_ONGOING || c->current < 0)
         return 0;
     a = &c->actors[c->current];
@@ -1189,6 +1244,15 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
     if (!area && !single)
         return 0;
     spell_cost(c, a, &s, single, &cost, &upkeep);
+    if (area && single) {
+        area_center = gpl_world_find_object(c->world, single->object);
+        if (area_center) {
+            area_cx = area_center->x;
+            area_cy = area_center->y;
+            area_radius = area_tiles(&s, level);
+            area_shape = s.target;
+        }
+    }
     {
         int pay = pay_psionic(c, a, &s, cost);
         if (pay == 2)
@@ -1211,8 +1275,14 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         int dmg = 0, n;
         if (!t->alive || t->side == a->side)
             continue;
-        if (!area && t != single)
+        if (!area) {
+            if (t != single)
+                continue;
+        } else if (area_center &&
+                   !area_hit(c, a, t, area_cx, area_cy, area_radius,
+                             area_shape)) {
             continue;
+        }
         if (spell_blocked(t, s.level)) {
             logf(c, "%s's minor globe absorbs the spell.", t->name);
             continue;

@@ -1430,6 +1430,79 @@ int main(void)
         assert(gpl_combat_effective_ac(c32, -32650) == 3);
     }
 
+
+    /* Cell Adjustment: the engine handler is a flat 2 HP heal */
+    {
+        gpl_world *w33 = gpl_world_create(a, 16, 16);
+        gpl_combat *c33;
+        gpl_party_member *psi, *ally;
+        int32_t p2[2], f1[1];
+        combatant *cp, *ca, *foe;
+        assert(w33);
+        psi = member(w33, -32660, 20, 14, 12, 14);
+        psi->level = 5;
+        psi->max_hp = 30;
+        psi->psp = psi->max_psp = 20;
+        psi->stats[2] = 20;
+        psi->spells[0] = 152; /* CELL ADJUSTMENT */
+        psi->nspells = 1;
+        ally = member(w33, -32661, 5, 14, 12, 14);
+        ally->max_hp = 20;
+        assert(gpl_world_add_object(w33, -32660, 3, 3, 0));
+        assert(gpl_world_add_object(w33, -32661, 3, 4, 0));
+        assert(gpl_world_add_object(w33, -2071, 8, 3, 0));
+        p2[0] = -32660;
+        p2[1] = -32661;
+        f1[0] = -2071;
+        c33 = gpl_combat_create(a, w33);
+        assert(c33);
+        assert(gpl_combat_begin(c33, p2, 2, f1, 1) == 1);
+        cp = actor_by_object(c33, -32660);
+        ca = actor_by_object(c33, -32661);
+        foe = actor_by_object(c33, -2071);
+        assert(cp && ca && foe);
+        set_current(c33, -32660);
+        c33->rng = 1; /* power check 47 <= 85 */
+        assert(gpl_combat_cast(c33, 152, -32661) == 1);
+        assert(ca->hp == 7); /* exactly +2 */
+        assert(cp->psp == 15); /* cost 5 */
+    }
+
+
+    /* area geometry: fireball is an 8-tile sphere around its centre, so a
+     * second foe 20 tiles away is untouched */
+    {
+        gpl_world *w34 = gpl_world_create(a, 32, 32);
+        gpl_combat *c34;
+        gpl_party_member *mage;
+        int32_t p1[1], f2[2];
+        combatant *cm, *a1, *b1;
+        assert(w34);
+        mage = member(w34, -32670, 30, 14, 12, 14);
+        mage->level = 5;
+        mage->spells[0] = 28; /* FIREBALL */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w34, -32670, 1, 1, 0));
+        assert(gpl_world_add_object(w34, -2072, 10, 10, 0));
+        assert(gpl_world_add_object(w34, -2073, 30, 10, 0));
+        p1[0] = -32670;
+        f2[0] = -2072;
+        f2[1] = -2073;
+        c34 = gpl_combat_create(a, w34);
+        assert(c34);
+        assert(gpl_combat_begin(c34, p1, 1, f2, 2) == 1);
+        cm = actor_by_object(c34, -32670);
+        a1 = actor_by_object(c34, -2072);
+        b1 = actor_by_object(c34, -2073);
+        assert(cm && a1 && b1);
+        a1->hp = a1->max_hp = 100;
+        b1->hp = b1->max_hp = 100;
+        set_current(c34, -32670);
+        assert(gpl_combat_cast(c34, 28, -2072) == 1);
+        assert(a1->hp < 100);
+        assert(b1->hp == 100); /* outside the 8-tile radius */
+    }
+
     assert(gpl_combat_begin(NULL, party, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, NULL, 2, foes, 2) == -1);
     assert(gpl_combat_begin(c, party, 0, NULL, 0) == -1);
