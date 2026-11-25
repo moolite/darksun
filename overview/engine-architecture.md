@@ -96,14 +96,18 @@ original engine.
   palette animation and palette-swapped widget states cheap and adds
   layer/alpha compositing for tooltips and fades. Keep the current
   `SDL_Renderer` + CPU palette expansion path as the fallback for CI and
-  drivers without a usable GPU backend. Implementation plan:
-  [SDL_GPU presentation plan](sdl-gpu.md) (2026-11-26); `sdl3` auto-selects
-  GPU with fallback, shaders are built offline with a prebuilt blob
-  fallback, and the debug console is a Clay display list (Nuklear removed).
+  drivers without a usable GPU backend. The present path is implemented
+  (M0/M1, 2026-11-26): `sdl3` auto-selects GPU with fallback, shaders are
+  built offline with a prebuilt blob fallback, the debug console is a Clay
+  display list (Nuklear removed), and `gpu_parity` compares GPU and
+  renderer frames pixel-for-pixel. See
+  [SDL_GPU presentation plan](sdl-gpu.md).
 - **Determinism**: the software rasterizer stays the reference. Clay's
   command list has a software replay (`ui_cmd_render`) so the null backend
-  and the PPM/golden tests keep working; the GPU path is validated visually,
-  not byte-compared. See [Widget layer](ui-widgets.md).
+  and the PPM/golden tests keep working; the present path is additionally
+  byte-compared against the renderer at fixed ticks (`gpu_parity`), while
+  gameplay frames remain the software oracle. See
+  [Widget layer](ui-widgets.md).
 - **Order of work**: items/inventory UI (Clay) first; then the SDL_GPU
   present path (palette LUT, integer scale, layers); procedural/9-slice
   widget skinning after that; the **CRT shader last**, after everything

@@ -42,7 +42,8 @@ The window is independent of the game's 320x200 framebuffer:
   [M2](sdl-gpu.md); native-resolution shell text is an M3 decision.
 - **Screenshot:** `ENGINE_SDL_SCREENSHOT=out.bmp` saves one rendered frame
   after the game and the console, for checking layout without an external
-  capture tool.
+  capture tool. `ENGINE_SDL_SCREENSHOT_FRAME=N` selects the frame (default
+  3) and `--frames N` exits after N presents.
 
 The game's own paletted UI (console, dialogue panels) and the debug panel are
 part of the game surface and share the same integer scale.

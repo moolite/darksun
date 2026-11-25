@@ -32,9 +32,11 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 - DS2: 1, 2, 3, 6, 7, 15, 19, 20, 26, 27, 29/30, 33, 36, 38, 44, 46, 47, 48, 51.
 - Query arms 2/3/5 (typed hooks exist, original routines unconfirmed).
 
-## Modern engine status (2026-11-24)
+## Modern engine status (2026-11-26)
 
-The arena MVP is implemented and covered by headless tests (`ctest`, 46/46):
+The arena MVP is implemented and covered by tests (`ctest`, 50/50; the
+three SDL_GPU tests skip with exit 77 when the machine has no usable
+GPU/renderer):
 
 - **Entity placements**: `ETAB` is the entity table (OpenDS layout); the
   engine seeds world objects from it (RGN2A 103, RGN02 465 on-grid). The old
@@ -76,12 +78,11 @@ Planned (decided 2026-11-23), in order — see
 [Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23):
 
 - Items/inventory UI, laid out with **Clay** (the first real Clay consumer).
-- **SDL_GPU** presentation: palette-LUT shader + integer scaling + layer
-  compositing, replacing the per-frame CPU palette expansion; keep the
-  current SDL_Renderer path as fallback and the software rasterizer as the
-  test oracle. [Plan](sdl-gpu.md) agreed 2026-11-26: `sdl3` auto-selects GPU
-  with fallback, build-time shaders with prebuilt blobs, Clay debug console,
-  present path first.
+- **SDL_GPU** presentation: the palette-LUT present path is implemented
+  (M0+M1, 2026-11-26) with `sdl3` auto-selecting GPU and falling back to
+  SDL_Renderer; GPU/renderer frames are pixel-identical in the parity test.
+  Next is M2, the display-list GPU renderer, per the
+  [plan](sdl-gpu.md).
 - Widget skinning (9-slice from `WIND`/`BUTN`/`EBOX`, palette-swapped
   states).
 - **CRT shader last**, after all gameplay/UI work.

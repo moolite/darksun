@@ -4,10 +4,11 @@ title: SDL_GPU presentation plan
 
 # SDL_GPU presentation plan
 
-Status: M0 (shader pipeline) and M1.1 (Clay debug console, Nuklear removed)
-implemented 2026-11-26. Next: M1.2 backend split and M1.3 GPU present. This
-page supersedes the one-paragraph "Next: SDL_GPU" note in
-[SDL3 platform](platform-sdl3.md) and extends the UI direction in
+Status: **M0 and M1 implemented** 2026-11-26 (shader pipeline, Clay debug
+console, backend split, SDL_GPU present). Next: M2, the palette-indexed
+display-list renderer. This page supersedes the one-paragraph "Next:
+SDL_GPU" note in [SDL3 platform](platform-sdl3.md) and extends the UI
+direction in
 [Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23).
 
 ## Decisions (2026-11-26)
@@ -149,7 +150,7 @@ palette lookup/readback) without touching the app.
 Acceptance: the test passes locally and skips on machines without a usable
 GPU; no app/platform change yet.
 
-## M1 — GPU present path
+## M1 — GPU present path — done
 
 Order matters: the debug console migration lands before GPU becomes the
 default, so F1 never disappears.
@@ -172,9 +173,11 @@ default, so F1 never disappears.
   in [Scene explorer](scene-explorer.md) (Clay replaces the Nuklear overlay).
 - Add `--frames N` (and `ENGINE_FRAMES`) to exit after N presented frames,
   plus `ENGINE_SDL_FIXED_TICKS=1` (ticks advance 16 ms per call) so the two
-  desktop backends can be compared frame-for-frame.
+  desktop backends can be compared frame-for-frame. Screenshot frame
+  selection (`ENGINE_SDL_SCREENSHOT_FRAME`, default 3) came with it so the
+  tests can capture a later, palette-animated frame.
 
-### M1.2 Backend split
+### M1.2 Backend split — done
 
 Replace `platform/sdl3/sdl3_platform.c` with:
 
@@ -194,7 +197,7 @@ path (it is renderer-only). Map window coordinates to output pixels with
 `SDL_GetWindowSize` / `SDL_GetWindowSizeInPixels` (or the pixel density),
 then through the shared `game_rect`.
 
-### M1.3 GPU present
+### M1.3 GPU present — done
 
 State: device, window claim, static triangle vertex buffer, R8 frame texture
 (320x200, `SDL_GPU_TEXTUREUSAGE_SAMPLER`), RGBA paletted texture (256x1),
@@ -219,7 +222,7 @@ the same pass into an offscreen texture of the swapchain format, copies it to
 a download transfer buffer, waits on the submission fence, maps it and writes
 a BMP (handle both R8G8B8A8_UNORM and B8G8R8A8_UNORM).
 
-### M1 acceptance
+### M1 acceptance — verified
 
 - `ctest` stays green on the null backend (no SDL/GPU dependency there).
 - `-p sdl3` logs `gpu vulkan (<device>)` and renders; `ENGINE_SDL_GPU=0`
@@ -228,9 +231,14 @@ a BMP (handle both R8G8B8A8_UNORM and B8G8R8A8_UNORM).
 - Palette cycling, resize/minimize, letterbox and screenshots work.
 - GPU/renderer parity: the same scene with `--frames 4
   ENGINE_SDL_FIXED_TICKS=1` and `ENGINE_SDL_HIDDEN=1` produces BMPs whose
-  game-rect pixels match exactly (letterbox included). Keep this a skippable
-  test (`tests/run_gpu_parity.sh`) because it needs a display + Vulkan.
+  game-rect pixels match exactly (letterbox included). Implemented as
+  `tests/run_gpu_parity.sh`: 50 frames, screenshot at frame 40 (after
+  palette cycling), every pixel compared. Both it and `gpu_smoke` skip with
+  exit 77 when the machine has no usable GPU/renderer.
 - M0's offscreen test still runs in ctest.
+- Result on the RDNA4/Wayland box: GPU and renderer screenshots were
+  byte-identical (1024000 pixels), including the animated palette; 50/50
+  ctest.
 
 ## M2 — display list on the GPU
 
