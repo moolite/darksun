@@ -242,8 +242,19 @@ registration statements arm real triggers (see
   which implies the party joins the bout; the MVP still stages Celgor alone
   (1 vs 3). Verify with a live capture before changing the bout flow.
 - **Combat control details**: the MVP uses strict initiative turns and the
-  current actor's keys; the original exposes per-character selection, Guard
-  (`G`), Wait (`W`), opponent cycling (`N`/`P`) and computer control (Space).
+  current actor's keys. The original has **no** guard/wait hotkeys: a
+  failed interaction - a plain click that neither moves nor attacks, or an
+  attack order with no adjacent enemy - opens a three-entry popup. The
+  strings `GUARD`/`WAIT`/`END TURN` sit at file `0x49595`/`0x4959B`/
+  `0x495A0` and the menu call site is file `0x1DBB4` (pushes the three
+  labels, then dispatches on the result: 1 = guard, 2 = wait, 3 = end turn
+  through `0x41BE:0x0098` and `0x41BE:0x009D`; the log lines are
+  `%Fs GUARDS` and `%Fs WAITS`). Implemented: the popup reuses `ui_menu`,
+  Guard is +2 AC until the actor's next turn, Wait moves the actor to the
+  end of the round. Guard's AC value is an inference - the compiled setter
+  only stores a stance byte and its consumer is in a demand-loaded
+  overlay. Still open: per-character selection, opponent cycling
+  (`N`/`P`) and computer control.
 
 ## Field-resolver status (2026-11-24)
 
