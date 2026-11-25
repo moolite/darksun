@@ -133,8 +133,10 @@ registration statements arm real triggers (see
 
 - **Live request arguments (`P0..P3`)**: request 16 is **live-confirmed** —
   handler at `0x6276:0FA9`, P2 read at `[bp+6]`, cache `0xD9A`=`0x11`, clean
-  return. Request 19's handler (stub overlay module `0x15E`) still needs the
-  stub overlay resident (seek `CX:DX = 0007:FF30`).
+  return. Request 19's handler is fully decoded statically (overlay 38,
+  arm `0x15e` = `mov word [0x116a],1`) but has a single corpus call site,
+  `GPL 20` @ `0x0661`, behind the dragon mindlink dialogue gate; a script
+  sweep never reaches it.
 - **CHARSAVE parser `CS:IP`** and the runtime `CHAR` layout (314-byte record):
   open the party/save screen under `BPINT 21 3D`.
 - **RDFF field-id resolution during live execution**: `gplrun` resolves field
@@ -279,6 +281,22 @@ type-2 row is `+0x04` (char_index) and the corpus confirms the two-step
 1. Deterministic trigger: patch an active GPL chunk (or the VM state) to issue
    request 16/19, then catch the stub-overlay seek `0007:FF30` and derive its
    base; arm `base+0x11C` and `base+0x15E`.
+   **Static side confirmed (2026-11-25).** That block *is* overlay 38
+   (payload `+0x2d080`, file `0x7ff30`, `0x140b` bytes) and it is the request
+   dispatcher: `mov bx,[bp+6]; dec bx; cmp bx,0x13; jbe; shl bx; jmp
+   *cs:0x177(bx)` - a 20-word jump table at module `0x177` (file `0x800a7`).
+   Table entry 16 is `0x11c` and entry 19 is `0x15e`, i.e. the two arms in the
+   open item are literally requests 16 and 19.
+   **Why request 19 never shows up live:** a full sweep (DS1 chunks 1–220,
+   DS2 chunks 1–340, entry 1, 20k steps) logs requests 2,5,7,9,14–18 for DS1
+   and 28 codes for DS2, but never 19. The one corpus call site is `GPL 20`
+   @ `0x0661` at the end of the dragon mindlink dialogue, and `gplrun` on
+   chunk 20 spins in the dialogue gate before reaching it, so a plain sweep
+   cannot. Reaching `[0x116a]=1` live needs that dialogue branch replayed,
+   not a script patch.
+   Still open: the runtime base (the overlay is not resident at the
+   announcer or combat save points, so the seek has to be caught *during* a
+   dispatch).
 2. Party/save screen: `BPINT 21 3D` + name dump to capture the CHARSAVE open
    and the parser.
 3. ~~DS2 corpus: run `gplrun` with `OBJEX.GFF` to find a live `B1–BF`
