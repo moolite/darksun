@@ -100,6 +100,32 @@ and mount that; keep `tmp/ds1-mcp-data` for the engine tests.
 | `LOADSTATE`/`SAVESTATE` | `savestate 9` wrote `save/9.sav`; `loadstate 9` restored it and `EV DS` kept working (the daemon reconnects after the load drops the socket) |
 | `BPMR` | `BPMR 40:1A` + a key press stopped at `F000:CFC5` and emitted `readwatch watch=0 ...` (`BPMRLIST` shows the hit) |
 
+## Mouse injection (`MOUSEMOVE` / `MOUSEBUTTON`)
+
+Patch `0005-mcp-mouse` adds two MCP verbs that drive the *emulated* mouse
+through DOSBox-X's own mouse state (`Mouse_DebugSetPosition` in
+`src/ints/mouse.cpp` plus the existing `Mouse_ButtonPressed/Released`), so
+clicks reach the guest no matter what SDL or the X server are doing:
+
+```
+MOUSEMOVE x y            # absolute *guest* coordinates (INT 33h pixels)
+MOUSEBUTTON left|middle|right down|up
+```
+
+`mcpc.py` wraps them as `mouse X Y`, `button WHICH down|up` and
+`click X Y [WHICH] [--hold 0.12]`. `click` holds the button for 120 ms
+because the game samples the INT 33h button state once per frame — a
+press/release inside one frame is invisible.
+
+Coordinates are guest pixels (320x200 for DS1), not window pixels: divide a
+screenshot position by the scale factor (an 832x584 capture is 2.6x).
+
+Why it exists: X injection into a windowed DOSBox on a bare Xvfb display was
+unreliable — without a window manager focus keeps changing, and only the
+first click after releasing the capture registered (`autolock` / Ctrl+F10).
+Driving `mouse.x/mouse.y` directly sidesteps all of it and works with
+`--dummy` video too.
+
 ## Save-state dialogs are suppressed
 
 A state saved by one program and loaded by another makes DOSBox-X raise a

@@ -543,6 +543,35 @@ def cmd_key(a):
     return 0
 
 
+def cmd_mouse(a):
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, f"MOUSEMOVE {a.x} {a.y}"):
+        print(ln)
+    return 0
+
+
+def cmd_button(a):
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} {a.state}"):
+        print(ln)
+    return 0
+
+
+def cmd_click(a):
+    """A press the guest can sample: the emulated mouse state is polled once
+    per frame, so the button stays down for --hold seconds."""
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, f"MOUSEMOVE {a.x} {a.y}"):
+        print(ln)
+    time.sleep(0.05)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} down"):
+        print(ln)
+    time.sleep(a.hold)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} up"):
+        print(ln)
+    return 0
+
+
 def cmd_type(a):
     d = state_dir(a.state_dir)
     for ln in read_block(d, f"TYPE {a.text}"):
@@ -699,6 +728,28 @@ def main():
     ty = sub.add_parser("type", parents=[common], help="type a string")
     ty.add_argument("text")
     ty.set_defaults(func=cmd_type)
+
+    mo = sub.add_parser("mouse", parents=[common],
+                        help="place the guest pointer (INT 33h pixels)")
+    mo.add_argument("x", type=int)
+    mo.add_argument("y", type=int)
+    mo.set_defaults(func=cmd_mouse)
+
+    bt = sub.add_parser("button", parents=[common],
+                        help="press or release a guest mouse button")
+    bt.add_argument("which", nargs="?", default="left",
+                    choices=["left", "right", "middle"])
+    bt.add_argument("state", choices=["down", "up"])
+    bt.set_defaults(func=cmd_button)
+
+    ck = sub.add_parser("click", parents=[common],
+                        help="move, press and release (held for --hold ms)")
+    ck.add_argument("x", type=int)
+    ck.add_argument("y", type=int)
+    ck.add_argument("which", nargs="?", default="left",
+                    choices=["left", "right", "middle"])
+    ck.add_argument("--hold", type=float, default=0.12)
+    ck.set_defaults(func=cmd_click)
 
     ls = sub.add_parser("loadstate", parents=[common], help="load a save state")
     ls.add_argument("slot", type=int)

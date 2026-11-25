@@ -13,6 +13,7 @@ let
     "${patchDir}/0002-mcp-verbs.patch"
     "${patchDir}/0003-read-watch.patch"
     "${patchDir}/0004-mcp-main-loop.patch"
+    "${patchDir}/0005-mcp-mouse.patch"
   ];
 in
 pkgs.dosbox-x.overrideAttrs (a: {
