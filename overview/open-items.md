@@ -10,18 +10,19 @@ page only tracks status and the next probe.
 
 ## Runtime-verified (DOSBox-X MCP trace)
 
-| item | evidence | page |
-|---|---|---|
-| Debugger MCP control works (`mcp_server`, `tools/debug/mcpc.py`) | PING/CPU/EV/BP/DOS MCBS over the line protocol; resume via pty `RUN` | [debugging](../exe/debugging.md) |
-| Save-state load (slot 8, F12+L) | console: `Loading state from slot: 8` / `Loaded. (Slot 8)` | [debugging](../exe/debugging.md) |
-| Resident image mapping | `linear = file + 0x2E40` (PSP `0x0814`), relocations `+0x824`; load module ends `file 0x582A0` | [debugging](../exe/debugging.md) |
-| Overlay base `0x52EB0` | `INT 21 AH=42` on handle 5 seeks `0x52EA0` / `0x52EB0`; payload seeks `0x60BC0`, `0x62030` | [debugging](../exe/debugging.md) |
-| Overlay loader sites | reads at `3EA0:0004` / `3EB7:000D`; boot + in-game payload loads (`0x6A3B0`, `0x750E0`, `0x5D990`, `0x5C8B0`, `0x5FEC0`, `0x6FDD0`) | [debugging](../exe/debugging.md) |
-| Boot file opens | `DSUN.EXE` via `3E77:018E/028B`; data files via `3860:0009` (GPLDATA, DARKSAVE, DARKRUN, RGNFF, SEGOBJEX, RESOURCE, sound.cfg, CINE) | [debugging](../exe/debugging.md) |
-| `CHARSAVE.GFF` not opened at boot | boot open trace; loaded later (party/save screen) | [debugging](../exe/debugging.md) |
-| Request 16 real handler | file `0x62FD9` = overlay 15 entry `0xFA9` (payload `0x62030`); boot read at segment `0x62C3` | [gpl-host-api](../exe/gpl-host-api.md) |
-| Request 19 handler | stub overlay module `0x15E` (file `0x8008E`): `mov word [0x116A],1` | [gpl-host-api](../exe/gpl-host-api.md) |
-| Input path | synthetic clicks advance the Yes/No prompt; the response menu ignores them; BIOS-buffer/key injection does not work | [debugging](../exe/debugging.md) |
+| item                                                             | evidence                                                                                                                             | page                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Debugger MCP control works (`mcp_server`, `tools/debug/mcpc.py`) | PING/CPU/EV/BP/DOS MCBS over the line protocol; resume via pty `RUN`                                                                 | [debugging](../exe/debugging.md)       |
+| Save-state load (slot 8, F12+L)                                  | console: `Loading state from slot: 8` / `Loaded. (Slot 8)`                                                                           | [debugging](../exe/debugging.md)       |
+| Resident image mapping                                           | `linear = file + 0x2E40` (PSP `0x0814`), relocations `+0x824`; load module ends `file 0x582A0`                                       | [debugging](../exe/debugging.md)       |
+| `aoe_id` table (45 × 18)                                         | resident at linear `0x44A50` (file `0x41C10`), byte-identical to the file; row `i` = owning spell record (44/45, row 19 stale)        | [spells](../rules/spells.md)           |
+| Overlay base `0x52EB0`                                           | `INT 21 AH=42` on handle 5 seeks `0x52EA0` / `0x52EB0`; payload seeks `0x60BC0`, `0x62030`                                           | [debugging](../exe/debugging.md)       |
+| Overlay loader sites                                             | reads at `3EA0:0004` / `3EB7:000D`; boot + in-game payload loads (`0x6A3B0`, `0x750E0`, `0x5D990`, `0x5C8B0`, `0x5FEC0`, `0x6FDD0`)  | [debugging](../exe/debugging.md)       |
+| Boot file opens                                                  | `DSUN.EXE` via `3E77:018E/028B`; data files via `3860:0009` (GPLDATA, DARKSAVE, DARKRUN, RGNFF, SEGOBJEX, RESOURCE, sound.cfg, CINE) | [debugging](../exe/debugging.md)       |
+| `CHARSAVE.GFF` not opened at boot                                | boot open trace; loaded later (party/save screen)                                                                                    | [debugging](../exe/debugging.md)       |
+| Request 16 real handler                                          | file `0x62FD9` = overlay 15 entry `0xFA9` (payload `0x62030`); boot read at segment `0x62C3`                                         | [gpl-host-api](../exe/gpl-host-api.md) |
+| Request 19 handler                                               | stub overlay module `0x15E` (file `0x8008E`): `mov word [0x116A],1`                                                                  | [gpl-host-api](../exe/gpl-host-api.md) |
+| Input path                                                       | synthetic clicks advance the Yes/No prompt; the response menu ignores them; BIOS-buffer/key injection does not work                  | [debugging](../exe/debugging.md)       |
 
 ## Still static inference (probable/provisional)
 
@@ -137,8 +138,8 @@ registration statements arm real triggers (see
 - **CHARSAVE parser `CS:IP`** and the runtime `CHAR` layout (314-byte record):
   open the party/save screen under `BPINT 21 3D`.
 - **RDFF field-id resolution during live execution**: `gplrun` resolves field
-  accesses against `SEGOBJEX.GFF`/`OBJEX.GFF`. The `B1–BF` bytes are *expression
-  operands*, not standalone instructions — running them as entry points fails
+  accesses against `SEGOBJEX.GFF`/`OBJEX.GFF`. The `B1–BF` bytes are _expression
+  operands_, not standalone instructions — running them as entry points fails
   with "unsupported param kind" — so they are reached through enclosing
   instructions. SL chunks 1–218 ran without hitting one within 20k steps;
   needs a deeper entry or DS2 data. (`setrecord` does execute live:
@@ -149,7 +150,7 @@ registration statements arm real triggers (see
   **Resolver hunt progress (2026-11-16 evening):** the interpreter's PC
   global is `4145:0x000A` (BPM there catches script launches), the driver is
   `6140:0x11BC` → scheduler `2D55:0965` (file `0x2B075`), and save 1 parks
-  suspended contexts pointing *at the name operand* (`754b:0`). The missing
+  suspended contexts pointing _at the name operand_ (`754b:0`). The missing
   piece is the un-suspend moment that actually fetches bytecode — no CPU log
   window has caught a chunk-segment read yet. Next: single-step (pty F11
   escapes through `mcpc.py console`) from the `6140:0x11C4` BPM pause into
@@ -161,7 +162,7 @@ registration statements arm real triggers (see
   per-entity-type tables (`get_field` at file `0xd669`, offsets table at
   DGROUP `0x4CB4`, type codes at `0x537A`), fully decoded in
   [GPL field resolver](gpl-field-resolver.md). The remaining runtime work is
-  the table *builder* and the arena-slot typing, not the numbering.
+  the table _builder_ and the arena-slot typing, not the numbering.
 - **Overlay directory/runtime map**: which overlay loads at which segment;
   payloads are per-boot segments, buffers reused.
 - **Formats**: RGN `ETAB` flag high bits, `RDFF`/`SCMD`/`OJFF`/`BMP`
@@ -196,15 +197,15 @@ registration statements arm real triggers (see
   Lightning, Inertial Barrier), plus Stoneskin's absorbed hits, Minor
   Globe's spell block, Mirror Image's duplicates, Lend Health and
   Deflection and Flesh Armor. Still open: Psionic Blast and the stat
-  powers. Area geometry now uses the record's area/target fields (sphere,
-  line/wall, cone). The `aoe_id` byte is decoded and its 45 x 18 table is
-  extracted (`0x41c10`, resident at `0x44a50`); row `i` names the spell
-  record that owns id `i`, and the rest is per-spell area data, not a
-  shape enum - so area/target really are the geometry. PSP costs are now implemented from the manual (initial
-  plus per-round upkeep), the manual's power check (d100 against power
-  score x 5%, half cost on failure), and the revised tables for Domination,
-  Mass Domination and Superior Invisibility. The engine's own variable-cost
-  formula was not recovered, so those tables are the source.
+  powers. Area geometry uses the record's area/target fields (sphere,
+  line/wall, cone); the `aoe_id` table is extracted and closed - it names
+  the owning spell record and carries per-spell area data, and no field in
+  it separates the shapes (see [Spells](../rules/spells.md)). PSP costs are
+  now implemented from the manual (initial plus per-round upkeep), the
+  manual's power check (d100 against power score x 5%, half cost on
+  failure), and the revised tables for Domination, Mass Domination and
+  Superior Invisibility. The engine's own variable-cost formula was not
+  recovered, so those tables are the source.
 - **Combat presentation**: `gpl_combat` records `combat_event`s and the app
   plays them on a wall-clock beat timeline (cast/hit/fall/end), so the bout
   no longer resolves between two frames. Hits hold one `BMP 5014`
