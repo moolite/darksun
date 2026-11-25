@@ -212,6 +212,13 @@ a cone; Lightning is a 4-tile sphere because its true line shape lives in
 the undecoded `aoe_id` table. Other area targets (Mass Domination) fall
 back to every opponent.
 
+Runtime probe (2026-11-25): in the announcer save state the power table
+is at linear `0x44DB0` (file `0x41F70` + `0x2E40`), while the `0x3A8`
+table segment is relocated and the cast module is demand-loaded. The
+overlay was not resident in the dialogue state or at combat start, so the
+table still needs a live cast (for example Celgor's fireball) to be
+traced; the record-based shapes above are the current fallback.
+
 Cell Adjustment's exact engine value is also known: the per-spell handler
 at ovr32:0xA02 pushes 2 before the shared heal routine, so it heals a flat
 2 hit points.
