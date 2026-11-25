@@ -85,7 +85,10 @@ grid, e.g. chunk 74's `tport GNAM[38], 255, 99, 99`, and walks them in):
 - **Chunk 74 @100 — re-hunt.** `hunt obj[32806].48` (a noorders handler:
   when a beast runs out of orders it chases the party member's target
   again).
-- **Chunk 74 @135 / @171 — the award subroutines.** "Each party member
+- **Chunk 74 @135 / @171 — the award subroutines.** Engine note: the
+  `award` opcode (0x21) now also recomputes the class levels from the
+  shipped class-id XP-row table (`gpl_world_party_award`,
+  `tests/test_gplworld.c`). "Each party member
   receives `GNUM[16]` experience points!" (`award 32766, GNUM[16]`) and the
   single member variant, which prints `obj[32805].13` — the bound party
   member's name — then `award GNAM[37], GNUM[16]`. Both are plain

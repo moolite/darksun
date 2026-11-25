@@ -231,6 +231,15 @@ existing label, and writes a patched GFF. This is the scripted runtime-probe
 path: run the result with `gplrun OUT.GFF CHUNK 1`, which executes the
 injected request before the original path.
 
+`gplast inject-award GFF KIND CHUNK OBJECT AMOUNT OUT.GFF` does the same for
+the engine's **award** opcode (0x21, not a request): it prepends
+`award OBJECT, AMOUNT` to any chunk kind (`GPL` or `MAS`) and relocates the
+branches. Used to probe the native award/level-up handler in the original:
+for example, injecting `award 32766, 4300` into the arena region master
+(`MAS 0x2A`) makes a new game grant 4300 XP per member on region entry. The
+injected operand uses the corpus' U14 immediate encoding (two bytes), not
+the tagged IMM16 form.
+
 ### BASIC-like reading
 
 The opcode shapes also read naturally as a structured BASIC-like script,

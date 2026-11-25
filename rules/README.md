@@ -176,17 +176,20 @@ The character record stores `real_class[3]` (save `+0x21..+0x23`). The game
 maps a class id to one of eight experience tables with the byte table at
 `DSUN.EXE 0x45f69`:
 
-| id | 0-7 | 8 | 9 | 10 | 11 | 12-13 | 14-16 | 17 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| table | priest | druid | fighter | gladiator | wizard | psionic | ranger | rogue |
+| id | 0-7 | 8 | 9 | 10 | 11 | 12 | 13 | 14-16 | 17 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| file table (`0x45f69`) | priest | druid | fighter | gladiator | wizard | psionic | psionic | ranger | rogue |
+| level-up | priest | druid | fighter | gladiator | wizard | psionic | **ranger** | ranger | rogue |
 
 Ids confirmed against live characters: **1 cleric, 9 fighter, 10 gladiator,
-11 preserver, 12 psionicist, 17 thief**, and **8 druid** (a druid at 4000 XP
-is 3rd level, which only the druid row gives). **3** is a priest-table class
-(a dwarf fighter/psionicist/x at 2200 XP is 2nd in all three) whose name is
-not yet known; the ids 0-7 all point at the priest table and 13-16 repeat
-the psionic and ranger rows. The game stores only the eight row names, so
-the names behind 0-7 and 13-16 are still open.
+11 preserver, 12 psionicist, 13-16 ranger, 17 thief**, and **8 druid** (a
+druid at 4000 XP is 3rd level, which only the druid row gives). **3** is a
+priest-table class (a dwarf fighter/psionicist/x at 2200 XP is 2nd in all
+three) whose name is not yet known; the ids 0-7 all point at the priest
+table. The level-up follows the chosen base class, not the file table: a
+live probe (2026-11-25) kept a 5th-level Air ranger (13) at 5th through
+30968 and 32043 XP (the psionic 6th level is 30000) and made it 6th only at
+36542, past the ranger 36000. The names behind 0-7 are still open.
 
 XP is shared by every class of a character, and each class levels on its own
 table when that value crosses the threshold. Eight live characters (the

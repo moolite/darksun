@@ -90,14 +90,20 @@ rest at 0 and have one non-zero `level`. The game maps an id to one of eight
 experience tables (`DSUN.EXE 0x45f69`, exposed as
 `ds_rules_class_xp_row`):
 
-| id | 0-7 | 8 | 9 | 10 | 11 | 12-13 | 14-16 | 17 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| table | priest | druid | fighter | gladiator | wizard | psionic | ranger | rogue |
+| id | 0-7 | 8 | 9 | 10 | 11 | 12 | 13 | 14-16 | 17 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| file table (`0x45f69`) | priest | druid | fighter | gladiator | wizard | psionic | psionic | ranger | rogue |
+| level-up | priest | druid | fighter | gladiator | wizard | psionic | **ranger** | ranger | rogue |
+
+The file entry for id 13 is not what the level-up uses: the original levels
+an Air ranger (13) on the ranger row, like 14-16 (live probe below). The
+engine's `ds_rules_class_xp_row` stores the effective (level-up) mapping.
 
 Confirmed by live characters: **1 cleric, 8 druid, 9 fighter, 10 gladiator,
-11 preserver, 12 psionicist, 17 thief**. Ids 0-7 share the cleric table and
-id 1 is the cleric itself; the other ids in that range are distinct classes
-the creator would have to name (only "Cleric" is known there).
+11 preserver, 12 psionicist, 13-16 ranger, 17 thief**. Ids 0-7 share the
+cleric table and id 1 is the cleric itself; the other ids in that range are
+distinct classes the creator would have to name (only "Cleric" is known
+there).
 
 **XP is shared by all of a character's classes.** Each class levels on its
 own table when that one value crosses a threshold, so a fighter/thief at 2120
@@ -129,8 +135,155 @@ ids exist in the table (12, 13) and every psionicist seen so far is id 12.
 Which field carries the kind is still open; the `PSIN` chunk in the character
 pool holds three selection markers, which is the likely place.
 
+## CHARSAVE.GFF is the pre-made character pool
+
+The creation screen's `ADD` list is read from `CHARSAVE.GFF`, not from the
+current save. Confirmed by swapping the file: a 20-character `CHARSAVE.GFF`
+with a pristine `DARKRUN.GFF` lists 20 names, and the shipped 5-character
+file lists Garn, Aticus, Seneca, Deestan, Shandra.
+
+The file is a normal GFF holding `GFFI`, one `CACT` chunk (the character
+records), `SPST`/`PSST` (know/psionic lists) and `PSIN`. The engine opens it
+read/write (`INT 21 AH=3Dh, AL=2`), reads it, and closes it again, so the
+pool can also be rewritten in place.
+
+## The creator's in-progress model (save/13–19, 2026-11-25)
+
+The creator does not use a special draft format: a character being built is
+the same **pair of runtime records** a party member uses, stored adjacently.
+
+- **71-byte character record** (`+0` …): XP 3000/3000 (the level-3 threshold),
+  HP, PSP, handle `0x8300`, race/gender/alignment, stats, classes, levels,
+  AC 10, move 12, attack halves, saves, high_level.
+- **58-byte combat record** (`char+71` …): HP, PSP, id `0x8300`, the three
+  item handles (9999 = none), AC, move, status 1, allegiance 1, THAC0,
+  priority 99, flags 10, the **rolled** stats and the name.
+
+The shipped `DSUN.EXE` contains a default template of exactly this pair at
+file `0x3E188` (char) + `0x3E1CF` (combat) — a fighter with stats
+20/10/10/10/11/10, HP 100/120, PSP 10. The creator copies it and patches
+fields in place. At runtime the pair sits at screen-relative RAM addresses
+(file offset + `0x2E40`…`0x2EC8`, depending on the DOS load base).
+
+What the four cleric states (14–17) show:
+
+- the char record's stats are still the template's all-10 placeholders;
+- the combat record already holds the rolled stats and name;
+- the char record's byte at `+0x21` holds the **base class index** in DGROUP
+  name order (1 Cleric, 2 Druid, 3 Fighter, 4 Gladiator, 5 Preserver,
+  6 Psionic, 7 Ranger, 8 Thief);
+- a second copy of the char record (the character pool) holds the
+  **creation choice index** (1–17 below): 1 in all four cleric states,
+  5 in the druid state, 9 in the fighter states.
+
+The element is not in either record. The four cleric states differ only in a
+16-bit sphere mask stored outside the records (observed at heap
+representations of `0x501AA`/`0x501D4`): `0x0080` air, `0x0040` earth,
+`0x0020` fire, `0x0010` water. That mask is what reaches the character's
+spell data.
+
+By the final review step (save/19) the rolled stats and the assigned handle
+(`0x8012`) have been copied into the 71-byte record, so the pair is complete.
+
+### The 17 creation choices
+
+`DSUN.EXE` file `0x3E20B`, 34 bytes, 17 × `(element mask, base class)`:
+
+| entry | mask | base class | entry | mask | base class |
+| ---: | ---: | --- | ---: | ---: | --- |
+| 1 | `0x80` | Cleric | 10 | `0x00` | Gladiator |
+| 2 | `0x40` | Cleric | 11 | `0x00` | Preserver |
+| 3 | `0x20` | Cleric | 12 | `0x00` | Psionicist |
+| 4 | `0x10` | Cleric | 13 | `0x80` | Ranger |
+| 5 | `0x80` | Druid | 14 | `0x40` | Ranger |
+| 6 | `0x40` | Druid | 15 | `0x20` | Ranger |
+| 7 | `0x20` | Druid | 16 | `0x10` | Ranger |
+| 8 | `0x10` | Druid | 17 | `0x00` | Thief |
+| 9 | `0x00` | Fighter | | | |
+
+The base class is the 1-based index into the DGROUP name table at file
+`0x49BED` (`Cleric\0Druid\0Fighter\0Gladiator\0Preserver\0Psionic\0Ranger\0Thief\0`).
+The element byte is the same sphere mask the finished game stores.
+
+At completion the creation choice becomes a real class id. Observed final
+ids: cleric **1**, druid **8**, fighter **9**, gladiator **10**, preserver
+**11**, psionicist **12**, ranger **13-16** (Air, Earth, Fire, Water), thief
+**17**. The four elemental clerics all end up class **1** — the element lives
+only in the spell mask. Id 13 is also the ranger Air id here; the class-id
+table gives it the psionic XP row, which is why the creator's starting XP
+must follow the base class instead (see below).
+
+### Ranger spheres map to class ids 13-16 (save/25, save/26, save/93)
+
+Three finished parties pin the four ranger choices:
+
+- save/25 "ranger party": Ulf (human M, Earth) is real class **14**, while
+  three multiclass rangers (ranger/thief/preserver, ranger/cleric-id-3/
+  psionicist, ranger/psionicist) carry class **15**.
+- save/26 "ranger-party 2": four human rangers, one sphere each, in
+  Air/Earth/Fire/Water order — classes **13, 14, 15, 16** in slots 0-3.
+- save/93 "rang": the same setup in the **reversed** order
+  (Water/Fire/Earth/Air) — classes **16, 15, 14, 13** in slots 0-3:
+  Caron the Sure 16, Hamonde 15, Kornec 14, Borzak 13.
+
+So the id is attached to the sphere choice, not the party slot:
+
+| sphere | Air | Earth | Fire | Water |
+| --- | ---: | ---: | ---: | ---: |
+| real class id | **13** | **14** | **15** | **16** |
+
+All members have XP 4500 at level 3, THAC0 18, warrior saves
+13/15/14/16/16 and attack rate 3/2.
+
+**Derived values follow the chosen base class, not the stored id.** The
+Air ranger (id 13) starts with ranger XP 4500, warrior THAC0 18 and warrior
+saves, and levels on the ranger row (live probe below). The creator's
+XP/THAC0/saves and the level-up must therefore be computed from the base
+class (the eight base classes are the eight XP rows in order); the file
+table's id-13 entry is not what the level-up uses.
+
+The character record's legal-class mask (`+0x12`) is decoded: one bit per
+base class, `1 << (base_class + 2)` —
+
+| base class | bit | base class | bit |
+| --- | ---: | --- | ---: |
+| Cleric | `0x0008` | Preserver | `0x0080` |
+| Druid | `0x0010` | Psionicist | `0x0100` |
+| Fighter | `0x0020` | Ranger | `0x0200` |
+| Gladiator | `0x0040` | Thief | `0x0400` |
+
+Confirmed on the pre-made party and all three ranger parties (Killer's
+ranger/thief/preserver = `0x0680`, Mt's ranger/cleric-id-3/psionicist =
+`0x0304`). The creator writes the matching bit when it finalises a
+character.
+
+**Level-up:** the original runs the check when a fight's experience is
+awarded (a scripted `award` adds XP but does not trigger it), and it
+follows the base class: ids 13-16 all level on the ranger row (4th 9000,
+5th 18000, 6th 36000). A live probe on 2026-11-25 set a 5th-level Air
+ranger to 30000 XP (the psionic 6th level) and killed monsters: it stayed
+5th through 30968 and 32043 XP and became 6th only at 36542 XP, past the
+ranger 36000. The engine maps id 13 to the ranger row;
+`tests/test_gplworld.c` awards 4500 XP to an Air and an Earth ranger at
+4500, so both reach 9000 and both become 4th level.
+
+**HP fields:** `+0x08` is the maximum HP **including** the Constitution
+bonus; `+0x0a` is the **hit-die total without it**. Kornec (Con 16, +2 per
+level, 3 levels) has 15/9; Zulak (Con 18, +4) 30/18; Cromwell and Anathea
+(Con 15, +1) 26/23 and 17/14; Caron (Con 16) 21/15; Ulf (Con 13, +0) 16/16.
+
+**Byte-exact check:** `engine/src/save/creator.c` reproduces all four
+save/26 character records, all four save/93 records and the Ulf record from
+save/25 byte-for-byte.
+The combat records differ only in the party slot (`+0x04`), the status byte
+(in-game snapshot 0, builder 1) and stale bytes after the name's NUL.
+
 ## Open
 
 - names for class ids 0-7 (except 1) and 13-16,
 - race ids 5 and 8,
-- how the three psionic kinds are encoded.
+- how the three psionic kinds are encoded,
+- the combat record's status byte (`+0x1c`): 0 in the creator snapshots,
+  1 in the static template and the pre-made party,
+- why the file table's id-13 entry says psionic although no derived value or
+  level-up uses it (possibly a dead entry or an id-space collision).
