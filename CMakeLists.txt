@@ -366,6 +366,9 @@ if(WITH_SDL3)
                                ${SDL3_SHADER_GEN_DIR})
 
     add_library(platform_sdl3 OBJECT
+        platform/sdl3/sdl3_common.c
+        platform/sdl3/sdl3_renderer.c
+        platform/sdl3/sdl3_gpu.c
         platform/sdl3/sdl3_platform.c)
     target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3 m
                           platform_sdl3_shaders)

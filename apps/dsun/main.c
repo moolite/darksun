@@ -1,6 +1,6 @@
 /* main.c — DarkSun app entry. M3: region viewport with arrow-key scrolling.
  *
- * Usage: dsun [-p null|sdl3] [-d DATADIR] [-r REGION_HEX] [-P PAL_ID]
+ * Usage: dsun [-p null|sdl3|sdl3gpu] [-d DATADIR] [-r REGION_HEX] [-P PAL_ID]
  *             [--scene NAME] [--debug] [--fight] [-x CHUNK[,ENTRY]]
  *             [--ppm OUT] [--replay FILE] [--transcript FILE]
  * Defaults: -p sdl3, DATADIR=~/Games/DOS/DarkSun/SL/data, region 2, CPAL 300.
@@ -2881,6 +2881,7 @@ static gpl_combat *app_arena_battle(engine_arena *game, gpl_world *world,
 extern engine_platform *engine_platform_null(void);
 #ifdef WITH_SDL3
 extern engine_platform *engine_platform_sdl3(void);
+extern engine_platform *engine_platform_sdl3gpu(void);
 #endif
 
 /* --- script-driven fight (the gladiator sequence) ---
@@ -3472,6 +3473,8 @@ int main(int argc, char **argv)
 #ifdef WITH_SDL3
     else if (strcmp(backend, "sdl3") == 0)
         plat = engine_platform_sdl3();
+    else if (strcmp(backend, "sdl3gpu") == 0)
+        plat = engine_platform_sdl3gpu();
 #endif
     if (!plat) {
         fprintf(stderr, "unknown platform '%s'\n", backend);
