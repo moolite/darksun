@@ -1,0 +1,371 @@
+---
+title: SDL_GPU presentation plan
+---
+
+# SDL_GPU presentation plan
+
+Status: agreed 2026-11-26, implementation not started. This page supersedes
+the one-paragraph "Next: SDL_GPU" note in [SDL3 platform](platform-sdl3.md)
+and extends the UI direction in
+[Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23).
+
+## Decisions (2026-11-26)
+
+1. **Backend selection: auto with fallback.** `-p sdl3` tries SDL_GPU first
+   and falls back to the existing `SDL_Renderer` path at any failure before
+   the window is claimed; `-p sdl3gpu` forces GPU (fatal when unavailable);
+   `ENGINE_SDL_GPU=0|1` overrides for tests.
+2. **Shaders: build-time, with a prebuilt fallback.** HLSL sources are
+   translated by `shadercross` (nixpkgs `sdl3-shadercross`, in the devShell)
+   to SPIR-V + DXIL + MSL at build time and embedded into the binary.
+   Committed prebuilt blobs are used when the tool is absent (macOS/CI), and
+   are the reviewable artifact when the sources change.
+3. **Debug console: rebuilt with Clay.** No Nuklear-on-GPU port. The F1
+   snapshot becomes an `engine_debug` → Clay → `ui_cmd_list` panel, drawn by
+   the software replay now and by the GPU display-list renderer in M2.
+   Nuklear leaves the build.
+4. **First milestone is presentation only.** Palette LUT, integer
+   scale/letterbox, palette animation, screenshots and the debug console.
+   The GPU display list is M2.
+
+## Goal and non-goals
+
+Goal: replace the per-frame CPU palette expansion + `SDL_Renderer` present
+with one SDL_GPU render pass: an R8 indexed frame texture and a 256x1 palette
+texture sampled by a palette-LUT shader, drawn into an integer-scaled,
+centred rectangle. This unblocks a layered, native-resolution shell later.
+
+Non-goals (do not drift into them):
+
+- The game itself stays software-rasterized at 320x200 indexed pixels. Tile,
+  sprite and pointer targeting stay pixel-exact; the PPM and null-backend
+  tests stay the deterministic oracle.
+- No SDL/GPU types in the engine core. The Amiga backend keeps the 8-bit
+  frame + palette and the software display-list replay; SDL_GPU is a desktop
+  present path, not a requirement.
+- No change to gameplay or the GPL VM.
+- The CRT shader stays last (M4), presentation-only.
+
+## Layers and ownership
+
+```
+core (engine/)                 app (apps/dsun/)              platform (platform/sdl3/)
+  game render -> 320x200 index   Clay layout -> ui_cmd_list    renderer: CPU LUT present (fallback)
+  palette 256x3                  debug console (Clay)          gpu: palette shader + layers
+```
+
+- The app owns the frame, the palette, and the display list.
+- The platform owns presentation only. It never inspects game state.
+- The display list is the shell interchange: palette indices, `res_bitmap`
+  images, pooled strings, clip rects. `ui_cmd_render` is the reference
+  rasterizer for null/Amiga and the M2 parity oracle.
+
+## Build and shader delivery
+
+- Devshell adds `sdl3-shadercross`; `shadercross` is a CLI (verified in the
+  nixpkgs build: HLSL → `.spv`, `.dxil`, `.msl`; stage inferred from
+  `name.vert.hlsl` / `name.frag.hlsl`).
+- Sources: `platform/sdl3/shaders/palette.vert.hlsl`,
+  `palette.frag.hlsl`.
+- `tools/build_shaders.py`:
+  - with `--shadercross PATH`: compile all three formats into the build dir;
+  - without: copy `platform/sdl3/shaders/prebuilt/*` and verify they exist;
+  - then emit `shader_blobs.{c,h}` (name, stage, format, entrypoint, bytes).
+  - `--refresh` rewrites the committed prebuilt directory (developer step).
+- CMake runs the script as a custom command; the generated C is compiled into
+  `platform_sdl3`. Entry point is **`main`** for SPIR-V/DXIL and **`main0`**
+  for MSL (verified: shadercross's MSL output names the entry `main0`).
+- Runtime picks the first supported format with
+  `SDL_GPUSupportsShaderFormats()`: SPIR-V (Vulkan), DXIL (D3D12), MSL
+  (Metal). DXBC is not produced (it needs vkd3d-utils on Linux and is not
+  needed when DXIL exists).
+- No runtime link to `SDL_shadercross` or to dxc/spirv-cross.
+
+The palette shader (the M0/M1 target):
+
+```hlsl
+// palette.vert.hlsl -- one fullscreen triangle, top-down UVs
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+VSOut main(float2 pos : POSITION, float2 uv : TEXCOORD0) {
+    VSOut o;
+    o.pos = float4(pos, 0.0, 1.0);
+    o.uv = uv;
+    return o;
+}
+```
+
+```hlsl
+// palette.frag.hlsl -- index texture + 256x1 palette LUT
+Texture2D<float>  frame_tex : register(t0);
+Texture2D<float4> pal_tex   : register(t1);
+SamplerState      samp      : register(s0);
+float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
+    uint idx = (uint)(frame_tex.Sample(samp, uv).r * 255.0 + 0.5);
+    return float4(pal_tex.Sample(samp, float2((idx + 0.5) / 256.0, 0.5)).rgb, 1.0);
+}
+```
+
+Triangle vertices are a static 3-vertex buffer (no vertex-input edge case):
+`(-1,-1)(0,1)`, `(3,-1)(2,1)`, `(-1,3)(0,-1)`; SDL_GPU's viewport/scissor
+clip it to the game rectangle. Sampler: nearest, clamp-to-edge. The 320x200
+index texture is R8_UNORM; the palette is RGBA8_UNORM 256x1. SDL_GPU handles
+the Vulkan/D3D/Metal clip-space flip itself (documented in `SDL_gpu.h`), so
+the shaders do no Y flip.
+
+## M0 — offscreen shader spike
+
+Purpose: de-risk the two unknowns (SDL_GPU device on this stack, and exact
+palette lookup/readback) without touching the app.
+
+1. Add `sdl3-shadercross` to `nix/devShell.nix`; confirm `shadercross` is on
+   `PATH`.
+2. Write the two shaders; run `tools/build_shaders.py --refresh`; commit
+   `prebuilt/`.
+3. `tools/embed_shaders.py` + CMake generation of `shader_blobs.c`.
+4. `tests/test_gpu_shader.c`: `SDL_Init(VIDEO)`, create a device with the
+   first supported format, no window; render a known 8x1 index pattern with
+   known palette entries into an R8G8B8A8_UNORM offscreen texture; download
+   and compare RGB bytes exactly. Return 77 (CMake `SKIP_RETURN_CODE`) when
+   no GPU device is available, so CI stays green.
+5. Verify on the Wayland/RDNA4 box: device driver is `vulkan`, the pattern is
+   byte-exact, and the startup log records the driver and device name
+   (`SDL_GetGPUDeviceDriver`, `SDL_GetGPUDeviceProperties`).
+
+Acceptance: the test passes locally and skips on machines without a usable
+GPU; no app/platform change yet.
+
+## M1 — GPU present path
+
+Order matters: the debug console migration lands before GPU becomes the
+default, so F1 never disappears.
+
+### M1.1 Clay debug console (all backends)
+
+- App-side Clay runtime (`apps/dsun/ui_shell.c`): one arena
+  (`Clay_MinMemorySize()`, ~6 MB), `Clay_Initialize` at 320x200,
+  `Clay_SetMeasureTextFunction(ui_clay_measure, &ui_ctx)` after `ui_init`.
+  One layout pass per frame for all future shell screens.
+- `apps/dsun/debug_console.c`: `engine_debug` → Clay root panel (title + up
+  to 20 lines, `ENGINE_DEBUG_MAX_LINES`; long lines clipped), colors chosen
+  from the current palette with `ui_clay_color` / `ui_clay_palette_index`.
+  Convert with `ui_clay_commands()`, replay with `ui_cmd_render()` into the
+  320x200 frame.
+- Remove Nuklear: `platform/sdl3/nuklear_debug.{c,h}`, the CMake source and
+  include dir, `third_party/nuklear/`, and the platform's `debug` field/draw
+  path (`engine_platform.debug` is no longer used; the app owns the
+  snapshot). Update [Debug console](debug-console.md) and the frontend note
+  in [Scene explorer](scene-explorer.md) (Clay replaces the Nuklear overlay).
+- Add `--frames N` (and `ENGINE_FRAMES`) to exit after N presented frames,
+  plus `ENGINE_SDL_FIXED_TICKS=1` (ticks advance 16 ms per call) so the two
+  desktop backends can be compared frame-for-frame.
+
+### M1.2 Backend split
+
+Replace `platform/sdl3/sdl3_platform.c` with:
+
+- `sdl3_internal.h` — one state struct, a `renderer`/`gpu` discriminator.
+- `sdl3_common.c` — `SDL_Init`, window creation (incl. `ENGINE_SDL_HIDDEN`),
+  the one-time X11 retry, input polling, ticks, palette storage, shutdown,
+  the shared `game_rect(out_w,out_h)` letterbox math.
+- `sdl3_renderer.c` — the current CPU-LUT present and
+  `SDL_RenderReadPixels` screenshot, unchanged except for the Nuklear
+  removal.
+- `sdl3_gpu.c` — the GPU device/pipeline/present/screenshot path.
+- `sdl3_platform.c` — `engine_platform_sdl3()` (auto) and
+  `engine_platform_sdl3gpu()` (forced).
+
+Pointer input must not call `SDL_ConvertEventToRenderCoordinates` on the GPU
+path (it is renderer-only). Map window coordinates to output pixels with
+`SDL_GetWindowSize` / `SDL_GetWindowSizeInPixels` (or the pixel density),
+then through the shared `game_rect`.
+
+### M1.3 GPU present
+
+State: device, window claim, static triangle vertex buffer, R8 frame texture
+(320x200, `SDL_GPU_TEXTUREUSAGE_SAMPLER`), RGBA paletted texture (256x1),
+nearest/clamp sampler, graphics pipeline targeting the swapchain format,
+two cycled upload transfer buffers (frame 64 KB, palette 1 KB).
+
+Per present:
+
+1. `SDL_AcquireGPUCommandBuffer`; on NULL (device lost) log once and skip.
+2. `SDL_WaitAndAcquireGPUSwapchainTexture`; NULL/false (resize, minimize,
+   frames-in-flight) → cancel and skip this frame.
+3. Compute the integer scale + centred game rect from the pixel size.
+4. If the palette changed, upload its 1 KB; always upload the frame (map the
+   transfer buffer, copy rows using `pitch`, unmap) in a copy pass.
+5. Render pass: clear to black; set viewport/scissor to the game rect; bind
+   pipeline, sampler, frame texture (t0), palette (t1); draw the triangle.
+6. End pass and submit.
+
+Palette animation already calls `palette_upload()` on change; the backend
+only marks the palette dirty. `ENGINE_SDL_SCREENSHOT` on the GPU path renders
+the same pass into an offscreen texture of the swapchain format, copies it to
+a download transfer buffer, waits on the submission fence, maps it and writes
+a BMP (handle both R8G8B8A8_UNORM and B8G8R8A8_UNORM).
+
+### M1 acceptance
+
+- `ctest` stays green on the null backend (no SDL/GPU dependency there).
+- `-p sdl3` logs `gpu vulkan (<device>)` and renders; `ENGINE_SDL_GPU=0`
+  logs the renderer path; `-p sdl3gpu` fails cleanly when no GPU exists.
+- `--debug` shows the Clay panel; `--debug --transcript` is unchanged.
+- Palette cycling, resize/minimize, letterbox and screenshots work.
+- GPU/renderer parity: the same scene with `--frames 4
+  ENGINE_SDL_FIXED_TICKS=1` and `ENGINE_SDL_HIDDEN=1` produces BMPs whose
+  game-rect pixels match exactly (letterbox included). Keep this a skippable
+  test (`tests/run_gpu_parity.sh`) because it needs a display + Vulkan.
+- M0's offscreen test still runs in ctest.
+
+## M2 — display list on the GPU
+
+Add the layer seam and the palette-indexed command renderer; the debug
+console is the first GPU consumer (the inventory screen follows later).
+
+### M2.1 Platform seam
+
+Forward-declare the layer in `engine/platform.h` (no include cycle):
+
+```c
+struct engine_ui_layer {
+    const ui_cmd_list *cmds;
+    const gpl_font *body_font, *title_font;
+    int scale_n, scale_d;       /* ui text scale */
+    uint8_t shade, outline;     /* ui text style */
+};
+```
+
+Add to `engine_platform`:
+
+```c
+int supports_ui_layer;          /* 0: app replays the list into the frame */
+void (*video_present_ex)(engine_platform *, const uint8_t *frame8, int pitch,
+                         const struct engine_ui_layer *ui);
+```
+
+The app calls `video_present_ex` when `supports_ui_layer` is set, otherwise
+`ui_cmd_render()` into the frame and `video_present()`. Null and Amiga stay
+on the software replay; the SDL_Renderer fallback can adopt the layer later
+but does not have to.
+
+### M2.2 GPU command renderer (`platform/sdl3/sdl3_ui.c`)
+
+- One R8_UNORM atlas (2048x2048) for both `res_bitmap` art and font glyphs;
+  shelf packing, upload on first use, keyed by pointer/glyph. Glyphs are
+  uploaded once per font from `gpl_font`; images are uploaded from
+  `ui_cmd.image` (index 0 transparent). If the atlas fills, report and skip
+  new images (no silent corruption) or rebuild next frame.
+- One pipeline: vertex `{x,y, u,v, palette index, fg, shadow, mode}` with
+  `nointerpolation` on the integer fields; fragment samples the atlas
+  (nearest), maps 0 → discard, 0xFE → fg, 0x14 → shadow for text, otherwise
+  the palette LUT; solid rects use the vertex palette index. Alpha blend
+  enabled; scissor from `SDL_SetGPUScissor`.
+- Per frame: emit quads for rects/borders/text/images in list order into one
+  vertex buffer (6 verts/quad, no index buffer), upload once, then draw runs
+  segmented by scissor changes. Coordinates scale from the 320x200 logical
+  grid into the game rect (same integer scale as the game surface).
+- Match `ui_cmd_render` semantics exactly: border edge clamping, clip rects,
+  image transparency, font scale/shade/outline. Text at 1:1 (the Clay shell
+  never uses fractional text); rational scales remain software-only until a
+  pre-scaled glyph cache exists.
+
+### M2 acceptance
+
+- The debug console renders through one upload + a handful of draws; no
+  per-frame texture creation.
+- A parity test renders the same `ui_cmd_list` through `ui_cmd_render` and
+  the GPU offscreen path and compares pixels (skippable at runtime).
+- GPU and software agree on clipping, transparency, text colors and image
+  placement.
+- The Amiga/null builds are untouched: they still replay the list.
+
+## M3 — hi-res shell (decision deferred)
+
+The GPU path makes a larger UI canvas possible, but the text strategy is a
+product decision, not an SDL_GPU one:
+
+- **Bitmap UI at integer scale (current).** Layout in 320x200 units, the game
+  rect's integer scale applies. No new dependencies; Amiga parity is exact;
+  text stays pixel-art.
+- **Native-resolution UI with vector text (RGBA).** Clay layout in window
+  pixels, embedded vector font (e.g. stb_truetype) or SDL_ttf, alpha-blended
+  RGBA sprites/text. The palette LUT remains for the game surface; the shell
+  gets an RGBA path. Amiga would keep the bitmap fallback.
+- **Hybrid.** Layout scales, bitmap art scales, headings use a vector font.
+
+Do not decide before the inventory screen exists at 1:1. M2's layer seam is
+already scale-parameterized (`scale_n/scale_d`) so M3 can add a UI canvas
+scale without reworking the command list.
+
+## M4 — CRT shader (last)
+
+A presentation-only post pass (scanlines/mask), optional via env/option,
+never used by tests or the Amiga path. Explicitly deferred until all
+gameplay/UI work is done.
+
+## Testing
+
+- **Oracle:** null backend + PPM goldens; `test_uicmd`'s software replay.
+- **M0:** `test_gpu_shader` offscreen readback, skippable (CMake
+  `SKIP_RETURN_CODE 77`).
+- **M1:** `tests/run_gpu_smoke.sh` (hidden window, `--frames`, screenshot,
+  startup log, BMP size/pixels) and `tests/run_gpu_parity.sh` (renderer vs
+  GPU with fixed ticks). Both gated so CI without a GPU skips.
+- **M2:** software-vs-GPU command-list parity, offscreen.
+- **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
+  vsync/present mode, HDR display (force SDR), long runs for leaks (destroy
+  per-frame uploads, reuse textures/buffers).
+
+## Risks and gotchas
+
+- SDL 3.4.10 cannot create renderers on this Wayland stack; the devshell's
+  3.4.18+ is required (same trap as the renderer path). Pin/verify the
+  startup log.
+- `SDL_ConvertEventToRenderCoordinates` only exists for `SDL_Renderer`;
+  the GPU path must map pointer coordinates from window to pixel space.
+- A resized/minimized window yields no swapchain texture; skip the frame,
+  never bind NULL.
+- MSL entry point is `main0`; SPIR-V/DXIL use `main`.
+- Use nearest sampling and integer indices everywhere: linear filtering
+  corrupts palette indices. Recover the index with `round(sample*255)`.
+- The swapchain format can be R8G8B8A8 or B8G8R8A8 and can change with the
+  swapchain parameters; recreate the pipeline if it does, and handle both in
+  the screenshot writer.
+- Upload transfer buffers must cycle (or be per-frame) or the GPU may still
+  read them while the CPU overwrites.
+- Shadercross is Linux-only in nixpkgs; the prebuilt fallback keeps macOS
+  builds working.
+- Do not move the UI rasterizer off the CPU as the only path: the null
+  backend and Amiga need the software replay, and it is the parity oracle.
+- `ui_cmd_list` is fixed-capacity (512 commands, 16 KB text); overflow is
+  reported, never silent. The GPU path must handle a full/partial list.
+- The debug console moves from native-resolution Nuklear text to the 320x200
+  frame for one milestone; it is upscaled with the game until M2/M3 renders
+  the list as its own layer.
+
+## File map
+
+New:
+
+- `platform/sdl3/sdl3_internal.h`, `sdl3_common.c`, `sdl3_renderer.c`,
+  `sdl3_gpu.c` (split from `sdl3_platform.c`), `sdl3_ui.c` (M2)
+- `platform/sdl3/shaders/palette.vert.hlsl`, `palette.frag.hlsl`,
+  `prebuilt/` (SPIR-V/DXIL/MSL)
+- `platform/sdl3/shaders/ui.*.hlsl` (M2)
+- `tools/build_shaders.py`, `tools/embed_shaders.py` (or one script)
+- `apps/dsun/ui_shell.c/h`, `apps/dsun/debug_console.c/h`
+- `tests/test_gpu_shader.c`, `tests/run_gpu_smoke.sh`,
+  `tests/run_gpu_parity.sh`
+
+Changed:
+
+- `engine/include/engine/platform.h` (remove `debug`, add the M2 layer seam)
+- `apps/dsun/main.c` (`-p sdl3gpu`, `--frames`, Clay console, fixed ticks,
+  M2 layer pass)
+- `CMakeLists.txt`, `nix/devShell.nix`
+- `wiki/overview/platform-sdl3.md`, `debug-console.md`,
+  `scene-explorer.md`, `open-items.md`, `index.md`
+
+Removed:
+
+- `platform/sdl3/nuklear_debug.{c,h}`, `third_party/nuklear/`

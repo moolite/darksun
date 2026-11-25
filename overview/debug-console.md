@@ -7,6 +7,12 @@ title: Debug console
 The SDL3 build has a live debug console drawn with Nuklear over the game
 frame. It is passive: it observes the engine, it does not change it.
 
+> **Planned change (2026-11-26).** Nuklear is being replaced by a Clay
+> display-list panel (`engine_debug` → `ui_cmd_list`), drawn by the software
+> replay first and by the SDL_GPU layer later. The snapshot content, keys and
+> `--debug --transcript` output stay as documented below. See
+> [SDL_GPU presentation plan](sdl-gpu.md).
+
 ## Open it
 
 - `F1` or the backquote key toggles the overlay.

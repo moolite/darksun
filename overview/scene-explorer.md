@@ -9,6 +9,12 @@ tabs are a scene resource browser — a tree/list on the left, a preview on
 the right, with tabs splitting images from scripts/data. This page is the
 plan (2026-11-17); status updates land here as milestones close.
 
+> **Frontend change (2026-11-26).** The Nuklear overlay is superseded by the
+> Clay display-list frontend used by the debug console migration. The model
+> and the in-frame/headless path below are unchanged; read "Nuklear overlay"
+> as "the Clay panel rendered at native resolution by SDL_GPU". See
+> [SDL_GPU presentation plan](sdl-gpu.md).
+
 ## Decisions
 
 1. **The model is separate from the frontends.** The tree, the filters and

@@ -79,7 +79,9 @@ Planned (decided 2026-11-23), in order — see
 - **SDL_GPU** presentation: palette-LUT shader + integer scaling + layer
   compositing, replacing the per-frame CPU palette expansion; keep the
   current SDL_Renderer path as fallback and the software rasterizer as the
-  test oracle.
+  test oracle. [Plan](sdl-gpu.md) agreed 2026-11-26: `sdl3` auto-selects GPU
+  with fallback, build-time shaders with prebuilt blobs, Clay debug console,
+  present path first.
 - Widget skinning (9-slice from `WIND`/`BUTN`/`EBOX`, palette-swapped
   states).
 - **CRT shader last**, after all gameplay/UI work.

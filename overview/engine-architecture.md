@@ -96,7 +96,10 @@ original engine.
   palette animation and palette-swapped widget states cheap and adds
   layer/alpha compositing for tooltips and fades. Keep the current
   `SDL_Renderer` + CPU palette expansion path as the fallback for CI and
-  drivers without a usable GPU backend.
+  drivers without a usable GPU backend. Implementation plan:
+  [SDL_GPU presentation plan](sdl-gpu.md) (2026-11-26); `sdl3` auto-selects
+  GPU with fallback, shaders are built offline with a prebuilt blob
+  fallback, and the debug console moves from Nuklear to a Clay display list.
 - **Determinism**: the software rasterizer stays the reference. Clay's
   command list has a software replay (`ui_cmd_render`) so the null backend
   and the PPM/golden tests keep working; the GPU path is validated visually,
