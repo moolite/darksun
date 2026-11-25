@@ -325,12 +325,59 @@ target_link_libraries(dsun PRIVATE darksun platform_null)
 option(WITH_SDL3 "Build the SDL3 platform backend" ON)
 if(WITH_SDL3)
     find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    # SDL_GPU shaders: HLSL sources are compiled to SPIR-V/DXIL/MSL when
+    # shadercross is on PATH and embedded as C arrays. Without shadercross the
+    # committed blobs under platform/sdl3/shaders/prebuilt are used instead
+    # (tools/build_shaders.py verifies their MANIFEST against the sources).
+    find_program(SHADERCROSS_EXECUTABLE NAMES shadercross)
+    set(SDL3_SHADER_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3/shaders)
+    set(SDL3_SHADER_PREBUILT_DIR ${SDL3_SHADER_SRC_DIR}/prebuilt)
+    set(SDL3_SHADER_GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/shaders)
+    file(GLOB SDL3_SHADER_SOURCES CONFIGURE_DEPENDS
+         ${SDL3_SHADER_SRC_DIR}/*.hlsl)
+    file(GLOB SDL3_SHADER_PREBUILT CONFIGURE_DEPENDS
+         ${SDL3_SHADER_PREBUILT_DIR}/*)
+    if(SHADERCROSS_EXECUTABLE)
+        set(SDL3_SHADERCROSS_ARG --shadercross ${SHADERCROSS_EXECUTABLE})
+        message(STATUS "SDL_GPU shaders: building with ${SHADERCROSS_EXECUTABLE}")
+    else()
+        set(SDL3_SHADERCROSS_ARG)
+        message(STATUS "SDL_GPU shaders: shadercross not found, using prebuilt blobs")
+    endif()
+    add_custom_command(
+        OUTPUT ${SDL3_SHADER_GEN_DIR}/shader_blobs.c
+               ${SDL3_SHADER_GEN_DIR}/shader_blobs.h
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${SDL3_SHADER_GEN_DIR}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_shaders.py
+                --src ${SDL3_SHADER_SRC_DIR}
+                --prebuilt ${SDL3_SHADER_PREBUILT_DIR}
+                --out ${SDL3_SHADER_GEN_DIR}
+                ${SDL3_SHADERCROSS_ARG}
+        DEPENDS ${SDL3_SHADER_SOURCES} ${SDL3_SHADER_PREBUILT}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_shaders.py
+        COMMENT "Building SDL_GPU shader blobs"
+        VERBATIM)
+    add_library(platform_sdl3_shaders STATIC
+                ${SDL3_SHADER_GEN_DIR}/shader_blobs.c)
+    target_include_directories(platform_sdl3_shaders PUBLIC
+                               ${SDL3_SHADER_GEN_DIR})
+
     add_library(platform_sdl3 OBJECT
         platform/sdl3/sdl3_platform.c
         platform/sdl3/nuklear_debug.c)
     target_include_directories(platform_sdl3 PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nuklear)
-    target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3 m)
+    target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3 m
+                          platform_sdl3_shaders)
     target_compile_definitions(dsun PRIVATE WITH_SDL3)
     target_link_libraries(dsun PRIVATE platform_sdl3)
+
+    # offscreen palette-shader check; skips (77) without a usable GPU device
+    add_executable(test_gpu_shader tests/test_gpu_shader.c)
+    target_link_libraries(test_gpu_shader PRIVATE platform_sdl3_shaders
+                          SDL3::SDL3)
+    add_test(NAME gpu_shader COMMAND test_gpu_shader)
+    set_tests_properties(gpu_shader PROPERTIES SKIP_RETURN_CODE 77)
 endif()

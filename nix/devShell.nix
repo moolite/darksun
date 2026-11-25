@@ -18,6 +18,11 @@ pkgs: {
     sdl3.dev
     xvfb
 
+    # Offline HLSL -> SPIR-V/DXIL/MSL for the SDL_GPU backend. Optional at
+    # build time: the committed blobs under platform/sdl3/shaders/prebuilt
+    # are the fallback (see tools/build_shaders.py).
+    sdl3-shadercross
+
     # reverse engineering of DSUN.EXE: ghidra-analyzeHeadless plus the
     # scripts in tools/ghidra/ (see tools/ghidra/README.md)
     ghidra
