@@ -605,6 +605,37 @@ def cmd_drag(a):
     return 0
 
 
+def cmd_pickplace(a):
+    """DS1's item gesture is pick-and-place, not press-drag: click the item
+    (it attaches to the cursor and valid targets highlight), move, then click
+    the target. The same two clicks move an item between characters - the
+    second click on a portrait drops it into that inventory."""
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, f"MOUSEMOVE {a.x1} {a.y1}"):
+        print(ln)
+    time.sleep(0.08)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} down"):
+        print(ln)
+    time.sleep(a.hold)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} up"):
+        print(ln)
+    time.sleep(a.gap)
+    steps = max(2, a.steps)
+    for i in range(1, steps + 1):
+        x = a.x1 + (a.x2 - a.x1) * i // steps
+        y = a.y1 + (a.y2 - a.y1) * i // steps
+        for ln in read_block(d, f"MOUSEMOVE {x} {y}"):
+            print(ln)
+        time.sleep(a.step_delay)
+    time.sleep(a.gap)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} down"):
+        print(ln)
+    time.sleep(a.hold)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} up"):
+        print(ln)
+    return 0
+
+
 def cmd_type(a):
     d = state_dir(a.state_dir)
     for ln in read_block(d, f"TYPE {a.text}"):
@@ -800,6 +831,20 @@ def main():
     dg.add_argument("--steps", type=int, default=6)
     dg.add_argument("--step-delay", type=float, default=0.04)
     dg.set_defaults(func=cmd_drag)
+
+    pp = sub.add_parser("pickplace", parents=[common],
+                        help="click item, then click the target (DS1 item move)")
+    pp.add_argument("x1", type=int)
+    pp.add_argument("y1", type=int)
+    pp.add_argument("x2", type=int)
+    pp.add_argument("y2", type=int)
+    pp.add_argument("which", nargs="?", default="left",
+                    choices=["left", "right", "middle"])
+    pp.add_argument("--hold", type=float, default=0.12)
+    pp.add_argument("--gap", type=float, default=0.45)
+    pp.add_argument("--steps", type=int, default=5)
+    pp.add_argument("--step-delay", type=float, default=0.05)
+    pp.set_defaults(func=cmd_pickplace)
 
     ls = sub.add_parser("loadstate", parents=[common], help="load a save state")
     ls.add_argument("slot", type=int)

@@ -126,12 +126,15 @@ with `ps2=0`, so this only matters for games that hook the callback.)
 `click X Y [WHICH] [--hold 0.12]`, `drag X1 Y1 X2 Y2 [WHICH]` and
 `mousestate`.
 
-Use `drag`, not `click`, whenever the drop target matters. DS1 equips and
-loots by drag-and-drop only: inventory items are dragged from the icon grid
-onto the paper-doll, loot is dragged from a corpse popup onto the avatar
-sprite, and dropping on the world instead puts the item down. A click just
-selects the icon, so a click-only test reports "nothing happens" for every
-working interaction. `click` holds the button for 120 ms
+DS1 items move by PICK-AND-PLACE, not by press-drag (user-confirmed
+2026-11-25): click the item and it attaches to the cursor while the valid
+targets highlight; move; click the target to place it. Clicking a portrait
+as the second target moves the item into that character's inventory.
+
+`pickplace X1 Y1 X2 Y2` performs exactly that pair (click, move, click);
+`drag` (press, move held, release) is kept for real drag UIs but is NOT how
+DS1 moves items. A single click on an icon only picks it up, so a
+click-only test reports "nothing happens" `click` holds the button for 120 ms
 because the game samples the INT 33h button state once per frame — a
 press/release inside one frame is invisible.
 
