@@ -14,51 +14,55 @@
 
 #include <string.h>
 
-static Clay_String clay_string(const char *s) {
-  Clay_String out;
-  out.isStaticallyAllocated = false;
-  out.length = s ? (int32_t)strlen(s) : 0;
-  out.chars = s ? s : "";
-  return out;
+static Clay_String clay_string(const char *s)
+{
+    Clay_String out;
+    out.isStaticallyAllocated = false;
+    out.length = s ? (int32_t)strlen(s) : 0;
+    out.chars = s ? s : "";
+    return out;
 }
 
-void debug_console_build(const engine_debug *dbg) {
-  static const Clay_Color panel_bg = {10, 12, 18, 255};
-  static const Clay_Color panel_border = {80, 105, 125, 255};
-  static const Clay_Color title_fg = {220, 230, 240, 255};
-  static const Clay_Color line_fg = {200, 214, 228, 255};
-  const char *title;
-  int i;
+void debug_console_build(const engine_debug *dbg)
+{
+    static const Clay_Color panel_bg = {10, 12, 18, 255};
+    static const Clay_Color panel_border = {80, 105, 125, 255};
+    static const Clay_Color title_fg = {220, 230, 240, 255};
+    static const Clay_Color line_fg = {200, 214, 228, 255};
+    const char *title;
+    int i;
 
-  if (!dbg)
-    return;
-  title = dbg->title[0] ? dbg->title : "DEBUG";
+    if (!dbg)
+        return;
+    title = dbg->title[0] ? dbg->title : "DEBUG";
 
-  CLAY(CLAY_ID("debug_root"),
-       {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
-                   .padding = CLAY_PADDING_ALL(2),
-                   .layoutDirection = CLAY_TOP_TO_BOTTOM},
-        .backgroundColor = {0, 0, 0, 0}}) {
-    CLAY(CLAY_ID("debug_panel"),
+    CLAY(CLAY_ID("debug_root"),
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
-                     .padding = CLAY_PADDING_ALL(3),
-                     .childGap = 0,
+                     .padding = CLAY_PADDING_ALL(2),
                      .layoutDirection = CLAY_TOP_TO_BOTTOM},
-          .backgroundColor = panel_bg,
-          .border = {.color = panel_border, .width = CLAY_BORDER_ALL(1)},
-          .clip = {.horizontal = true, .vertical = true}}) {
-      CLAY_TEXT(clay_string(title),
-                CLAY_TEXT_CONFIG({.textColor = title_fg,
-                                  .fontId = UI_CMD_FONT_TITLE,
-                                  .fontSize = 8,
-                                  .wrapMode = CLAY_TEXT_WRAP_NONE}));
-      for (i = 0; i < dbg->nlines; i++) {
-        CLAY_TEXT(clay_string(dbg->lines[i]),
-                  CLAY_TEXT_CONFIG({.textColor = line_fg,
-                                    .fontId = UI_CMD_FONT_BODY,
-                                    .fontSize = 9,
-                                    .wrapMode = CLAY_TEXT_WRAP_NONE}));
-      }
+          .backgroundColor = {0, 0, 0, 0}})
+    {
+        CLAY(CLAY_ID("debug_panel"),
+             {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
+                         .padding = CLAY_PADDING_ALL(3),
+                         .childGap = 0,
+                         .layoutDirection = CLAY_TOP_TO_BOTTOM},
+              .backgroundColor = panel_bg,
+              .border = {.color = panel_border, .width = CLAY_BORDER_ALL(1)},
+              .clip = {.horizontal = true, .vertical = true}})
+        {
+            CLAY_TEXT(clay_string(title),
+                      CLAY_TEXT_CONFIG({.textColor = title_fg,
+                                        .fontId = UI_CMD_FONT_TITLE,
+                                        .fontSize = 8,
+                                        .wrapMode = CLAY_TEXT_WRAP_NONE}));
+            for (i = 0; i < dbg->nlines; i++) {
+                CLAY_TEXT(clay_string(dbg->lines[i]),
+                          CLAY_TEXT_CONFIG({.textColor = line_fg,
+                                            .fontId = UI_CMD_FONT_BODY,
+                                            .fontSize = 9,
+                                            .wrapMode = CLAY_TEXT_WRAP_NONE}));
+            }
+        }
     }
-  }
 }
