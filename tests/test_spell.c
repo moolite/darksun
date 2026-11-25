@@ -34,12 +34,42 @@ int main(void)
     assert(s.effect == 0);
     assert(s.effect_type == 0x0202); /* magic + fire */
     assert(ds_spell_is_area(&s));
+    assert(s.aoe_id == 11); /* its own area id, record +23 */
     assert(ds_spell_save_category(&s) == DS_SAVE_SPELL);
     assert(s.save_modifier == 0);
     assert(ds_spell_damage_dice(&s, 9, &d) == 1);
     assert(dice_eq(&d, 9, 6, 0)); /* 9d6 */
     assert(ds_spell_damage_dice(&s, 1, &d) == 1);
     assert(dice_eq(&d, 1, 6, 0));
+
+    /* Every area spell carries its own id in record +23: 47 of the 196
+     * records hold 0..44 (0xffff-free range, id 19 unused, 9/10/22 shared
+     * by two records each) and the other 149 hold 0xff. The id selects
+     * per-spell area data, so two spells with the same target/area can
+     * still differ - Lightning Bolt (id 13) is target 1 with area 40, so
+     * its line comes from that data, not from the target field. */
+    {
+        int seen[256] = {0};
+        int ids = 0, empty = 0, distinct = 0;
+        for (int i = 0; i < ds_spell_count(); i++) {
+            ds_spell_info all;
+            assert(ds_spell_at(i, &all) == 1);
+            if (all.aoe_id < 0) {
+                empty++;
+                continue;
+            }
+            assert(all.aoe_id <= 44);
+            if (!seen[all.aoe_id]) {
+                seen[all.aoe_id] = 1;
+                distinct++;
+            }
+            ids++;
+        }
+        assert(ids == 47);
+        assert(empty == 149);
+        assert(distinct == 44);
+        assert(!seen[19]);
+    }
 
     /* MAGIC MISSILE: one missile per two levels, ((lvl+1)/2)d4+1. */
     assert(ds_spell_find(9, &s) == 1);
