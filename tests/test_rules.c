@@ -42,18 +42,37 @@ int main(void)
     assert(ds_rules_thac0(DS_RULES_WIZARD, 7) == 18);
     assert(ds_rules_thac0(DS_RULES_WIZARD, 10) == 17);
 
-    /* saving throws, warrior row 1 and the 13th-level row */
+    /* Saving throws use the game's per-level growth table (DSUN.EXE
+     * 0x45F7C): save = base - min(rate*(level-1)/100, cap).  Warrior at
+     * 1st and 4th, rogue at 3rd and 9th, wizard at 21st. */
     assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_PARALYZATION) == 14);
     assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_ROD) == 16);
     assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_PETRIFICATION) == 15);
     assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_BREATH) == 17);
     assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 1, DS_SAVE_SPELL) == 17);
-    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 13, DS_SAVE_PARALYZATION) == 5);
-    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 13, DS_SAVE_SPELL) == 8);
+    /* live ranger at 4th: 12/14/13/15/15 (the PHB bracket says 13/15/...) */
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 4, DS_SAVE_PARALYZATION) == 12);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 4, DS_SAVE_ROD) == 14);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 4, DS_SAVE_PETRIFICATION) == 13);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 4, DS_SAVE_BREATH) == 15);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 4, DS_SAVE_SPELL) == 15);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 13, DS_SAVE_PARALYZATION) == 11);
+    assert(ds_rules_saving_throw(DS_RULES_WARRIOR, 13, DS_SAVE_SPELL) == 11);
+    /* live human psionicist (rogue group) at 3rd: 13/13/12/16/14 */
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 3, DS_SAVE_PARALYZATION) == 13);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 3, DS_SAVE_ROD) == 13);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 3, DS_SAVE_PETRIFICATION) == 12);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 3, DS_SAVE_BREATH) == 16);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 3, DS_SAVE_SPELL) == 14);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 9, DS_SAVE_PARALYZATION) == 11);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 9, DS_SAVE_ROD) == 10);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 9, DS_SAVE_PETRIFICATION) == 10);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 9, DS_SAVE_BREATH) == 14);
+    assert(ds_rules_saving_throw(DS_RULES_ROGUE, 9, DS_SAVE_SPELL) == 11);
     assert(ds_rules_saving_throw(DS_RULES_PRIEST, 1, DS_SAVE_SPELL) == 15);
     assert(ds_rules_saving_throw(DS_RULES_WIZARD, 6, DS_SAVE_SPELL) == 10);
     assert(ds_rules_saving_throw(DS_RULES_WIZARD, 1, DS_SAVE_ROD) == 11);
-    assert(ds_rules_saving_throw(DS_RULES_WIZARD, 21, DS_SAVE_ROD) == 3);
+    assert(ds_rules_saving_throw(DS_RULES_WIZARD, 21, DS_SAVE_ROD) == 8);
 
     /* Strength: 18/xx exceptional, plain 24 from the half-giant */
     assert(ds_rules_str_hit(18, 0) == 1 && ds_rules_str_damage(18, 0) == 2);

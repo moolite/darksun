@@ -36,6 +36,17 @@ typedef struct ds_ruleset_save {
     int8_t save[DS_SAVE_CATEGORIES];
 } ds_ruleset_save;
 
+/* The DS1 game's per-level saving-throw growth: three bytes per save
+ * (DSUN.EXE 0x45F7C, four groups in the order priest, warrior, wizard,
+ * rogue).  The game computes
+ *     save = base - min(rate * (level - 1) / 100, cap)
+ * so saves improve every level instead of jumping at the PHB brackets
+ * (a rogue is 13/13/12/16/14 at 3rd level, the PHB rogue bracket is
+ * 13/14/12/16/15). */
+typedef struct ds_save_growth {
+    uint8_t base, rate, cap;
+} ds_save_growth;
+
 typedef struct ds_ruleset {
     const char *name;
 
@@ -55,9 +66,12 @@ typedef struct ds_ruleset {
     int thac0_count[DS_RULESET_GROUPS];
     int16_t thac0_min, thac0_max;
 
-    /* Saving throws per ds_rules_group. */
+    /* Saving throws per ds_rules_group.  `save_growth` is the game's
+     * per-level formula (one row per ds_save_category); when set it takes
+     * precedence over the bracketed `saves` rows. */
     const ds_ruleset_save *saves[DS_RULESET_GROUPS];
     int saves_count[DS_RULESET_GROUPS];
+    const ds_save_growth *save_growth[DS_RULESET_GROUPS];
 
     /* Ability tables, indexed by score 0..DS_RULESET_ABILITY_MAX. */
     const int8_t *str_hit;

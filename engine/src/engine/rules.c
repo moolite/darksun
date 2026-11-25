@@ -99,8 +99,19 @@ int ds_rules_saving_throw(ds_rules_group group, int level,
     int g = (int)group;
     if (category < 0 || category >= DS_SAVE_CATEGORIES)
         return 20;
-    if (g < 0 || g >= DS_RULESET_GROUPS || !rs->saves[g] ||
-        rs->saves_count[g] <= 0)
+    if (g < 0 || g >= DS_RULESET_GROUPS)
+        return 20;
+    if (rs->save_growth && rs->save_growth[g]) {
+        /* The game's per-level progression (DSUN.EXE 0x45F7C):
+         * base - min(rate * (level - 1) / 100, cap), integer math. */
+        const ds_save_growth *gr = &rs->save_growth[g][category];
+        int lv = clamp_level(level);
+        int gain = (int)gr->rate * (lv - 1) / 100;
+        if (gain > (int)gr->cap)
+            gain = (int)gr->cap;
+        return (int)gr->base - gain;
+    }
+    if (!rs->saves[g] || rs->saves_count[g] <= 0)
         return 20;
     return rs->saves[g][bracket_index(rs->saves[g], rs->saves_count[g],
                                       clamp_level(level))]

@@ -370,6 +370,17 @@ int main(void)
         assert(char_rec[0x12] == 0x00 && char_rec[0x13] == 0x02);
     }
 
+    /* psionicist (choice 12, class 12) uses the psionic XP row / rogue
+     * group; the game's per-level save table gives 13/13/12/16/14 at 3rd
+     * level (live Hamonde, save/11), not the PHB rogue bracket. */
+    c = ulf_fighter();
+    c.choice = 12;
+    c.alignment = 7;
+    assert(ds1_creator_validate(&c) == DS1_CREATOR_OK);
+    assert(ds1_creator_saves(&c, saves) == DS1_CREATOR_OK);
+    assert(saves[0] == 13 && saves[1] == 13 && saves[2] == 12 &&
+           saves[3] == 16 && saves[4] == 14);
+
     /* --- the four spheres, byte-exact: Kornec (Air, class 13) --------- */
     c = ulf_fighter();
     c.choice = 13;

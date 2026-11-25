@@ -51,8 +51,36 @@ static const ds_ruleset_bracket ds1_thac0_wizard[] = {
     {1, 20}, {4, 19}, {7, 18}, {10, 17}, {13, 16}, {16, 15}, {19, 14},
 };
 
-/* --- saving throws (PHB Table 60) ------------------------------------- */
+/* --- saving throws ----------------------------------------------------
+ *
+ * The game does NOT use the PHB brackets.  DSUN.EXE 0x45F7C holds three
+ * bytes per save (base, rate, cap) for the four groups, in file order
+ * priest, warrior, wizard, rogue, and the level-up/creation code computes
+ *
+ *     save = base - min(rate * (level - 1) / 100, cap)
+ *
+ * Verified live: ranger (warrior) 3rd = 13/15/14/16/16 and 4th =
+ * 12/14/13/15/15; psionicist (rogue) 3rd = 13/13/12/16/14 (the PHB rogue
+ * bracket would be 13/14/12/16/15).  The bracketed PHB rows below are
+ * kept as a fallback for other rulesets; DS1 uses the growth table. */
 
+static const ds_save_growth ds1_save_growth_warrior[] = {
+    {14, 69, 3}, {16, 69, 5}, {15, 69, 4}, {17, 82, 4}, {17, 69, 6},
+};
+
+static const ds_save_growth ds1_save_growth_priest[] = {
+    {10, 45, 2}, {14, 45, 6}, {13, 45, 5}, {16, 45, 8}, {15, 45, 7},
+};
+
+static const ds_save_growth ds1_save_growth_rogue[] = {
+    {13, 25, 8}, {14, 50, 4}, {12, 25, 7}, {16, 25, 11}, {15, 50, 5},
+};
+
+static const ds_save_growth ds1_save_growth_wizard[] = {
+    {14, 30, 8}, {11, 40, 3}, {13, 40, 5}, {15, 40, 7}, {12, 40, 4},
+};
+
+/* PHB Table 60 rows, used only when a ruleset has no growth table. */
 static const ds_ruleset_save ds1_saves_warrior[] = {
     {1, {14, 16, 15, 17, 17}}, {3, {13, 15, 14, 16, 16}},
     {5, {11, 13, 12, 13, 14}}, {7, {10, 12, 11, 12, 13}},
@@ -301,6 +329,14 @@ const ds_ruleset ds_ruleset_ds1 = {
     .saves_count = {
         COUNT(ds1_saves_warrior), COUNT(ds1_saves_priest),
         COUNT(ds1_saves_rogue), COUNT(ds1_saves_wizard)
+    },
+    .save_growth = {
+        ds1_save_growth_warrior, ds1_save_growth_priest,
+        ds1_save_growth_rogue, ds1_save_growth_wizard
+    },
+    .save_growth = {
+        ds1_save_growth_warrior, ds1_save_growth_priest,
+        ds1_save_growth_rogue, ds1_save_growth_wizard
     },
 
     .str_hit = ds1_str_hit,
