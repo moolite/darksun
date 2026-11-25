@@ -228,7 +228,8 @@ a BMP (handle both R8G8B8A8_UNORM and B8G8R8A8_UNORM).
 - `-p sdl3` logs `gpu vulkan (<device>)` and renders; `ENGINE_SDL_GPU=0`
   logs the renderer path; `-p sdl3gpu` fails cleanly when no GPU exists.
 - `--debug` shows the Clay panel; `--debug --transcript` is unchanged.
-- Palette cycling, resize/minimize, letterbox and screenshots work.
+- Palette cycling, letterbox and screenshots are verified; resize/minimize
+  takes the skip-on-acquire-failure path but is still a manual check.
 - GPU/renderer parity: the same scene with `--frames 4
   ENGINE_SDL_FIXED_TICKS=1` and `ENGINE_SDL_HIDDEN=1` produces BMPs whose
   game-rect pixels match exactly (letterbox included). Implemented as
