@@ -123,7 +123,15 @@ so the debug press/release lifts it for the duration of the call. (DS1 runs
 with `ps2=0`, so this only matters for games that hook the callback.)
 
 `mcpc.py` wraps them as `mouse X Y`, `button WHICH down|up`,
-`click X Y [WHICH] [--hold 0.12]` and `mousestate`. `click` holds the button for 120 ms
+`click X Y [WHICH] [--hold 0.12]`, `drag X1 Y1 X2 Y2 [WHICH]` and
+`mousestate`.
+
+Use `drag`, not `click`, whenever the drop target matters. DS1 equips and
+loots by drag-and-drop only: inventory items are dragged from the icon grid
+onto the paper-doll, loot is dragged from a corpse popup onto the avatar
+sprite, and dropping on the world instead puts the item down. A click just
+selects the icon, so a click-only test reports "nothing happens" for every
+working interaction. `click` holds the button for 120 ms
 because the game samples the INT 33h button state once per frame — a
 press/release inside one frame is invisible.
 

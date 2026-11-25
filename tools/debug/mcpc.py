@@ -580,6 +580,31 @@ def cmd_click(a):
     return 0
 
 
+def cmd_drag(a):
+    """Press at (x1,y1), walk the pointer to (x2,y2) with the button held,
+    then release. DS1 equip/loot is drag-and-drop only: a click on the item
+    just selects it, and the drop target decides what happens (portrait =
+    equip, world = drop on the ground, unit = give/loot)."""
+    d = state_dir(a.state_dir)
+    for ln in read_block(d, f"MOUSEMOVE {a.x1} {a.y1}"):
+        print(ln)
+    time.sleep(0.08)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} down"):
+        print(ln)
+    time.sleep(a.hold)
+    steps = max(2, a.steps)
+    for i in range(1, steps + 1):
+        x = a.x1 + (a.x2 - a.x1) * i // steps
+        y = a.y1 + (a.y2 - a.y1) * i // steps
+        for ln in read_block(d, f"MOUSEMOVE {x} {y}"):
+            print(ln)
+        time.sleep(a.step_delay)
+    time.sleep(a.hold)
+    for ln in read_block(d, f"MOUSEBUTTON {a.which} up"):
+        print(ln)
+    return 0
+
+
 def cmd_type(a):
     d = state_dir(a.state_dir)
     for ln in read_block(d, f"TYPE {a.text}"):
@@ -762,6 +787,19 @@ def main():
                     choices=["left", "right", "middle"])
     ck.add_argument("--hold", type=float, default=0.12)
     ck.set_defaults(func=cmd_click)
+
+    dg = sub.add_parser("drag", parents=[common],
+                        help="press at one point, move with the button held, release")
+    dg.add_argument("x1", type=int)
+    dg.add_argument("y1", type=int)
+    dg.add_argument("x2", type=int)
+    dg.add_argument("y2", type=int)
+    dg.add_argument("which", nargs="?", default="left",
+                    choices=["left", "right", "middle"])
+    dg.add_argument("--hold", type=float, default=0.15)
+    dg.add_argument("--steps", type=int, default=6)
+    dg.add_argument("--step-delay", type=float, default=0.04)
+    dg.set_defaults(func=cmd_drag)
 
     ls = sub.add_parser("loadstate", parents=[common], help="load a save state")
     ls.add_argument("slot", type=int)
