@@ -215,25 +215,28 @@ power records at `0x41f70`). Each row holds a high word in
 such as `3c 00 14 00 14 00` (60, 20, 20) or `a0 00 b0 ff`
 (160, -80).
 
-So the ids select per-spell area *data* - a row with a pointer-like
-high word and its own width/height/offset - rather than a shape formula.
+So the ids select per-spell area data - a row with a sprite-like id in
+`0x2010`..`0x20e5` and its own sizes/offsets - rather than a shape enum.
 That is consistent with the ids being one per spell: the original can
 give every area spell its own footprint.
 
-What the rows' `0x20xx` words resolve to is still open. They are not
-plain image paragraphs (that lands in code), so they are almost
-certainly fixed up by the overlay loader; resolving them needs the load
-base, which only exists while the cast module is resident.
+The table is resident, not loader-only, and the runtime copy is
+byte-identical to the file: in the combat state it sits at linear
+`0x44a50` (file `0x41c10` plus the usual `0x2e40` image delta), so
+nothing in it is relocated. The `0x3a8` literal in ovr32 is the
+compiler's segment encoding of table entry 117 (`117 << 3 = 0x3a8`),
+which is why that routine resolves to this table.
 
-One caution for the next attempt: the ovr32 routine at module
-`0x2fd`..`0x33d` does index an 18-byte table through the relocated
-segment literal `0x3a8` and compares `es:[bx+3]` against `0xffff`, but
-it keys that table on byte `+0x47` of a 32-byte record whose base is
-`0x44` - i.e. field `+3` of the record, not the `aoe` id at `+23`. Two
-different 45 x 18 structures are in play, and the `0x3a8` one was
-mistaken for the shape table in an earlier pass.
+Row `i`'s first word is the **spell record index that owns aoe id `i`**.
+That holds for 44 of the 45 rows; row 19 is stale (it still names record
+47, and no spell uses id 19). It is not a shape code.
 
 `target` plus `area` therefore stay the geometry source in the engine.
+The row's remaining bytes - the `0x20xx` id, the byte at `+7`, and the
+three trailing sizes such as `60/40/40` or `160/-80` - are per-spell
+area data the cast path feeds to its own routines. Their exact meaning
+is still unlabelled, but no field in the row separates a sphere from a
+line or a cone.
 
 Cell Adjustment's exact engine value is also known: the per-spell handler
 at ovr32:0xA02 pushes 2 before the shared heal routine, so it heals a flat
