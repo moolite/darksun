@@ -1469,6 +1469,51 @@ int main(void)
     }
 
 
+    /* Psionic Blast: a fifth of the target's maximum hit points, and the
+     * original skips the hit when it would reach zero, so it never kills. */
+    {
+        gpl_world *w35 = gpl_world_create(a, 16, 16);
+        gpl_combat *c35;
+        gpl_party_member *psi;
+        int32_t p1[1], f1[1];
+        combatant *cp, *foe;
+        assert(w35);
+        psi = member(w35, -32670, 20, 14, 12, 14);
+        psi->level = 5;
+        psi->max_hp = 30;
+        psi->psp = psi->max_psp = 30;
+        psi->stats[4] = 20; /* Wisdom drives the power check */
+        psi->spells[0] = 170; /* PSIONIC BLAST */
+        psi->nspells = 1;
+        assert(gpl_world_add_object(w35, -32670, 3, 3, 0));
+        assert(gpl_world_add_object(w35, -2071, 6, 3, 0));
+        p1[0] = -32670;
+        f1[0] = -2071;
+        c35 = gpl_combat_create(a, w35);
+        assert(c35);
+        assert(gpl_combat_begin(c35, p1, 1, f1, 1) == 1);
+        cp = actor_by_object(c35, -32670);
+        foe = actor_by_object(c35, -2071);
+        assert(cp && foe);
+        set_current(c35, -32670);
+        foe->max_hp = 50;
+        foe->hp = 50;
+        c35->rng = 1; /* power check passes */
+        assert(gpl_combat_cast(c35, 170, -2071) == 1);
+        assert(foe->hp == 40); /* 50 * 2 / 10 = 10 */
+        assert(cp->psp == 20); /* cost 10 */
+
+        /* At 10 hit points the same loss would reach zero: no damage. */
+        foe->hp = 10;
+        c35->current = cp - c35->actors;
+        cp->attacks_left = 1;
+        cp->attacked = 0;
+        assert(gpl_combat_cast(c35, 170, -2071) == 1);
+        assert(foe->hp == 10);
+        assert(cp->psp == 10);
+    }
+
+
     /* area geometry: fireball is an 8-tile sphere around its centre, so a
      * second foe 20 tiles away is untouched */
     {

@@ -400,6 +400,9 @@ static const ds_spell_handler ds1_spell_handlers[] = {
     {157, DS_SPELL_HANDLER_LEND_HEALTH, {0, 0, 0}, 0, 0}, /* Lend Health */
     {130, DS_SPELL_HANDLER_DEFLECT, {0, 0, 0}, 0, 0}, /* Deflection */
     {155, DS_SPELL_HANDLER_FLESH_ARMOR, {0, 0, 0}, 0, 0}, /* Flesh Armor */
+    /* Psionic Blast: the compiled handler (ovr32:0x0B2B) takes base hp * 2 /
+     * 10 off the target and skips the hit when that would reach zero. */
+    {170, DS_SPELL_HANDLER_PSIONIC_BLAST, {0, 0, 0}, 0, 0},
 };
 
 /* PSP costs from the Manual's power descriptions (book pp. 80-86). -1 is

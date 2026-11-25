@@ -160,6 +160,13 @@ int main(void)
     assert(ds_spell_find(152, &s) == 1);
     assert(s.handler == DS_SPELL_HANDLER_HEAL);
     assert(dice_eq(&s.handler_dice, 0, 0, 2)); /* Cell Adjustment: 2 HP */
+    /* Psionic Blast: no printed die; the compiled handler takes a fifth of
+     * the target's maximum hit points and never lands a killing hit. */
+    assert(ds_spell_find(170, &s) == 1);
+    assert(strcmp(s.name, "PSIONIC BLAST") == 0);
+    assert(s.handler == DS_SPELL_HANDLER_PSIONIC_BLAST);
+    assert(s.effect_type == 0x400); /* mental */
+    assert(!ds_spell_damage_dice(&s, 9, &d)); /* no dice in the record */
     assert(ds_spell_find(9, &s) == 1);
     assert(s.handler == DS_SPELL_HANDLER_NONE);
 

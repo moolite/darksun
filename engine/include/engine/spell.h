@@ -101,7 +101,8 @@ typedef enum {
     DS_SPELL_HANDLER_ENHANCE_STR,/* set Strength, variable PSP cost */
     DS_SPELL_HANDLER_LEND_HEALTH,/* transfer the caster's HP to an ally */
     DS_SPELL_HANDLER_DEFLECT,    /* small projectiles miss */
-    DS_SPELL_HANDLER_FLESH_ARMOR /* AC from the power-check roll */
+    DS_SPELL_HANDLER_FLESH_ARMOR,/* AC from the power-check roll */
+    DS_SPELL_HANDLER_PSIONIC_BLAST /* a fifth of max HP, never lethal */
 } ds_spell_handler_kind;
 
 /* How a "Varies" cost is computed. The printed tables come from the

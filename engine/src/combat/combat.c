@@ -1195,6 +1195,47 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         return 1;
     }
 
+    /* Psionic Blast: the target believes it lost hit points. The compiled
+     * handler (ovr32:0x0B2B) reads the target's base hp, halves it and
+     * divides by ten - a fifth of the maximum - and subtracts that from the
+     * combat record's hp. When the result would reach zero the original
+     * skips the hit entirely, so the power cannot kill. */
+    if (s.handler == DS_SPELL_HANDLER_PSIONIC_BLAST) {
+        combatant *t = actor_of(c, target);
+        int loss, pay;
+        gpl_party_member *m;
+        if (!t || !t->alive || t->side == a->side)
+            t = nearest_opponent(c, a);
+        if (!t)
+            return 0;
+        cost = s.psp_cost;
+        upkeep = s.psp_maintenance;
+        pay = pay_psionic(c, a, &s, cost);
+        if (pay == 2)
+            return 1;
+        if (pay == 0)
+            return 0;
+        a->attacks_left = 0;
+        a->attacked = 1;
+        logf(c, "%s casts %s!", a->name, s.name);
+        event_push(c, COMBAT_EV_CAST, a->object, t->object, 0, spell_id, 0,
+                   0);
+        loss = t->max_hp * 2 / 10;
+        if (loss > 0 && t->hp > loss) {
+            t->hp -= loss;
+            if (t->side == 0) {
+                m = party_of(c->world, t->object);
+                if (m)
+                    m->hp = t->hp;
+            }
+            logf(c, "%s believes it lost %d hit points.", t->name, loss);
+            event_push(c, COMBAT_EV_HIT, a->object, t->object, loss, spell_id,
+                       0, 0);
+        }
+        slot_use(a, &s);
+        return 1;
+    }
+
     /* Support spells (ally/self target): apply the effect, no damage. */
     support = (s.target == DS_SPELL_TARGET_ALLY ||
                s.target == DS_SPELL_TARGET_SELF) &&
