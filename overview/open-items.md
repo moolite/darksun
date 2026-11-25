@@ -197,7 +197,9 @@ registration statements arm real triggers (see
   Globe's spell block, Mirror Image's duplicates, Lend Health and
   Deflection and Flesh Armor. Still open: Psionic Blast and the stat
   powers. Area geometry now uses the record's area/target fields (sphere,
-  line/wall, cone); the exact `aoe_id` table is still unextracted. PSP costs are now implemented from the manual (initial
+  line/wall, cone). The `aoe_id` byte is decoded and its 45 x 18 table is
+  located at `0x41c10`, but the rows hold loader-relocated pointers, so
+  per-spell footprints are still unextracted. PSP costs are now implemented from the manual (initial
   plus per-round upkeep), the manual's power check (d100 against power
   score x 5%, half cost on failure), and the revised tables for Domination,
   Mass Domination and Superior Invisibility. The engine's own variable-cost

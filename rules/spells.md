@@ -200,24 +200,40 @@ the variable cases.
 
 ### Area geometry
 
-The original selects an area shape through the record's `aoe_id` byte and
-an 18-byte row table in the cast engine's data segment `0x3A8` (ovr32
-module `0x33A`; the word at row +3 is a `0xffff` sentinel). The table is
-loaded at a runtime segment and could not be located in the file
-statically, so the engine uses the records' own fields instead:
-`area`/`area_per_level` in feet (10-ft map tiles) and the `target` field -
-value 1 is a sphere, 2 a one-tile-wide line/wall, 6 a 90-degree cone.
-Fireball is therefore an 8-tile sphere, Wall of Fire a line, Cone of Cold
-a cone; Lightning is a 4-tile sphere because its true line shape lives in
-the undecoded `aoe_id` table. Other area targets (Mass Domination) fall
-back to every opponent.
+The shape comes from the record itself: `area`/`area_per_level` in feet
+(10-ft map tiles) and the `target` field - value 1 is a sphere, 2 a
+one-tile-wide line/wall, 6 a 90-degree cone. Fireball is therefore an
+8-tile sphere, Wall of Fire a line, Cone of Cold a cone. Other area
+targets (Mass Domination) fall back to every opponent.
 
-Runtime probe (2026-11-25): in the announcer save state the power table
-is at linear `0x44DB0` (file `0x41F70` + `0x2E40`), while the `0x3A8`
-table segment is relocated and the cast module is demand-loaded. The
-overlay was not resident in the dialogue state or at combat start, so the
-table still needs a live cast (for example Celgor's fireball) to be
-traced; the record-based shapes above are the current fallback.
+The record's `+23` byte is an **aoe shape id**. It is not a small enum:
+the 45 area spells each carry a distinct value in 1..44 (`0xff` = no
+area, 149 records). Those ids index a 45 x 18-byte table of `0x32a`
+bytes at file `0x41c10` (segment-table entry 117, immediately before the
+power records at `0x41f70`). Each row holds a high word in
+`0x2010`..`0x20e5`, a small offset, and a tail of small signed values
+such as `3c 00 14 00 14 00` (60, 20, 20) or `a0 00 b0 ff`
+(160, -80).
+
+So the ids select per-spell area *data* - a row with a pointer-like
+high word and its own width/height/offset - rather than a shape formula.
+That is consistent with the ids being one per spell: the original can
+give every area spell its own footprint.
+
+What the rows' `0x20xx` words resolve to is still open. They are not
+plain image paragraphs (that lands in code), so they are almost
+certainly fixed up by the overlay loader; resolving them needs the load
+base, which only exists while the cast module is resident.
+
+One caution for the next attempt: the ovr32 routine at module
+`0x2fd`..`0x33d` does index an 18-byte table through the relocated
+segment literal `0x3a8` and compares `es:[bx+3]` against `0xffff`, but
+it keys that table on byte `+0x47` of a 32-byte record whose base is
+`0x44` - i.e. field `+3` of the record, not the `aoe` id at `+23`. Two
+different 45 x 18 structures are in play, and the `0x3a8` one was
+mistaken for the shape table in an earlier pass.
+
+`target` plus `area` therefore stay the geometry source in the engine.
 
 Cell Adjustment's exact engine value is also known: the per-spell handler
 at ovr32:0xA02 pushes 2 before the shared heal routine, so it heals a flat
