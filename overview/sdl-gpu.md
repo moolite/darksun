@@ -85,8 +85,9 @@ The palette shader (the M0/M1 target):
 
 ```hlsl
 // palette.vert.hlsl -- one fullscreen triangle, top-down UVs
-struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
-VSOut main(float2 pos : POSITION, float2 uv : TEXCOORD0) {
+// Vertex input semantics start at TEXCOORD0 (SDL_GPU's D3D12 convention).
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD1; };
+VSOut main(float2 pos : TEXCOORD0, float2 uv : TEXCOORD1) {
     VSOut o;
     o.pos = float4(pos, 0.0, 1.0);
     o.uv = uv;
@@ -96,12 +97,14 @@ VSOut main(float2 pos : POSITION, float2 uv : TEXCOORD0) {
 
 ```hlsl
 // palette.frag.hlsl -- index texture + 256x1 palette LUT
-Texture2D<float>  frame_tex : register(t0);
-Texture2D<float4> pal_tex   : register(t1);
-SamplerState      samp      : register(s0);
-float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {
-    uint idx = (uint)(frame_tex.Sample(samp, uv).r * 255.0 + 0.5);
-    return float4(pal_tex.Sample(samp, float2((idx + 0.5) / 256.0, 0.5)).rgb, 1.0);
+// Fragment resources live in space2; one sampler per sampled texture.
+Texture2D<float>  frame_tex : register(t0, space2);
+Texture2D<float4> pal_tex   : register(t1, space2);
+SamplerState      frame_smp : register(s0, space2);
+SamplerState      pal_smp   : register(s1, space2);
+float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD1) : SV_Target {
+    uint idx = (uint)(frame_tex.Sample(frame_smp, uv).r * 255.0 + 0.5);
+    return float4(pal_tex.Sample(pal_smp, float2((idx + 0.5) / 256.0, 0.5)).rgb, 1.0);
 }
 ```
 
@@ -112,6 +115,15 @@ index texture is R8_UNORM; the palette is RGBA8_UNORM 256x1. SDL_GPU handles
 the Vulkan/D3D/Metal clip-space flip itself (documented in `SDL_gpu.h`), so
 the shaders do no Y flip.
 
+**Binding rules (verified, easy to get wrong):** SDL_GPU binds textures and
+samplers in pairs, so every sampled texture needs its own `SamplerState`
+declared at the matching `s` index, even when the settings are identical.
+Fragment resources use `space2` (the SPIR-V descriptor set SDL_GPU expects),
+vertex resources `space0`, fragment uniforms `space3`. The palette shader
+therefore has **2 samplers** (`num_samplers=2`) and binds two
+`SDL_GPUTextureSamplerBinding` entries, both using the nearest sampler.
+`shadercross -d JSON` reports the counts; M0 should assert them.
+
 ## M0 — offscreen shader spike
 
 Purpose: de-risk the two unknowns (SDL_GPU device on this stack, and exact
@@ -120,7 +132,9 @@ palette lookup/readback) without touching the app.
 1. Add `sdl3-shadercross` to `nix/devShell.nix`; confirm `shadercross` is on
    `PATH`.
 2. Write the two shaders; run `tools/build_shaders.py --refresh`; commit
-   `prebuilt/`.
+   `prebuilt/`. The build script checks the reflected binding counts
+   (`shadercross -d JSON`): vertex 2 inputs, fragment 2 samplers, 0 storage
+   textures, correct spaces.
 3. `tools/embed_shaders.py` + CMake generation of `shader_blobs.c`.
 4. `tests/test_gpu_shader.c`: `SDL_Init(VIDEO)`, create a device with the
    first supported format, no window; render a known 8x1 index pattern with
@@ -328,6 +342,11 @@ gameplay/UI work is done.
 - MSL entry point is `main0`; SPIR-V/DXIL use `main`.
 - Use nearest sampling and integer indices everywhere: linear filtering
   corrupts palette indices. Recover the index with `round(sample*255)`.
+- SDL_GPU wants one sampler per sampled texture, declared in the same order
+  as the `t` registers (`register(s0, space2)` pairs with `t0, space2`).
+  Sharing one `SamplerState` across two textures makes the second texture
+  look like a storage texture and breaks pipeline creation. `num_samplers`
+  is the number of texture/sampler pairs.
 - The swapchain format can be R8G8B8A8 or B8G8R8A8 and can change with the
   swapchain parameters; recreate the pipeline if it does, and handle both in
   the screenshot writer.
