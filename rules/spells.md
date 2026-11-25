@@ -309,9 +309,11 @@ redirection. The hold test also pins 2 rounds/level and the lost turn.
 
 - Remaining handler-side spells: Psionic Blast and the stat-boost powers.
   The anti-magic protections beyond Minor Globe are not implemented.
-- The `aoe_id` shape table itself is not extracted; area geometry uses the
-  record's `area`/`target` fields (see above), so Lightning is a sphere
-  rather than a line until the table is read at runtime.
+- The `aoe_id` table is extracted (see above): it carries the owning spell
+  record plus per-spell area data, and no shape enum. Area geometry uses the
+  record's `area`/`target` fields. Lightning Bolt is target 1 / area 40 in
+  the data itself, so a point area is faithful and the manual's "in its path"
+  is a rules-text difference.
 - Alignment-dependent effects: Protection from Evil's +2 is not applied
   because combatants carry no alignment. Spirit Armor's +3 is applied to
   all saves (it is "versus magical attacks" in the text).
