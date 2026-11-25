@@ -4,7 +4,7 @@
 # Usage: run_debug_snapshot.sh path/to/dsun REPLAY_SCRIPT
 # Runs the arena-master dialogue without answering its menu, so the final
 # snapshot shows a suspended script and the open MENU panel. The same lines
-# are what the Nuklear overlay displays in the SDL3 build.
+# are what the Clay debug console displays in the frame.
 set -u
 
 app="${1:?usage: run_debug_snapshot.sh APP REPLAY}"
