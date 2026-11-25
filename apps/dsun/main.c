@@ -1063,6 +1063,9 @@ static int APP_CMD;              /* armed one-shot command, APP_CMD_* */
 static int APP_BAR_HOVER = -2;   /* last hovered slot, -1 = none */
 static char APP_LOOK_MSG[80];    /* combat look result, shown in the card */
 static uint32_t APP_LOOK_UNTIL;
+/* End-of-move stance menu: the original opens this popup when a click
+ * produces neither a move nor an attack. */
+static ui_menu APP_COMBAT_MENU;
 
 /* A click on a tile queues a short walk (and, for an object, the interaction
  * that follows it). The budget keeps the engine from pathfinding across the
@@ -2013,6 +2016,48 @@ static void app_action_apply(dsun_context_stack *ctx, gpl_world *w,
     (void)vm;
 }
 
+static const char *const APP_COMBAT_MENU_ITEMS[3] = {
+    "GUARD", "WAIT", "END TURN"
+};
+
+static int app_combat_menu_open(void)
+{
+    ui *u = APP_UI ? APP_UI->u : NULL;
+    if (!u || APP_COMBAT_MENU.open)
+        return 0;
+    if (!ui_menu_open(u, &APP_COMBAT_MENU, "END MOVE?",
+                      APP_COMBAT_MENU_ITEMS, 3))
+        return 0;
+    APP_LOOK_MSG[0] = '\0';
+    return 1;
+}
+
+static void app_combat_menu_apply(gpl_combat *c, int choice)
+{
+    ui *u = APP_UI ? APP_UI->u : NULL;
+    if (u)
+        ui_menu_close(u, &APP_COMBAT_MENU);
+    APP_COMBAT_MENU.result = -1;
+    if (!c || !gpl_combat_active(c) || !gpl_combat_is_party_turn(c))
+        return;
+    gpl_combat_events_clear(c);
+    switch (choice) {
+    case 0:
+        gpl_combat_guard(c);
+        break;
+    case 1:
+        gpl_combat_wait(c);
+        break;
+    case 2:
+        gpl_combat_end_turn(c);
+        break;
+    default:
+        return; /* cancelled */
+    }
+    gpl_combat_run_enemies(c);
+    app_events_start(c, APP_NOW_MS);
+}
+
 /* Left click in the world. The contextual action is one user action: on an
  * enemy it walks up and attacks, on ground it queues a short walk, on an
  * object it queues the walk plus its first interaction. An armed bar command
@@ -2030,8 +2075,15 @@ static int app_world_click(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
     APP_CMD = APP_CMD_NONE;
     app_queue_cancel("new click");
     if (battle) {
+        ui *bui = APP_UI ? APP_UI->u : NULL;
         combatant *cur = gpl_combat_current(battle);
         combatant *t = combatant_at_mouse(APP_VIEW, w, battle, mx, my);
+        /* a click belongs to the stance popup while it is up */
+        if (APP_COMBAT_MENU.open) {
+            if (bui && ui_menu_click(bui, &APP_COMBAT_MENU, mx, my))
+                app_combat_menu_apply(battle, APP_COMBAT_MENU.result);
+            return 1;
+        }
         if (cmd == APP_CMD_LOOK) {
             if (!t)
                 return 0;
@@ -2051,7 +2103,13 @@ static int app_world_click(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
         }
         if (cmd == APP_CMD_ATTACK)
             return 0; /* the forced melee target must be a foe */
-        return combat_walk_to(battle, wx / TILE, wy / TILE);
+        /* A plain click that neither moves nor attacks ends the move. The
+         * original answers it with the GUARD/WAIT/END TURN popup; an armed
+         * command keeps its own meaning and never opens it. */
+        if (!combat_walk_to(battle, wx / TILE, wy / TILE) &&
+            cmd == APP_CMD_NONE && gpl_combat_is_party_turn(battle))
+            app_combat_menu_open();
+        return 1;
     }
     {
         int32_t target = object_at_mouse(w, mx, my);
@@ -2602,6 +2660,29 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
     if (!c || !panel || !panel->open || !in)
         return;
     app_events_pump(c, APP_NOW_MS);
+    /* never leave the stance popup up once the fight is over */
+    if (!gpl_combat_active(c) && APP_COMBAT_MENU.open) {
+        ui_menu_close(u, &APP_COMBAT_MENU);
+        APP_COMBAT_MENU.result = -1;
+    }
+    /* the stance popup owns the pad while it is up */
+    if (APP_COMBAT_MENU.open) {
+        int key = UI_KEY_NONE;
+        if (in->buttons & ENGINE_BTN_UP)
+            key = UI_KEY_UP;
+        else if (in->buttons & ENGINE_BTN_DOWN)
+            key = UI_KEY_DOWN;
+        else if (in->buttons & ENGINE_BTN_CONFIRM)
+            key = UI_KEY_ENTER;
+        else if (in->buttons & ENGINE_BTN_CANCEL)
+            key = UI_KEY_ESC;
+        if (key != UI_KEY_NONE &&
+            ui_menu_key(&APP_COMBAT_MENU, key))
+            app_combat_menu_apply(c, APP_COMBAT_MENU.result);
+        print_combat_log(c, seen);
+        combat_panel_update(panel, c);
+        return;
+    }
     if (!gpl_combat_active(c)) {
         /* play the last blow out before accepting the continue key */
         if (app_events_busy(c)) {
@@ -2646,8 +2727,10 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
         if (gpl_combat_attack_nearest(c))
             app_events_start(c, APP_NOW_MS);
         else {
+            /* nothing to hit: offer guard / wait / end turn */
             notice = "No adjacent enemy.";
             fprintf(stderr, "dsun: combat: %s\n", notice);
+            app_combat_menu_open();
         }
     } else if ((in->buttons & ENGINE_BTN_CANCEL) &&
                gpl_combat_is_party_turn(c)) {

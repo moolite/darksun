@@ -1514,6 +1514,71 @@ int main(void)
     }
 
 
+    /* Guard / Wait: the stance menu the original opens when a click yields
+     * neither a move nor an attack. Guard is +2 AC until the next turn and
+     * ends the turn; wait moves the actor to the end of the round. */
+    {
+        gpl_world *w36 = gpl_world_create(a, 16, 16);
+        gpl_combat *c36;
+        gpl_party_member *pm;
+        int32_t party[1], f1[1];
+        combatant *me, *foe;
+        int ac_before, i, found, round_before;
+        assert(w36);
+        pm = member(w36, -32680, 20, 14, 12, 14);
+        assert(pm);
+        assert(gpl_world_add_object(w36, -32680, 2, 3, 0));
+        assert(gpl_world_add_object(w36, -2071, 8, 8, 0));
+        party[0] = -32680;
+        f1[0] = -2071;
+        c36 = gpl_combat_create(a, w36);
+        assert(c36);
+        assert(gpl_combat_begin(c36, party, 1, f1, 1) == 1);
+        me = actor_by_object(c36, -32680);
+        foe = actor_by_object(c36, -2071);
+        assert(me && foe);
+
+        /* pin the order (initiative is rolled), party actor first */
+        c36->order[0] = (int)(me - c36->actors);
+        c36->order[1] = (int)(foe - c36->actors);
+        c36->turn_pos = 0;
+        c36->current = c36->order[0];
+        assert(gpl_combat_is_party_turn(c36));
+
+        ac_before = gpl_combat_effective_ac(c36, -32680);
+        assert(gpl_combat_guard(c36) == 1);
+        assert(me->mode == COMBAT_MODE_GUARD);
+        assert(gpl_combat_effective_ac(c36, -32680) == ac_before - 2);
+        assert(!gpl_combat_is_party_turn(c36)); /* the turn moved on */
+        found = 0;
+        for (i = 0; i < gpl_combat_log_count(c36); i++)
+            if (strstr(gpl_combat_log_line(c36, i), "guards."))
+                found = 1;
+        assert(found);
+
+        /* the stance is per actor, not per side */
+        assert(foe->mode == COMBAT_MODE_NONE);
+        assert(gpl_combat_effective_ac(c36, -2071) != ac_before - 2);
+
+        /* Wait: the waiter moves behind everyone else in this round */
+        c36->order[0] = (int)(me - c36->actors);
+        c36->order[1] = (int)(foe - c36->actors);
+        c36->turn_pos = 0;
+        c36->current = c36->order[0];
+        me->mode = COMBAT_MODE_NONE;
+        round_before = gpl_combat_round(c36);
+        assert(gpl_combat_wait(c36) == 1);
+        assert(me->mode == COMBAT_MODE_WAIT);
+        assert(gpl_combat_round(c36) == round_before); /* same round */
+        assert(c36->order[c36->nactors - 1] == (int)(me - c36->actors));
+        found = 0;
+        for (i = 0; i < gpl_combat_log_count(c36); i++)
+            if (strstr(gpl_combat_log_line(c36, i), "waits."))
+                found = 1;
+        assert(found);
+    }
+
+
     /* area geometry: fireball is an 8-tile sphere around its centre, so a
      * second foe 20 tiles away is untouched */
     {

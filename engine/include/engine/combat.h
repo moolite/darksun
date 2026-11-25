@@ -82,6 +82,13 @@ typedef struct combat_effect {
     int deflect_missiles; /* Deflection: small projectiles miss */
 } combat_effect;
 
+/* combatant.mode: the stance picked at the end of a move. */
+enum {
+    COMBAT_MODE_NONE = 0,
+    COMBAT_MODE_GUARD = 1,
+    COMBAT_MODE_WAIT = 2
+};
+
 typedef struct combatant {
     int32_t object; /* world object handle */
     int side;       /* 0 = party, 1 = opponents */
@@ -94,6 +101,10 @@ typedef struct combatant {
     int alive;
     int moved;       /* tiles moved this turn */
     int attacked;    /* no attacks left this turn */
+    /* End-of-move stance chosen from the GUARD/WAIT/END TURN menu. Guard
+     * holds position and improves AC until this actor's next turn; wait
+     * moves the actor to the end of the round's order. */
+    int mode;
     int attacks_num; /* attack rate: attacks_num/attacks_den per round */
     int attacks_den;
     int attacks_left; /* attacks still available this turn */
@@ -192,6 +203,10 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target);
 /* Finish the current turn; opponents then act automatically until it is a
  * living party member's turn again (or the fight ends). */
 void gpl_combat_end_turn(gpl_combat *c);
+/* The original's end-of-move menu (GUARD, WAIT, END TURN). Both return 1
+ * when the stance was taken and the turn advanced. */
+int gpl_combat_guard(gpl_combat *c);
+int gpl_combat_wait(gpl_combat *c);
 void gpl_combat_run_enemies(gpl_combat *c);
 
 /* Headless/auto play: the current party combatant acts with the same AI as

@@ -274,6 +274,7 @@ static void new_round(gpl_combat *c)
     logf(c, "Round %d.", c->round);
     if (c->current >= 0) {
         c->actors[c->current].moved = 0;
+        c->actors[c->current].mode = COMBAT_MODE_NONE;
         arm_attacks(&c->actors[c->current]);
     }
 }
@@ -291,8 +292,52 @@ void gpl_combat_end_turn(gpl_combat *c)
     } while (!c->actors[c->order[c->turn_pos]].alive);
     c->current = c->order[c->turn_pos];
     c->actors[c->current].moved = 0;
+    c->actors[c->current].mode = COMBAT_MODE_NONE;
     arm_attacks(&c->actors[c->current]);
     event_push(c, COMBAT_EV_TURN, c->actors[c->current].object, 0, 0, 0, 0, 0);
+}
+
+int gpl_combat_guard(gpl_combat *c)
+{
+    combatant *a;
+    if (!c || c->result != COMBAT_ONGOING || c->current < 0)
+        return 0;
+    if (!gpl_combat_is_party_turn(c))
+        return 0;
+    a = &c->actors[c->current];
+    if (!a->alive)
+        return 0;
+    a->mode = COMBAT_MODE_GUARD;
+    logf(c, "%s guards.", a->name);
+    gpl_combat_end_turn(c);
+    return 1;
+}
+
+int gpl_combat_wait(gpl_combat *c)
+{
+    combatant *a;
+    int i, cur, pos;
+    if (!c || c->result != COMBAT_ONGOING || c->current < 0)
+        return 0;
+    if (!gpl_combat_is_party_turn(c))
+        return 0;
+    a = &c->actors[c->current];
+    if (!a->alive)
+        return 0;
+    a->mode = COMBAT_MODE_WAIT;
+    logf(c, "%s waits.", a->name);
+    /* Act last this round: move this entry behind the others. end_turn()
+     * steps past the cursor, so park the cursor one before the actor that
+     * took the vacated slot; when the waiter was already last the round
+     * simply ends. */
+    pos = c->turn_pos;
+    cur = c->order[pos];
+    for (i = pos; i + 1 < c->nactors; i++)
+        c->order[i] = c->order[i + 1];
+    c->order[c->nactors - 1] = cur;
+    c->turn_pos = pos + 1 < c->nactors ? pos - 1 : pos;
+    gpl_combat_end_turn(c);
+    return 1;
 }
 
 static int move_step(gpl_combat *c, combatant *a, int dx, int dy)
@@ -556,6 +601,11 @@ static int effective_ac(const combatant *t)
             ac = e->ac_set;
         ac -= e->ac_bonus;
     }
+    /* Guarding is worth 2 points of AC until the actor's next turn. The
+     * original's setter only stores the stance byte; the consumer lives in
+     * a demand-loaded overlay, so the value is the AD&D guard bonus. */
+    if (t->mode == COMBAT_MODE_GUARD)
+        ac -= 2;
     return ac;
 }
 
