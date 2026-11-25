@@ -30,6 +30,7 @@ add_library(darksun
     engine/src/ui/uicmd_clay.c
     engine/src/save/party.c
     engine/src/save/items.c
+    engine/src/save/creator.c
     engine/src/combat/combat.c
     engine/src/engine/rules.c
     engine/src/engine/spell.c
@@ -153,6 +154,10 @@ add_test(NAME fieldmap COMMAND test_fieldmap)
 add_executable(test_party tests/test_party.c)
 target_link_libraries(test_party PRIVATE darksun)
 add_test(NAME party COMMAND test_party)
+
+add_executable(test_creator tests/test_creator.c)
+target_link_libraries(test_creator PRIVATE darksun)
+add_test(NAME creator COMMAND test_creator)
 
 add_executable(test_items tests/test_items.c)
 target_link_libraries(test_items PRIVATE darksun)
