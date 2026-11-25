@@ -54,7 +54,7 @@ DEFAULT_PORT = 58991
 # Verbs the DOSBox-X MCP server handles directly (everything else is a
 # debugger command and is sent as EXEC).
 CONTROL_VERBS = ("PING", "BREAK", "EXEC", "KEY", "TYPE", "LOADSTATE",
-                 "SAVESTATE", "WRITEBIN")
+                 "SAVESTATE", "WRITEBIN", "MOUSEMOVE", "MOUSEBUTTON")
 
 
 def state_dir(arg):
