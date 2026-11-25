@@ -138,7 +138,17 @@ registration statements arm real triggers (see
   `GPL 20` @ `0x0661`, behind the dragon mindlink dialogue gate; a script
   sweep never reaches it.
 - **CHARSAVE parser `CS:IP`** and the runtime `CHAR` layout (314-byte record):
-  open the party/save screen under `BPINT 21 3D`.
+  the **static half is captured**. `CHARSAVE.GFF` is referenced from overlay
+  **19** (payload `0x149e0`), module `0x599` / file `0x67e29`:
+  `pushl 0x04e2000a; push ds; push 0x11c2; push 0x10f6; lcall 0x530:0x0025`
+  - the handle lives in the DGROUP dword `0x11c2`, opened only when it is
+  zero, with `\n CHARSAVE.GFF file not ...` as its failure text. The
+  companion at module `0x5d5` / file `0x67e65` tests the same handle and
+  pushes it to `0x100:0x02b2`, with `Error: Unable to close c...` on
+  failure. Runtime `CS:IP` still needs the save screen opened under
+  `BPINT 21 3D`; the shipped save states all sit inside arena dialogue
+  gates, which swallow the menu key, so this needs the dialogue finished
+  first (or a windowed click sequence).
 - **RDFF field-id resolution during live execution**: `gplrun` resolves field
   accesses against `SEGOBJEX.GFF`/`OBJEX.GFF`. The `B1–BF` bytes are _expression
   operands_, not standalone instructions — running them as entry points fails
@@ -298,7 +308,12 @@ type-2 row is `+0x04` (char_index) and the corpus confirms the two-step
    announcer or combat save points, so the seek has to be caught *during* a
    dispatch).
 2. Party/save screen: `BPINT 21 3D` + name dump to capture the CHARSAVE open
-   and the parser.
+   and the parser. **Static side captured (2026-11-25):** overlay 19,
+   module `0x599` opens (`handle` = DGROUP `0x11c2`, only when zero) and
+   module `0x5d5` closes/parses through `0x100:0x02b2`. The runtime trigger
+   is the remaining half: the arena save states swallow Escape, and a
+   windowed click run only advanced the dialogue, so the save screen has to
+   be reached after that dialogue finishes.
 3. ~~DS2 corpus: run `gplrun` with `OBJEX.GFF` to find a live `B1–BF`
    access for the RDFF proof.~~ **Done (2026-11-25).** The earlier "no
    `B1–BF` in 20k steps" was an artifact: `gplrun`'s ENTRY argument defaults
