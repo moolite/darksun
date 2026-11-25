@@ -88,11 +88,14 @@ typedef enum {
 #define DS_XP_ROWS 8
 
 /* Class id (the character record's real_class[]) to experience table. The
- * mapping is DSUN.EXE file 0x45f69, and it reproduces every observed class
+ * mapping follows the chosen base class; it reproduces every observed class
  * level: a fighter/thief at 2120 XP is 2nd/2nd, a single fighter at 4244 is
  * 3rd, a psionicist/preserver/thief at 2522 is 2nd/2nd/3rd. Returns -1 for
  * an id outside the table. Verified ids: 1 cleric, 9 fighter, 10 gladiator,
- * 11 preserver, 12 psionicist, 17 thief. */
+ * 11 preserver, 12 psionicist, 13-16 ranger, 17 thief.  DSUN.EXE file
+ * 0x45f69 maps id 13 to the psionic row, but the original levels an Air
+ * ranger on the ranger row (live probe 2026-11-25: 5th at 32043 XP, 6th at
+ * 36542, so the psionic 6th-level 30000 is not used). */
 int ds_rules_class_xp_row(int class_id);
 
 /* Rules group for a class id, and the level that class id has at `xp`. */

@@ -192,6 +192,120 @@ static int cmd_inject(const char *gffpath, const char *chunk_s,
     return 0;
 }
 
+/* The corpus encodes award/immediate operands as U14 (two bytes, high
+ * bit of the first byte clear), not the tagged IMM16 form the generic
+ * lit_expr() picks. */
+static gpl_expr *lit_u14(engine_arena *a, long v)
+{
+    gpl_expr *e = (gpl_expr *)engine_arena_alloc(a, sizeof(*e), 8);
+    if (!e)
+        return NULL;
+    memset(e, 0, sizeof(*e));
+    e->kind = GPL_X_LIT;
+    e->value = v;
+    e->enc = GPL_ENC_U14;
+    return e;
+}
+
+/* Prepend an AWARD opcode (0x21, object, amount) to a chunk of any kind
+ * (GPL or MAS). This is the runtime probe for the native award handler:
+ * the original's award subroutine only calls the opcode, so level-up
+ * behaviour lives in engine code and has to be observed live. */
+static int cmd_inject_award(const char *gffpath, const char *kind_s,
+                            const char *chunk_s, const char *obj_s,
+                            const char *amount_s, const char *outpath)
+{
+    engine_arena *a = engine_arena_create(64 * 1024 * 1024);
+    gff_file *f = open_gff(a, gffpath);
+    const gff_chunk *c;
+    gpl_program *src, *p;
+    gpl_insn award;
+    gpl_insn *insns;
+    uint8_t *code;
+    size_t clen = 0, nflen = 0;
+    const uint8_t *newfile;
+    long id = strtol(chunk_s, NULL, 0);
+    long obj = strtol(obj_s, NULL, 0);
+    long amount = strtol(amount_s, NULL, 0);
+    char kind[5] = "    ";
+    size_t klen = strlen(kind_s);
+
+    if (klen > 4)
+        klen = 4;
+    memcpy(kind, kind_s, klen);
+    if (!f)
+        return 1;
+    c = gff_find(f, kind, (int32_t)id);
+    if (!c) {
+        fprintf(stderr, "gplast: %s chunk %ld not found\n", kind, id);
+        return 1;
+    }
+    src = gpl_ast_decompile(a, gff_file_bytes(f) + c->location, c->length);
+    if (!src) {
+        fprintf(stderr, "gplast: cannot decompile %s %ld\n", kind, id);
+        return 1;
+    }
+
+    memset(&award, 0, sizeof(award));
+    award.off = 0xFFFFFFFFu; /* never a real branch label */
+    award.op = 0x21;         /* award object, experience */
+    award.name = gpl_opcode_name(0x21);
+    award.kind = gpl_param_kind(0x21);
+    award.nparams = 2;
+    award.params[0] = lit_u14(a, obj);
+    award.params[1] = lit_u14(a, amount);
+    if (!award.params[0] || !award.params[1]) {
+        fprintf(stderr, "gplast: out of memory\n");
+        return 1;
+    }
+
+    insns = (gpl_insn *)engine_arena_alloc(
+        a, sizeof(gpl_insn) * (size_t)(src->count + 1), 8);
+    if (!insns) {
+        fprintf(stderr, "gplast: out of memory\n");
+        return 1;
+    }
+    p = (gpl_program *)engine_arena_alloc(a, sizeof(*p), 8);
+    if (!p) {
+        fprintf(stderr, "gplast: out of memory\n");
+        return 1;
+    }
+    p->arena = a;
+    p->length = src->length;
+    p->count = src->count + 1;
+    p->insns = insns;
+    {
+        /* Chunks conventionally start at offset 1 after a placeholder
+         * `global-ret`; keep it first so the award becomes the entry. */
+        int at = (src->count > 0 && src->insns[0].op == 0x19) ? 1 : 0;
+        if (at)
+            insns[0] = src->insns[0];
+        insns[at] = award;
+        if (src->count > at)
+            memcpy(&insns[at + 1], &src->insns[at],
+                   sizeof(gpl_insn) * (size_t)(src->count - at));
+    }
+
+    code = gpl_ast_compile_reloc(p, &clen);
+    if (!code) {
+        fprintf(stderr, "gplast: cannot relocate the injected chunk\n");
+        return 1;
+    }
+    newfile = gff_replace_chunk(a, f, kind, (int32_t)id, code, clen, &nflen);
+    if (!newfile) {
+        fprintf(stderr, "gplast: cannot rewrite the chunk in %s\n", gffpath);
+        return 1;
+    }
+    if (write_file(outpath, newfile, nflen) != 0) {
+        fprintf(stderr, "gplast: cannot write %s\n", outpath);
+        return 1;
+    }
+    printf("injected award %ld, %ld into %s %ld (%u -> %zu bytes) -> %s\n",
+           obj, amount, kind, id, c->length, clen, outpath);
+    engine_arena_destroy(a);
+    return 0;
+}
+
 static int cmd_dump(const char *gffpath, const char *chunk_s)
 {
     engine_arena *a = engine_arena_create(64 * 1024 * 1024);
@@ -398,6 +512,7 @@ int main(int argc, char **argv)
                 "  gplast build AST.sexp OUT.bin\n"
                 "  gplast apply GPLDATA.GFF CHUNK AST.sexp OUT.GFF\n"
                 "  gplast inject GPLDATA.GFF CHUNK CODE OBJECT A2 A3 OUT.GFF\n"
+                "  gplast inject-award GFF KIND CHUNK OBJECT AMOUNT OUT.GFF\n"
                 "  gplast roundtrip GPLDATA.GFF [KIND]\n");
         return 2;
     }
@@ -414,6 +529,9 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "inject") && argc == 9)
         return cmd_inject(argv[2], argv[3], argv[4], argv[5], argv[6],
                           argv[7], argv[8]);
+    if (!strcmp(argv[1], "inject-award") && argc == 8)
+        return cmd_inject_award(argv[2], argv[3], argv[4], argv[5],
+                                argv[6], argv[7]);
     if (!strcmp(argv[1], "roundtrip") && (argc == 3 || argc == 4))
         return cmd_roundtrip(argv[2], argc == 4 ? argv[3] : NULL);
     fprintf(stderr, "gplast: bad arguments (try no arguments for usage)\n");

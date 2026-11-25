@@ -86,15 +86,22 @@ int main(void)
     assert(ds_rules_con_resurrection(18) == 100 && ds_rules_con_resurrection(1) == 30);
     assert(ds_rules_con_poison(1) == -2 && ds_rules_con_poison(19) == 1);
 
-    /* Character class ids from the save's real_class[3]. The mapping is
-     * DSUN.EXE 0x45f69; the ids verified against live characters are 1
-     * cleric, 9 fighter, 10 gladiator, 11 preserver, 12 psionicist and
-     * 17 thief. */
+    /* Character class ids from the save's real_class[3]. The mapping follows
+     * the chosen base class; ids verified against live characters are 1
+     * cleric, 9 fighter, 10 gladiator, 11 preserver, 12 psionicist, 13-16
+     * ranger and 17 thief.  The file table (0x45f69) points id 13 at the
+     * psionic row, but a live probe levelled an Air ranger on the ranger
+     * row (5th at 32043 XP, 6th at 36542), so 13 is ranger here. */
     assert(ds_rules_class_xp_row(1) == DS_XP_ROW_PRIEST);
     assert(ds_rules_class_xp_row(9) == DS_XP_ROW_FIGHTER);
     assert(ds_rules_class_xp_row(10) == DS_XP_ROW_GLADIATOR);
     assert(ds_rules_class_xp_row(11) == DS_XP_ROW_WIZARD);
     assert(ds_rules_class_xp_row(12) == DS_XP_ROW_PSIONIC);
+    assert(ds_rules_class_xp_row(13) == DS_XP_ROW_RANGER);
+    assert(ds_rules_class_xp_row(14) == DS_XP_ROW_RANGER);
+    assert(ds_rules_class_xp_row(15) == DS_XP_ROW_RANGER);
+    assert(ds_rules_class_xp_row(16) == DS_XP_ROW_RANGER);
+    assert(ds_rules_class_group(13) == DS_RULES_WARRIOR);
     assert(ds_rules_class_xp_row(17) == DS_XP_ROW_ROGUE);
     assert(ds_rules_class_xp_row(-1) == -1 && ds_rules_class_xp_row(18) == -1);
 
@@ -118,6 +125,12 @@ int main(void)
     assert(ds_rules_class_level(10, 5428) == 3);  /* premade leader */
     assert(ds_rules_class_level(7, 2972) == 2);
     assert(ds_rules_class_level(6, 2972) == 2);
+    /* Air ranger (13) live probe: ranger row, not the psionic one */
+    assert(ds_rules_class_level(13, 8800) == 3);
+    assert(ds_rules_class_level(13, 9000) == 4);
+    assert(ds_rules_class_level(13, 32043) == 5);
+    assert(ds_rules_class_level(13, 35999) == 5);
+    assert(ds_rules_class_level(13, 36000) == 6);
 
     /* The rogue threshold is the stored 1200, not the printed 1250: the
      * game truncates the table to hundreds, so 1200 is a 2nd-level thief. */

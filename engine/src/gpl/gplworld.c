@@ -1,6 +1,8 @@
 /* gplworld.c — concrete world-side implementations of the typed GPL arms. */
 #include "engine/gplworld.h"
 
+#include "engine/rules.h"
+
 #include <string.h>
 
 static gpl_world *world_of(void *ud)
@@ -176,11 +178,33 @@ gpl_party_member *gpl_world_party_for_object(gpl_world *w, unsigned object)
     return NULL;
 }
 
+/* Recompute a member's class levels after an award. The row comes from
+ * ds_rules_class_level, which follows the chosen base class: Air/Earth/
+ * Fire/Water rangers (ids 13-16) all level on the ranger row (4th at 9000,
+ * 5th at 18000, 6th at 36000), matching the original's live behaviour.
+ * `level` is the best class level, which the combat model uses for casting. */
+static void member_update_levels(gpl_party_member *m)
+{
+    int i, best = 0;
+    for (i = 0; i < 3; i++) {
+        if (m->classes[i] == 0) {
+            m->levels[i] = 0;
+            continue;
+        }
+        m->levels[i] = (uint8_t)ds_rules_class_level(m->classes[i],
+                                                     (long)m->xp);
+        if (m->levels[i] > best)
+            best = m->levels[i];
+    }
+    if (best > 0)
+        m->level = best;
+}
+
 /* Award experience: `object` 32766 (0x7FFE) means every member, anything
  * else resolves through gpl_world_party_for_object. Returns the total
  * awarded (0 for no member). The amount is a script argument (GNUM[16] as
  * loaded by the calling chunk); the shared entry in chunk 74 awards and
- * then clears the slot. */
+ * then clears the slot. Awarding XP also advances the class levels. */
 long gpl_world_party_award(gpl_world *w, int32_t object, long experience)
 {
     int i, awarded = 0;
@@ -189,6 +213,7 @@ long gpl_world_party_award(gpl_world *w, int32_t object, long experience)
     if (object == 32766) {
         for (i = 0; i < w->nparty; i++) {
             w->party[i].xp += experience;
+            member_update_levels(&w->party[i]);
             awarded += (int)experience;
         }
         return awarded;
@@ -198,6 +223,7 @@ long gpl_world_party_award(gpl_world *w, int32_t object, long experience)
         if (!m)
             return 0;
         m->xp += experience;
+        member_update_levels(m);
         return experience > 0 ? experience : 0;
     }
 }

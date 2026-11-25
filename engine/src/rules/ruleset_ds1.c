@@ -152,9 +152,16 @@ static const int8_t ds1_race_adj[][DS_RULESET_STATS] = {
 
 /* Character class id (the record's real_class[]) to experience table.
  * Confirmed ids: 1 cleric, 8 druid, 9 fighter, 10 gladiator, 11 preserver,
- * 12 psionicist, 17 thief; ids 0-7 all use the cleric table. */
+ * 12 psionicist, 13-16 ranger, 17 thief; ids 0-7 all use the cleric table.
+ *
+ * The game's own byte table (DSUN.EXE 0x45f69) gives id 13 the psionic row,
+ * but the original's level-up follows the chosen base class: a live probe
+ * (2026-11-25) kept a 5th-level Air ranger (id 13) at 5th through 30968 and
+ * 32043 XP after completed fights (the psionic 6th level is 30000) and only
+ * made it 6th at 36542 XP, i.e. past the ranger 6th-level 36000.  So the
+ * table stores the effective (base-class) mapping, not the raw file bytes. */
 static const int8_t ds1_class_xp_row[] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 5, 6, 6, 6, 7,
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 6, 6, 6, 7,
 };
 
 /* Printed experience needed to reach each level. The game stores the same

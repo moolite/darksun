@@ -1,7 +1,10 @@
 /* test_gplworld.c — world-side implementations of the typed GPL arms. */
 #include "engine/gplworld.h"
+#include "engine/gplast.h"
+#include "engine/gplvm.h"
 
 #include <assert.h>
+#include <string.h>
 #include <stdio.h>
 
 /* Living party members must never share a tile. */
@@ -434,6 +437,55 @@ int main(void)
         assert(fresh->ninv == w->ninv && fresh->money == w->money);
         assert(fresh->rng == w->rng && fresh->global_word == w->global_word);
         assert(fresh->nobjects == 0 && fresh->map_filled == 0);
+    }
+
+    /* --- GPL award -> level-up: the base class XP row decides --- */
+    {
+        gpl_party_member *air = gpl_world_add_party(w, 32760, 2, 0, 15);
+        gpl_party_member *earth = gpl_world_add_party(w, 32761, 2, 0, 16);
+        static const uint8_t st[6] = {17, 14, 17, 17, 18, 16};
+        const char *src =
+            "(gplast\n"
+            "  (length 0)\n"
+            "  (insns\n"
+            "    (0 33 award (params (lit 32766 i32)"
+            " (lit 4500 i32)))\n"
+            "    (10 49 exit-gpl)))\n";
+        gpl_vm *vm;
+        gpl_host wh;
+        gpl_program *prog;
+        uint8_t *code;
+        size_t len = 0;
+        assert(air && earth);
+        /* Air ranger (class 13) and Earth ranger (class 14), both level 3
+         * at 4500 XP and with the ranger ability requirements. */
+        air->classes[0] = 13;
+        air->nclasses = 1;
+        air->levels[0] = 3;
+        air->xp = 4500;
+        memcpy(air->stats, st, 6);
+        earth->classes[0] = 14;
+        earth->nclasses = 1;
+        earth->levels[0] = 3;
+        earth->xp = 4500;
+        memcpy(earth->stats, st, 6);
+        vm = gpl_vm_create(a, NULL);
+        assert(vm);
+        gpl_world_host_init(&wh, w);
+        gpl_vm_set_host(vm, &wh);
+        prog = gpl_ast_read_sexp(a, src, strlen(src));
+        assert(prog);
+        code = gpl_ast_compile(prog, &len);
+        assert(code && len > 0);
+        assert(gpl_vm_run_code(vm, code, len, 0) == 0);
+        /* Both reach 9000. The original levels an Air ranger (class 13)
+         * on the ranger row like 14-16 (live probe: 5th level at 32043,
+         * 6th at 36542), so both cross the 4th level at 9000 here and the
+         * psionic 4th-level 8800 does not apply. */
+        assert(air->xp == 9000 && earth->xp == 9000);
+        assert(air->levels[0] == 4);
+        assert(earth->levels[0] == 4);
+        assert(air->level == 4 && earth->level == 4);
     }
 
     engine_arena_destroy(a);
