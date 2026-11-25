@@ -5,8 +5,6 @@
 
 #include <stdint.h>
 
-#include "engine/debug.h"
-
 /* 8-bit-per-channel RGB palette (core stores 6-bit DAC values scaled up). */
 typedef struct engine_palette {
     uint8_t r[256], g[256], b[256];
@@ -52,8 +50,6 @@ struct engine_platform {
     /* internal state of the backend */
     void *priv;
     int frame_w, frame_h;
-    /* app-filled debug snapshot; platforms may draw it (SDL3/Nuklear) */
-    const engine_debug *debug;
 };
 
 /* engine_palette from raw 6-bit DAC triplets (768 bytes, as stored in the

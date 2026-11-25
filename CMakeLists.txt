@@ -318,7 +318,8 @@ target_link_libraries(gplast PRIVATE darksun)
 add_executable(gplrun tools/gplrun.c)
 target_link_libraries(gplrun PRIVATE darksun)
 
-add_executable(dsun apps/dsun/main.c apps/dsun/context.c)
+add_executable(dsun apps/dsun/main.c apps/dsun/context.c
+                    apps/dsun/ui_shell.c apps/dsun/debug_console.c)
 target_include_directories(dsun PRIVATE apps/dsun)
 target_link_libraries(dsun PRIVATE darksun platform_null)
 
@@ -365,10 +366,7 @@ if(WITH_SDL3)
                                ${SDL3_SHADER_GEN_DIR})
 
     add_library(platform_sdl3 OBJECT
-        platform/sdl3/sdl3_platform.c
-        platform/sdl3/nuklear_debug.c)
-    target_include_directories(platform_sdl3 PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nuklear)
+        platform/sdl3/sdl3_platform.c)
     target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3 m
                           platform_sdl3_shaders)
     target_compile_definitions(dsun PRIVATE WITH_SDL3)

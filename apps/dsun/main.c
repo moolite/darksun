@@ -13,6 +13,8 @@
  * gpl_ui bridge, requests reach the world arms and their screens, and the
  * context is stepped on the script's result. */
 #include "context.h"
+#include "debug_console.h"
+#include "ui_shell.h"
 #include "engine/combat.h"
 #include "engine/debug.h"
 #include "engine/engine.h"
@@ -3625,7 +3627,6 @@ int main(int argc, char **argv)
         plat->palette_upload(plat, &pal);
         palette_cycle_reset(&pal);
     }
-    plat->debug = &dbg; /* app-filled snapshot; SDL3 draws it when open */
 
     frame = (uint8_t *)engine_arena_alloc(scratch, (size_t)FRAME_W * FRAME_H, 16);
     if (!frame)
@@ -3750,6 +3751,9 @@ int main(int argc, char **argv)
                 APP_CHROME.page_down ? APP_CHROME.page_down->w : 0,
                 APP_CHROME.page_down ? APP_CHROME.page_down->h : 0);
     }
+    /* one Clay pass for the shell; the debug console is its first consumer */
+    if (dsun_shell_init(&ui_ctx) != 0)
+        fprintf(stderr, "dsun: Clay shell unavailable\n");
     if (view && world) {
         gpl_world_host_init(&host, world);
         world->game = 1; /* DS1 request numbering for the SL data */
@@ -4340,6 +4344,13 @@ int main(int argc, char **argv)
             debug_fill(&dbg, &dv);
             dbg.open = debug_open;
             frame_no++;
+        }
+        if (debug_open) {
+            const engine_palette *shell_pal =
+                APP_CYCLE_READY ? &APP_CYCLE_PAL : &pal;
+            dsun_shell_begin();
+            debug_console_build(&dbg);
+            dsun_shell_end(&ui_ctx, shell_pal);
         }
         plat->video_present(plat, frame, FRAME_W);
 
