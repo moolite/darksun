@@ -92,6 +92,8 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
 - `vmui` — the GPL VM overlays (dialogue band with the opaque EBOX face,
   portrait plaque, response menu, prompt, combat card, wait bar) converted to
   the display list; the arena `gpu_parity` frame draws the real band.
+- `party_ui` / `gpu_party_parity` — the party roster screen (HUD PARTY
+  button / C key), headless and GPU-vs-software at frame 40.
 
 The Clay shell display list is drawn by the same GPU path: one R8 atlas
 holds images and baked glyph cells, flat per-vertex palette indices select

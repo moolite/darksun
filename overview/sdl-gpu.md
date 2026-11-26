@@ -403,6 +403,8 @@ gameplay/UI work is done.
 - **VM overlays:** `vmui` (band/EBOX/plaque/menu/prompt/combat/wait
   geometry and opaque images) plus the arena `gpu_parity` frame, which now
   includes the Clay dialogue band.
+- **Party roster:** `party_ui` (Clay conversion from a synthetic world) and
+  `gpu_party_parity` (`--party`, GPU vs software replay).
 - **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
   vsync/present mode, HDR display (force SDR), long runs for leaks (destroy
   per-frame uploads, reuse textures/buffers).

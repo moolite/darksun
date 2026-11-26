@@ -127,12 +127,34 @@ The snapshot is filled from the live models every frame:
   hover = accent border, armed = accent, label fallback when an icon is
   missing, and the overflow "More" button. The hover tooltip is the same
   measured box as before.
+- the bar itself has no backing plate: the icon buttons float over the world
+  (the old full-width black strip is gone).
+- two screen buttons sit top-right while the strip is visible: **PARTY**
+  opens the party roster, **ITEMS** the inventory. The game cursor is drawn
+  over them like everywhere else (the pointer is no longer suppressed over
+  the bar); the hover border and tooltip are additional feedback.
 
 On SDL_GPU the HUD is a `engine_ui_layer` composited over the game frame; on
 renderer/null it is replayed into the 320x200 frame with `ui_cmd_render`.
 `test_hud` pins the Clay conversion (portrait crops, leader/hover borders,
 15 icons, tooltip) and `gpu_hud_parity` compares a combat frame (strip + bar
 visible) between the two paths, pixel-exact.
+
+## Party roster (implemented 2026-11-26)
+
+`apps/dsun/party.{c,h}` is a read-only detail page fed by the live
+`gpl_world` party: a band-chrome panel with one row per member — portrait
+crop, name (main in accent, dead dimmed), `HP n/m  AC n  LV n` and the six
+stats. Up/Down or a click move the selected row (accent border), C/Esc
+close. It opens from the HUD PARTY button or the C key, and the HUD ITEMS
+button / I key open the inventory (the two screens are mutually exclusive).
+`party_ui_refresh` runs every frame while open, so HP changes (combat,
+script damage) show live.
+
+`test_party_ui` pins the chrome, four rows, HP/stat lines, the level-0
+format, main/selected palette states, cursor, keyboard and click selection;
+`gpu_party_parity` compares the real arena roster between GPU and software
+replay (pixel-exact, bitmap text forced).
 
 ## GPL VM overlays (implemented 2026-11-26)
 
