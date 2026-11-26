@@ -3783,7 +3783,7 @@ int main(int argc, char **argv)
     } else {
         APP_SHELL_READY = 1;
     }
-    inventory_init(&inv, APP_CHROME.window);
+    inventory_init(&inv, APP_CHROME.window, &APP_ART);
     party_ui_init(&APP_PARTY_VIEW, APP_CHROME.window, &APP_ART);
     if (view && world) {
         gpl_world_host_init(&host, world);

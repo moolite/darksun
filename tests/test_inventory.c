@@ -49,6 +49,7 @@ int main(void)
 {
     static uint8_t clay_mem[8 * 1024 * 1024];
     static uint8_t chrome_px[320 * 58];
+    static uint8_t skin_px[8 * 8];
     static uint8_t icon_px[16 * 16];
     engine_palette pal;
     gpl_font body, title;
@@ -56,13 +57,14 @@ int main(void)
     ui_cmd_list list;
     ui_cmd_list *lp = &list;
     uint8_t frame[W * H];
-    res_bitmap chrome, icon;
+    res_bitmap chrome, icon, frame_bm, panel_bm, slot_bm;
     ds1_item item[3];
     ds1_item1r stats[3];
     inventory_ui inv;
     Clay_Arena arena;
     Clay_RenderCommandArray cmds;
-    int i, image9 = 0, panel = 0, icons = 0, rects = 0, border2 = 0;
+    int i, image9 = 0, panel = 0, icons = 0, rects = 0, border1 = 0;
+    int frame9 = 0, slot9 = 0;
 
     make_palette(&pal);
     memset(&u, 0, sizeof(u));
@@ -77,6 +79,16 @@ int main(void)
     chrome.w = 320;
     chrome.h = 58;
     chrome.px = chrome_px;
+    memset(skin_px, C_BORDER, sizeof(skin_px));
+    memset(&frame_bm, 0, sizeof(frame_bm));
+    frame_bm.w = frame_bm.h = 8;
+    frame_bm.px = skin_px;
+    memset(&panel_bm, 0, sizeof(panel_bm));
+    panel_bm.w = panel_bm.h = 8;
+    panel_bm.px = skin_px;
+    memset(&slot_bm, 0, sizeof(slot_bm));
+    slot_bm.w = slot_bm.h = 8;
+    slot_bm.px = skin_px;
     memset(icon_px, C_ACCENT, sizeof(icon_px));
     memset(&icon, 0, sizeof(icon));
     icon.w = 16;
@@ -102,7 +114,10 @@ int main(void)
     item[2].slot = DS1_SLOT_PACK0;
     stats[2].weight = 5;
 
-    inventory_init(&inv, &chrome);
+    inventory_init(&inv, &chrome, NULL);
+    inv.frame = (ui_nine_slice){&frame_bm, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
+    inv.panel = (ui_nine_slice){&panel_bm, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
+    inv.slot = (ui_nine_slice){&slot_bm, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
     inv.open = 1;
     inv.selected = 0;
     inv.count = 3;
@@ -133,14 +148,18 @@ int main(void)
             image9++;
             if (c->image == &chrome && c->tile == 1 && c->src_h == 58)
                 panel++;
+            if (c->image == &frame_bm)
+                frame9++;
+            if (c->image == &slot_bm)
+                slot9++;
             if (c->image == &icon)
                 icons++;
         }
         if (c->kind == UI_CMD_RECT)
             rects++;
         if (c->kind == UI_CMD_BORDER && c->color == C_ACCENT &&
-            c->edge_l == 2 && c->edge_t == 2)
-            border2++;
+            c->edge_l == 1 && c->edge_t == 1)
+            border1++;
         assert(c->x >= 0 && c->y >= 0);
         assert(c->x + c->w <= W && c->y + c->h <= H);
     }
@@ -151,11 +170,14 @@ int main(void)
     assert(has_text(lp, "DMG 1D8+0"));
     assert(has_text(lp, "SLOT HAND 0"));
     assert(has_text(lp, "ITEMS 1-3 OF 3"));
+    assert(has_text(lp, "D DROP   ESC CLOSE"));
     assert(panel == 1);
+    assert(frame9 == 1);
+    assert(slot9 == 16);
     assert(icons == 3);
-    assert(image9 == 4);
+    assert(image9 == 22);
     assert(rects >= 16);
-    assert(border2 >= 1);
+    assert(border1 >= 1);
 
     /* keyboard: right moves to the second item; the detail follows */
     inventory_input(&inv, ENGINE_BTN_RIGHT);
@@ -169,8 +191,8 @@ int main(void)
     assert(has_text(lp, "AC +1"));
     assert(has_text(lp, "QTY 2"));
 
-    /* mouse: the third slot is a 32x32 cell after two 2px gaps */
-    assert(inventory_click(&inv, 14 + 2 * (32 + 2) + 16, 24 + 16) == 1);
+    /* mouse: the third slot is a 24x24 cell after two 2px gaps */
+    assert(inventory_click(&inv, 40 + 2 * (24 + 2) + 12, 42 + 12) == 1);
     assert(inv.selected == 2);
 
     /* demo drop removes the entry from the display */
@@ -213,7 +235,8 @@ int main(void)
         assert(it.item[2].slot == DS1_SLOT_NONE);
     }
 
-    printf("test_inventory: ok (panel 9-slice, %d icons, %d rects)\n", icons,
-           rects);
+    printf("test_inventory: ok (frame/panel/slot 9-slices, %d icons, "
+           "%d rects)\n",
+           icons, rects);
     return 0;
 }

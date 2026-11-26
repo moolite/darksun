@@ -1,9 +1,9 @@
 /* test_party_ui.c — the Clay party screen's display list and input.
  *
  * Fills a synthetic gpl_world party (four members, one dead, one non-main),
- * builds the screen at 320x200 and asserts the 9-slice chrome, title, rows,
- * HP/stat lines, main/selected palette states, cursor and keyboard/click
- * selection. No game data or GPU is needed.
+ * builds the screen at 320x200 and asserts the 9-slice frame/panel, title,
+ * roster rows, individual HP/AC/LV/stat lines, selected palette state, the
+ * cursor and keyboard/click selection. No game data or GPU is needed.
  */
 #include "clay.h"
 
@@ -67,18 +67,19 @@ int main(void)
 {
     static uint8_t clay_mem[8 * 1024 * 1024];
     static uint8_t chrome_px[320 * 58];
+    static uint8_t skin_px[8 * 8];
     engine_palette pal;
     gpl_font body, title;
     ui u;
     ui_cmd_list list;
     ui_cmd_list *lp = &list;
     uint8_t frame[W * H];
-    res_bitmap chrome;
+    res_bitmap chrome, frame_bm, panel_bm;
     gpl_world world;
     party_ui p;
     Clay_Arena arena;
     Clay_RenderCommandArray cmds;
-    int i;
+    int i, frame9 = 0, panel9 = 0, chrome9 = 0;
     const ui_cmd *c;
 
     make_palette(&pal);
@@ -94,6 +95,13 @@ int main(void)
     chrome.w = 320;
     chrome.h = 58;
     chrome.px = chrome_px;
+    memset(skin_px, 25, sizeof(skin_px));
+    memset(&frame_bm, 0, sizeof(frame_bm));
+    frame_bm.w = frame_bm.h = 8;
+    frame_bm.px = skin_px;
+    memset(&panel_bm, 0, sizeof(panel_bm));
+    panel_bm.w = panel_bm.h = 8;
+    panel_bm.px = skin_px;
 
     memset(&world, 0, sizeof(world));
     world.nparty = 4;
@@ -115,6 +123,8 @@ int main(void)
     }
 
     party_ui_init(&p, &chrome, NULL);
+    p.frame = (ui_nine_slice){&frame_bm, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
+    p.panel = (ui_nine_slice){&panel_bm, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
     party_ui_open(&p, &world);
     assert(p.open && p.count == 4);
 
@@ -130,19 +140,33 @@ int main(void)
     ui_cmd_reset(lp);
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(lp->n > 0 && !lp->overflow);
+    for (i = 0; i < lp->n; i++) {
+        c = &lp->cmd[i];
+        if (c->kind == UI_CMD_IMAGE9 && c->image == &frame_bm)
+            frame9++;
+        if (c->kind == UI_CMD_IMAGE9 && c->image == &panel_bm)
+            panel9++;
+        if (c->kind == UI_CMD_IMAGE9 && c->image == &chrome)
+            chrome9++;
+    }
+    assert(chrome9 == 1 && frame9 == 1 && panel9 == 1);
 
     assert(has_text(lp, "PARTY"));
     assert(has_text(lp, "Hero 0"));
     assert(has_text(lp, "Hero 3"));
-    assert(has_text(lp, "HP 20/20   AC 5   LV 3"));
-    assert(has_text(lp, "HP 0/20   AC 7   LV 3"));
-    assert(has_text(lp, "STR 20  DEX 15  CON 18  INT 12  WIS 10  CHA 9"));
-    assert(has_text(lp, "HP 17/20   AC 8")); /* level 0 is omitted */
-    assert(has_text(lp, "UP/DOWN SELECT   C CLOSE"));
-    /* main member's name is accent; the first row's border is selected */
+    assert(has_text(lp, "1/4   UP/DOWN   C CLOSE"));
+    assert(has_text(lp, "HP 20/20"));
+    assert(has_text(lp, "AC 5"));
+    assert(has_text(lp, "LV 3"));
+    assert(!has_text(lp, "LV 0")); /* level 0 is omitted */
+    assert(has_text(lp, "STR 20"));
+    assert(has_text(lp, "CHA 9"));
+    /* the dead member's sheet data is ready for selection */
+    assert(p.member[2].dead && strcmp(p.member[2].head[0], "HP 0/20") == 0);
+    /* selected member's name is accent; the row border is selected */
     c = find_text(lp, "Hero 0");
     assert(c && c->color == C_ACCENT);
-    assert(border_at(lp, 14, 28, 292, 36, C_ACCENT));
+    assert(border_at(lp, 40, 38, 80, 22, C_ACCENT));
     /* the cursor square is in the list */
     assert(border_at(lp, 99, 99, 3, 3, C_ACCENT));
 
@@ -153,8 +177,8 @@ int main(void)
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(lp);
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
-    assert(border_at(lp, 14, 67, 292, 36, C_ACCENT));
-    assert(!border_at(lp, 14, 28, 292, 36, C_ACCENT));
+    assert(border_at(lp, 40, 61, 80, 22, C_ACCENT));
+    assert(!border_at(lp, 40, 38, 80, 22, C_ACCENT));
     assert(party_ui_input(&p, ENGINE_BTN_UP) == 0 && p.selected == 0);
 
     /* clicking a row selects it; clicks inside the panel are consumed */
@@ -171,6 +195,7 @@ int main(void)
     party_ui_close(&p);
     assert(!p.open);
 
-    printf("test_party_ui: ok (chrome, 4 rows, HP/stats, selection, cursor)\n");
+    printf("test_party_ui: ok (frame/panel 9-slices, 4 rows, stats, "
+           "selection, cursor)\n");
     return 0;
 }

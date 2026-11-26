@@ -1,9 +1,13 @@
 /* party.h — the Clay party/character roster screen.
  *
- * A read-only detail page fed by the live world party: portraits, names,
- * HP/max, AC, level and the six stats. Arrow keys or clicks move the
- * selection; C/Esc closes. The panel uses the recorded dialogue band as its
- * 9-slice skin, like the inventory.
+ * A master-detail page fed by the live world party. The left column lists
+ * the members (face crop, name, HP bar) and scrolls with the selection; the
+ * right panel is the character sheet: the standing portrait, HP/AC/LV/PSP
+ * and the six stats. The panel skinned with BMP 10000 (its bottom plaque
+ * carries the name), the screen frame with BMP 10003, the backdrop with BMP
+ * 13001 and the faces with BMP 20000+figure, all drawn through 9-slice
+ * descriptors so the layout controls their size. Arrow keys or clicks move
+ * the selection; C/Esc closes.
  */
 #ifndef DSUN_PARTY_H
 #define DSUN_PARTY_H
@@ -19,24 +23,34 @@
 typedef struct party_member_view {
     const char *name; /* into the world party (stable during the pass) */
     int hp, max_hp, ac, level;
+    int psp, max_psp;
     uint8_t stats[6];
     int main;
     int dead;
     int figure;
     const res_bitmap *figure_bm;
-    ui_nine_slice face; /* figure cropped into the row */
-    char hp_line[48];
-    char stats_line[72];
+    ui_nine_slice face; /* face crop for the roster row */
+    char head[4][28];   /* HP / AC / LV / PSP lines */
+    int nhead;
+    char stat[6][20]; /* STR .. CHA */
 } party_member_view;
 
 typedef struct party_ui {
-    int open, selected, count;
+    int open, selected, count, first; /* first = first visible roster row */
     party_member_view member[PARTY_UI_MAX];
-    const uiart *art; /* figure lookup; may be NULL */
-    ui_nine_slice chrome;
+    const uiart *art; /* figure and skin lookup; may be NULL */
+    const res_bitmap *bg;
+    ui_nine_slice bg_art; /* the backdrop descriptor */
+    ui_nine_slice frame;  /* BMP 10003 screen frame */
+    ui_nine_slice panel;  /* BMP 10000 character sheet */
+    ui_nine_slice chrome; /* fallback dialogue band */
+    ui_nine_slice portrait;
+    int has_portrait;
+    char hint[48];
 } party_ui;
 
-/* `chrome` is the dialogue band art (BMP 3007), or NULL for a plain panel. */
+/* `chrome` is the dialogue band art (BMP 3007), or NULL for a plain panel.
+ * `art` supplies the original UI skin; NULL keeps the flat fallback. */
 void party_ui_init(party_ui *p, const res_bitmap *chrome, const uiart *art);
 
 void party_ui_open(party_ui *p, const gpl_world *w);
@@ -53,7 +67,7 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
 int party_ui_input(party_ui *p, uint32_t pressed);
 
 /* Select the row under the point; returns 1 when the click is inside the
- * panel (consumed). */
+ * screen (consumed). */
 int party_ui_click(party_ui *p, int mx, int my);
 
 #endif

@@ -3,9 +3,10 @@
  * The screen is a model plus a layout pass: inventory_open() fills entries
  * from a party member's three item chains (or, when the fixture party has
  * no chains, from the live item pool as demo equipment); arrows/mouse move
- * the selection; D unlinks the selected real item from its chain. The panel
- * is skinned with the recorded dialogue band (BMP 3007 top 58 rows) via
- * 9-slice, and item icons come from the OJFF/BMP object tables.
+ * the selection; D unlinks the selected real item from its chain. The skin
+ * is the original interface art drawn through 9-slice descriptors: BMP
+ * 13001 backdrop, BMP 10003 screen frame, BMP 12000 item plaques and BMP
+ * 10000 detail panel. Item icons come from the OJFF/BMP object tables.
  */
 #ifndef DSUN_INVENTORY_H
 #define DSUN_INVENTORY_H
@@ -15,6 +16,7 @@
 #include "engine/map.h"
 #include "engine/platform.h"
 #include "engine/res.h"
+#include "engine/uiart.h"
 #include "engine/uicmd.h"
 
 #define INV_ENTRY_MAX 32
@@ -37,12 +39,20 @@ typedef struct inventory_ui {
     int mouse_x, mouse_y;
     inventory_entry entry[INV_ENTRY_MAX];
     char member[32];
-    ui_nine_slice chrome;          /* recorded band, app-owned art */
+    const uiart *art; /* original skin lookup; may be NULL */
+    const res_bitmap *bg;
+    ui_nine_slice bg_art;          /* BMP 13001 backdrop */
+    ui_nine_slice frame;           /* BMP 10003 screen frame */
+    ui_nine_slice panel;           /* BMP 10000 detail panel */
+    ui_nine_slice slot;            /* BMP 12000 item plaque */
+    ui_nine_slice chrome;          /* fallback dialogue band */
     ui_nine_slice icon[INV_SLOTS]; /* per-frame icon descriptors */
 } inventory_ui;
 
-/* `chrome` is the dialogue band art (BMP 3007); pass NULL for a plain box. */
-void inventory_init(inventory_ui *inv, const res_bitmap *chrome);
+/* `chrome` is the dialogue band art (BMP 3007); pass NULL for a plain box.
+ * `art` supplies the original UI skin; NULL keeps the flat fallback. */
+void inventory_init(inventory_ui *inv, const res_bitmap *chrome,
+                    const uiart *art);
 
 /* Open and fill from the main party member. `world`/`items` may be NULL
  * (empty screen). `view` supplies item icons and may be NULL. */
