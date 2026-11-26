@@ -34,8 +34,8 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 
 ## Modern engine status (2026-11-26)
 
-The arena MVP is implemented and covered by tests (`ctest`, 50/50; the
-three SDL_GPU tests skip with exit 77 when the machine has no usable
+The arena MVP is implemented and covered by tests (`ctest`, 52/52; the
+five SDL_GPU tests skip with exit 77 when the machine has no usable
 GPU/renderer):
 
 - **Entity placements**: `ETAB` is the entity table (OpenDS layout); the
@@ -78,13 +78,14 @@ Planned (decided 2026-11-23), in order — see
 [Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23):
 
 - Items/inventory UI, laid out with **Clay** (the first real Clay consumer).
-- **SDL_GPU** presentation: the palette-LUT present path is implemented
-  (M0+M1, 2026-11-26) with `sdl3` auto-selecting GPU and falling back to
-  SDL_Renderer; GPU/renderer frames are pixel-identical in the parity test.
-  Next is M2, the display-list GPU renderer, per the
-  [plan](sdl-gpu.md).
-- Widget skinning (9-slice from `WIND`/`BUTN`/`EBOX`, palette-swapped
-  states).
+- **SDL_GPU** presentation and display list: M0+M1+M2 are implemented
+  (2026-11-26). `sdl3` auto-selects GPU and falls back to SDL_Renderer;
+  GPU/renderer frames are pixel-identical; the Clay shell list is drawn by
+  `sdl3_ui` (R8 atlas, palette LUT, clip batches) and matches the software
+  replay pixel-for-pixel (`gpu_ui_parity`, `test_gpu_ui`).
+- 9-slice widget chrome from the recorded `WIND`/`BUTN`/`EBOX` art (the
+  large dialogue rectangle slices into a resizable panel), then
+  palette-swapped states. Next, per the [plan](sdl-gpu.md#m25--9-slice-chrome-from-the-recorded-art-next).
 - **CRT shader last**, after all gameplay/UI work.
 
 Combat attacks are rated per combatant as a fraction of attacks per round,
@@ -176,7 +177,7 @@ registration statements arm real triggers (see
   Ghidra/file analysis decisive — the field numbering is engine-side
   per-entity-type tables (`get_field` at file `0xd669`, offsets table at
   DGROUP `0x4CB4`, type codes at `0x537A`), fully decoded in
-  [GPL field resolver](gpl-field-resolver.md). The remaining runtime work is
+  [GPL field resolver](../exe/gpl-field-resolver.md). The remaining runtime work is
   the table _builder_ and the arena-slot typing, not the numbering.
 - **Overlay directory/runtime map**: which overlay loads at which segment;
   payloads are per-boot segments, buffers reused.

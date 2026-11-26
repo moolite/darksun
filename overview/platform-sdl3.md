@@ -74,15 +74,26 @@ write-only.
 Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
 
 - `gpu_shader` — windowless offscreen palette-shader check, byte-exact.
+- `gpu_ui` — windowless display-list test (border, body/title text, image,
+  clipped commands) against the software replay at 1:1, 64000 pixels.
 - `gpu_smoke` — forced GPU starts, renders and writes a screenshot.
 - `gpu_parity` — GPU and renderer render the same 50 fixed-tick frames;
   the frame-40 screenshots (after palette cycling) must match every pixel.
+- `gpu_ui_parity` — the same comparison with the debug console open, so
+  the GPU display-list layer is checked against the software replay.
+
+The Clay shell display list is drawn by the same GPU path: one R8 atlas
+holds images and baked glyph cells, flat per-vertex palette indices select
+solids/text shades/outlines, and each clip range becomes a scissor + draw.
+The app hands `engine_ui_layer` to `video_present_ex` when
+`supports_ui_layer` is set; the null/renderer paths keep the software
+replay. See [Widget layer](ui-widgets.md).
 
 The shader build uses `shadercross` when available and the committed blobs
 otherwise; MSL uses the `main0` entry point, SPIR-V/DXIL use `main`, and
 each sampled texture has its own `SamplerState` in `space2`. See the
-[SDL_GPU presentation plan](sdl-gpu.md) for the milestones (M2: GPU display
-list for the Clay shell; M3: hi-res shell decision).
+[SDL_GPU presentation plan](sdl-gpu.md) for the milestones (M2 display
+list done; next 9-slice chrome, then the M3 hi-res shell decision).
 
 ## Headless video checks
 

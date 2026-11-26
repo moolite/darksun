@@ -4,11 +4,11 @@ title: SDL_GPU presentation plan
 
 # SDL_GPU presentation plan
 
-Status: **M0 and M1 implemented** 2026-11-26 (shader pipeline, Clay debug
-console, backend split, SDL_GPU present). Next: M2, the palette-indexed
-display-list renderer. This page supersedes the one-paragraph "Next:
-SDL_GPU" note in [SDL3 platform](platform-sdl3.md) and extends the UI
-direction in
+Status: **M0, M1 and M2 implemented** 2026-11-26 (shader pipeline, Clay
+debug console, backend split, SDL_GPU present, palette display-list
+renderer). Next: 9-slice chrome from the recorded art, then the M3 hi-res
+shell decision. This page supersedes the one-paragraph "Next: SDL_GPU" note
+in [SDL3 platform](platform-sdl3.md) and extends the UI direction in
 [Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23).
 
 ## Decisions (2026-11-26)
@@ -241,22 +241,23 @@ a BMP (handle both R8G8B8A8_UNORM and B8G8R8A8_UNORM).
   byte-identical (1024000 pixels), including the animated palette; 50/50
   ctest.
 
-## M2 — display list on the GPU
+## M2 — display list on the GPU — done
 
 Add the layer seam and the palette-indexed command renderer; the debug
 console is the first GPU consumer (the inventory screen follows later).
 
-### M2.1 Platform seam
+### M2.1 Platform seam — done
 
 Forward-declare the layer in `engine/platform.h` (no include cycle):
 
 ```c
-struct engine_ui_layer {
-    const ui_cmd_list *cmds;
-    const gpl_font *body_font, *title_font;
-    int scale_n, scale_d;       /* ui text scale */
-    uint8_t shade, outline;     /* ui text style */
-};
+typedef struct engine_ui_layer {
+    const struct ui_cmd_list *cmds;
+    const struct gpl_font *body_font, *title_font;
+    int text_scale_n, text_scale_d; /* ui text scale (1/1 for the GPU path) */
+    int line_height;                /* body line step for '\n' */
+    uint8_t text_shade, text_outline;
+} engine_ui_layer;
 ```
 
 Add to `engine_platform`:
@@ -272,7 +273,7 @@ The app calls `video_present_ex` when `supports_ui_layer` is set, otherwise
 on the software replay; the SDL_Renderer fallback can adopt the layer later
 but does not have to.
 
-### M2.2 GPU command renderer (`platform/sdl3/sdl3_ui.c`)
+### M2.2 GPU command renderer (`platform/sdl3/sdl3_ui.c`) — done
 
 - One R8_UNORM atlas (2048x2048) for both `res_bitmap` art and font glyphs;
   shelf packing, upload on first use, keyed by pointer/glyph. Glyphs are
@@ -281,9 +282,11 @@ but does not have to.
   new images (no silent corruption) or rebuild next frame.
 - One pipeline: vertex `{x,y, u,v, palette index, fg, shadow, mode}` with
   `nointerpolation` on the integer fields; fragment samples the atlas
-  (nearest), maps 0 → discard, 0xFE → fg, 0x14 → shadow for text, otherwise
-  the palette LUT; solid rects use the vertex palette index. Alpha blend
-  enabled; scissor from `SDL_SetGPUScissor`.
+  (nearest), maps 0 → discard, 0xFE → fg, 0x14 → shade for text, 0xFD →
+  outline (or discard when the layer has no outline), otherwise the palette
+  LUT; solid rects use the vertex palette index. Alpha blend enabled;
+  scissor from `SDL_SetGPUScissor`. Glyph cells are baked with a 1 px
+  outline ring so the atlas is style-independent.
 - Per frame: emit quads for rects/borders/text/images in list order into one
   vertex buffer (6 verts/quad, no index buffer), upload once, then draw runs
   segmented by scissor changes. Coordinates scale from the 320x200 logical
@@ -293,15 +296,37 @@ but does not have to.
   never uses fractional text); rational scales remain software-only until a
   pre-scaled glyph cache exists.
 
-### M2 acceptance
+### M2 acceptance — verified
 
-- The debug console renders through one upload + a handful of draws; no
-  per-frame texture creation.
-- A parity test renders the same `ui_cmd_list` through `ui_cmd_render` and
-  the GPU offscreen path and compares pixels (skippable at runtime).
-- GPU and software agree on clipping, transparency, text colors and image
-  placement.
-- The Amiga/null builds are untouched: they still replay the list.
+- The debug console renders through one vertex upload + a handful of draws;
+  no per-frame texture creation.
+- `gpu_ui_parity` compares the debug console (GPU layer vs software replay)
+  at frame 40 after palette cycling: 1024000/1024000 pixels identical.
+- `test_gpu_ui` renders a synthetic list with an asymmetric border,
+  body/title text, a transparent image and clipped rects/text/images at
+  1:1: 64000/64000 pixels identical. This covers the image path.
+- The Amiga/null/renderer builds are untouched: they still replay the list.
+- 52/52 ctest.
+
+## M2.5 — 9-slice chrome from the recorded art (next)
+
+The original window art is already usable for a fluid Clay layout: the
+large dialogue rectangle (`WIND 3007`), the `BUTN` frames and `EBOX` text
+box can be **9-sliced** — fixed corners, edges tiled/stretched, centre
+tiled/stretched — so one recorded bitmap becomes a resizable panel instead
+of a fixed-size blit. This is the skinning step the widget layer was waiting
+for.
+
+- Display list: extend the image command with slice insets (reuse
+  `edge_l/t/r/b`, or add `UI_CMD_IMAGE9`). Nine source->dest quads.
+- Software replay: nine clipped `res_bitmap` sub-blits (the reference).
+- GPU: the atlas image entry already holds the whole bitmap; emitting nine
+  quads with edge UVs needs no new shader. Tiling vs stretching per axis is
+  a flag on the command.
+- Clay: a custom element / image + border declaration maps to the command;
+  the app chooses the art id and insets from the recorded widget geometry.
+- Test with the recorded `WIND 3007`/`BUTN` art and a synthetic bitmap at
+  several destination sizes, software vs GPU.
 
 ## M3 — hi-res shell (decision deferred)
 
@@ -335,7 +360,8 @@ gameplay/UI work is done.
 - **M1:** `tests/run_gpu_smoke.sh` (hidden window, `--frames`, screenshot,
   startup log, BMP size/pixels) and `tests/run_gpu_parity.sh` (renderer vs
   GPU with fixed ticks). Both gated so CI without a GPU skips.
-- **M2:** software-vs-GPU command-list parity, offscreen.
+- **M2:** `test_gpu_ui` (synthetic list incl. images/clips, offscreen) and
+  `gpu_ui_parity` (debug console, GPU vs software replay). Both skippable.
 - **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
   vsync/present mode, HDR display (force SDR), long runs for leaks (destroy
   per-frame uploads, reuse textures/buffers).
@@ -368,23 +394,23 @@ gameplay/UI work is done.
   backend and Amiga need the software replay, and it is the parity oracle.
 - `ui_cmd_list` is fixed-capacity (512 commands, 16 KB text); overflow is
   reported, never silent. The GPU path must handle a full/partial list.
-- The debug console moves from native-resolution Nuklear text to the 320x200
-  frame for one milestone; it is upscaled with the game until M2/M3 renders
-  the list as its own layer.
+- The GPU display list is drawn at the game's integer scale from the
+  320x200 grid; native-resolution shell text is the M3 decision. The
+  software replay remains the oracle and the null/renderer path.
 
 ## File map
 
 New:
 
 - `platform/sdl3/sdl3_internal.h`, `sdl3_common.c`, `sdl3_renderer.c`,
-  `sdl3_gpu.c` (split from `sdl3_platform.c`), `sdl3_ui.c` (M2)
+  `sdl3_gpu.c`, `sdl3_ui.c/h`
 - `platform/sdl3/shaders/palette.vert.hlsl`, `palette.frag.hlsl`,
   `prebuilt/` (SPIR-V/DXIL/MSL)
 - `platform/sdl3/shaders/ui.*.hlsl` (M2)
-- `tools/build_shaders.py`, `tools/embed_shaders.py` (or one script)
+- `tools/build_shaders.py`
 - `apps/dsun/ui_shell.c/h`, `apps/dsun/debug_console.c/h`
-- `tests/test_gpu_shader.c`, `tests/run_gpu_smoke.sh`,
-  `tests/run_gpu_parity.sh`
+- `tests/test_gpu_shader.c`, `tests/test_gpu_ui.c`, `tests/bmpcmp.py`,
+  `tests/run_gpu_smoke.sh`, `tests/run_gpu_parity.sh`
 
 Changed:
 

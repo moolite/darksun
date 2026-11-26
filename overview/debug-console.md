@@ -36,10 +36,12 @@ The window is independent of the game's 320x200 framebuffer:
 - **Game:** the paletted 320x200 frame is uploaded to a texture and drawn
   into an integer-scaled, centred rectangle (letterboxed). Nearest scaling by
   default; `ENGINE_GAME_SCALE=linear` selects linear filtering.
-- **Console:** `engine_debug` → Clay panel → `ui_cmd_list` → the software
-  replay (`ui_cmd_render`) into the same 320x200 frame, so it upscales with
-  the game. The display list is the same one the SDL_GPU layer will draw in
-  [M2](sdl-gpu.md); native-resolution shell text is an M3 decision.
+- **Console:** `engine_debug` → Clay panel → `ui_cmd_list`. On the GPU path
+  the app passes the layer to `sdl3_ui` (R8 atlas, palette LUT, clip
+  batches) inside the game's render pass; the null and renderer paths
+  replay the same list into the 320x200 frame with `ui_cmd_render`. Both
+  were byte-identical at frame 40 in `gpu_ui_parity`. The layer uses the
+  game's integer scale; native-resolution shell text is an M3 decision.
 - **Screenshot:** `ENGINE_SDL_SCREENSHOT=out.bmp` saves one rendered frame
   after the game and the console, for checking layout without an external
   capture tool. `ENGINE_SDL_SCREENSHOT_FRAME=N` selects the frame (default
@@ -98,6 +100,7 @@ MENU    ...
   wiring; the panel is drawn after the game and before present.
 - `tests/run_debug_snapshot.sh` — headless assertion of the snapshot lines.
 
-There is no platform-specific debug drawing any more: the panel is ordinary
-frame content, so the null, SDL3 and future Amiga backends all show it the
-same way.
+There is no platform-specific debug drawing: the panel is a display list.
+The GPU backend draws it as its own layer; every other backend replays it
+into the frame, so the null, renderer, SDL3-GPU and future Amiga backends
+show the same pixels.

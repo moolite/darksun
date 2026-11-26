@@ -96,22 +96,24 @@ original engine.
   palette animation and palette-swapped widget states cheap and adds
   layer/alpha compositing for tooltips and fades. Keep the current
   `SDL_Renderer` + CPU palette expansion path as the fallback for CI and
-  drivers without a usable GPU backend. The present path is implemented
-  (M0/M1, 2026-11-26): `sdl3` auto-selects GPU with fallback, shaders are
-  built offline with a prebuilt blob fallback, the debug console is a Clay
-  display list (Nuklear removed), and `gpu_parity` compares GPU and
-  renderer frames pixel-for-pixel. See
+  drivers without a usable GPU backend. Present and display-list paths are
+  implemented (M0/M1/M2, 2026-11-26): `sdl3` auto-selects GPU with
+  fallback, shaders are built offline with a prebuilt blob fallback, the
+  debug console is a Clay display list (Nuklear removed), and the GPU draws
+  that list through an R8 atlas + palette LUT. `gpu_parity` and
+  `gpu_ui_parity` compare GPU and renderer frames pixel-for-pixel. See
   [SDL_GPU presentation plan](sdl-gpu.md).
 - **Determinism**: the software rasterizer stays the reference. Clay's
   command list has a software replay (`ui_cmd_render`) so the null backend
-  and the PPM/golden tests keep working; the present path is additionally
-  byte-compared against the renderer at fixed ticks (`gpu_parity`), while
+  and the PPM/golden tests keep working; the present path and the display
+  list are additionally byte-compared against the renderer/software replay
+  at fixed ticks (`gpu_parity`, `gpu_ui_parity`, `test_gpu_ui`), while
   gameplay frames remain the software oracle. See
   [Widget layer](ui-widgets.md).
-- **Order of work**: items/inventory UI (Clay) first; then the SDL_GPU
-  present path (palette LUT, integer scale, layers); procedural/9-slice
-  widget skinning after that; the **CRT shader last**, after everything
-  else, as a presentation-only effect.
+- **Order of work**: 9-slice chrome from the recorded art (the large
+  dialogue rectangle and `BUTN`/`EBOX` frames) next; then the
+  items/inventory screen; then a hi-res shell decision (M3); the **CRT
+  shader last**, after everything else, as a presentation-only effect.
 
 ## Coverage rule
 
