@@ -117,6 +117,7 @@ struct sdl3_ui {
     int ttf_inited;
     TTF_Font *ttf_body, *ttf_title;
     int ttf_body_px, ttf_title_px;
+    int ttf_body_design, ttf_title_design; /* 0 = free scaling */
     SDL_GPUTexture *text_atlas;
     SDL_GPUTransferBuffer *text_xfer;
     int text_shelf_x, text_shelf_y, text_shelf_h;
@@ -136,6 +137,44 @@ struct sdl3_ui {
         int minx, maxy, adv, ok;
     } vec[2][256];
 };
+
+/* Read an integer override from the environment; empty/unset -> def. */
+static int env_int(const char *name, int def)
+{
+    const char *s = getenv(name);
+    if (!s || !s[0])
+        return def;
+    return atoi(s);
+}
+
+/* Pixel fonts are only crisp at integer multiples of their design size.
+ * Round to the nearest multiple (or up for headings), then step down until
+ * the em box fits the layout line. design <= 1 keeps free scaling. */
+static int snap_px_size(int nominal, int design, int max_h, int round_up)
+{
+    int n;
+    if (design <= 1 || nominal <= 0)
+        return nominal;
+    n = (nominal + design / 2) / design;
+    if (round_up && n * design < nominal)
+        n++;
+    if (n < 1)
+        n = 1;
+    while (n > 1 && n * design > max_h)
+        n--;
+    return n * design;
+}
+
+static const char *font_path(const char *face_env, const char *shared_env,
+                             const char *def)
+{
+    const char *s = face_env ? getenv(face_env) : NULL;
+    if (!s || !s[0])
+        s = shared_env ? getenv(shared_env) : NULL;
+    if (!s || !s[0])
+        s = def;
+    return s;
+}
 
 static const sdl3_shader_blob *
 find_blob(const char *name, sdl3_shader_stage stage, sdl3_shader_format format)
@@ -975,30 +1014,45 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
         goto fail;
     }
 
-    /* Hybrid text: load the embedded DejaVu Condensed face when available.
-     * DSUN_GPU_BITMAP_TEXT forces the bitmap glyph path (parity tests). */
+    /* Hybrid text: load the embedded pixel faces when available. Sekaiju
+     * Beta (8 px design) is the body face, Sekaiju Alpha (12 px) the
+     * heading face; both are meant to be used at integer multiples of their
+     * design size. DSUN_UI_FONT_BODY/TITLE override the files, the _PX
+     * variables override the design sizes (0 = free scaling), and the
+     * shared DSUN_UI_FONT still sets both. DSUN_GPU_BITMAP_TEXT forces the
+     * bitmap glyph path (parity tests). */
     if (getenv("DSUN_GPU_BITMAP_TEXT")) {
         fprintf(stderr, "sdl3: bitmap text (forced)\n");
     } else {
-        const char *path = getenv("DSUN_UI_FONT");
-        if (!path || !path[0])
-            path = DSUN_UI_FONT_PATH;
+        const char *bpath = font_path("DSUN_UI_FONT_BODY", "DSUN_UI_FONT",
+                                      DSUN_UI_FONT_BODY_PATH);
+        const char *tpath = font_path("DSUN_UI_FONT_TITLE", "DSUN_UI_FONT",
+                                      DSUN_UI_FONT_TITLE_PATH);
+        ui->ttf_body_design =
+            env_int("DSUN_UI_FONT_BODY_PX", DSUN_UI_FONT_BODY_PX);
+        ui->ttf_title_design =
+            env_int("DSUN_UI_FONT_TITLE_PX", DSUN_UI_FONT_TITLE_PX);
         if (!TTF_Init()) {
             fprintf(stderr, "sdl3: TTF_Init failed (%s); bitmap text\n",
                     SDL_GetError());
         } else {
             ui->ttf_inited = 1;
-            ui->ttf_body = TTF_OpenFont(path, 16);
-            ui->ttf_title = TTF_OpenFont(path, 16);
+            ui->ttf_body = TTF_OpenFont(bpath, 16);
+            ui->ttf_title = TTF_OpenFont(tpath, 16);
             if (ui->ttf_body && ui->ttf_title) {
                 TTF_SetFontHinting(ui->ttf_body, TTF_HINTING_LIGHT);
                 TTF_SetFontHinting(ui->ttf_title, TTF_HINTING_LIGHT);
                 ui->vector_text = 1;
-                fprintf(stderr, "sdl3: hybrid text: %s\n", path);
+                fprintf(stderr,
+                        "sdl3: hybrid text: body %s (%dpx), title %s "
+                        "(%dpx)\n",
+                        bpath, ui->ttf_body_design, tpath,
+                        ui->ttf_title_design);
             } else {
                 fprintf(stderr,
-                        "sdl3: cannot open UI font %s (%s); bitmap text\n",
-                        path, SDL_GetError());
+                        "sdl3: cannot open UI fonts %s / %s (%s); "
+                        "bitmap text\n",
+                        bpath, tpath, SDL_GetError());
             }
         }
     }
@@ -1085,6 +1139,9 @@ int sdl3_ui_prepare(sdl3_ui *ui, SDL_GPUDevice *dev, SDL_GPUCopyPass *copy,
     if (ui->vector_text && scale >= 2) {
         int th = layer->title_font ? layer->title_font->height
                                    : layer->body_font->height;
+        int lh_canvas = layer->line_height > 0 ? layer->line_height
+                                               : layer->body_font->height + 1;
+        int max_h = lh_canvas * scale;
         int bp =
             (int)((float)layer->body_font->height * (float)scale * 0.9f + 0.5f);
         int tp = (int)((float)th * (float)scale * 0.9f + 0.5f);
@@ -1092,6 +1149,8 @@ int sdl3_ui_prepare(sdl3_ui *ui, SDL_GPUDevice *dev, SDL_GPUCopyPass *copy,
             bp = 8;
         if (tp < 8)
             tp = 8;
+        bp = snap_px_size(bp, ui->ttf_body_design, max_h, 0);
+        tp = snap_px_size(tp, ui->ttf_title_design, max_h, 1);
         if (bp != ui->ttf_body_px || tp != ui->ttf_title_px ||
             ui->text_pad != ui->vec_pad) {
             if (!TTF_SetFontSize(ui->ttf_body, (float)bp) ||

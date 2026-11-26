@@ -386,7 +386,10 @@ if(WITH_SDL3)
     target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3
                           SDL3_ttf::SDL3_ttf m platform_sdl3_shaders)
     target_compile_definitions(platform_sdl3 PRIVATE
-        DSUN_UI_FONT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3/fonts/DejaVuSansCondensed.ttf")
+        DSUN_UI_FONT_BODY_PATH="${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3/fonts/SekaijuBeta.ttf"
+        DSUN_UI_FONT_TITLE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3/fonts/SekaijuAlpha.ttf"
+        DSUN_UI_FONT_BODY_PX=8
+        DSUN_UI_FONT_TITLE_PX=12)
     target_compile_definitions(dsun PRIVATE WITH_SDL3)
     target_link_libraries(dsun PRIVATE platform_sdl3)
 
