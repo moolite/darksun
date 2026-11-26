@@ -431,7 +431,7 @@ shell slices them by hand into native corner pieces plus clean edge strips
 |---|---|---|---|
 | `13001` | 320x200 | stone backdrop (opaque) | drawn whole |
 | `10003` | 265x178 | spiked screen frame | corners 40x20 at (0,0)/(225,0)/(0,158)/(225,158); top/bottom strips (60,0,40,20)/(60,158,40,20) tiled; sides (0,40,40,40)/(225,40,40,40) tiled |
-| `10000` | 210x116 | relief panel with bottom plaque | top corners 26x22, bottom corners 26x30 (plaque ends); top strip (55,0,30,22), bottom (55,86,30,30) tiled; sides (0,40,26,30)/(184,40,26,30) tiled; the flip-filled opening is 26,22,26,30 |
+| `10000` | 210x116 | relief panel with bottom plaque | top corners 26x22, bottom corners 26x30 (plaque ends); top strip (55,0,30,22), bottom (55,86,30,30) tiled; sides (0,40,26,30)/(184,40,26,30) tiled; the flood-filled opening is 26,22,26,30 |
 | `12000` | 48x47 | portrait/item plaque, 32x32 open centre | 8,7,8,8 when used whole |
 | `10001` | 192x28 | beveled horizontal bar | 7,5,11,13 |
 | `20000`–`20013` | 48x95 | standing party portraits | — |
