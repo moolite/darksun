@@ -106,7 +106,9 @@ struct sdl3_ui {
     struct image_entry images[UI_IMAGE_MAX];
     int nimages;
 
-    int gx, gy, scale;
+    int gx, gy, scale; /* native pixels per UI unit */
+    int zoom;          /* UI units per game pixel */
+    int game_scale;    /* native pixels per game pixel = scale * zoom */
     int target_w, target_h;
 
     /* Hybrid vector text (desktop). SDL_ttf rasterizes glyphs at the window
@@ -723,7 +725,7 @@ static void draw_text_vector(sdl3_ui *ui, const ui_cmd *c, const char *s,
     lh = (layer->line_height > 0
               ? layer->line_height
               : (layer->body_font ? layer->body_font->height + 1 : 10)) *
-         ui->scale;
+         ui->game_scale;
     ascent = TTF_GetFontAscent(tf);
     descent = TTF_GetFontDescent(tf);
     if (lh < ascent + descent)
@@ -771,17 +773,18 @@ static void draw_text(sdl3_ui *ui, const ui_cmd *c, const char *s,
     for (; s && *s; s++) {
         unsigned char ch = (unsigned char)*s;
         const struct glyph_entry *g;
+        int z = ui->zoom;
         if (ch == '\n' && !is_title) {
             x = x0;
-            y += lh;
+            y += lh * z;
             continue;
         }
         g = &fc->g[ch];
         if (g->ok)
-            push_quad(ui, x - 1, y - 1, g->cw, g->chh, g->ax, g->ay, g->cw,
-                      g->chh, c->color, layer->text_shade, layer->text_outline,
-                      2);
-        x += g->adv;
+            push_quad(ui, x - z, y - z, g->cw * z, g->chh * z, g->ax, g->ay,
+                      g->cw, g->chh, c->color, layer->text_shade,
+                      layer->text_outline, 2);
+        x += g->adv * z;
     }
 }
 
@@ -790,21 +793,22 @@ static void draw_image(sdl3_ui *ui, const ui_cmd *c)
     int ax, ay;
     if (!image_ensure(ui, c->image, &ax, &ay))
         return;
-    push_quad(ui, c->x, c->y, c->image->w, c->image->h, ax, ay, c->image->w,
-              c->image->h, (uint8_t)(c->opaque ? 1 : 0), 0, 0, 1);
+    push_quad(ui, c->x, c->y, c->image->w * ui->zoom, c->image->h * ui->zoom,
+              ax, ay, c->image->w, c->image->h, (uint8_t)(c->opaque ? 1 : 0), 0,
+              0, 1);
 }
 
 static void draw_tiled_region(sdl3_ui *ui, const ui_slice_region *r, int ax,
                               int ay, int tile_x, int tile_y, int opaque)
 {
-    int step_x, step_y, x, y;
+    int step_x, step_y, x, y, z = ui->zoom;
     if (!tile_x && !tile_y) {
         push_quad(ui, r->dx, r->dy, r->dw, r->dh, ax + r->sx, ay + r->sy, r->sw,
                   r->sh, (uint8_t)opaque, 0, 0, 1);
         return;
     }
-    step_x = tile_x ? r->sw : r->dw;
-    step_y = tile_y ? r->sh : r->dh;
+    step_x = tile_x ? r->sw * z : r->dw;
+    step_y = tile_y ? r->sh * z : r->dh;
     if (step_x <= 0 || step_y <= 0)
         return;
     for (y = 0; y < r->dh; y += step_y) {
@@ -816,8 +820,12 @@ static void draw_tiled_region(sdl3_ui *ui, const ui_slice_region *r, int ax,
             int sw, sh;
             if (dw > step_x)
                 dw = step_x;
-            sw = tile_x && dw < r->sw ? dw : r->sw;
-            sh = tile_y && dh < r->sh ? dh : r->sh;
+            sw = tile_x && dw < r->sw * z ? dw / z : r->sw;
+            sh = tile_y && dh < r->sh * z ? dh / z : r->sh;
+            if (sw <= 0)
+                sw = 1;
+            if (sh <= 0)
+                sh = 1;
             push_quad(ui, r->dx + x, r->dy + y, dw, dh, ax + r->sx, ay + r->sy,
                       sw, sh, (uint8_t)opaque, 0, 0, 1);
         }
@@ -830,7 +838,7 @@ static void draw_image9(sdl3_ui *ui, const ui_cmd *c)
     int i, ax, ay;
     if (!image_ensure(ui, c->image, &ax, &ay))
         return;
-    ui_nine_slice_regions(c, r);
+    ui_nine_slice_regions(c, r, ui->zoom);
     for (i = 0; i < 9; i++) {
         int col = i % 3, row = i / 3;
         int tile_x = c->tile && col == 1;
@@ -1127,22 +1135,28 @@ int sdl3_ui_prepare(sdl3_ui *ui, SDL_GPUDevice *dev, SDL_GPUCopyPass *copy,
                     int gh, int target_w, int target_h)
 {
     const ui_cmd_list *l;
-    int i, scale;
+    int i, scale, zoom, canvas_w, canvas_h, game_scale;
 
     if (!ui || !dev || !copy || !layer || !layer->cmds)
         return -1;
     if (!layer->body_font || layer->text_scale_n != layer->text_scale_d)
         return -1;
-    scale = gw / UI_CANVAS_W;
-    if (scale < 1 || gw % UI_CANVAS_W != 0 || target_w <= 0 || target_h <= 0)
+    zoom = layer->zoom > 0 ? layer->zoom : 1;
+    canvas_w = layer->canvas_w > 0 ? layer->canvas_w : UI_CANVAS_W;
+    canvas_h = layer->canvas_h > 0 ? layer->canvas_h : UI_CANVAS_H;
+    scale = gw / canvas_w;
+    if (scale < 1 || gw % canvas_w != 0 || target_w <= 0 || target_h <= 0)
         return -1;
-    if (gh != UI_CANVAS_H * scale)
+    if (gh != canvas_h * scale)
         return -1;
+    game_scale = scale * zoom;
 
     ui->dev = dev;
     ui->gx = gx;
     ui->gy = gy;
     ui->scale = scale;
+    ui->zoom = zoom;
+    ui->game_scale = game_scale;
     ui->target_w = target_w;
     ui->target_h = target_h;
     ui->nverts = 0;
@@ -1153,20 +1167,21 @@ int sdl3_ui_prepare(sdl3_ui *ui, SDL_GPUDevice *dev, SDL_GPUCopyPass *copy,
     ui->npending = 0;
     ui->text_npending = 0;
     ui->vec_active = 0;
-    ui->text_pad = ui->scale / 2;
+    ui->text_pad = ui->game_scale / 2;
     if (ui->text_pad < 1)
         ui->text_pad = 1;
     if (ui->text_pad > 6)
         ui->text_pad = 6;
-    if (ui->vector_text && scale >= 2) {
+    if (ui->vector_text && game_scale >= 2) {
         int th = layer->title_font ? layer->title_font->height
                                    : layer->body_font->height;
         int lh_canvas = layer->line_height > 0 ? layer->line_height
                                                : layer->body_font->height + 1;
-        int max_h = lh_canvas * scale;
+        int max_h = lh_canvas * game_scale;
         int bp =
-            (int)((float)layer->body_font->height * (float)scale * 0.9f + 0.5f);
-        int tp = (int)((float)th * (float)scale * 0.9f + 0.5f);
+            (int)((float)layer->body_font->height * (float)game_scale * 0.9f +
+                  0.5f);
+        int tp = (int)((float)th * (float)game_scale * 0.9f + 0.5f);
         if (bp < 8)
             bp = 8;
         if (tp < 8)

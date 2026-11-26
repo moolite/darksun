@@ -124,11 +124,11 @@ int main(void)
     Clay_SetMeasureTextFunction(ui_clay_measure, &u);
 
     Clay_BeginLayout();
-    party_ui_build(&p, &pal, 100, 100);
+    party_ui_build(&p, &pal, 100, 100, 1);
     cmds = Clay_EndLayout(0.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(lp);
-    ui_clay_commands(lp, &cmds, &pal, W, H);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(lp->n > 0 && !lp->overflow);
 
     assert(has_text(lp, "PARTY"));
@@ -149,10 +149,10 @@ int main(void)
     /* Down moves the selection; Down again; Up goes back */
     assert(party_ui_input(&p, ENGINE_BTN_DOWN) == 0 && p.selected == 1);
     Clay_BeginLayout();
-    party_ui_build(&p, &pal, 0, 0);
+    party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(lp);
-    ui_clay_commands(lp, &cmds, &pal, W, H);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(border_at(lp, 14, 67, 292, 36, C_ACCENT));
     assert(!border_at(lp, 14, 28, 292, 36, C_ACCENT));
     assert(party_ui_input(&p, ENGINE_BTN_UP) == 0 && p.selected == 0);

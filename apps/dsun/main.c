@@ -3653,6 +3653,18 @@ int main(int argc, char **argv)
 
     /* UI + VM: the bridge owns the VM callbacks, the app drives the panels */
     ui_init(&ui_ctx, frame, FRAME_W, FRAME_H, FRAME_W);
+    /* The shell lays out on a 2x grid (half game pixels, then quarter at
+     * 4x): art/bitmap text stay game-pixel based and are scaled into it.
+     * Parity tests force 1, where the renderer's 1x replay is exact. */
+    {
+        const char *uz = getenv("DSUN_UI_ZOOM");
+        int zoom = uz && uz[0] ? atoi(uz) : 2;
+        if (zoom < 1)
+            zoom = 1;
+        if (zoom > 4)
+            zoom = 4;
+        ui_ctx.ui_zoom = zoom;
+    }
     /* The interface colours are palette entries, measured off captured screens
      * against the region palette (GPLDATA PAL 41 for the arena): dialogue ink
      * 45 (255,166,0), its shade/outline 17 (32,32,56), text panel face 26
@@ -4449,14 +4461,15 @@ int main(int argc, char **argv)
                     APP_CYCLE_READY ? &APP_CYCLE_PAL : &pal;
                 dsun_shell_begin();
                 if (debug_open)
-                    debug_console_build(&dbg);
+                    debug_console_build(&dbg, ui_ctx.ui_zoom);
                 else if (inv.open)
                     inventory_build(&inv, shell_pal, input.mouse_x,
-                                    input.mouse_y);
+                                    input.mouse_y, ui_ctx.ui_zoom);
                 else if (APP_PARTY_VIEW.open) {
                     party_ui_refresh(&APP_PARTY_VIEW, world);
-                    party_ui_build(&APP_PARTY_VIEW, shell_pal, input.mouse_x,
-                                   input.mouse_y);
+                    party_ui_build(&APP_PARTY_VIEW, shell_pal,
+                                   input.mouse_x, input.mouse_y,
+                                   ui_ctx.ui_zoom);
                 } else {
                     vmui_build(&ui_ctx, shell_pal, APP_CURSOR_BASE,
                                APP_CURSOR_BAD, APP_CURSOR_MX, APP_CURSOR_MY);
@@ -4474,6 +4487,9 @@ int main(int argc, char **argv)
                 layer.title_font = ui_ctx.title_font;
                 layer.text_scale_n = ui_ctx.scale_n;
                 layer.text_scale_d = ui_ctx.scale_d;
+                layer.canvas_w = FRAME_W * ui_ctx.ui_zoom;
+                layer.canvas_h = FRAME_H * ui_ctx.ui_zoom;
+                layer.zoom = ui_ctx.ui_zoom;
                 layer.line_height = ui_ctx.lh;
                 layer.text_shade = ui_ctx.text_shade;
                 layer.text_outline = ui_ctx.text_outline;

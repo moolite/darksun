@@ -179,9 +179,10 @@ static void format_detail(inventory_ui *inv)
 }
 
 void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
-                     int mouse_y)
+                     int mouse_y, int zoom)
 {
     int visible, first, idx;
+    int z;
     Clay_Color bg = ui_clay_color(pal, C_BG);
     Clay_Color border = ui_clay_color(pal, C_BORDER);
     Clay_Color text = ui_clay_color(pal, C_TEXT);
@@ -190,6 +191,7 @@ void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
 
     if (!inv)
         return;
+    z = zoom > 0 ? zoom : 1;
     first = (inv->selected / INV_SLOTS) * INV_SLOTS;
     visible = inv->count - first;
     if (visible > INV_SLOTS)
@@ -207,25 +209,26 @@ void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
 
     CLAY(CLAY_ID("inv_root"),
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
-                     .padding = CLAY_PADDING_ALL(2)},
+                     .padding = CLAY_PADDING_ALL(2 * z)},
           .backgroundColor = {0, 0, 0, 0}}){
         CLAY(
             CLAY_ID("inv_panel"),
             {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
                         .layoutDirection = CLAY_TOP_TO_BOTTOM},
              .backgroundColor = has_chrome ? (Clay_Color){0, 0, 0, 0} : bg,
-             .border =
-                 has_chrome
-                     ? (Clay_BorderElementConfig){0}
-                     : (Clay_BorderElementConfig){.color = border,
-                                                  .width = CLAY_BORDER_ALL(1)},
+             .border = has_chrome
+                           ? (Clay_BorderElementConfig){0}
+                           : (Clay_BorderElementConfig){.color = border,
+                                                        .width =
+                                                            (Clay_BorderWidth){
+                                                                z, z, z, z, 0}},
              .custom = {.customData = has_chrome ? (void *)&inv->chrome : NULL},
              .clip = {.horizontal = true, .vertical = true}}){
             CLAY(CLAY_ID("inv_title"),
                  {.layout = {.sizing = {CLAY_SIZING_GROW(0),
-                                        CLAY_SIZING_FIXED(20)},
-                             .padding = {12, 12, 6, 0},
-                             .childGap = 6,
+                                        CLAY_SIZING_FIXED(20 * z)},
+                             .padding = {12 * z, 12 * z, 6 * z, 0},
+                             .childGap = 6 * z,
                              .childAlignment = {.y = CLAY_ALIGN_Y_CENTER},
                              .layoutDirection = CLAY_LEFT_TO_RIGHT}}){
                 CLAY_TEXT(clay_str("INVENTORY"),
@@ -233,8 +236,9 @@ void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
                                             .fontId = UI_CMD_FONT_TITLE,
                                             .fontSize = 8,
                                             .wrapMode = CLAY_TEXT_WRAP_NONE}));
-    CLAY(CLAY_ID("inv_spacer"),
-         {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(1)}}})
+    CLAY(
+        CLAY_ID("inv_spacer"),
+        {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(1 * z)}}})
     {
     }
     CLAY_TEXT(clay_str(inv->member),
@@ -245,37 +249,40 @@ void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
 }
 CLAY(CLAY_ID("inv_main"),
      {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
-                 .padding = {12, 12, 2, 0},
-                 .childGap = 6,
+                 .padding = {12 * z, 12 * z, 2 * z, 0},
+                 .childGap = 6 * z,
                  .layoutDirection = CLAY_LEFT_TO_RIGHT}})
 {
     CLAY(CLAY_ID("inv_grid"),
-         {.layout = {
-              .sizing = {CLAY_SIZING_FIXED(COLS * CELL + (COLS - 1) * GAP),
-                         CLAY_SIZING_GROW(0)},
-              .childGap = GAP,
-              .layoutDirection = CLAY_TOP_TO_BOTTOM}})
+         {.layout = {.sizing = {CLAY_SIZING_FIXED(
+                                    (COLS * CELL + (COLS - 1) * GAP) * z),
+                                CLAY_SIZING_GROW(0)},
+                     .childGap = GAP * z,
+                     .layoutDirection = CLAY_TOP_TO_BOTTOM}})
     {
         int row, col;
         for (row = 0; row < ROWS; row++) {
             CLAY(CLAY_IDI("inv_row", row),
-                 {.layout = {
-                      .sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(CELL)},
-                      .childGap = GAP,
-                      .layoutDirection = CLAY_LEFT_TO_RIGHT}})
+                 {.layout = {.sizing = {CLAY_SIZING_GROW(0),
+                                        CLAY_SIZING_FIXED(CELL * z)},
+                             .childGap = GAP * z,
+                             .layoutDirection = CLAY_LEFT_TO_RIGHT}})
             {
                 for (col = 0; col < COLS; col++) {
                     int sel;
                     idx = row * COLS + col;
                     sel = idx == inv->selected - first && idx < visible;
                     CLAY(CLAY_IDI("inv_slot", idx),
-                         {.layout = {.sizing = {CLAY_SIZING_FIXED(CELL),
-                                                CLAY_SIZING_FIXED(CELL)},
+                         {.layout = {.sizing = {CLAY_SIZING_FIXED(CELL * z),
+                                                CLAY_SIZING_FIXED(CELL * z)},
                                      .childAlignment = {CLAY_ALIGN_X_CENTER,
                                                         CLAY_ALIGN_Y_CENTER}},
                           .backgroundColor = bg,
                           .border = {.color = sel ? accent : border,
-                                     .width = CLAY_BORDER_ALL(sel ? 2 : 1)}})
+                                     .width = (Clay_BorderWidth){
+                                         (sel ? 2 : 1) * z, (sel ? 2 : 1) * z,
+                                         (sel ? 2 : 1) * z, (sel ? 2 : 1) * z,
+                                         0}}})
                     {
                         if (idx < visible && first + idx < inv->count &&
                             inv->entry[first + idx].icon) {
@@ -291,8 +298,9 @@ CLAY(CLAY_ID("inv_main"),
                                                 0,
                                                 0};
                             CLAY(CLAY_IDI("inv_icon", idx),
-                                 {.layout = {.sizing = {CLAY_SIZING_FIXED(24),
-                                                        CLAY_SIZING_FIXED(24)}},
+                                 {.layout =
+                                      {.sizing = {CLAY_SIZING_FIXED(24 * z),
+                                                  CLAY_SIZING_FIXED(24 * z)}},
                                   .custom = {.customData =
                                                  (void *)&inv->icon[idx]}})
                             {
@@ -305,11 +313,12 @@ CLAY(CLAY_ID("inv_main"),
     }
     CLAY(CLAY_ID("inv_detail"),
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
-                     .padding = CLAY_PADDING_ALL(4),
-                     .childGap = 1,
+                     .padding = CLAY_PADDING_ALL(4 * z),
+                     .childGap = 1 * z,
                      .layoutDirection = CLAY_TOP_TO_BOTTOM},
           .backgroundColor = bg,
-          .border = {.color = border, .width = CLAY_BORDER_ALL(1)}})
+          .border = {.color = border,
+                     .width = (Clay_BorderWidth){z, z, z, z, 0}}})
     {
         int i;
         CLAY_TEXT(clay_str(g_name),
@@ -329,8 +338,8 @@ CLAY(CLAY_ID("inv_main"),
     }
 }
 CLAY(CLAY_ID("inv_hint"),
-     {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(20)},
-                 .padding = {12, 0, 2, 8}}})
+     {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(20 * z)},
+                 .padding = {12 * z, 0, 2 * z, 8 * z}}})
 {
     CLAY_TEXT(clay_str(g_hint),
               CLAY_TEXT_CONFIG({.textColor = text,
@@ -339,12 +348,13 @@ CLAY(CLAY_ID("inv_hint"),
                                 .wrapMode = CLAY_TEXT_WRAP_NONE}));
 }
 }
-CLAY(CLAY_ID("inv_cursor"),
-     {.layout = {.sizing = {CLAY_SIZING_FIXED(3), CLAY_SIZING_FIXED(3)}},
-      .backgroundColor = accent,
-      .floating = {.offset = {(float)mouse_x - 1, (float)mouse_y - 1},
-                   .zIndex = 100,
-                   .attachTo = CLAY_ATTACH_TO_ROOT}})
+CLAY(CLAY_ID("inv_cursor"), {.layout = {.sizing = {CLAY_SIZING_FIXED(3 * z),
+                                                   CLAY_SIZING_FIXED(3 * z)}},
+                             .backgroundColor = accent,
+                             .floating = {.offset = {(float)(mouse_x * z) - z,
+                                                     (float)(mouse_y * z) - z},
+                                          .zIndex = 100,
+                                          .attachTo = CLAY_ATTACH_TO_ROOT}})
 {
 }
 }

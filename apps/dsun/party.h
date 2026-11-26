@@ -46,7 +46,7 @@ void party_ui_close(party_ui *p);
 
 /* Build the Clay tree between dsun_shell_begin/end. */
 void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
-                    int mouse_y);
+                    int mouse_y, int zoom);
 
 /* Edge-triggered buttons: Up/Down move the selection, Cancel closes.
  * Returns 1 when the screen should close. */

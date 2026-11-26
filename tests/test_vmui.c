@@ -179,7 +179,7 @@ int main(void)
     cmds = Clay_EndLayout(0.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(lp);
-    ui_clay_commands(lp, &cmds, &pal, W, H);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(lp->n > 0 && !lp->overflow);
 
     c = find_image(lp, &window);
@@ -216,7 +216,7 @@ int main(void)
     vmui_build(&u, &pal, NULL, NULL, 0, 0);
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(lp);
-    ui_clay_commands(lp, &cmds, &pal, W, H);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     c = find_text(lp, "WHAT DO YOU SAY?");
     assert(c && c->x == 4 && c->y == 142);
     c = find_text(lp, "Attack");
@@ -234,7 +234,7 @@ int main(void)
     vmui_build(&u, &pal, NULL, NULL, 0, 0);
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(lp);
-    ui_clay_commands(lp, &cmds, &pal, W, H);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     {
         ui_panel *ip = ui_top(&u);
         assert(ip && ip->kind == UI_PANEL_INPUT);
@@ -260,7 +260,7 @@ int main(void)
         vmui_build(&u, &pal, NULL, NULL, 0, 0);
         cmds = Clay_EndLayout(0.0f);
         ui_cmd_reset(lp);
-        ui_clay_commands(lp, &cmds, &pal, W, H);
+        ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
         c = find_text(lp, "Round 1 - Gerakis");
         assert(c && c->x == 48 && c->y == 16);
         c = find_image(lp, &face);
@@ -277,7 +277,7 @@ int main(void)
         vmui_build(&u, &pal, NULL, NULL, 0, 0);
         cmds = Clay_EndLayout(0.0f);
         ui_cmd_reset(lp);
-        ui_clay_commands(lp, &cmds, &pal, W, H);
+        ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
         c = find_text(lp, "RESTING");
         assert(c && c->x == 11 && c->y == 170);
         {

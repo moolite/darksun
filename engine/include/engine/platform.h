@@ -50,6 +50,8 @@ typedef struct engine_ui_layer {
     const struct gpl_font *body_font;
     const struct gpl_font *title_font;
     int text_scale_n, text_scale_d;
+    int canvas_w, canvas_h; /* UI layout canvas (ui units) */
+    int zoom;               /* ui units per game pixel (0 -> 1) */
     int line_height;        /* body line step, for embedded newlines */
     uint8_t text_shade;     /* palette index for the font's 0x14 tone */
     uint8_t text_outline;   /* palette index, or 0xFF for no outline */

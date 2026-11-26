@@ -69,6 +69,11 @@ target_include_directories(test_hud PRIVATE apps/dsun)
 target_link_libraries(test_hud PRIVATE darksun)
 add_test(NAME hud COMMAND test_hud)
 
+add_executable(test_ui_zoom tests/test_ui_zoom.c apps/dsun/hud.c)
+target_include_directories(test_ui_zoom PRIVATE apps/dsun)
+target_link_libraries(test_ui_zoom PRIVATE darksun)
+add_test(NAME ui_zoom COMMAND test_ui_zoom)
+
 add_executable(test_vmui tests/test_vmui.c apps/dsun/vmui.c)
 target_include_directories(test_vmui PRIVATE apps/dsun)
 target_link_libraries(test_vmui PRIVATE darksun)

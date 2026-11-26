@@ -32,6 +32,9 @@
 #define ICON 16
 
 static const Clay_Color HUD_TRANSPARENT = {0, 0, 0, 0};
+/* UI units per game pixel: the HUD keeps its game-pixel geometry but lays
+ * it out on the finer shell grid. */
+static int hud_z = 1;
 
 void hud_clear(dsun_hud *h)
 {
@@ -111,6 +114,7 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
 
     if (!h || !pal || !u)
         return;
+    hud_z = u->ui_zoom > 0 ? u->ui_zoom : 1;
     bg = ui_clay_color(pal, 0); /* the black HUD plates */
     border = ui_clay_color(pal, u->border);
     ink = ui_clay_color(pal, u->fg);
@@ -128,23 +132,28 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                 if (s->main)
                     bw.left = 2;
                 slot_face(s);
-                CLAY(
-                    CLAY_IDI("hud_party", i),
-                    {.layout = {.sizing = {CLAY_SIZING_FIXED(PARTY_W),
-                                           CLAY_SIZING_FIXED(PARTY_H)},
-                                .padding = CLAY_PADDING_ALL(2)},
-                     .backgroundColor = bg,
-                     .border = {.color = edge, .width = bw},
-                     .floating = {.offset = {(float)PARTY_X,
-                                             (float)(PARTY_Y + i * PARTY_STEP)},
-                                  .zIndex = 10,
-                                  .attachTo = CLAY_ATTACH_TO_ROOT}})
+                CLAY(CLAY_IDI("hud_party", i),
+                     {.layout = {.sizing = {CLAY_SIZING_FIXED(PARTY_W * hud_z),
+                                            CLAY_SIZING_FIXED(PARTY_H * hud_z)},
+                                 .padding = CLAY_PADDING_ALL(2 * hud_z)},
+                      .backgroundColor = bg,
+                      .border = {.color = edge,
+                                 .width = {bw.left * hud_z, bw.right * hud_z,
+                                           bw.top * hud_z, bw.bottom * hud_z,
+                                           0}},
+                      .floating = {
+                          .offset = {(float)(PARTY_X * hud_z),
+                                     (float)((PARTY_Y + i * PARTY_STEP) *
+                                             hud_z)},
+                          .zIndex = 10,
+                          .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                     if (s->face.image && s->face.sw > 0 && s->face.sh > 0)
                         CLAY(CLAY_IDI("hud_face", i),
-                             {.layout =
-                                  {.sizing = {CLAY_SIZING_FIXED(PARTY_ART_W),
-                                              CLAY_SIZING_FIXED(PARTY_ART_H)}},
+                             {.layout = {.sizing = {CLAY_SIZING_FIXED(
+                                                        PARTY_ART_W * hud_z),
+                                                    CLAY_SIZING_FIXED(
+                                                        PARTY_ART_H * hud_z)}},
                               .custom = {.customData = (void *)&s->face}})
                         {
                         }
@@ -152,20 +161,23 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
             }
             {
                 int bh = hud_button_at(mouse_x, mouse_y);
-                CLAY(CLAY_ID("hud_btn_party"),
-                     {.layout = {.sizing = {CLAY_SIZING_FIXED(HUD_BTN_W),
-                                            CLAY_SIZING_FIXED(HUD_BTN_H)},
-                                 .padding = {2, 2, 3, 0},
-                                 .childAlignment = {CLAY_ALIGN_X_CENTER,
-                                                    CLAY_ALIGN_Y_CENTER}},
-                      .backgroundColor = bg,
-                      .border = {.color =
-                                     bh == HUD_BUTTON_PARTY ? accent : border,
-                                 .width = CLAY_BORDER_ALL(1)},
-                      .floating = {
-                          .offset = {(float)HUD_BTN_PARTY_X, (float)HUD_BTN_Y},
-                          .zIndex = 12,
-                          .attachTo = CLAY_ATTACH_TO_ROOT}})
+                CLAY(
+                    CLAY_ID("hud_btn_party"),
+                    {.layout = {.sizing = {CLAY_SIZING_FIXED(HUD_BTN_W * hud_z),
+                                           CLAY_SIZING_FIXED(HUD_BTN_H *
+                                                             hud_z)},
+                                .padding = {2 * hud_z, 2 * hud_z, 3 * hud_z, 0},
+                                .childAlignment = {CLAY_ALIGN_X_CENTER,
+                                                   CLAY_ALIGN_Y_CENTER}},
+                     .backgroundColor = bg,
+                     .border = {.color =
+                                    bh == HUD_BUTTON_PARTY ? accent : border,
+                                .width = (Clay_BorderWidth){hud_z, hud_z, hud_z,
+                                                            hud_z, 0}},
+                     .floating = {.offset = {(float)(HUD_BTN_PARTY_X * hud_z),
+                                             (float)(HUD_BTN_Y * hud_z)},
+                                  .zIndex = 12,
+                                  .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                     CLAY_TEXT(
                         clay_str("PARTY"),
@@ -174,20 +186,23 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                                           .fontSize = 9,
                                           .wrapMode = CLAY_TEXT_WRAP_NONE}));
                 }
-                CLAY(CLAY_ID("hud_btn_inv"),
-                     {.layout = {.sizing = {CLAY_SIZING_FIXED(HUD_BTN_W),
-                                            CLAY_SIZING_FIXED(HUD_BTN_H)},
-                                 .padding = {2, 2, 3, 0},
-                                 .childAlignment = {CLAY_ALIGN_X_CENTER,
-                                                    CLAY_ALIGN_Y_CENTER}},
-                      .backgroundColor = bg,
-                      .border = {.color = bh == HUD_BUTTON_INVENTORY ? accent
-                                                                     : border,
-                                 .width = CLAY_BORDER_ALL(1)},
-                      .floating = {
-                          .offset = {(float)HUD_BTN_INV_X, (float)HUD_BTN_Y},
-                          .zIndex = 12,
-                          .attachTo = CLAY_ATTACH_TO_ROOT}})
+                CLAY(
+                    CLAY_ID("hud_btn_inv"),
+                    {.layout = {.sizing = {CLAY_SIZING_FIXED(HUD_BTN_W * hud_z),
+                                           CLAY_SIZING_FIXED(HUD_BTN_H *
+                                                             hud_z)},
+                                .padding = {2 * hud_z, 2 * hud_z, 3 * hud_z, 0},
+                                .childAlignment = {CLAY_ALIGN_X_CENTER,
+                                                   CLAY_ALIGN_Y_CENTER}},
+                     .backgroundColor = bg,
+                     .border = {.color = bh == HUD_BUTTON_INVENTORY ? accent
+                                                                    : border,
+                                .width = (Clay_BorderWidth){hud_z, hud_z, hud_z,
+                                                            hud_z, 0}},
+                     .floating = {.offset = {(float)(HUD_BTN_INV_X * hud_z),
+                                             (float)(HUD_BTN_Y * hud_z)},
+                                  .zIndex = 12,
+                                  .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                     CLAY_TEXT(
                         clay_str("ITEMS"),
@@ -204,22 +219,27 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                 Clay_Color edge = (i == h->hover || a->armed) ? accent : border;
                 slot_icon(a);
                 CLAY(CLAY_IDI("hud_btn", i),
-                     {.layout = {.sizing = {CLAY_SIZING_FIXED(BTN),
-                                            CLAY_SIZING_FIXED(BTN)},
+                     {.layout = {.sizing = {CLAY_SIZING_FIXED(BTN * hud_z),
+                                            CLAY_SIZING_FIXED(BTN * hud_z)},
                                  .padding = a->art.image
-                                                ? CLAY_PADDING_ALL(1)
-                                                : (Clay_Padding){3, 0, 5, 0}},
+                                                ? CLAY_PADDING_ALL(hud_z)
+                                                : (Clay_Padding){3 * hud_z, 0,
+                                                                 5 * hud_z, 0}},
                       .backgroundColor = bg,
-                      .border = {.color = edge, .width = CLAY_BORDER_ALL(1)},
+                      .border = {.color = edge,
+                                 .width = (Clay_BorderWidth){hud_z, hud_z,
+                                                             hud_z, hud_z, 0}},
                       .floating = {
-                          .offset = {(float)(1 + i * BTN_STEP), (float)BTN_Y},
+                          .offset = {(float)((1 + i * BTN_STEP) * hud_z),
+                                     (float)(BTN_Y * hud_z)},
                           .zIndex = 11,
                           .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                     if (a->art.image)
                         CLAY(CLAY_IDI("hud_ico", i),
-                             {.layout = {.sizing = {CLAY_SIZING_FIXED(ICON),
-                                                    CLAY_SIZING_FIXED(ICON)}},
+                             {.layout =
+                                  {.sizing = {CLAY_SIZING_FIXED(ICON * hud_z),
+                                              CLAY_SIZING_FIXED(ICON * hud_z)}},
                               .custom = {.customData = (void *)&a->art}})
                         {
                         }
@@ -246,14 +266,18 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                 if (tx + tw > 320 - 1)
                     tx = 320 - 1 - tw;
                 CLAY(CLAY_ID("hud_tip"),
-                     {.layout = {.sizing = {CLAY_SIZING_FIXED((float)tw),
-                                            CLAY_SIZING_FIXED((float)th)},
-                                 .padding = {4, 0, 2, 0}},
+                     {.layout =
+                          {.sizing = {CLAY_SIZING_FIXED((float)(tw * hud_z)),
+                                      CLAY_SIZING_FIXED((float)(th * hud_z))},
+                           .padding = {4 * hud_z, 0, 2 * hud_z, 0}},
                       .backgroundColor = bg,
-                      .border = {.color = accent, .width = CLAY_BORDER_ALL(1)},
-                      .floating = {.offset = {(float)tx, (float)ty},
-                                   .zIndex = 20,
-                                   .attachTo = CLAY_ATTACH_TO_ROOT}})
+                      .border = {.color = accent,
+                                 .width = (Clay_BorderWidth){hud_z, hud_z,
+                                                             hud_z, hud_z, 0}},
+                      .floating = {
+                          .offset = {(float)(tx * hud_z), (float)(ty * hud_z)},
+                          .zIndex = 20,
+                          .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                     CLAY_TEXT(
                         clay_str(tip),

@@ -208,7 +208,7 @@ int main(void)
     cmds = Clay_EndLayout(1.0f / 60.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(&list);
-    ui_clay_commands(&list, &cmds, &pal, W, H);
+    ui_clay_commands(&list, &cmds, &pal, W, H, u.ui_zoom);
     assert(list.n > 0 && !list.overflow);
 
     for (i = 0; i < list.n; i++) {
@@ -335,7 +335,7 @@ int main(void)
         ns = (ui_nine_slice){&art, 4, 4, 4, 4, 1};
         layout_inventory(&pal, &art, 2, &ns);
         cmds = Clay_EndLayout(1.0f / 60.0f);
-        ui_clay_commands(&list, &cmds, &pal, W, H);
+        ui_clay_commands(&list, &cmds, &pal, W, H, u.ui_zoom);
         ui_cmd_render(&list, &u);
         write_ppm(getenv("UICMD_PPM"), frame, &pal);
     }

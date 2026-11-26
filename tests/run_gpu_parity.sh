@@ -49,11 +49,15 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 rm -f "$gpu" "$ren" "$glog" "$rlog"
+# The renderer replays the UI list at game-pixel resolution; force the
+# integer UI grid so sub-game-pixel shell layouts cannot differ.
+DSUN_UI_ZOOM=1 \
 ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 DSUN_GPU_BITMAP_TEXT=1 \
 ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$gpu" \
     "$app" -p sdl3gpu -d "$dir" --scene arena --frames 50 $extra \
         >"$glog" 2>&1
 grc=$?
+DSUN_UI_ZOOM=1 \
 ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 \
 ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$ren" \
 ENGINE_SDL_GPU=0 \

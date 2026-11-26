@@ -21,9 +21,9 @@ Clay_Color ui_clay_color(const engine_palette *pal, uint8_t idx);
 /* Nearest palette index for a Clay color; -1 for alpha <= 0 (no draw). */
 int ui_clay_palette_index(const engine_palette *pal, Clay_Color c);
 
-/* Clay measure callback. `userData` is a `ui *` whose body/title fonts are
- * used at 1:1 (this UI has no fractional text scale). Attach with
- * Clay_SetMeasureTextFunction(ui_clay_measure, &ui_ctx). */
+/* Clay measure callback. `userData` is a `ui *`; its body/title fonts give
+ * the metrics in game pixels, multiplied by ui->ui_zoom for the layout. Attach
+ * with Clay_SetMeasureTextFunction(ui_clay_measure, &ui_ctx). */
 Clay_Dimensions ui_clay_measure(Clay_StringSlice text,
                                 Clay_TextElementConfig *config, void *userData);
 
@@ -33,8 +33,8 @@ Clay_Dimensions ui_clay_measure(Clay_StringSlice text,
  * tints are ignored for now. An image command's imageData is treated as a
  * `const res_bitmap *` (palette index 0 transparent). */
 void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
-                      const engine_palette *pal, int canvas_w,
-                      int canvas_h);
+                      const engine_palette *pal, int canvas_w, int canvas_h,
+                      int zoom);
 
 /* Default Clay error handler: prints "uiclay: ..." to stderr. */
 void ui_clay_error(Clay_ErrorData err);

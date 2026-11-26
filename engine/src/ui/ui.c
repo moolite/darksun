@@ -92,6 +92,7 @@ void ui_init(ui *u, uint8_t *frame, int w, int h, int pitch)
     u->lh = UI_TEXT_HEIGHT;
     u->scale_n = 1;
     u->scale_d = 1;
+    u->ui_zoom = 1;
     u->text_shade = 8;
     u->text_outline = UI_TEXT_NO_OUTLINE;
     u->chrome = NULL;

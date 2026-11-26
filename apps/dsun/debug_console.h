@@ -9,6 +9,6 @@
 
 #include "engine/debug.h"
 
-void debug_console_build(const engine_debug *dbg);
+void debug_console_build(const engine_debug *dbg, int zoom);
 
 #endif

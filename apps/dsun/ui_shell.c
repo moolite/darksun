@@ -19,6 +19,7 @@ static void *shell_memory;
 static ui_cmd_list shell_list;
 static int shell_ready;
 static int shell_w, shell_h;
+static int shell_zoom = 1;
 static int overflow_reported;
 
 int dsun_shell_init(ui *u)
@@ -35,16 +36,18 @@ int dsun_shell_init(ui *u)
     shell_memory = malloc(need);
     if (!shell_memory)
         return -1;
+    shell_zoom = u->ui_zoom > 0 ? u->ui_zoom : 1;
+    shell_w = u->w * shell_zoom;
+    shell_h = u->h * shell_zoom;
     arena = Clay_CreateArenaWithCapacityAndMemory(need, shell_memory);
-    if (!Clay_Initialize(arena, (Clay_Dimensions){(float)u->w, (float)u->h},
+    if (!Clay_Initialize(arena,
+                         (Clay_Dimensions){(float)shell_w, (float)shell_h},
                          (Clay_ErrorHandler){ui_clay_error, NULL})) {
         free(shell_memory);
         shell_memory = NULL;
         return -1;
     }
     Clay_SetMeasureTextFunction(ui_clay_measure, u);
-    shell_w = u->w;
-    shell_h = u->h;
     shell_ready = 1;
     return 0;
 }
@@ -65,7 +68,7 @@ const ui_cmd_list *dsun_shell_end(const engine_palette *pal)
         return NULL;
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(&shell_list);
-    ui_clay_commands(&shell_list, &cmds, pal, shell_w, shell_h);
+    ui_clay_commands(&shell_list, &cmds, pal, shell_w, shell_h, shell_zoom);
     if (shell_list.overflow && !overflow_reported) {
         overflow_reported = 1;
         fprintf(stderr,

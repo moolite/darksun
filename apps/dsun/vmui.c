@@ -27,6 +27,9 @@
 static ui_nine_slice vm_art[VM_ART_MAX];
 static int vm_art_n;
 static int vm_id;
+/* Layout is in UI units (ui->ui_zoom per game pixel); these helpers take
+ * game-pixel geometry/art sizes and scale them into the canvas. */
+static int vm_z = 1;
 /* Clay text is copied only in ui_clay_commands(), after this builder
  * returns: these strings must outlive the layout pass. */
 static char vm_label[32];
@@ -77,7 +80,7 @@ static void text(const char *s, int x, int y, uint8_t idx, int title, int z)
         return;
     CLAY(CLAY_IDI("vm_t", vm_id++),
          {.layout = {.sizing = {CLAY_SIZING_FIT(0), CLAY_SIZING_FIT(0)}},
-          .floating = {.offset = {(float)x, (float)y},
+          .floating = {.offset = {(float)(x * vm_z), (float)(y * vm_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -95,15 +98,15 @@ static void rect(int x, int y, int w, int h, int fill, int border, int z)
     if (w <= 0 || h <= 0)
         return;
     CLAY(CLAY_IDI("vm_r", vm_id++),
-         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)w),
-                                CLAY_SIZING_FIXED((float)h)}},
+         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(w * vm_z)),
+                                CLAY_SIZING_FIXED((float)(h * vm_z))}},
           .backgroundColor = fill >= 0 ? col((uint8_t)fill) : VM_CLEAR,
           .border = {.color = border >= 0 ? col((uint8_t)border) : VM_CLEAR,
-                     .width = {.left = border >= 0 ? 1 : 0,
-                               .right = border >= 0 ? 1 : 0,
-                               .top = border >= 0 ? 1 : 0,
-                               .bottom = border >= 0 ? 1 : 0}},
-          .floating = {.offset = {(float)x, (float)y},
+                     .width = {.left = border >= 0 ? vm_z : 0,
+                               .right = border >= 0 ? vm_z : 0,
+                               .top = border >= 0 ? vm_z : 0,
+                               .bottom = border >= 0 ? vm_z : 0}},
+          .floating = {.offset = {(float)(x * vm_z), (float)(y * vm_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -121,10 +124,10 @@ static void image(const res_bitmap *bm, int sx, int sy, int sw, int sh, int x,
     if (!a)
         return;
     CLAY(CLAY_IDI("vm_i", vm_id++),
-         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)a->sw),
-                                CLAY_SIZING_FIXED((float)a->sh)}},
+         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(a->sw * vm_z)),
+                                CLAY_SIZING_FIXED((float)(a->sh * vm_z))}},
           .custom = {.customData = a},
-          .floating = {.offset = {(float)x, (float)y},
+          .floating = {.offset = {(float)(x * vm_z), (float)(y * vm_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -141,10 +144,10 @@ static void image_box(const res_bitmap *bm, int x, int y, int w, int h, int z)
     if (!a)
         return;
     CLAY(CLAY_IDI("vm_ib", vm_id++),
-         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)w),
-                                CLAY_SIZING_FIXED((float)h)}},
+         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(w * vm_z)),
+                                CLAY_SIZING_FIXED((float)(h * vm_z))}},
           .custom = {.customData = a},
-          .floating = {.offset = {(float)x, (float)y},
+          .floating = {.offset = {(float)(x * vm_z), (float)(y * vm_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -468,6 +471,7 @@ void vmui_build(ui *u, const engine_palette *pal, const res_bitmap *cursor,
     if (!u || !pal)
         return;
     vm_pal = pal;
+    vm_z = u->ui_zoom > 0 ? u->ui_zoom : 1;
     vm_art_n = 0;
     vm_id = 0;
 

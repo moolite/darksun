@@ -74,6 +74,7 @@ typedef struct ui_cmd_list {
     ui_cmd cmd[UI_CMD_MAX];
     int n;
     int overflow; /* a command did not fit */
+    int zoom;     /* layout units per game pixel (1 = game-pixel grid) */
     char text[UI_CMD_TEXT_MAX];
     size_t text_len;
 } ui_cmd_list;
@@ -91,15 +92,17 @@ int ui_cmd_set_text(ui_cmd_list *l, const char *s, int len);
 /* The command's string, or "" when it has none. */
 const char *ui_cmd_text_of(const ui_cmd_list *l, const ui_cmd *c);
 
-/* Compute the nine regions of a UI_CMD_IMAGE9 command. Source and
- * destination insets are clamped (destination like a border); the regions
- * always cover 3x3, with empty entries zeroed. */
-void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9]);
+/* Compute the nine regions of a UI_CMD_IMAGE9 command. The source insets are
+ * art pixels; destination edge sizes are inset * zoom (the layout is in UI
+ * units). Both are clamped; the regions always cover 3x3, with empty entries
+ * zeroed. */
+void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9], int zoom);
 
 /* Replay the list into the indexed framebuffer through the ui primitives.
- * Text uses the attached body/title fonts and the ui text style (scale,
- * outline, shade). Clipping is exact for rects, borders, text, images and
- * nine-slice images. */
+ * Layout coordinates are divided by l->zoom (rounding to game pixels); text
+ * uses the attached body/title fonts and the ui text style (scale, outline,
+ * shade). Clipping is exact for rects, borders, text, images and nine-slice
+ * images. */
 void ui_cmd_render(const ui_cmd_list *l, ui *u);
 
 #endif

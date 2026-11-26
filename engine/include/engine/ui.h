@@ -221,6 +221,11 @@ typedef struct ui {
     /* text rendering: the font at a rational scale, with the glyph's shade
      * tone and an optional 1 px outline (the game's boxed text look) */
     int scale_n, scale_d;
+    /* Layout units per game pixel for the Clay/display-list UI. 1 keeps the
+     * old game-pixel grid; 2 gives the shell half-pixel (then quarter-pixel)
+     * positions and sizes. Art and bitmap-font metrics stay in game pixels
+     * and are multiplied by this when drawn. */
+    int ui_zoom;
     uint8_t text_shade;
     uint8_t text_outline;
     /* optional clip window in framebuffer pixels: every primitive is

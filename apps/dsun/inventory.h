@@ -53,7 +53,7 @@ void inventory_close(inventory_ui *inv);
 
 /* Build the Clay tree. Call between dsun_shell_begin/end. */
 void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
-                     int mouse_y);
+                     int mouse_y, int zoom);
 
 /* Route one edge-triggered button mask. Returns 1 when the screen should
  * close (Cancel). */

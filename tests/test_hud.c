@@ -145,7 +145,7 @@ int main(void)
     cmds = Clay_EndLayout(0.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(lp);
-    ui_clay_commands(lp, &cmds, &pal, W, H);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(lp->n > 0 && !lp->overflow);
 
     for (i = 0; i < lp->n; i++) {

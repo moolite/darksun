@@ -10,6 +10,7 @@ void ui_cmd_reset(ui_cmd_list *l)
         return;
     l->n = 0;
     l->overflow = 0;
+    l->zoom = 1;
     l->text_len = 0;
     l->text[0] = '\0';
 }
@@ -53,8 +54,9 @@ const char *ui_cmd_text_of(const ui_cmd_list *l, const ui_cmd *c)
     return l->text + c->text;
 }
 
-void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9])
+void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9], int zoom)
 {
+    int z = zoom > 0 ? zoom : 1;
     const res_bitmap *bm;
     int bx, by, bw, bh, sl, sr, st, sb, dl, dr, dt, db, smw, smh, dmw, dmh;
     int sx[3], sw[3], dx[3], dw[3];
@@ -100,10 +102,10 @@ void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9])
     smw = bw - sl - sr;
     smh = bh - st - sb;
 
-    dl = sl;
-    dr = sr;
-    dt = st;
-    db = sb;
+    dl = sl * z;
+    dr = sr * z;
+    dt = st * z;
+    db = sb * z;
     if (dl + dr > c->w) {
         dl = c->w / 2;
         dr = c->w - dl;
@@ -203,7 +205,7 @@ static void render_image9(const ui_cmd *c, ui *u)
 {
     ui_slice_region r[9];
     int i;
-    ui_nine_slice_regions(c, r);
+    ui_nine_slice_regions(c, r, 1);
     for (i = 0; i < 9; i++) {
         int col = i % 3, row = i / 3;
         int tile_x = c->tile && col == 1;
@@ -240,36 +242,66 @@ static void render_border(const ui_cmd *c, ui *u)
 
 void ui_cmd_render(const ui_cmd_list *l, ui *u)
 {
-    int i;
+    int i, z;
     if (!l || !u)
         return;
+    z = l->zoom > 0 ? l->zoom : 1;
     for (i = 0; i < l->n; i++) {
         const ui_cmd *c = &l->cmd[i];
+        ui_cmd sc;
+        int x0, y0, x1, y1, cx0, cy0, cx1, cy1;
         if (c->w <= 0 || c->h <= 0 || c->clip_w <= 0 || c->clip_h <= 0)
             continue;
-        ui_set_clip(u, c->clip_x, c->clip_y, c->clip_w, c->clip_h);
-        switch (c->kind) {
+        sc = *c;
+        x0 = (c->x + z / 2) / z;
+        y0 = (c->y + z / 2) / z;
+        x1 = (c->x + c->w + z / 2) / z;
+        y1 = (c->y + c->h + z / 2) / z;
+        cx0 = (c->clip_x + z / 2) / z;
+        cy0 = (c->clip_y + z / 2) / z;
+        cx1 = (c->clip_x + c->clip_w + z / 2) / z;
+        cy1 = (c->clip_y + c->clip_h + z / 2) / z;
+        sc.x = x0;
+        sc.y = y0;
+        sc.w = x1 - x0;
+        sc.h = y1 - y0;
+        sc.clip_x = cx0;
+        sc.clip_y = cy0;
+        sc.clip_w = cx1 - cx0;
+        sc.clip_h = cy1 - cy0;
+        /* Border widths are UI units; IMAGE9 edge_* are source art pixels
+         * (the nine regions use them directly). */
+        if (sc.kind == UI_CMD_BORDER) {
+            sc.edge_l = c->edge_l ? (c->edge_l + z / 2) / z : 0;
+            sc.edge_t = c->edge_t ? (c->edge_t + z / 2) / z : 0;
+            sc.edge_r = c->edge_r ? (c->edge_r + z / 2) / z : 0;
+            sc.edge_b = c->edge_b ? (c->edge_b + z / 2) / z : 0;
+        }
+        if (sc.w <= 0 || sc.h <= 0 || sc.clip_w <= 0 || sc.clip_h <= 0)
+            continue;
+        ui_set_clip(u, sc.clip_x, sc.clip_y, sc.clip_w, sc.clip_h);
+        switch (sc.kind) {
         case UI_CMD_RECT:
-            ui_rect(u, c->x, c->y, c->w, c->h, c->color);
+            ui_rect(u, sc.x, sc.y, sc.w, sc.h, sc.color);
             break;
         case UI_CMD_BORDER:
-            render_border(c, u);
+            render_border(&sc, u);
             break;
         case UI_CMD_TEXT: {
             const char *s = ui_cmd_text_of(l, c);
-            if (c->font == UI_CMD_FONT_TITLE)
-                ui_text_title(u, c->x, c->y, s, c->color);
+            if (sc.font == UI_CMD_FONT_TITLE)
+                ui_text_title(u, sc.x, sc.y, s, sc.color);
             else
-                ui_text(u, c->x, c->y, s, c->color);
+                ui_text(u, sc.x, sc.y, s, sc.color);
             break;
         }
         case UI_CMD_IMAGE:
-            if (c->image && c->image->px)
-                uiart_blit(u, c->image, c->x, c->y, c->opaque ? -1 : 0);
+            if (sc.image && sc.image->px)
+                uiart_blit(u, sc.image, sc.x, sc.y, sc.opaque ? -1 : 0);
             break;
         case UI_CMD_IMAGE9:
-            if (c->image && c->image->px)
-                render_image9(c, u);
+            if (sc.image && sc.image->px)
+                render_image9(&sc, u);
             break;
         default:
             break;

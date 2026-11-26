@@ -23,8 +23,9 @@ static Clay_String clay_string(const char *s)
     return out;
 }
 
-void debug_console_build(const engine_debug *dbg)
+void debug_console_build(const engine_debug *dbg, int zoom)
 {
+    int z = zoom > 0 ? zoom : 1;
     static const Clay_Color panel_bg = {10, 12, 18, 255};
     static const Clay_Color panel_border = {80, 105, 125, 255};
     static const Clay_Color title_fg = {220, 230, 240, 255};
@@ -38,17 +39,18 @@ void debug_console_build(const engine_debug *dbg)
 
     CLAY(CLAY_ID("debug_root"),
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
-                     .padding = CLAY_PADDING_ALL(2),
+                     .padding = CLAY_PADDING_ALL(2 * z),
                      .layoutDirection = CLAY_TOP_TO_BOTTOM},
           .backgroundColor = {0, 0, 0, 0}})
     {
         CLAY(CLAY_ID("debug_panel"),
              {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
-                         .padding = CLAY_PADDING_ALL(3),
+                         .padding = CLAY_PADDING_ALL(3 * z),
                          .childGap = 0,
                          .layoutDirection = CLAY_TOP_TO_BOTTOM},
               .backgroundColor = panel_bg,
-              .border = {.color = panel_border, .width = CLAY_BORDER_ALL(1)},
+              .border = {.color = panel_border,
+                         .width = (Clay_BorderWidth){z, z, z, z, 0}},
               .clip = {.horizontal = true, .vertical = true}})
         {
             CLAY_TEXT(clay_string(title),

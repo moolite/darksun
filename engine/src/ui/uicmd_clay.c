@@ -46,9 +46,10 @@ Clay_Dimensions ui_clay_measure(Clay_StringSlice text,
     const ui *u = (const ui *)userData;
     const gpl_font *f = NULL;
     Clay_Dimensions d = {0, 0};
-    int i;
+    int i, zoom;
     if (!u)
         return d;
+    zoom = u->ui_zoom > 0 ? u->ui_zoom : 1;
     if (config && config->fontId == UI_CMD_FONT_TITLE)
         f = u->title_font ? u->title_font : u->font;
     else
@@ -56,8 +57,8 @@ Clay_Dimensions ui_clay_measure(Clay_StringSlice text,
     if (!text.chars || text.length <= 0)
         return d;
     if (!f) {
-        d.width = (float)(text.length * UI_TEXT_ADVANCE);
-        d.height = (float)UI_TEXT_HEIGHT;
+        d.width = (float)(text.length * UI_TEXT_ADVANCE * zoom);
+        d.height = (float)(UI_TEXT_HEIGHT * zoom);
         return d;
     }
     for (i = 0; i < text.length; i++) {
@@ -69,10 +70,12 @@ Clay_Dimensions ui_clay_measure(Clay_StringSlice text,
         } else {
             d.width += (float)gpl_font_advance(f, ch);
         }
-        if (config)
-            d.width += (float)config->letterSpacing;
     }
-    d.height = (float)f->height;
+    /* the font metrics are game pixels; the layout is in UI units */
+    d.width = d.width * (float)zoom;
+    if (config)
+        d.width += (float)config->letterSpacing;
+    d.height = (float)(f->height * zoom);
     return d;
 }
 
@@ -84,7 +87,8 @@ void ui_clay_error(Clay_ErrorData err)
 }
 
 void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
-                      const engine_palette *pal, int canvas_w, int canvas_h)
+                      const engine_palette *pal, int canvas_w, int canvas_h,
+                      int zoom)
 {
     Clay_BoundingBox clip[UICLAY_CLIP_MAX];
     int clip_n = 0;
@@ -93,6 +97,7 @@ void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
         return;
     if (canvas_w <= 0 || canvas_h <= 0)
         return;
+    l->zoom = zoom > 0 ? zoom : 1;
     clip[0] = (Clay_BoundingBox){0, 0, (float)canvas_w, (float)canvas_h};
     clip_n = 1;
     for (i = 0; i < cmds->length; i++) {

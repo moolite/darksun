@@ -149,6 +149,8 @@ int party_ui_click(party_ui *p, int mx, int my)
     return 0;
 }
 
+static int party_z = 1;
+
 static void put_text(const char *s, int x, int y, Clay_Color color, int title,
                      int z, int *id)
 {
@@ -156,7 +158,7 @@ static void put_text(const char *s, int x, int y, Clay_Color color, int title,
         return;
     CLAY(CLAY_IDI("party_t", (*id)++),
          {.layout = {.sizing = {CLAY_SIZING_FIT(0), CLAY_SIZING_FIT(0)}},
-          .floating = {.offset = {(float)x, (float)y},
+          .floating = {.offset = {(float)(x * party_z), (float)(y * party_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -173,11 +175,13 @@ static void put_rect(int x, int y, int w, int h, Clay_Color fill,
                      Clay_Color border, int z, int *id)
 {
     CLAY(CLAY_IDI("party_r", (*id)++),
-         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)w),
-                                CLAY_SIZING_FIXED((float)h)}},
+         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(w * party_z)),
+                                CLAY_SIZING_FIXED((float)(h * party_z))}},
           .backgroundColor = fill,
-          .border = {.color = border, .width = CLAY_BORDER_ALL(1)},
-          .floating = {.offset = {(float)x, (float)y},
+          .border = {.color = border,
+                     .width = (Clay_BorderWidth){party_z, party_z, party_z,
+                                                 party_z, 0}},
+          .floating = {.offset = {(float)(x * party_z), (float)(y * party_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -185,13 +189,15 @@ static void put_rect(int x, int y, int w, int h, Clay_Color fill,
 }
 
 void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
-                    int mouse_y)
+                    int mouse_y, int zoom)
 {
     Clay_Color bg, border, text, accent;
-    int i, id = 0, hover;
+    int i, id = 0, hover, z;
 
     if (!p || !p->open || !pal)
         return;
+    z = zoom > 0 ? zoom : 1;
+    party_z = z;
     bg = ui_clay_color(pal, C_BG);
     border = ui_clay_color(pal, C_BORDER);
     text = ui_clay_color(pal, C_TEXT);
@@ -204,12 +210,13 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
     {
         if (p->chrome.image) {
             CLAY(CLAY_ID("party_chrome"),
-                 {.layout = {.sizing = {CLAY_SIZING_FIXED(PANEL_W),
-                                        CLAY_SIZING_FIXED(PANEL_H)}},
+                 {.layout = {.sizing = {CLAY_SIZING_FIXED(PANEL_W * z),
+                                        CLAY_SIZING_FIXED(PANEL_H * z)}},
                   .custom = {.customData = (void *)&p->chrome},
-                  .floating = {.offset = {(float)PANEL_X, (float)PANEL_Y},
-                               .zIndex = 0,
-                               .attachTo = CLAY_ATTACH_TO_ROOT}})
+                  .floating = {
+                      .offset = {(float)(PANEL_X * z), (float)(PANEL_Y * z)},
+                      .zIndex = 0,
+                      .attachTo = CLAY_ATTACH_TO_ROOT}})
             {
             }
         } else {
@@ -239,13 +246,13 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
                 m->face.sw = sw;
                 m->face.sh = sh;
                 CLAY(CLAY_IDI("party_face", i),
-                     {.layout = {.sizing = {CLAY_SIZING_FIXED(ART_W),
-                                            CLAY_SIZING_FIXED(ART_H)}},
+                     {.layout = {.sizing = {CLAY_SIZING_FIXED(ART_W * z),
+                                            CLAY_SIZING_FIXED(ART_H * z)}},
                       .custom = {.customData = (void *)&m->face},
-                      .floating = {
-                          .offset = {(float)(ROW_X + 3), (float)(y + 1)},
-                          .zIndex = 3,
-                          .attachTo = CLAY_ATTACH_TO_ROOT}})
+                      .floating = {.offset = {(float)((ROW_X + 3) * z),
+                                              (float)((y + 1) * z)},
+                                   .zIndex = 3,
+                                   .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                 }
             }
