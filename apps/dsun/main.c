@@ -3,7 +3,7 @@
  * Usage: dsun [-p null|sdl3|sdl3gpu] [-d DATADIR] [-r REGION_HEX] [-P PAL_ID]
  *             [--scene NAME] [--debug] [--fight] [-x CHUNK[,ENTRY]]
  *             [--ppm OUT] [--replay FILE] [--transcript FILE]
- *             [--frames N]
+ *             [--frames N] [--inventory]
  * Defaults: -p sdl3, DATADIR=~/Games/DOS/DarkSun/SL/data, region 2, CPAL 300.
  *
  * F1 or the backquote key toggles the SDL3 debug console; --debug opens it
@@ -15,6 +15,7 @@
  * context is stepped on the script's result. */
 #include "context.h"
 #include "debug_console.h"
+#include "inventory.h"
 #include "ui_shell.h"
 #include "engine/combat.h"
 #include "engine/debug.h"
@@ -3379,6 +3380,7 @@ int main(int argc, char **argv)
     int script_chunk = -1, script_entry = 1;
     int fight = 0, arena_intro_done = 0, combat_log_seen = 0;
     int scriptfight = 0;
+    int start_inventory = 0;
     int new_game = 0;
     int campaign_triggers = 0;
     int replayed = 0;
@@ -3386,6 +3388,7 @@ int main(int argc, char **argv)
     ui_combat combat_panel;
     engine_debug dbg;
     int debug_open = 0;
+    inventory_ui inv;
     unsigned frames_limit = 0, frames_done = 0;
     unsigned frame_no = 0;
     engine_palette pal;
@@ -3446,6 +3449,8 @@ int main(int argc, char **argv)
             debug_open = 1;
         else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
             frames_limit = (unsigned)strtoul(argv[++i], NULL, 0);
+        else if (strcmp(argv[i], "--inventory") == 0)
+            start_inventory = 1;
         else if (strcmp(argv[i], "-x") == 0 && i + 1 < argc) {
             char *spec = argv[++i];
             char *comma = strchr(spec, ',');
@@ -3768,6 +3773,7 @@ int main(int argc, char **argv)
     /* one Clay pass for the shell; the debug console is its first consumer */
     if (dsun_shell_init(&ui_ctx) != 0)
         fprintf(stderr, "dsun: Clay shell unavailable\n");
+    inventory_init(&inv, APP_CHROME.window);
     if (view && world) {
         gpl_world_host_init(&host, world);
         world->game = 1; /* DS1 request numbering for the SL data */
@@ -3855,6 +3861,12 @@ int main(int argc, char **argv)
         }
     }
 
+    if (start_inventory && world && APP_ITEMS) {
+        inventory_open(&inv, world, APP_ITEMS, view);
+        fprintf(stderr, "dsun: inventory open (%d items, %s)\n", inv.count,
+                inv.member);
+    }
+
     while (1) {
         engine_input input;
         plat->input_poll(plat, &input);
@@ -3883,6 +3895,33 @@ int main(int argc, char **argv)
         if (input.mouse_right_clicked) {
             app_queue_cancel("right click");
             APP_CMD = APP_CMD_NONE;
+        }
+        if ((input.buttons & ENGINE_BTN_INVENTORY) &&
+            !(input.buttons_prev & ENGINE_BTN_INVENTORY)) {
+            if (inv.open)
+                inventory_close(&inv);
+            else if (world && APP_ITEMS &&
+                     (dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION ||
+                      dsun_context_kind_of(&ctx) == DSUN_CTX_DIALOGUE)) {
+                inventory_open(&inv, world, APP_ITEMS, view);
+                fprintf(stderr, "dsun: inventory open (%d items, %s)\n",
+                        inv.count, inv.member);
+            }
+        }
+        if (inv.open) {
+            uint32_t pressed = input.buttons & ~input.buttons_prev;
+            if (inventory_input(&inv, pressed)) {
+                inventory_close(&inv);
+                fprintf(stderr, "dsun: inventory close\n");
+            }
+            if (inv.open && input.mouse_clicked)
+                inventory_click(&inv, input.mouse_x, input.mouse_y);
+            if (inv.open && (pressed & ENGINE_BTN_DROP)) {
+                if (inventory_drop(&inv, world, APP_ITEMS, view))
+                    fprintf(stderr, "dsun: inventory drop (%d left)\n",
+                            inv.count);
+            }
+            goto render;
         }
         /* UI chrome clicks are routed before world clicks in every mode */
         {
@@ -4361,11 +4400,15 @@ int main(int argc, char **argv)
         }
         {
             const ui_cmd_list *shell = NULL;
-            if (debug_open) {
+            if (inv.open || debug_open) {
                 const engine_palette *shell_pal =
                     APP_CYCLE_READY ? &APP_CYCLE_PAL : &pal;
                 dsun_shell_begin();
-                debug_console_build(&dbg);
+                if (debug_open)
+                    debug_console_build(&dbg);
+                else
+                    inventory_build(&inv, shell_pal, input.mouse_x,
+                                    input.mouse_y);
                 shell = dsun_shell_end(shell_pal);
             }
             if (shell && plat->supports_ui_layer && plat->video_present_ex &&

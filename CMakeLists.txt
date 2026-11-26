@@ -59,6 +59,11 @@ add_executable(test_uicmd tests/test_uicmd.c)
 target_link_libraries(test_uicmd PRIVATE darksun)
 add_test(NAME uicmd COMMAND test_uicmd)
 
+add_executable(test_inventory tests/test_inventory.c apps/dsun/inventory.c)
+target_include_directories(test_inventory PRIVATE apps/dsun)
+target_link_libraries(test_inventory PRIVATE darksun)
+add_test(NAME inventory COMMAND test_inventory)
+
 add_executable(dsui tools/dsui.c)
 target_link_libraries(dsui PRIVATE darksun)
 
@@ -276,6 +281,11 @@ add_test(NAME debug_snapshot
                  $<TARGET_FILE:dsun>
                  ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/suspended.txt)
 
+add_test(NAME inventory_scene
+         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_inventory_scene.sh
+                 $<TARGET_FILE:dsun>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/inventory.txt)
+
 add_executable(test_context tests/test_context.c apps/dsun/context.c)
 target_link_libraries(test_context PRIVATE darksun)
 target_include_directories(test_context PRIVATE apps/dsun)
@@ -319,7 +329,8 @@ add_executable(gplrun tools/gplrun.c)
 target_link_libraries(gplrun PRIVATE darksun)
 
 add_executable(dsun apps/dsun/main.c apps/dsun/context.c
-                    apps/dsun/ui_shell.c apps/dsun/debug_console.c)
+                    apps/dsun/ui_shell.c apps/dsun/debug_console.c
+                    apps/dsun/inventory.c)
 target_include_directories(dsun PRIVATE apps/dsun)
 target_link_libraries(dsun PRIVATE darksun platform_null)
 
@@ -405,4 +416,8 @@ if(WITH_SDL3)
              COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
                      $<TARGET_FILE:dsun> ui)
     set_tests_properties(gpu_ui_parity PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME gpu_inventory_parity
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
+                     $<TARGET_FILE:dsun> inventory)
+    set_tests_properties(gpu_inventory_parity PROPERTIES SKIP_RETURN_CODE 77)
 endif()

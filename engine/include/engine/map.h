@@ -58,6 +58,7 @@ typedef struct dsun_region_view {
     int nwall;
     dsun_bmp_asset *bmps; /* [highest BMP id + 1] */
     int nbmp;
+    int32_t max_bmp;
     dsun_sprite_asset *sprites; /* [highest OJFF id + 1] */
     int32_t max_sprite;
     int nsprites;
@@ -94,6 +95,10 @@ typedef struct dsun_sprite {
  * ETAB handle (the sign is dropped) and party members their combat-record
  * icon. Returns 0 on success, -1 when the object or its bitmap is missing. */
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out);
+
+/* One decoded object-file BMP by id (item icons use OJFF.bmp_id). NULL when
+ * the id is out of range or the chunk did not decode. */
+const res_bitmap *region_view_bmp(const dsun_region_view *v, int id);
 
 /* Resolve one animation frame of an object's sprite. Walking creatures anchor
  * at the frame's bottom centre (as the original SCMD animator does); other

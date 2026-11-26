@@ -2,8 +2,9 @@
 # run_gpu_parity.sh — the SDL_GPU and SDL_Renderer present paths must produce
 # identical pixels for the same frames. Runs both hidden with fixed ticks and
 # a screenshot after palette cycling (frame 40), then compares every pixel.
-# The optional second argument "ui" opens the debug console so the GPU
-# display-list layer is compared against the software replay.
+# The optional second argument "ui" opens the debug console and "inventory"
+# opens the 9-slice inventory screen, so the GPU display-list layer is
+# compared against the software replay in both states.
 # Skips (77) when the GPU or the renderer is unavailable.
 #
 # Usage: run_gpu_parity.sh path/to/dsun [ui]
@@ -16,6 +17,9 @@ here=$(dirname "$0")
 if [ "$mode" = "ui" ]; then
     extra="--debug"
     label="gpu_ui_parity"
+elif [ "$mode" = "inventory" ]; then
+    extra="--inventory"
+    label="gpu_inventory_parity"
 else
     extra=""
     label="gpu_parity"

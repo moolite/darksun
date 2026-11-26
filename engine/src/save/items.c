@@ -308,3 +308,54 @@ int ds1_party_ac(const ds1_items *it, const uint8_t *combat)
     return (int)(int8_t)combat[26] - ds1_items_worn_ac(
         it, (int)rd_s16(combat + DS1_COMBAT_WORN));
 }
+
+int ds1_items_unlink(ds1_items *it, uint8_t *combat, int chain, int index)
+{
+    static const int off[DS1_CHAIN_COUNT] = {
+        DS1_COMBAT_WORN, DS1_COMBAT_WEAPONS, DS1_COMBAT_PACK};
+    uint8_t type;
+    int head, cur, prev = -1, guard = 0;
+
+    if (!it || !combat || chain < 0 || chain >= DS1_CHAIN_COUNT || index < 0 ||
+        index >= it->nitems || it->item[index].id == 0)
+        return 0;
+    head = (int)rd_s16(combat + off[chain]);
+    if (!ds1_items_target(it, head, &type, &cur) || type != DS1_OBJ_ITEM)
+        return 0;
+    while (cur >= 0 && cur < it->nitems && guard++ < DS1_ITEM_CHAIN_MAX) {
+        ds1_item *c = &it->item[cur];
+        if (cur == index) {
+            int next = c->next;
+            if (prev < 0) {
+                int nh = DS1_HANDLE_NONE;
+                int h;
+                if (next != DS1_HANDLE_NONE) {
+                    for (h = 0; h < it->nhandles; h++)
+                        if (it->handle[h].type == DS1_OBJ_ITEM &&
+                            it->handle[h].index == next) {
+                            nh = h;
+                            break;
+                        }
+                    if (nh == DS1_HANDLE_NONE &&
+                        it->nhandles < DS1_HANDLE_MAX) {
+                        nh = it->nhandles++;
+                        it->handle[nh].type = DS1_OBJ_ITEM;
+                        it->handle[nh].index = (uint16_t)next;
+                    }
+                }
+                combat[off[chain]] = (uint8_t)(nh & 0xFF);
+                combat[off[chain] + 1] = (uint8_t)((nh >> 8) & 0xFF);
+            } else {
+                it->item[prev].next = (int16_t)next;
+            }
+            c->next = DS1_HANDLE_NONE;
+            c->slot = DS1_SLOT_NONE;
+            return 1;
+        }
+        prev = cur;
+        if (c->next == DS1_HANDLE_NONE)
+            break;
+        cur = c->next;
+    }
+    return 0;
+}

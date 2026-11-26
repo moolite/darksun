@@ -50,6 +50,10 @@ static unsigned button_mask(const char *name)
         return ENGINE_BTN_QUIT;
     if (strcmp(name, "DEBUG") == 0)
         return ENGINE_BTN_DEBUG;
+    if (strcmp(name, "INV") == 0 || strcmp(name, "INVENTORY") == 0)
+        return ENGINE_BTN_INVENTORY;
+    if (strcmp(name, "DROP") == 0)
+        return ENGINE_BTN_DROP;
     return 0; /* NONE / unknown */
 }
 

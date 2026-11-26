@@ -224,6 +224,7 @@ int region_view_preload(dsun_region_view *v)
     memset(v->bmps, 0, sizeof(dsun_bmp_asset) * (size_t)(max_bmp + 1));
     memset(v->sprites, 0, sizeof(dsun_sprite_asset) * (size_t)(max_ojff + 1));
     v->max_sprite = max_ojff;
+    v->max_bmp = max_bmp;
     for (i = 0; i < nchunks; i++) {
         const gff_chunk *c = gff_chunk_at(v->obj, i);
         dsun_bmp_asset *b;
@@ -543,6 +544,13 @@ static const dsun_scmd *sprite_scmd(const dsun_region_view *v,
     if (!v || !a || !v->scmds || a->script < 0 || a->script >= v->nscmd)
         return NULL;
     return v->scmds[a->script].ok ? &v->scmds[a->script] : NULL;
+}
+
+const res_bitmap *region_view_bmp(const dsun_region_view *v, int id)
+{
+    if (!v || !v->bmps || id < 0 || id > v->max_bmp)
+        return NULL;
+    return v->bmps[id].ok ? &v->bmps[id].bm : NULL;
 }
 
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)

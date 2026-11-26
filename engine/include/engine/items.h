@@ -187,6 +187,11 @@ int ds1_items_container(const ds1_items *it, const ds1_item *container,
 int ds1_party_inventory(const ds1_items *it, const uint8_t *combat,
                         ds1_item_chain out[DS1_CHAIN_COUNT]);
 
+/* Remove pool item `index` from one of a combat record's chains (0 worn,
+ * 1 weapons, 2 pack): the predecessor's `next` (or the record's handle) is
+ * relinked, and the item is marked loose. Returns 1 when it was removed. */
+int ds1_items_unlink(ds1_items *it, uint8_t *combat, int chain, int index);
+
 /* Display name of an item ("" when unavailable). */
 const char *ds1_items_name(const ds1_items *it, const ds1_item *item);
 
