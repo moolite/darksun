@@ -13,10 +13,12 @@
  *         resolution. Glyph cells are baked with two radii of transparent
  *         padding so every ring sample stays inside the uploaded cell.
  *
- * The source texel comes from the flat src/dst rects and SV_Position, not
- * from interpolated UVs: local = floor(pos.xy) - dst.xy, then
- * st = src.xy + (2*local+1)*src.wh / (2*dst.wh). This is the software
- * replay's mapping, exact for every stretch ratio.
+ * The source texel comes from the flat src/dst rects and SV_Position.
+ * local is quantized to the canvas grid (device pixels divided by the
+ * layer scale), so a stretched 9-slice samples the same texel per canvas
+ * pixel as the software replay. st = src.xy + (2*local+1)*src.wh /
+ * (2*dst.wh), with dst also brought back to canvas units. This keeps the
+ * GPU and the renderer pixel-identical at UI zoom 1.
  *
  * SDL_GPU pairs textures and samplers: each sampled texture needs its own
  * SamplerState at the matching s register; fragment resources live in space2.
@@ -32,7 +34,8 @@ SamplerState      text_smp  : register(s2, space2);
 
 float4 main(float4 pos : SV_Position, nointerpolation int4 src : TEXCOORD1,
             nointerpolation int4 dst : TEXCOORD2,
-            nointerpolation uint4 meta : TEXCOORD3) : SV_Target0
+            nointerpolation uint4 meta : TEXCOORD3,
+            nointerpolation uint scl : TEXCOORD4) : SV_Target0
 {
     uint mode = meta.w;
     uint idx;
@@ -41,10 +44,12 @@ float4 main(float4 pos : SV_Position, nointerpolation int4 src : TEXCOORD1,
     if (mode == 0) {
         idx = meta.x;
     } else {
-        int2 local = int2(pos.xy) - dst.xy;
+        int s = scl > 0 ? (int)scl : 1;
+        int2 local = (int2(pos.xy) - dst.xy) / s;
+        int2 dw = int2(dst.z, dst.w) / s;
         int2 st = src.xy;
-        st.x += (2 * local.x + 1) * src.z / (2 * dst.z);
-        st.y += (2 * local.y + 1) * src.w / (2 * dst.w);
+        st.x += (2 * local.x + 1) * src.z / (2 * dw.x);
+        st.y += (2 * local.y + 1) * src.w / (2 * dw.y);
         float2 auv = float2((st.x + 0.5) / UI_ATLAS_SIZE,
                             (st.y + 0.5) / UI_ATLAS_SIZE);
 

@@ -44,7 +44,7 @@ struct ui_vertex {
     uint8_t shade;   /* text: index for the font's 0x14 tone */
     uint8_t outline; /* text: index for the baked ring, 0xFF = none */
     uint8_t mode;    /* 0 solid, 1 image, 2 text */
-    uint8_t pad[4];
+    uint32_t scale;  /* device pixels per canvas pixel (art texel grid) */
 };
 
 struct ui_batch {
@@ -647,7 +647,7 @@ static void push_quad_at(sdl3_ui *ui, int x, int y, int w, int h, int ax,
         d->shade = shade;
         d->outline = outline;
         d->mode = mode;
-        d->pad[0] = d->pad[1] = d->pad[2] = d->pad[3] = 0;
+        d->scale = (uint32_t)(ui->scale > 0 ? ui->scale : 1);
     }
     v[0].x = x0;
     v[0].y = y0;
@@ -899,7 +899,7 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
     const sdl3_shader_blob *vb, *fb;
     SDL_GPUGraphicsPipelineCreateInfo pi;
     SDL_GPUVertexBufferDescription vbd;
-    SDL_GPUVertexAttribute attrs[4];
+    SDL_GPUVertexAttribute attrs[5];
     SDL_GPUColorTargetDescription tdesc;
     SDL_GPUSamplerCreateInfo smpi;
     SDL_GPUBufferCreateInfo bci;
@@ -957,6 +957,11 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
     attrs[3].buffer_slot = 0;
     attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4;
     attrs[3].offset = (Uint32)sizeof(float) * 2 + 8 * sizeof(int32_t);
+    attrs[4].location = 4;
+    attrs[4].buffer_slot = 0;
+    attrs[4].format = SDL_GPU_VERTEXELEMENTFORMAT_UINT;
+    attrs[4].offset =
+        (Uint32)sizeof(float) * 2 + 8 * sizeof(int32_t) + 4 * sizeof(uint8_t);
 
     memset(&pi, 0, sizeof(pi));
     pi.vertex_shader = ui->vs;
@@ -964,7 +969,7 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
     pi.vertex_input_state.vertex_buffer_descriptions = &vbd;
     pi.vertex_input_state.num_vertex_buffers = 1;
     pi.vertex_input_state.vertex_attributes = attrs;
-    pi.vertex_input_state.num_vertex_attributes = 4;
+    pi.vertex_input_state.num_vertex_attributes = 5;
     pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;

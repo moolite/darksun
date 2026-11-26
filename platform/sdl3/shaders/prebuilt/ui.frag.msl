@@ -13,229 +13,241 @@ struct main0_in
     int4 in_var_TEXCOORD1 [[user(locn0)]];
     int4 in_var_TEXCOORD2 [[user(locn1)]];
     uint4 in_var_TEXCOORD3 [[user(locn2)]];
+    uint in_var_TEXCOORD4 [[user(locn3)]];
 };
 
 fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> atlas_tex [[texture(0)]], texture2d<float> pal_tex [[texture(1)]], texture2d<float> text_tex [[texture(2)]], sampler atlas_smp [[sampler(0)]], sampler pal_smp [[sampler(1)]], sampler text_smp [[sampler(2)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
-    float _354;
-    uint _355;
+    float _368;
+    uint _369;
     if (in.in_var_TEXCOORD3.w == 0u)
     {
-        _354 = 1.0;
-        _355 = in.in_var_TEXCOORD3.x;
+        _368 = 1.0;
+        _369 = in.in_var_TEXCOORD3.x;
     }
     else
     {
-        int2 _81 = int2(gl_FragCoord.xy) - in.in_var_TEXCOORD2.xy;
-        float2 _112 = float2((float(in.in_var_TEXCOORD1.x + ((((2 * _81.x) + 1) * in.in_var_TEXCOORD1.z) / (2 * in.in_var_TEXCOORD2.z))) + 0.5) * 0.00048828125, (float(in.in_var_TEXCOORD1.y + ((((2 * _81.y) + 1) * in.in_var_TEXCOORD1.w) / (2 * in.in_var_TEXCOORD2.w))) + 0.5) * 0.00048828125);
-        float _352;
-        uint _353;
-        if (in.in_var_TEXCOORD3.w == 3u)
+        int _85;
+        if (in.in_var_TEXCOORD4 > 0u)
         {
-            float4 _120 = text_tex.sample(text_smp, _112);
-            float _121 = _120.x;
-            float _300;
-            uint _301;
-            if (_121 > 0.0)
-            {
-                _300 = _121;
-                _301 = in.in_var_TEXCOORD3.x;
-            }
-            else
-            {
-                bool _136;
-                if (in.in_var_TEXCOORD3.z != 0u)
-                {
-                    _136 = in.in_var_TEXCOORD3.y == 255u;
-                }
-                else
-                {
-                    _136 = true;
-                }
-                if (_136)
-                {
-                    discard_fragment();
-                }
-                float2 _141 = float2(float(in.in_var_TEXCOORD3.z) * 0.00048828125);
-                float2 _144 = float2(1.0, 0.0) * _141;
-                float4 _147 = text_tex.sample(text_smp, (_112 + _144));
-                float _149 = precise::max(0.0, _147.x);
-                bool _150 = in.in_var_TEXCOORD3.z > 1u;
-                float _161;
-                if (_150)
-                {
-                    _161 = precise::max(_149, text_tex.sample(text_smp, (_112 + (_144 * 0.5))).x);
-                }
-                else
-                {
-                    _161 = _149;
-                }
-                float2 _164 = float2(-1.0, 0.0) * _141;
-                float4 _167 = text_tex.sample(text_smp, (_112 + _164));
-                float _169 = precise::max(_161, _167.x);
-                float _180;
-                if (_150)
-                {
-                    _180 = precise::max(_169, text_tex.sample(text_smp, (_112 + (_164 * 0.5))).x);
-                }
-                else
-                {
-                    _180 = _169;
-                }
-                float2 _183 = float2(0.0, 1.0) * _141;
-                float4 _186 = text_tex.sample(text_smp, (_112 + _183));
-                float _188 = precise::max(_180, _186.x);
-                float _199;
-                if (_150)
-                {
-                    _199 = precise::max(_188, text_tex.sample(text_smp, (_112 + (_183 * 0.5))).x);
-                }
-                else
-                {
-                    _199 = _188;
-                }
-                float2 _202 = float2(0.0, -1.0) * _141;
-                float4 _205 = text_tex.sample(text_smp, (_112 + _202));
-                float _207 = precise::max(_199, _205.x);
-                float _218;
-                if (_150)
-                {
-                    _218 = precise::max(_207, text_tex.sample(text_smp, (_112 + (_202 * 0.5))).x);
-                }
-                else
-                {
-                    _218 = _207;
-                }
-                float2 _221 = float2(0.707107007503509521484375) * _141;
-                float4 _224 = text_tex.sample(text_smp, (_112 + _221));
-                float _226 = precise::max(_218, _224.x);
-                float _237;
-                if (_150)
-                {
-                    _237 = precise::max(_226, text_tex.sample(text_smp, (_112 + (_221 * 0.5))).x);
-                }
-                else
-                {
-                    _237 = _226;
-                }
-                float2 _240 = float2(-0.707107007503509521484375, 0.707107007503509521484375) * _141;
-                float4 _243 = text_tex.sample(text_smp, (_112 + _240));
-                float _245 = precise::max(_237, _243.x);
-                float _256;
-                if (_150)
-                {
-                    _256 = precise::max(_245, text_tex.sample(text_smp, (_112 + (_240 * 0.5))).x);
-                }
-                else
-                {
-                    _256 = _245;
-                }
-                float2 _259 = float2(0.707107007503509521484375, -0.707107007503509521484375) * _141;
-                float4 _262 = text_tex.sample(text_smp, (_112 + _259));
-                float _264 = precise::max(_256, _262.x);
-                float _275;
-                if (_150)
-                {
-                    _275 = precise::max(_264, text_tex.sample(text_smp, (_112 + (_259 * 0.5))).x);
-                }
-                else
-                {
-                    _275 = _264;
-                }
-                float2 _278 = float2(-0.707107007503509521484375) * _141;
-                float4 _281 = text_tex.sample(text_smp, (_112 + _278));
-                float _283 = precise::max(_275, _281.x);
-                float _294;
-                if (_150)
-                {
-                    _294 = precise::max(_283, text_tex.sample(text_smp, (_112 + (_278 * 0.5))).x);
-                }
-                else
-                {
-                    _294 = _283;
-                }
-                if (_294 <= 0.0)
-                {
-                    discard_fragment();
-                }
-                _300 = _294;
-                _301 = in.in_var_TEXCOORD3.y;
-            }
-            _352 = _300;
-            _353 = _301;
+            _85 = int(in.in_var_TEXCOORD4);
         }
         else
         {
-            float4 _305 = atlas_tex.sample(atlas_smp, _112);
-            uint _309 = uint((_305.x * 255.0) + 0.5);
-            uint _351;
-            if (in.in_var_TEXCOORD3.w == 1u)
+            _85 = 1;
+        }
+        int2 _90 = int2(_85);
+        int2 _91 = (int2(gl_FragCoord.xy) - in.in_var_TEXCOORD2.xy) / _90;
+        int2 _97 = int2(in.in_var_TEXCOORD2.z, in.in_var_TEXCOORD2.w) / _90;
+        float2 _126 = float2((float(in.in_var_TEXCOORD1.x + ((((2 * _91.x) + 1) * in.in_var_TEXCOORD1.z) / (2 * _97.x))) + 0.5) * 0.00048828125, (float(in.in_var_TEXCOORD1.y + ((((2 * _91.y) + 1) * in.in_var_TEXCOORD1.w) / (2 * _97.y))) + 0.5) * 0.00048828125);
+        float _366;
+        uint _367;
+        if (in.in_var_TEXCOORD3.w == 3u)
+        {
+            float4 _134 = text_tex.sample(text_smp, _126);
+            float _135 = _134.x;
+            float _314;
+            uint _315;
+            if (_135 > 0.0)
             {
-                bool _320;
-                if (_309 == 0u)
-                {
-                    _320 = in.in_var_TEXCOORD3.x == 0u;
-                }
-                else
-                {
-                    _320 = false;
-                }
-                if (_320)
-                {
-                    discard_fragment();
-                }
-                _351 = _309;
+                _314 = _135;
+                _315 = in.in_var_TEXCOORD3.x;
             }
             else
             {
-                uint _350;
-                if (_309 == 0u)
+                bool _150;
+                if (in.in_var_TEXCOORD3.z != 0u)
+                {
+                    _150 = in.in_var_TEXCOORD3.y == 255u;
+                }
+                else
+                {
+                    _150 = true;
+                }
+                if (_150)
+                {
+                    discard_fragment();
+                }
+                float2 _155 = float2(float(in.in_var_TEXCOORD3.z) * 0.00048828125);
+                float2 _158 = float2(1.0, 0.0) * _155;
+                float4 _161 = text_tex.sample(text_smp, (_126 + _158));
+                float _163 = precise::max(0.0, _161.x);
+                bool _164 = in.in_var_TEXCOORD3.z > 1u;
+                float _175;
+                if (_164)
+                {
+                    _175 = precise::max(_163, text_tex.sample(text_smp, (_126 + (_158 * 0.5))).x);
+                }
+                else
+                {
+                    _175 = _163;
+                }
+                float2 _178 = float2(-1.0, 0.0) * _155;
+                float4 _181 = text_tex.sample(text_smp, (_126 + _178));
+                float _183 = precise::max(_175, _181.x);
+                float _194;
+                if (_164)
+                {
+                    _194 = precise::max(_183, text_tex.sample(text_smp, (_126 + (_178 * 0.5))).x);
+                }
+                else
+                {
+                    _194 = _183;
+                }
+                float2 _197 = float2(0.0, 1.0) * _155;
+                float4 _200 = text_tex.sample(text_smp, (_126 + _197));
+                float _202 = precise::max(_194, _200.x);
+                float _213;
+                if (_164)
+                {
+                    _213 = precise::max(_202, text_tex.sample(text_smp, (_126 + (_197 * 0.5))).x);
+                }
+                else
+                {
+                    _213 = _202;
+                }
+                float2 _216 = float2(0.0, -1.0) * _155;
+                float4 _219 = text_tex.sample(text_smp, (_126 + _216));
+                float _221 = precise::max(_213, _219.x);
+                float _232;
+                if (_164)
+                {
+                    _232 = precise::max(_221, text_tex.sample(text_smp, (_126 + (_216 * 0.5))).x);
+                }
+                else
+                {
+                    _232 = _221;
+                }
+                float2 _235 = float2(0.707107007503509521484375) * _155;
+                float4 _238 = text_tex.sample(text_smp, (_126 + _235));
+                float _240 = precise::max(_232, _238.x);
+                float _251;
+                if (_164)
+                {
+                    _251 = precise::max(_240, text_tex.sample(text_smp, (_126 + (_235 * 0.5))).x);
+                }
+                else
+                {
+                    _251 = _240;
+                }
+                float2 _254 = float2(-0.707107007503509521484375, 0.707107007503509521484375) * _155;
+                float4 _257 = text_tex.sample(text_smp, (_126 + _254));
+                float _259 = precise::max(_251, _257.x);
+                float _270;
+                if (_164)
+                {
+                    _270 = precise::max(_259, text_tex.sample(text_smp, (_126 + (_254 * 0.5))).x);
+                }
+                else
+                {
+                    _270 = _259;
+                }
+                float2 _273 = float2(0.707107007503509521484375, -0.707107007503509521484375) * _155;
+                float4 _276 = text_tex.sample(text_smp, (_126 + _273));
+                float _278 = precise::max(_270, _276.x);
+                float _289;
+                if (_164)
+                {
+                    _289 = precise::max(_278, text_tex.sample(text_smp, (_126 + (_273 * 0.5))).x);
+                }
+                else
+                {
+                    _289 = _278;
+                }
+                float2 _292 = float2(-0.707107007503509521484375) * _155;
+                float4 _295 = text_tex.sample(text_smp, (_126 + _292));
+                float _297 = precise::max(_289, _295.x);
+                float _308;
+                if (_164)
+                {
+                    _308 = precise::max(_297, text_tex.sample(text_smp, (_126 + (_292 * 0.5))).x);
+                }
+                else
+                {
+                    _308 = _297;
+                }
+                if (_308 <= 0.0)
+                {
+                    discard_fragment();
+                }
+                _314 = _308;
+                _315 = in.in_var_TEXCOORD3.y;
+            }
+            _366 = _314;
+            _367 = _315;
+        }
+        else
+        {
+            float4 _319 = atlas_tex.sample(atlas_smp, _126);
+            uint _323 = uint((_319.x * 255.0) + 0.5);
+            uint _365;
+            if (in.in_var_TEXCOORD3.w == 1u)
+            {
+                bool _334;
+                if (_323 == 0u)
+                {
+                    _334 = in.in_var_TEXCOORD3.x == 0u;
+                }
+                else
+                {
+                    _334 = false;
+                }
+                if (_334)
+                {
+                    discard_fragment();
+                }
+                _365 = _323;
+            }
+            else
+            {
+                uint _364;
+                if (_323 == 0u)
                 {
                     discard_fragment();
                 }
                 else
                 {
-                    if (_309 == 254u)
+                    if (_323 == 254u)
                     {
-                        _350 = in.in_var_TEXCOORD3.x;
+                        _364 = in.in_var_TEXCOORD3.x;
                     }
                     else
                     {
-                        uint _349;
-                        if (_309 == 20u)
+                        uint _363;
+                        if (_323 == 20u)
                         {
-                            _349 = in.in_var_TEXCOORD3.y;
+                            _363 = in.in_var_TEXCOORD3.y;
                         }
                         else
                         {
-                            uint _348;
-                            if (_309 == 253u)
+                            uint _362;
+                            if (_323 == 253u)
                             {
                                 if (in.in_var_TEXCOORD3.z == 255u)
                                 {
                                     discard_fragment();
                                 }
-                                _348 = in.in_var_TEXCOORD3.z;
+                                _362 = in.in_var_TEXCOORD3.z;
                             }
                             else
                             {
-                                _348 = _309;
+                                _362 = _323;
                             }
-                            _349 = _348;
+                            _363 = _362;
                         }
-                        _350 = _349;
+                        _364 = _363;
                     }
                 }
-                _351 = _350;
+                _365 = _364;
             }
-            _352 = 1.0;
-            _353 = _351;
+            _366 = 1.0;
+            _367 = _365;
         }
-        _354 = _352;
-        _355 = _353;
+        _368 = _366;
+        _369 = _367;
     }
-    out.out_var_SV_Target0 = float4(pal_tex.sample(pal_smp, float2((float(_355) + 0.5) * 0.00390625, 0.5)).xyz, _354);
+    out.out_var_SV_Target0 = float4(pal_tex.sample(pal_smp, float2((float(_369) + 0.5) * 0.00390625, 0.5)).xyz, _368);
     return out;
 }
 
