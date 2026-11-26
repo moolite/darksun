@@ -187,12 +187,20 @@ replay (pixel-exact, bitmap text forced).
 ## GPL VM overlays (implemented 2026-11-26)
 
 `apps/dsun/vmui.{c,h}` renders the VM's screen state from the existing `ui`
-panels: the dialogue band (WIND 3007 + opaque EBOX face), the portrait
-plaque and PORT face, the response menu / YES-NO band, the compact menu with
-its selected-row palette swap, the text prompt with caret, request panels,
-the combat card (portrait crop, lines, move pips), transition and wait bars.
-Geometry is the recorded one, so input, paging and the request/service flow
-are untouched — only the pixels come from Clay now.
+panels. The composition is the **modern one**: dialogue, menus and prompts
+are flat dark cards (palette 17) with a thin grey frame and an amber top
+edge; the recorded art supplies the portrait plaque/face and the scroll/pager
+icons, not the whole band skin. The band keeps the portrait column only
+while a picture is up — otherwise the text uses the full width (the wrap in
+`gpl_ui` follows the same rule). Menus get an amber heading and a separator,
+and the selected row an amber left bar + amber text (the response menu used
+to render no selection at all). YES-NO prompts accent the chosen option;
+requests are the same card; wait/transition draw a real two-rect progress bar
+instead of the `#`/`-` character rows.
+
+Geometry for menu/prompt clicks is unchanged (response rows at `+13` step 8,
+compact rows at `+10` step `lh`, pickers at `+304`), so the data/input wiring
+(`ui_menu_click`, `ui_input_click`, paging and gating) is untouched.
 
 Why it moved as one screen: the GPU UI layer composites after the whole game
 frame, so a Clay band would cover engine-drawn menus. With every overlay in
