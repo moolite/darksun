@@ -18,6 +18,8 @@
 #include "engine/res.h"
 #include "engine/uicmd.h"
 
+#include <SDL3_ttf/SDL_ttf.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,6 +108,33 @@ struct sdl3_ui {
 
     int gx, gy, scale;
     int target_w, target_h;
+
+    /* Hybrid vector text (desktop). SDL_ttf rasterizes glyphs at the window
+     * scale into a separate R8 atlas; the shader composites the coverage
+     * over the palette panel. The bitmap glyph path remains the fallback and
+     * the parity oracle. */
+    int vector_text, vec_active;
+    int ttf_inited;
+    TTF_Font *ttf_body, *ttf_title;
+    int ttf_body_px, ttf_title_px;
+    SDL_GPUTexture *text_atlas;
+    SDL_GPUTransferBuffer *text_xfer;
+    int text_shelf_x, text_shelf_y, text_shelf_h;
+    void *text_map;
+    size_t text_off;
+    struct atlas_upload text_pending[UI_PENDING_MAX];
+    int text_npending;
+    int text_warned;
+    int text_pad; /* outline radius, native px */
+    int vec_pad;  /* text_pad the cached glyph cells were baked with */
+    uint8_t *vec_cell;
+    size_t vec_cell_cap;
+    struct vec_glyph {
+        int ax, ay; /* quad source origin in the text atlas */
+        int w, h;   /* tight glyph size */
+        int pw, ph; /* glyph plus the two sides of ring padding */
+        int minx, maxy, adv, ok;
+    } vec[2][256];
 };
 
 static const sdl3_shader_blob *
@@ -232,6 +261,179 @@ static void atlas_flush(sdl3_ui *ui, SDL_GPUCopyPass *copy)
     ui->atlas_map = NULL;
 }
 
+static int text_alloc(sdl3_ui *ui, int w, int h, int *x, int *y)
+{
+    if (w <= 0 || h <= 0 || w > UI_ATLAS_W || h > UI_ATLAS_H)
+        return 0;
+    if (ui->text_shelf_x + w > UI_ATLAS_W) {
+        ui->text_shelf_y += ui->text_shelf_h + 1;
+        ui->text_shelf_x = 0;
+        ui->text_shelf_h = 0;
+    }
+    if (ui->text_shelf_y + h > UI_ATLAS_H)
+        return 0;
+    *x = ui->text_shelf_x;
+    *y = ui->text_shelf_y;
+    ui->text_shelf_x += w + 1;
+    if (h > ui->text_shelf_h)
+        ui->text_shelf_h = h;
+    return 1;
+}
+
+static int text_begin(sdl3_ui *ui)
+{
+    if (ui->text_map)
+        return 1;
+    ui->text_map = SDL_MapGPUTransferBuffer(ui->dev, ui->text_xfer, true);
+    ui->text_off = 0;
+    if (!ui->text_map) {
+        if (!ui->text_warned)
+            fprintf(stderr, "sdl3: text atlas upload map: %s\n",
+                    SDL_GetError());
+        ui->text_warned = 1;
+        return 0;
+    }
+    return 1;
+}
+
+static int text_add(sdl3_ui *ui, const uint8_t *px, int w, int h, int *ax,
+                    int *ay)
+{
+    size_t bytes = (size_t)w * (size_t)h;
+    int x, y;
+    if (!px || !text_alloc(ui, w, h, &x, &y)) {
+        if (!ui->text_warned)
+            fprintf(stderr, "sdl3: text atlas full\n");
+        ui->text_warned = 1;
+        return 0;
+    }
+    if (ui->text_npending >= UI_PENDING_MAX ||
+        ui->text_off + bytes > (size_t)UI_ATLAS_W * UI_ATLAS_H)
+        return 0;
+    if (!text_begin(ui))
+        return 0;
+    memcpy((uint8_t *)ui->text_map + ui->text_off, px, bytes);
+    ui->text_pending[ui->text_npending].off = (uint32_t)ui->text_off;
+    ui->text_pending[ui->text_npending].x = x;
+    ui->text_pending[ui->text_npending].y = y;
+    ui->text_pending[ui->text_npending].w = w;
+    ui->text_pending[ui->text_npending].h = h;
+    ui->text_npending++;
+    ui->text_off += bytes;
+    *ax = x;
+    *ay = y;
+    return 1;
+}
+
+static void text_flush(sdl3_ui *ui, SDL_GPUCopyPass *copy)
+{
+    int i;
+    if (!ui->text_map)
+        return;
+    SDL_UnmapGPUTransferBuffer(ui->dev, ui->text_xfer);
+    for (i = 0; i < ui->text_npending; i++) {
+        const struct atlas_upload *u = &ui->text_pending[i];
+        SDL_GPUTextureTransferInfo src;
+        SDL_GPUTextureRegion dst;
+        memset(&src, 0, sizeof(src));
+        src.transfer_buffer = ui->text_xfer;
+        src.offset = u->off;
+        src.pixels_per_row = (Uint32)u->w;
+        src.rows_per_layer = (Uint32)u->h;
+        memset(&dst, 0, sizeof(dst));
+        dst.texture = ui->text_atlas;
+        dst.x = (Uint32)u->x;
+        dst.y = (Uint32)u->y;
+        dst.w = (Uint32)u->w;
+        dst.h = (Uint32)u->h;
+        dst.d = 1;
+        SDL_UploadToGPUTexture(copy, &src, &dst, false);
+    }
+    ui->text_npending = 0;
+    ui->text_map = NULL;
+}
+
+/* Grow the glyph scratch cell to hold at least the given bytes. */
+static uint8_t *vec_cell_reserve(sdl3_ui *ui, size_t need)
+{
+    uint8_t *p;
+    if (need <= ui->vec_cell_cap)
+        return ui->vec_cell;
+    p = (uint8_t *)realloc(ui->vec_cell, need);
+    if (!p)
+        return NULL;
+    ui->vec_cell = p;
+    ui->vec_cell_cap = need;
+    return p;
+}
+
+/* Rasterize one glyph at the current scale into the text atlas. The cell
+ * holds the alpha coverage; alpha is what the shader composites. The cell is
+ * padded by two outline radii on every side and the quad starts one radius
+ * inside that padding, so the shader's ring samples never leave the cell. */
+static struct vec_glyph *glyph_vec(sdl3_ui *ui, int title, unsigned char ch)
+{
+    TTF_Font *tf = title ? ui->ttf_title : ui->ttf_body;
+    struct vec_glyph *g = &ui->vec[title ? 1 : 0][ch];
+    SDL_Surface *surf;
+    SDL_Color white = {255, 255, 255, 255};
+    uint8_t *cell;
+    int minx = 0, maxx = 0, miny = 0, maxy = 0, adv = 0;
+    int pad = 2 * ui->text_pad, cw, chh, x, y;
+
+    if (!tf || g->ok)
+        return g;
+    if (ch < 32) {
+        g->adv = 0;
+        g->ok = 1;
+        return g;
+    }
+    if (!TTF_GetGlyphMetrics(tf, ch, &minx, &maxx, &miny, &maxy, &adv)) {
+        g->ok = 1;
+        return g;
+    }
+    g->adv = adv;
+    g->minx = minx;
+    g->maxy = maxy;
+    surf = TTF_RenderGlyph_Blended(tf, ch, white);
+    if (!surf) {
+        g->ok = 1;
+        return g;
+    }
+    cw = surf->w + 2 * pad;
+    chh = surf->h + 2 * pad;
+    if (surf->w <= 0 || surf->h <= 0 || cw > UI_ATLAS_W || chh > UI_ATLAS_H) {
+        SDL_DestroySurface(surf);
+        g->ok = 1;
+        return g;
+    }
+    cell = vec_cell_reserve(ui, (size_t)cw * (size_t)chh);
+    if (!cell) {
+        SDL_DestroySurface(surf);
+        g->ok = 1;
+        return g;
+    }
+    memset(cell, 0, (size_t)cw * (size_t)chh);
+    for (y = 0; y < surf->h; y++)
+        for (x = 0; x < surf->w; x++) {
+            Uint8 r, gg, b, a = 0;
+            if (!SDL_ReadSurfacePixel(surf, x, y, &r, &gg, &b, &a))
+                a = 0;
+            cell[(y + pad) * cw + x + pad] = a;
+        }
+    if (text_add(ui, cell, cw, chh, &g->ax, &g->ay)) {
+        g->ax += ui->text_pad;
+        g->ay += ui->text_pad;
+        g->w = surf->w;
+        g->h = surf->h;
+        g->pw = surf->w + 2 * ui->text_pad;
+        g->ph = surf->h + 2 * ui->text_pad;
+    }
+    SDL_DestroySurface(surf);
+    g->ok = 1;
+    return g;
+}
+
 /* Bake one glyph cell: the glyph at (1,1) and a 1 px ring (0xFD) around
  * every non-transparent pixel. */
 static int bake_glyph(sdl3_ui *ui, const gpl_font *f, unsigned char ch,
@@ -349,25 +551,21 @@ static void batch_sync(sdl3_ui *ui, const SDL_Rect *clip)
     ui->have_batch = 1;
 }
 
-static void push_quad(sdl3_ui *ui, int ux, int uy, int uw, int uh, int ax,
-                      int ay, int aw, int ah, uint8_t idx, uint8_t shade,
-                      uint8_t outline, uint8_t mode)
+static void push_quad_at(sdl3_ui *ui, int x, int y, int w, int h, int ax,
+                         int ay, int aw, int ah, uint8_t idx, uint8_t shade,
+                         uint8_t outline, uint8_t mode)
 {
     struct ui_vertex *v;
     float x0, y0, x1, y1;
-    int x, y, w, h, i;
+    int i;
 
-    if (ui->vert_error || uw <= 0 || uh <= 0)
+    if (ui->vert_error || w <= 0 || h <= 0)
         return;
     if (ui->nverts + 6 > UI_VERTEX_MAX) {
         fprintf(stderr, "sdl3: ui vertex overflow\n");
         ui->vert_error = 1;
         return;
     }
-    x = ui->gx + ux * ui->scale;
-    y = ui->gy + uy * ui->scale;
-    w = uw * ui->scale;
-    h = uh * ui->scale;
     x0 = 2.0f * (float)x / (float)ui->target_w - 1.0f;
     x1 = 2.0f * (float)(x + w) / (float)ui->target_w - 1.0f;
     y0 = 1.0f - 2.0f * (float)y / (float)ui->target_h;
@@ -402,6 +600,20 @@ static void push_quad(sdl3_ui *ui, int ux, int uy, int uw, int uh, int ax,
     ui->nverts += 6;
 }
 
+static void push_quad(sdl3_ui *ui, int ux, int uy, int uw, int uh, int ax,
+                      int ay, int aw, int ah, uint8_t idx, uint8_t shade,
+                      uint8_t outline, uint8_t mode)
+{
+    int x, y, w, h;
+    if (ui->vert_error || uw <= 0 || uh <= 0)
+        return;
+    x = ui->gx + ux * ui->scale;
+    y = ui->gy + uy * ui->scale;
+    w = uw * ui->scale;
+    h = uh * ui->scale;
+    push_quad_at(ui, x, y, w, h, ax, ay, aw, ah, idx, shade, outline, mode);
+}
+
 static void draw_rect(sdl3_ui *ui, int x, int y, int w, int h, uint8_t color)
 {
     push_quad(ui, x, y, w, h, 0, 0, 0, 0, color, 0, 0, 0);
@@ -428,9 +640,64 @@ static void draw_border(sdl3_ui *ui, const ui_cmd *c)
         draw_rect(ui, c->x + l, c->y + c->h - b, c->w - l - r, b, c->color);
 }
 
+static void draw_text_vector(sdl3_ui *ui, const ui_cmd *c, const char *s,
+                             const engine_ui_layer *layer, int is_title)
+{
+    TTF_Font *tf = is_title ? ui->ttf_title : ui->ttf_body;
+    int tx, ty, lh, ascent, descent, baseline, pen, start, p = ui->text_pad;
+    int outline = layer->text_outline;
+    uint8_t meta_y, meta_z;
+    int x0 = c->x;
+
+    if (!tf)
+        return;
+    /* The game font has no ring outline (0xFF): its readability comes from
+     * the baked 0x14 shade tone, which the bitmap path maps to text_shade.
+     * The vector path has no second tone, so that colour rings the glyphs. */
+    if (outline == 0xFF)
+        outline = layer->text_shade;
+    meta_y = (uint8_t)outline;
+    meta_z = (uint8_t)p;
+    tx = ui->gx + c->x * ui->scale;
+    ty = ui->gy + c->y * ui->scale;
+    lh = (layer->line_height > 0
+              ? layer->line_height
+              : (layer->body_font ? layer->body_font->height + 1 : 10)) *
+         ui->scale;
+    ascent = TTF_GetFontAscent(tf);
+    descent = TTF_GetFontDescent(tf);
+    if (lh < ascent + descent)
+        lh = ascent + descent;
+    baseline = ty + (lh - (ascent + descent)) / 2 + ascent;
+    pen = tx;
+    start = tx;
+    for (; s && *s; s++) {
+        unsigned char ch = (unsigned char)*s;
+        struct vec_glyph *g;
+        if (ch == '\n' && !is_title) {
+            pen = start;
+            baseline += lh;
+            continue;
+        }
+        g = glyph_vec(ui, is_title, ch);
+        if (!g)
+            continue;
+        if (g->ok && g->pw > 0 && g->ph > 0)
+            push_quad_at(ui, pen + g->minx - p, baseline - g->maxy - p, g->pw,
+                         g->ph, g->ax, g->ay, g->pw, g->ph, c->color, meta_y,
+                         meta_z, 3);
+        pen += g->adv;
+    }
+    (void)x0;
+}
+
 static void draw_text(sdl3_ui *ui, const ui_cmd *c, const char *s,
                       const engine_ui_layer *layer, int is_title)
 {
+    if (ui->vec_active) {
+        draw_text_vector(ui, c, s, layer, is_title);
+        return;
+    }
     const gpl_font *f =
         is_title ? (layer->title_font ? layer->title_font : layer->body_font)
                  : layer->body_font;
@@ -594,7 +861,7 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
         goto fail;
     }
     ui->fs =
-        make_shader(dev, fb, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, shader_format);
+        make_shader(dev, fb, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, shader_format);
     if (!ui->fs) {
         SDL_SetError("ui fragment shader: %s", SDL_GetError());
         goto fail;
@@ -681,6 +948,11 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
         SDL_SetError("ui atlas: %s", SDL_GetError());
         goto fail;
     }
+    ui->text_atlas = SDL_CreateGPUTexture(dev, &tci);
+    if (!ui->text_atlas) {
+        SDL_SetError("ui text atlas: %s", SDL_GetError());
+        goto fail;
+    }
 
     memset(&bci, 0, sizeof(bci));
     bci.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
@@ -697,9 +969,38 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
     ui->vxfer = SDL_CreateGPUTransferBuffer(dev, &tbi);
     tbi.size = UI_ATLAS_W * UI_ATLAS_H;
     ui->atlas_xfer = SDL_CreateGPUTransferBuffer(dev, &tbi);
-    if (!ui->vxfer || !ui->atlas_xfer) {
+    ui->text_xfer = SDL_CreateGPUTransferBuffer(dev, &tbi);
+    if (!ui->vxfer || !ui->atlas_xfer || !ui->text_xfer) {
         SDL_SetError("ui transfer buffer: %s", SDL_GetError());
         goto fail;
+    }
+
+    /* Hybrid text: load the embedded DejaVu Condensed face when available.
+     * DSUN_GPU_BITMAP_TEXT forces the bitmap glyph path (parity tests). */
+    if (getenv("DSUN_GPU_BITMAP_TEXT")) {
+        fprintf(stderr, "sdl3: bitmap text (forced)\n");
+    } else {
+        const char *path = getenv("DSUN_UI_FONT");
+        if (!path || !path[0])
+            path = DSUN_UI_FONT_PATH;
+        if (!TTF_Init()) {
+            fprintf(stderr, "sdl3: TTF_Init failed (%s); bitmap text\n",
+                    SDL_GetError());
+        } else {
+            ui->ttf_inited = 1;
+            ui->ttf_body = TTF_OpenFont(path, 16);
+            ui->ttf_title = TTF_OpenFont(path, 16);
+            if (ui->ttf_body && ui->ttf_title) {
+                TTF_SetFontHinting(ui->ttf_body, TTF_HINTING_LIGHT);
+                TTF_SetFontHinting(ui->ttf_title, TTF_HINTING_LIGHT);
+                ui->vector_text = 1;
+                fprintf(stderr, "sdl3: hybrid text: %s\n", path);
+            } else {
+                fprintf(stderr,
+                        "sdl3: cannot open UI font %s (%s); bitmap text\n",
+                        path, SDL_GetError());
+            }
+        }
     }
     return ui;
 
@@ -713,12 +1014,16 @@ void sdl3_ui_destroy(SDL_GPUDevice *dev, sdl3_ui *ui)
     if (!ui)
         return;
     if (dev) {
+        if (ui->text_xfer)
+            SDL_ReleaseGPUTransferBuffer(dev, ui->text_xfer);
         if (ui->atlas_xfer)
             SDL_ReleaseGPUTransferBuffer(dev, ui->atlas_xfer);
         if (ui->vxfer)
             SDL_ReleaseGPUTransferBuffer(dev, ui->vxfer);
         if (ui->vbo)
             SDL_ReleaseGPUBuffer(dev, ui->vbo);
+        if (ui->text_atlas)
+            SDL_ReleaseGPUTexture(dev, ui->text_atlas);
         if (ui->atlas)
             SDL_ReleaseGPUTexture(dev, ui->atlas);
         if (ui->sampler)
@@ -730,6 +1035,13 @@ void sdl3_ui_destroy(SDL_GPUDevice *dev, sdl3_ui *ui)
         if (ui->vs)
             SDL_ReleaseGPUShader(dev, ui->vs);
     }
+    if (ui->ttf_body)
+        TTF_CloseFont(ui->ttf_body);
+    if (ui->ttf_title)
+        TTF_CloseFont(ui->ttf_title);
+    if (ui->ttf_inited)
+        TTF_Quit();
+    free(ui->vec_cell);
     free(ui->verts);
     free(ui);
 }
@@ -763,6 +1075,42 @@ int sdl3_ui_prepare(sdl3_ui *ui, SDL_GPUDevice *dev, SDL_GPUCopyPass *copy,
     ui->vert_error = 0;
     ui->atlas_error = 0;
     ui->npending = 0;
+    ui->text_npending = 0;
+    ui->vec_active = 0;
+    ui->text_pad = ui->scale / 2;
+    if (ui->text_pad < 1)
+        ui->text_pad = 1;
+    if (ui->text_pad > 6)
+        ui->text_pad = 6;
+    if (ui->vector_text && scale >= 2) {
+        int th = layer->title_font ? layer->title_font->height
+                                   : layer->body_font->height;
+        int bp =
+            (int)((float)layer->body_font->height * (float)scale * 0.9f + 0.5f);
+        int tp = (int)((float)th * (float)scale * 0.9f + 0.5f);
+        if (bp < 8)
+            bp = 8;
+        if (tp < 8)
+            tp = 8;
+        if (bp != ui->ttf_body_px || tp != ui->ttf_title_px ||
+            ui->text_pad != ui->vec_pad) {
+            if (!TTF_SetFontSize(ui->ttf_body, (float)bp) ||
+                !TTF_SetFontSize(ui->ttf_title, (float)tp)) {
+                fprintf(stderr, "sdl3: TTF size: %s; bitmap text\n",
+                        SDL_GetError());
+                ui->vector_text = 0;
+            } else {
+                ui->ttf_body_px = bp;
+                ui->ttf_title_px = tp;
+                ui->vec_pad = ui->text_pad;
+                memset(ui->vec, 0, sizeof(ui->vec));
+                ui->text_shelf_x = ui->text_shelf_y = ui->text_shelf_h = 0;
+                ui->vec_active = 1;
+            }
+        } else {
+            ui->vec_active = 1;
+        }
+    }
 
     l = layer->cmds;
     for (i = 0; i < l->n && !ui->vert_error; i++)
@@ -771,6 +1119,7 @@ int sdl3_ui_prepare(sdl3_ui *ui, SDL_GPUDevice *dev, SDL_GPUCopyPass *copy,
         ui->batches[ui->nbatches - 1].count =
             ui->nverts - ui->batches[ui->nbatches - 1].first;
 
+    text_flush(ui, copy);
     atlas_flush(ui, copy);
     if (ui->atlas_error)
         return -1;
@@ -804,7 +1153,7 @@ void sdl3_ui_render(sdl3_ui *ui, SDL_GPURenderPass *pass,
 {
     SDL_GPUViewport vp;
     SDL_GPUBufferBinding vb;
-    SDL_GPUTextureSamplerBinding ts[2];
+    SDL_GPUTextureSamplerBinding ts[3];
     int i;
 
     if (!ui || !pass || !pal_tex || !pal_smp || ui->nverts == 0 ||
@@ -822,11 +1171,13 @@ void sdl3_ui_render(sdl3_ui *ui, SDL_GPURenderPass *pass,
     ts[0].sampler = ui->sampler;
     ts[1].texture = pal_tex;
     ts[1].sampler = pal_smp;
+    ts[2].texture = ui->text_atlas;
+    ts[2].sampler = ui->sampler;
 
     SDL_BindGPUGraphicsPipeline(pass, ui->pipe);
     SDL_SetGPUViewport(pass, &vp);
     SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
-    SDL_BindGPUFragmentSamplers(pass, 0, ts, 2);
+    SDL_BindGPUFragmentSamplers(pass, 0, ts, 3);
     for (i = 0; i < ui->nbatches; i++) {
         if (ui->batches[i].count <= 0)
             continue;

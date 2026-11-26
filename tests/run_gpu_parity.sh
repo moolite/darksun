@@ -4,7 +4,9 @@
 # a screenshot after palette cycling (frame 40), then compares every pixel.
 # The optional second argument "ui" opens the debug console and "inventory"
 # opens the 9-slice inventory screen, so the GPU display-list layer is
-# compared against the software replay in both states.
+# compared against the software replay in both states. DSUN_GPU_BITMAP_TEXT
+# forces the bitmap glyph path: vector text is native-resolution and would
+# never match the software replay, so it has its own test (run_gpu_text.sh).
 # Skips (77) when the GPU or the renderer is unavailable.
 #
 # Usage: run_gpu_parity.sh path/to/dsun [ui]
@@ -40,7 +42,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 rm -f "$gpu" "$ren" "$glog" "$rlog"
-ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 \
+ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 DSUN_GPU_BITMAP_TEXT=1 \
 ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$gpu" \
     "$app" -p sdl3gpu -d "$dir" --scene arena --frames 50 $extra \
         >"$glog" 2>&1

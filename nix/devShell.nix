@@ -16,6 +16,7 @@ pkgs: {
 
     sdl3
     sdl3.dev
+    sdl3-ttf
     xvfb
 
     # Offline HLSL -> SPIR-V/DXIL/MSL for the SDL_GPU backend. Optional at
@@ -48,7 +49,7 @@ pkgs: {
     export LD_LIBRARY_PATH=/run/opengl-driver/lib:/run/current-system/sw/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
     # build
-    export CMAKE_PREFIX_PATH="${pkgs.sdl3.dev}:${pkgs.sdl3}:$CMAKE_PREFIX_PATH"
+    export CMAKE_PREFIX_PATH="${pkgs.sdl3.dev}:${pkgs.sdl3}:${pkgs.sdl3-ttf}:$CMAKE_PREFIX_PATH"
     export PKG_CONFIG_PATH="${pkgs.sdl3.dev}/lib/pkgconfig:${pkgs.sdl3}/lib/pkgconfig:$PKG_CONFIG_PATH"
   '';
 }

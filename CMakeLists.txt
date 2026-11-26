@@ -337,6 +337,7 @@ target_link_libraries(dsun PRIVATE darksun platform_null)
 option(WITH_SDL3 "Build the SDL3 platform backend" ON)
 if(WITH_SDL3)
     find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
+    find_package(SDL3_ttf REQUIRED CONFIG)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
     # SDL_GPU shaders: HLSL sources are compiled to SPIR-V/DXIL/MSL when
@@ -382,8 +383,10 @@ if(WITH_SDL3)
         platform/sdl3/sdl3_gpu.c
         platform/sdl3/sdl3_platform.c
         platform/sdl3/sdl3_ui.c)
-    target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3 m
-                          platform_sdl3_shaders)
+    target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3
+                          SDL3_ttf::SDL3_ttf m platform_sdl3_shaders)
+    target_compile_definitions(platform_sdl3 PRIVATE
+        DSUN_UI_FONT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3/fonts/DejaVuSansCondensed.ttf")
     target_compile_definitions(dsun PRIVATE WITH_SDL3)
     target_link_libraries(dsun PRIVATE platform_sdl3)
 
@@ -420,4 +423,8 @@ if(WITH_SDL3)
              COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
                      $<TARGET_FILE:dsun> inventory)
     set_tests_properties(gpu_inventory_parity PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME gpu_text
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_text.sh
+                     $<TARGET_FILE:dsun>)
+    set_tests_properties(gpu_text PROPERTIES SKIP_RETURN_CODE 77)
 endif()
