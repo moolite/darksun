@@ -183,6 +183,13 @@ text is re-rasterized natively so headings and body copy stay crisp on a
   outline; `meta.y` is `text_outline` when the layer sets one, otherwise
   `text_shade`. The latter matters because the game font's contrast comes
   from its baked 0x14 shade tone, not from a generated outline.
+- Glyph placement uses the **rasterized ink origin**: `TTF_RenderGlyph_Blended`
+  returns a line-box sized surface whose ink sits at a different offset per
+  glyph (and the surface height changes with the ascent). Positioning by
+  `TTF_GetGlyphMetrics` maxy made lowercase letters, dots and commas drift
+  vertically; the atlas now records the surface origin relative to the
+  pen/baseline measured from the ink while copying the coverage, so every
+  glyph lands at (minx, -maxy) exactly.
 - The bitmap glyph path remains for the Amiga/null/renderer targets and for
   pixel parity; `DSUN_GPU_BITMAP_TEXT=1` forces it, and both GPU parity
   tests use that so the display list is compared apples-to-apples.
