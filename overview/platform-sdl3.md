@@ -89,6 +89,9 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
 - `gpu_hud_parity` — the in-world HUD (party strip + action bar, `--fight`)
   drawn by the GPU layer vs the software replay; `hud` pins the Clay
   conversion headlessly.
+- `vmui` — the GPL VM overlays (dialogue band with the opaque EBOX face,
+  portrait plaque, response menu, prompt, combat card, wait bar) converted to
+  the display list; the arena `gpu_parity` frame draws the real band.
 
 The Clay shell display list is drawn by the same GPU path: one R8 atlas
 holds images and baked glyph cells, flat per-vertex palette indices select

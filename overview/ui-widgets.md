@@ -134,6 +134,35 @@ renderer/null it is replayed into the 320x200 frame with `ui_cmd_render`.
 15 icons, tooltip) and `gpu_hud_parity` compares a combat frame (strip + bar
 visible) between the two paths, pixel-exact.
 
+## GPL VM overlays (implemented 2026-11-26)
+
+`apps/dsun/vmui.{c,h}` renders the VM's screen state from the existing `ui`
+panels: the dialogue band (WIND 3007 + opaque EBOX face), the portrait
+plaque and PORT face, the response menu / YES-NO band, the compact menu with
+its selected-row palette swap, the text prompt with caret, request panels,
+the combat card (portrait crop, lines, move pips), transition and wait bars.
+Geometry is the recorded one, so input, paging and the request/service flow
+are untouched — only the pixels come from Clay now.
+
+Why it moved as one screen: the GPU UI layer composites after the whole game
+frame, so a Clay band would cover engine-drawn menus. With every overlay in
+the one list, `ui_render` is only used when the Clay shell is unavailable.
+The game cursor is picked by the app and drawn *inside* the list (highest
+zIndex), so it stays visible over the band; over the action bar it is still
+suppressed in favour of the button highlight.
+
+Images gained an **opaque** flag (`ui_cmd.opaque` / `ui_nine_slice.opaque`,
+shader mode 1 `meta.x`): the EBOX text face and portrait art were blitted
+over index 0 by the engine, while the window art and icons treat index 0 as
+transparent. The vector face therefore now applies to dialogue and menus as
+well.
+
+`test_vmui` pins band/EBOX/plaque geometry, opaque flags, line and pager
+positions, response-menu and prompt rows, the combat card and the wait bar;
+the `gpu_parity` arena frame exercises the real band end to end
+(1,024,000/1,024,000 pixels against the software replay with bitmap text
+forced).
+
 ## Hybrid vector text (M3)
 
 The shell keeps the 320x200 layout grid and the recorded bitmap art; only
@@ -160,9 +189,9 @@ text is re-rasterized natively so headings and body copy stay crisp on a
 
 ## Next
 
-1. Move the GPL VM's overlays (dialogue band, menus, prompts, picture card)
-   to Clay. They must move together: the GPU layer composites above the
-   whole frame, so a Clay band would cover engine-drawn menus.
+1. A finer UI canvas (e.g. 640x400 layout units at 2 native px per unit)
+   while the game frame keeps its integer scale. This needs a scaled
+   software replay for renderer/null and a layout pass over the screens.
 2. CRT shader last.
 
 ## Inventory screen (implemented 2026-11-26)

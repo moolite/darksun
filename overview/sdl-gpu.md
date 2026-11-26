@@ -400,6 +400,9 @@ gameplay/UI work is done.
 - **HUD:** `hud` (Clay conversion from a synthetic snapshot) and
   `gpu_hud_parity` (a `--fight` frame with the party strip and action bar,
   GPU vs software replay, pixel-exact, bitmap text forced).
+- **VM overlays:** `vmui` (band/EBOX/plaque/menu/prompt/combat/wait
+  geometry and opaque images) plus the arena `gpu_parity` frame, which now
+  includes the Clay dialogue band.
 - **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
   vsync/present mode, HDR display (force SDR), long runs for leaks (destroy
   per-frame uploads, reuse textures/buffers).

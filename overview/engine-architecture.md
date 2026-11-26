@@ -102,9 +102,11 @@ original engine.
   implemented (M0/M1/M2, 2026-11-26): `sdl3` auto-selects GPU with
   fallback, shaders are built offline with a prebuilt blob fallback, the
   debug console is a Clay display list (Nuklear removed), and the GPU draws
-  that list through an R8 atlas + palette LUT. `gpu_parity` and
-  `gpu_ui_parity` compare GPU and renderer frames pixel-for-pixel. See
-  [SDL_GPU presentation plan](sdl-gpu.md).
+  that list through an R8 atlas + palette LUT. The in-world HUD and the GPL
+  VM overlays (dialogue band, menus, prompts, portrait card, combat card)
+  are Clay too; the engine's panel renderers remain as the reference for
+  tests/tools. `gpu_parity` and `gpu_ui_parity` compare GPU and renderer
+  frames pixel-for-pixel. See [SDL_GPU presentation plan](sdl-gpu.md).
 - **Determinism**: the software rasterizer stays the reference. Clay's
   command list has a software replay (`ui_cmd_render`) so the null backend
   and the PPM/golden tests keep working; the present path and the display
