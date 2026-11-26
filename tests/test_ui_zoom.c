@@ -3,7 +3,8 @@
  * Builds the HUD at ui_zoom 2 and asserts the doubled command boxes (party
  * slot, portrait crop, action buttons, screen buttons) and the list zoom,
  * then checks that ui_cmd_render divides layout units back into game pixels
- * for the renderer/null path.
+ * for the renderer/null path. Also pins the resize fallback: the effective
+ * zoom must divide the window's integer game scale.
  */
 #include "clay.h"
 
@@ -11,6 +12,7 @@
 #include "engine/uicmd.h"
 #include "engine/uicmd_clay.h"
 #include "hud.h"
+#include "ui_shell.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -169,7 +171,21 @@ int main(void)
     assert(frame[10 * W + 30] == 0);
     assert(frame[15 * W + 20] == 0);
 
-    printf("test_ui_zoom: ok (2x Hud boxes, scaled replay)\n");
+    /* resize fallback: the UI canvas scale must divide the game scale */
+    assert(dsun_shell_fit_zoom(2, 4) == 2);
+    assert(dsun_shell_fit_zoom(2, 5) == 1);
+    assert(dsun_shell_fit_zoom(2, 3) == 1);
+    assert(dsun_shell_fit_zoom(2, 2) == 2);
+    assert(dsun_shell_fit_zoom(2, 1) == 1);
+    assert(dsun_shell_fit_zoom(4, 8) == 4);
+    assert(dsun_shell_fit_zoom(4, 6) == 3);
+    assert(dsun_shell_fit_zoom(4, 5) == 1);
+    assert(dsun_shell_fit_zoom(2, 0) == 2);
+    assert(dsun_shell_set_zoom(&u, 1) == 1 && u.ui_zoom == 1);
+    assert(dsun_shell_set_zoom(&u, 0) == 1 && u.ui_zoom == 1);
+    assert(dsun_shell_set_zoom(&u, 9) == 4 && u.ui_zoom == 4);
+
+    printf("test_ui_zoom: ok (2x Hud boxes, scaled replay, resize zoom)\n");
     (void)i;
     return 0;
 }

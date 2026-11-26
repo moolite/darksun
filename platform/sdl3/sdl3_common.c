@@ -15,12 +15,24 @@ static int sdl3_window_create(engine_platform *p)
 {
     sdl3_state *s = (sdl3_state *)p->priv;
     const SDL_DisplayMode *mode;
+    const char *size = getenv("ENGINE_SDL_SIZE");
     int win_w = p->frame_w * 4, win_h = p->frame_h * 4; /* 1280x800 */
+    int forced = 0;
+
+    /* A forced size is used verbatim (and without the high-DPI flag) so
+     * headless resize tests get an exact drawable size. */
+    if (size && sscanf(size, "%dx%d", &win_w, &win_h) == 2 && win_w > 0 &&
+        win_h > 0) {
+        forced = 1;
+    } else {
+        win_w = p->frame_w * 4;
+        win_h = p->frame_h * 4;
+    }
 
     /* Pick a high-resolution window that fits the display. The game stays a
      * 320x200 texture scaled into it. */
     mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
-    if (mode) {
+    if (!forced && mode) {
         int max_w = mode->w * 9 / 10;
         int max_h = mode->h * 9 / 10;
         if (win_w > max_w || win_h > max_h) {
@@ -33,7 +45,9 @@ static int sdl3_window_create(engine_platform *p)
         }
     }
     {
-        Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        Uint32 flags = SDL_WINDOW_RESIZABLE;
+        if (!forced)
+            flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
         if (getenv("ENGINE_SDL_HIDDEN"))
             flags |= SDL_WINDOW_HIDDEN;
         s->win = SDL_CreateWindow("DarkSun", win_w, win_h, flags);
@@ -164,6 +178,19 @@ void sdl3_output_size(sdl3_state *s, int *w, int *h)
     } else if (s->win) {
         SDL_GetWindowSizeInPixels(s->win, w, h);
     }
+}
+
+int sdl3_video_game_scale(engine_platform *p)
+{
+    sdl3_state *s;
+    int out_w, out_h, gx, gy, gw, gh;
+    if (!p || !(s = p->priv) || p->frame_w <= 0)
+        return 0;
+    sdl3_output_size(s, &out_w, &out_h);
+    if (out_w <= 0 || out_h <= 0)
+        return 0;
+    sdl3_game_rect(p, out_w, out_h, &gx, &gy, &gw, &gh);
+    return gw / p->frame_w;
 }
 
 int sdl3_screenshot_due(sdl3_state *s)

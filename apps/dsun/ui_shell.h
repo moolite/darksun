@@ -19,6 +19,17 @@
  * Returns 0 on success, -1 when the arena/context cannot be created. */
 int dsun_shell_init(ui *u);
 
+/* Largest zoom <= want that divides the window's integer game scale. The
+ * UI canvas is game pixels * zoom; the backend draws it at
+ * game_scale/zoom, so an odd game scale needs zoom 1. 0 = unknown scale
+ * (keep `want`). */
+int dsun_shell_fit_zoom(int want, int game_scale);
+
+/* Set the layout zoom for the following pass. Updates `u->ui_zoom` too, so
+ * the Clay measure callback and the display list agree. Returns the
+ * effective zoom. Call between passes (before dsun_shell_begin). */
+int dsun_shell_set_zoom(ui *u, int zoom);
+
 /* Begin a full-frame layout pass. No-op when the shell is unavailable. */
 void dsun_shell_begin(void);
 

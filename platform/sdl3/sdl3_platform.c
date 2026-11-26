@@ -33,6 +33,7 @@ static engine_platform *sdl3_make(int gpu_mode, const char *name)
     p->name = name;
     p->video_init = sdl3_video_init;
     p->video_present = sdl3_video_present;
+    p->video_game_scale = sdl3_video_game_scale;
     p->palette_upload = sdl3_palette_upload;
     p->input_poll = sdl3_poll;
     p->audio_init = NULL;

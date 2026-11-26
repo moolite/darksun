@@ -8,6 +8,9 @@
 # against the software replay in each state. DSUN_GPU_BITMAP_TEXT
 # forces the bitmap glyph path: vector text is native-resolution and would
 # never match the software replay, so it has its own test (run_gpu_text.sh).
+# "resize" runs the party screen in a 1600x1000 window (an odd 5x game
+# scale), where the shell must fall back to UI zoom 1 instead of hiding the
+# layer; it checks the fallback log line as well as the pixels.
 # Skips (77) when the GPU or the renderer is unavailable.
 #
 # Usage: run_gpu_parity.sh path/to/dsun [ui]
@@ -17,6 +20,9 @@ app="${1:?usage: run_gpu_parity.sh path/to/dsun [ui]}"
 mode="${2:-frame}"
 dir="${DARKSUN_SL:-$HOME/Games/DOS/DarkSun/SL/data}"
 here=$(dirname "$0")
+ui_env="DSUN_UI_ZOOM=1"
+size_env=""
+want_zoom=""
 if [ "$mode" = "ui" ]; then
     extra="--debug"
     label="gpu_ui_parity"
@@ -29,6 +35,12 @@ elif [ "$mode" = "fight" ]; then
 elif [ "$mode" = "party" ]; then
     extra="--party"
     label="gpu_party_parity"
+elif [ "$mode" = "resize" ]; then
+    extra="--party"
+    label="gpu_resize_parity"
+    ui_env=""
+    size_env="ENGINE_SDL_SIZE=1600x1000"
+    want_zoom="dsun: ui zoom 1 (game scale 5)"
 else
     extra=""
     label="gpu_parity"
@@ -50,14 +62,16 @@ fi
 
 rm -f "$gpu" "$ren" "$glog" "$rlog"
 # The renderer replays the UI list at game-pixel resolution; force the
-# integer UI grid so sub-game-pixel shell layouts cannot differ.
-DSUN_UI_ZOOM=1 \
+# integer UI grid so sub-game-pixel shell layouts cannot differ.  The resize
+# case leaves DSUN_UI_ZOOM unset: the 5x game scale forces the shell's own
+# fallback to 1.
+env $ui_env $size_env \
 ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 DSUN_GPU_BITMAP_TEXT=1 \
 ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$gpu" \
     "$app" -p sdl3gpu -d "$dir" --scene arena --frames 50 $extra \
         >"$glog" 2>&1
 grc=$?
-DSUN_UI_ZOOM=1 \
+env $ui_env $size_env \
 ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 \
 ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$ren" \
 ENGINE_SDL_GPU=0 \
@@ -84,6 +98,12 @@ if [ "$rrc" -ne 0 ]; then
 fi
 if [ ! -s "$gpu" ] || [ ! -s "$ren" ]; then
     echo "$label: FAIL (missing screenshots)"
+    rm -f "$gpu" "$ren" "$glog" "$rlog"
+    exit 1
+fi
+if [ -n "$want_zoom" ] && ! grep -q "$want_zoom" "$glog"; then
+    echo "$label: FAIL (shell did not fall back to UI zoom 1 at 1600x1000)"
+    cat "$glog"
     rm -f "$gpu" "$ren" "$glog" "$rlog"
     exit 1
 fi

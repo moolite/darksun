@@ -137,6 +137,8 @@ static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
 static uiart APP_ART;      /* RESOURCE.GFF BMP/ICON art */
 static ui_chrome APP_CHROME; /* recorded dialogue chrome, when resolved */
+static int APP_UI_ZOOM = 2;  /* DSUN_UI_ZOOM: maximum layout zoom */
+static int APP_UI_ZOOM_EFF;  /* effective zoom last logged */
 
 /* The dialogue band, from the records and verified against
  * capture/dsun_007.png: WIND 3007's client rect is 318x58 at (1,0); its BMP
@@ -3664,6 +3666,7 @@ int main(int argc, char **argv)
         if (zoom > 4)
             zoom = 4;
         ui_ctx.ui_zoom = zoom;
+        APP_UI_ZOOM = zoom;
     }
     /* The interface colours are palette entries, measured off captured screens
      * against the region palette (GPLDATA PAL 41 for the arena): dialogue ink
@@ -4459,6 +4462,17 @@ int main(int argc, char **argv)
             {
                 const engine_palette *shell_pal =
                     APP_CYCLE_READY ? &APP_CYCLE_PAL : &pal;
+                int gs = plat->video_game_scale
+                             ? plat->video_game_scale(plat)
+                             : 0;
+                int z = gs > 0 ? dsun_shell_fit_zoom(APP_UI_ZOOM, gs)
+                               : ui_ctx.ui_zoom;
+                if (gs > 0 && z != APP_UI_ZOOM_EFF) {
+                    APP_UI_ZOOM_EFF = z;
+                    fprintf(stderr, "dsun: ui zoom %d (game scale %d)\n", z,
+                            gs);
+                }
+                dsun_shell_set_zoom(&ui_ctx, z);
                 dsun_shell_begin();
                 if (debug_open)
                     debug_console_build(&dbg, ui_ctx.ui_zoom);

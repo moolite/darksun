@@ -53,6 +53,9 @@ void sdl3_game_rect(engine_platform *p, int out_w, int out_h, int *x, int *y,
 /* Current output size in pixels (renderer output or window pixels). */
 void sdl3_output_size(sdl3_state *s, int *w, int *h);
 
+/* Integer scale of the centred game rect for the current output size. */
+int sdl3_video_game_scale(engine_platform *p);
+
 /* True when ENGINE_SDL_SCREENSHOT names a path and this is the requested
  * frame (ENGINE_SDL_SCREENSHOT_FRAME, default 3). */
 int sdl3_screenshot_due(sdl3_state *s);

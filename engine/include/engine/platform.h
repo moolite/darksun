@@ -17,20 +17,20 @@ enum {
     ENGINE_BTN_RIGHT = 1 << 3,
     ENGINE_BTN_CONFIRM = 1 << 4,
     ENGINE_BTN_CANCEL = 1 << 5,
-    ENGINE_BTN_QUIT = 1 << 6, /* window close / Esc */
-    ENGINE_BTN_FLIP = 1 << 7, /* F: toggle vertical flip */
-    ENGINE_BTN_PAL = 1 << 8,  /* P: cycle palette */
-    ENGINE_BTN_DEBUG = 1 << 9, /* F1 / `: toggle the debug console */
+    ENGINE_BTN_QUIT = 1 << 6,       /* window close / Esc */
+    ENGINE_BTN_FLIP = 1 << 7,       /* F: toggle vertical flip */
+    ENGINE_BTN_PAL = 1 << 8,        /* P: cycle palette */
+    ENGINE_BTN_DEBUG = 1 << 9,      /* F1 / `: toggle the debug console */
     ENGINE_BTN_INVENTORY = 1 << 10, /* I: toggle the inventory */
     ENGINE_BTN_DROP = 1 << 11,      /* D: drop the selected inventory item */
     ENGINE_BTN_PARTY = 1 << 12,     /* C: toggle the party/character view */
 };
 
 typedef struct engine_input {
-    uint32_t buttons;     /* ENGINE_BTN_* */
+    uint32_t buttons; /* ENGINE_BTN_* */
     uint32_t buttons_prev;
-    int mouse_x, mouse_y; /* logical framebuffer coordinates */
-    int mouse_clicked;    /* primary button pressed this poll */
+    int mouse_x, mouse_y;    /* logical framebuffer coordinates */
+    int mouse_clicked;       /* primary button pressed this poll */
     int mouse_right_clicked; /* secondary button pressed this poll */
 } engine_input;
 
@@ -62,13 +62,17 @@ struct engine_platform {
     /* video: engine renders an 8-bit paletted frame, platform presents it */
     int (*video_init)(engine_platform *p, int w, int h,
                       const engine_palette *pal);
-    void (*video_present)(engine_platform *p, const uint8_t *frame8,
-                          int pitch);
+    void (*video_present)(engine_platform *p, const uint8_t *frame8, int pitch);
     /* Optional: compose the shell layer over the frame in one present.
      * Only called when supports_ui_layer is set. */
     int supports_ui_layer;
     void (*video_present_ex)(engine_platform *p, const uint8_t *frame8,
                              int pitch, const engine_ui_layer *layer);
+    /* Optional: integer scale of the game rect in the window (0 = unknown).
+     * A UI layer whose canvas is finer than the game frame (ui_zoom) needs
+     * a scale divisible by that zoom; the app picks the effective zoom
+     * from this on every frame so a window resize cannot hide the UI. */
+    int (*video_game_scale)(engine_platform *p);
     void (*palette_upload)(engine_platform *p, const engine_palette *pal);
     /* input */
     void (*input_poll)(engine_platform *p, engine_input *out);

@@ -52,6 +52,38 @@ int dsun_shell_init(ui *u)
     return 0;
 }
 
+int dsun_shell_fit_zoom(int want, int game_scale)
+{
+    int zoom;
+    if (want < 1)
+        want = 1;
+    if (want > 4)
+        want = 4;
+    if (game_scale <= 0)
+        return want;
+    for (zoom = want; zoom > 1; zoom--)
+        if (game_scale % zoom == 0)
+            return zoom;
+    return 1;
+}
+
+int dsun_shell_set_zoom(ui *u, int zoom)
+{
+    if (!u)
+        return 1;
+    if (zoom < 1)
+        zoom = 1;
+    if (zoom > 4)
+        zoom = 4;
+    u->ui_zoom = zoom;
+    if (!shell_ready || zoom == shell_zoom)
+        return zoom;
+    shell_zoom = zoom;
+    shell_w = u->w * zoom;
+    shell_h = u->h * zoom;
+    return zoom;
+}
+
 void dsun_shell_begin(void)
 {
     if (!shell_ready)

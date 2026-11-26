@@ -69,7 +69,8 @@ target_include_directories(test_hud PRIVATE apps/dsun)
 target_link_libraries(test_hud PRIVATE darksun)
 add_test(NAME hud COMMAND test_hud)
 
-add_executable(test_ui_zoom tests/test_ui_zoom.c apps/dsun/hud.c)
+add_executable(test_ui_zoom tests/test_ui_zoom.c apps/dsun/hud.c
+                            apps/dsun/ui_shell.c)
 target_include_directories(test_ui_zoom PRIVATE apps/dsun)
 target_link_libraries(test_ui_zoom PRIVATE darksun)
 add_test(NAME ui_zoom COMMAND test_ui_zoom)
@@ -459,4 +460,8 @@ if(WITH_SDL3)
              COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
                      $<TARGET_FILE:dsun> party)
     set_tests_properties(gpu_party_parity PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME gpu_resize_parity
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
+                     $<TARGET_FILE:dsun> resize)
+    set_tests_properties(gpu_resize_parity PROPERTIES SKIP_RETURN_CODE 77)
 endif()

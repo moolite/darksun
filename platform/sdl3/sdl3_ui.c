@@ -44,7 +44,7 @@ struct ui_vertex {
     uint8_t shade;   /* text: index for the font's 0x14 tone */
     uint8_t outline; /* text: index for the baked ring, 0xFF = none */
     uint8_t mode;    /* 0 solid, 1 image, 2 text */
-    uint32_t scale;  /* device pixels per canvas pixel (art texel grid) */
+    uint32_t scale;  /* canvas pixels per art texel (1 = device 1:1) */
 };
 
 struct ui_batch {
@@ -647,7 +647,7 @@ static void push_quad_at(sdl3_ui *ui, int x, int y, int w, int h, int ax,
         d->shade = shade;
         d->outline = outline;
         d->mode = mode;
-        d->scale = (uint32_t)(ui->scale > 0 ? ui->scale : 1);
+        d->scale = 1; /* device-space quad (vector text is 1:1) */
     }
     v[0].x = x0;
     v[0].y = y0;
@@ -673,7 +673,16 @@ static void push_quad(sdl3_ui *ui, int ux, int uy, int uw, int uh, int ax,
     y = ui->gy + uy * ui->scale;
     w = uw * ui->scale;
     h = uh * ui->scale;
-    push_quad_at(ui, x, y, w, h, ax, ay, aw, ah, idx, shade, outline, mode);
+    {
+        int first = ui->nverts;
+        push_quad_at(ui, x, y, w, h, ax, ay, aw, ah, idx, shade, outline, mode);
+        if (ui->nverts > first) {
+            int i;
+            uint32_t z = (uint32_t)(ui->scale > 0 ? ui->scale : 1);
+            for (i = first; i < ui->nverts; i++)
+                ui->verts[i].scale = z;
+        }
+    }
 }
 
 static void draw_rect(sdl3_ui *ui, int x, int y, int w, int h, uint8_t color)
