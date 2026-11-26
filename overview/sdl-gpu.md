@@ -397,6 +397,9 @@ gameplay/UI work is done.
   `DSUN_GPU_BITMAP_TEXT=1` and checks the vector path is active (the renders
   differ) and that the member name and detail line keep their contrast. It
   skips when the window scale is below 2.
+- **HUD:** `hud` (Clay conversion from a synthetic snapshot) and
+  `gpu_hud_parity` (a `--fight` frame with the party strip and action bar,
+  GPU vs software replay, pixel-exact, bitmap text forced).
 - **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
   vsync/present mode, HDR display (force SDR), long runs for leaks (destroy
   per-frame uploads, reuse textures/buffers).

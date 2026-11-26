@@ -107,6 +107,33 @@ recorded bitmap becomes a resizable panel.
 Verified against the recorded BMP 3007 and a synthetic bitmap (stretch,
 tile with partial tiles, clipped): 64000/64000 pixels identical.
 
+## In-world HUD (implemented 2026-11-26)
+
+`apps/dsun/hud.{c,h}` moves the persistent chrome — the party strip and the
+action bar — into the same Clay pass. The geometry is deliberately unchanged
+(36x38 portrait slots at (2,16); 18x18 buttons at y=182, step 19) so the
+existing click routing and the game cursor still line up; the composition can
+change later.
+
+The snapshot is filled from the live models every frame:
+
+- party slots: name, hp/max_hp, leader and dead flags from `gpl_world`'s
+  party; the standing portrait (`RESOURCE` BMP 20000+figure) is cropped into
+  the slot with a zero-inset 9-slice source sub-rect;
+- action buttons: the current actor's pointer commands and known powers from
+  the retained action list (`action_bar_sync`), each with its catalogue ICON
+  and full name;
+- states are palette swaps, not extra art: leader = 2 px accent left border,
+  hover = accent border, armed = accent, label fallback when an icon is
+  missing, and the overflow "More" button. The hover tooltip is the same
+  measured box as before.
+
+On SDL_GPU the HUD is a `engine_ui_layer` composited over the game frame; on
+renderer/null it is replayed into the 320x200 frame with `ui_cmd_render`.
+`test_hud` pins the Clay conversion (portrait crops, leader/hover borders,
+15 icons, tooltip) and `gpu_hud_parity` compares a combat frame (strip + bar
+visible) between the two paths, pixel-exact.
+
 ## Hybrid vector text (M3)
 
 The shell keeps the 320x200 layout grid and the recorded bitmap art; only
@@ -133,9 +160,10 @@ text is re-rasterized natively so headings and body copy stay crisp on a
 
 ## Next
 
-1. Widget states via palette swap (the inventory's selected/slot styling).
-2. HUD migration where it helps; the action bar/strip can stay hand-positioned.
-3. CRT shader last.
+1. Move the GPL VM's overlays (dialogue band, menus, prompts, picture card)
+   to Clay. They must move together: the GPU layer composites above the
+   whole frame, so a Clay band would cover engine-drawn menus.
+2. CRT shader last.
 
 ## Inventory screen (implemented 2026-11-26)
 

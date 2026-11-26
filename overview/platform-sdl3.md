@@ -86,6 +86,9 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
 - `gpu_text` — hybrid vector text: renders the inventory with and without
   `DSUN_GPU_BITMAP_TEXT=1` and checks the vector render is active and keeps
   its contrast. Skips below window scale 2.
+- `gpu_hud_parity` — the in-world HUD (party strip + action bar, `--fight`)
+  drawn by the GPU layer vs the software replay; `hud` pins the Clay
+  conversion headlessly.
 
 The Clay shell display list is drawn by the same GPU path: one R8 atlas
 holds images and baked glyph cells, flat per-vertex palette indices select
