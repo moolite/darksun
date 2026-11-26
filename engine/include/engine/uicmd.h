@@ -44,6 +44,7 @@ typedef struct ui_cmd {
     const res_bitmap *image; /* UI_CMD_IMAGE: indexed art, 0 = none */
     int text;                /* pool offset into ui_cmd_list.text, -1 */
     int font;                /* UI_CMD_FONT_* */
+    uint8_t opaque;          /* images: draw palette index 0 as a colour */
 } ui_cmd;
 
 #define UI_CMD_MAX 512
@@ -58,6 +59,7 @@ typedef struct ui_nine_slice {
     uint8_t l, t, r, b; /* source slice insets in pixels */
     uint8_t tile;       /* 1: repeat the edge/centre slices, 0: stretch */
     int sx, sy, sw, sh; /* source sub-rect; 0 size = the whole bitmap */
+    uint8_t opaque;     /* draw palette index 0 as a colour */
 } ui_nine_slice;
 
 /* One of the nine source->destination regions. Row-major (top-left first);

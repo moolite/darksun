@@ -18,6 +18,7 @@
 #include "hud.h"
 #include "inventory.h"
 #include "ui_shell.h"
+#include "vmui.h"
 #include "engine/combat.h"
 #include "engine/debug.h"
 #include "engine/engine.h"
@@ -857,6 +858,7 @@ typedef struct app_party_slot {
 static app_party_slot APP_PARTY[PARTY_SLOT_MAX];
 static int APP_PARTY_N;
 static dsun_hud APP_HUD;
+static int APP_SHELL_READY;
 
 static void party_strip_reset(void)
 {
@@ -1880,19 +1882,28 @@ static int app_move_target(gpl_world *w, int mx, int my)
  * is not possible this turn), eyes over an interactable object, otherwise
  * the walk arrow. An armed one-shot command overrides the context until the
  * next world click. */
-static void app_cursor_render(ui *u, const engine_input *in,
-                              dsun_region_view *view, gpl_world *w,
-                              gpl_combat *battle, gpl_vm *vm, int bar_on)
+static const res_bitmap *APP_CURSOR_BASE, *APP_CURSOR_BAD;
+static int APP_CURSOR_MX, APP_CURSOR_MY;
+
+/* Pick the pointer art. The Clay UI draws it in the same list as the panels
+ * (otherwise the layer would cover it); the no-Clay fallback blits it into
+ * the frame with app_cursor_draw(). */
+static void app_cursor_pick(const engine_input *in, dsun_region_view *view,
+                            gpl_world *w, gpl_combat *battle, gpl_vm *vm,
+                            int bar_on)
 {
-    const uiart_sprite *icon;
+    const uiart_sprite *icon, *no;
     int id = 6001, overlay = 0, ok = 1, mx, my;
-    if (!u || !in)
+    if (!in)
         return;
     mx = in->mouse_x;
     my = in->mouse_y;
     APP_CURSOR_X = mx;
     APP_CURSOR_Y = my;
     APP_CURSOR_ATTACK_OK = 1;
+    APP_CURSOR_BASE = APP_CURSOR_BAD = NULL;
+    APP_CURSOR_MX = mx;
+    APP_CURSOR_MY = my;
     /* over the bar the button highlight and its tooltip are the feedback:
      * a sword or arrow sprite on top of the icon would only be noise */
     if (bar_on && action_slot_at(mx, my) >= 0)
@@ -1926,17 +1937,26 @@ static void app_cursor_render(ui *u, const engine_input *in,
     if (id == 6003 && ok != APP_CURSOR_LAST_OK) {
         APP_CURSOR_LAST_OK = ok;
         if (getenv("DSUN_CURSOR_DEBUG"))
-            fprintf(stderr, "dsun: attack cursor %s\n",
-                    ok ? "ok" : "blocked");
+            fprintf(stderr, "dsun: attack cursor %s\n", ok ? "ok" : "blocked");
     }
     icon = uiart_get(&APP_ART, UIART_ICON, id);
     if (icon && icon->ok)
-        uiart_blit(u, &icon->bm, mx, my, 0);
+        APP_CURSOR_BASE = &icon->bm;
     if (!ok && overlay) {
-        const uiart_sprite *no = uiart_get(&APP_ART, UIART_ICON, overlay);
+        no = uiart_get(&APP_ART, UIART_ICON, overlay);
         if (no && no->ok)
-            uiart_blit(u, &no->bm, mx, my, 0);
+            APP_CURSOR_BAD = &no->bm;
     }
+}
+
+static void app_cursor_draw(ui *u)
+{
+    if (!u)
+        return;
+    if (APP_CURSOR_BASE)
+        uiart_blit(u, APP_CURSOR_BASE, APP_CURSOR_MX, APP_CURSOR_MY, 0);
+    if (APP_CURSOR_BAD)
+        uiart_blit(u, APP_CURSOR_BAD, APP_CURSOR_MX, APP_CURSOR_MY, 0);
 }
 
 /* Apply an action-bar pick: the combat buttons end the turn or cast a
@@ -3744,8 +3764,11 @@ int main(int argc, char **argv)
                 APP_CHROME.page_down ? APP_CHROME.page_down->h : 0);
     }
     /* one Clay pass for the shell; the debug console is its first consumer */
-    if (dsun_shell_init(&ui_ctx) != 0)
+    if (dsun_shell_init(&ui_ctx) != 0) {
         fprintf(stderr, "dsun: Clay shell unavailable\n");
+    } else {
+        APP_SHELL_READY = 1;
+    }
     inventory_init(&inv, APP_CHROME.window);
     if (view && world) {
         gpl_world_host_init(&host, world);
@@ -4320,7 +4343,7 @@ int main(int argc, char **argv)
                         : NULL;
             }
         }
-        if (have_vm) /* panels overlay the region */
+        if (have_vm && !APP_SHELL_READY) /* panels overlay the region */
             ui_render(&ui_ctx);
         party_ui_sync(world);
         {
@@ -4343,8 +4366,10 @@ int main(int argc, char **argv)
                 action_bar_sync(view, world, battle);
             hud_fill(&APP_HUD, strip_on, bar_on, input.mouse_x,
                      input.mouse_y);
-            app_cursor_render(&ui_ctx, &input, view, world, battle,
-                              have_vm ? vm : NULL, bar_on);
+            app_cursor_pick(&input, view, world, battle,
+                            have_vm ? vm : NULL, bar_on);
+            if (!APP_SHELL_READY)
+                app_cursor_draw(&ui_ctx);
         }
         {
             debug_view dv;
@@ -4380,8 +4405,11 @@ int main(int argc, char **argv)
                 else if (inv.open)
                     inventory_build(&inv, shell_pal, input.mouse_x,
                                     input.mouse_y);
-                else
+                else {
+                    vmui_build(&ui_ctx, shell_pal, APP_CURSOR_BASE,
+                               APP_CURSOR_BAD, APP_CURSOR_MX, APP_CURSOR_MY);
                     hud_build(&APP_HUD, shell_pal, &ui_ctx);
+                }
                 shell = dsun_shell_end(shell_pal);
             }
             if (shell && plat->supports_ui_layer && plat->video_present_ex &&

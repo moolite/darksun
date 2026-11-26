@@ -197,6 +197,7 @@ void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
             if (!c)
                 return;
             c->image = ns->image;
+            c->opaque = ns->opaque;
             c->edge_l = ns->l;
             c->edge_t = ns->t;
             c->edge_r = ns->r;

@@ -1,7 +1,8 @@
 /* ui.frag.hlsl — palette display-list fragment shader.
  *
  * Mode 0: solid rect, meta.x is the palette index.
- * Mode 1: image; the art atlas texel is a palette index, 0 transparent.
+ * Mode 1: image; the art atlas texel is a palette index. meta.x = 1 draws
+ *         index 0 as a colour (opaque images), 0 treats it as transparent.
  * Mode 2: bitmap text; 0xFE foreground, 0x14 shade, 0xFD outline, 0 clear.
  * Mode 3: vector text; the text atlas is R8 coverage, meta.x is the colour
  *         and the output alpha is the coverage (the blend state composites
@@ -81,10 +82,12 @@ float4 main(float4 pos : SV_Position, nointerpolation int4 src : TEXCOORD1,
             }
         } else {
             uint v = (uint)(atlas_tex.Sample(atlas_smp, auv).r * 255.0 + 0.5);
-            if (v == 0)
-                discard;
             if (mode == 1) {
+                if (v == 0 && meta.x == 0)
+                    discard;
                 idx = v;
+            } else if (v == 0) {
+                discard;
             } else if (v == 0xFE) {
                 idx = meta.x;
             } else if (v == 0x14) {

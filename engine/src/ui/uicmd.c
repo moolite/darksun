@@ -160,20 +160,22 @@ void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9])
         }
 }
 
-static void blit_region(ui *u, const res_bitmap *bm, const ui_slice_region *r)
+static void blit_region(ui *u, const res_bitmap *bm, const ui_slice_region *r,
+                        int opaque)
 {
     uiart_blit_part_scaled(u, bm, r->sx, r->sy, r->sw, r->sh, r->dx, r->dy,
-                           r->dw, r->dh, 0);
+                           r->dw, r->dh, opaque ? -1 : 0);
 }
 
 /* Tile the middle slices at their source size; non-tiled axes stretch.
  * A partial last tile crops the source (1:1). */
 static void blit_region_tiled(ui *u, const res_bitmap *bm,
-                              const ui_slice_region *r, int tile_x, int tile_y)
+                              const ui_slice_region *r, int tile_x, int tile_y,
+                              int opaque)
 {
     int step_x, step_y, x, y;
     if (!tile_x && !tile_y) {
-        blit_region(u, bm, r);
+        blit_region(u, bm, r, opaque);
         return;
     }
     step_x = tile_x ? r->sw : r->dw;
@@ -192,7 +194,7 @@ static void blit_region_tiled(ui *u, const res_bitmap *bm,
             sw = tile_x && dw < r->sw ? dw : r->sw;
             sh = tile_y && dh < r->sh ? dh : r->sh;
             uiart_blit_part_scaled(u, bm, r->sx, r->sy, sw, sh, r->dx + x,
-                                   r->dy + y, dw, dh, 0);
+                                   r->dy + y, dw, dh, opaque ? -1 : 0);
         }
     }
 }
@@ -209,9 +211,9 @@ static void render_image9(const ui_cmd *c, ui *u)
         if (r[i].sw <= 0 || r[i].sh <= 0 || r[i].dw <= 0 || r[i].dh <= 0)
             continue;
         if (c->tile)
-            blit_region_tiled(u, c->image, &r[i], tile_x, tile_y);
+            blit_region_tiled(u, c->image, &r[i], tile_x, tile_y, c->opaque);
         else
-            blit_region(u, c->image, &r[i]);
+            blit_region(u, c->image, &r[i], c->opaque);
     }
 }
 
@@ -263,7 +265,7 @@ void ui_cmd_render(const ui_cmd_list *l, ui *u)
         }
         case UI_CMD_IMAGE:
             if (c->image && c->image->px)
-                uiart_blit(u, c->image, c->x, c->y, 0);
+                uiart_blit(u, c->image, c->x, c->y, c->opaque ? -1 : 0);
             break;
         case UI_CMD_IMAGE9:
             if (c->image && c->image->px)

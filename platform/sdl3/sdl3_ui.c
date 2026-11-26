@@ -770,16 +770,16 @@ static void draw_image(sdl3_ui *ui, const ui_cmd *c)
     if (!image_ensure(ui, c->image, &ax, &ay))
         return;
     push_quad(ui, c->x, c->y, c->image->w, c->image->h, ax, ay, c->image->w,
-              c->image->h, 0, 0, 0, 1);
+              c->image->h, (uint8_t)(c->opaque ? 1 : 0), 0, 0, 1);
 }
 
 static void draw_tiled_region(sdl3_ui *ui, const ui_slice_region *r, int ax,
-                              int ay, int tile_x, int tile_y)
+                              int ay, int tile_x, int tile_y, int opaque)
 {
     int step_x, step_y, x, y;
     if (!tile_x && !tile_y) {
         push_quad(ui, r->dx, r->dy, r->dw, r->dh, ax + r->sx, ay + r->sy, r->sw,
-                  r->sh, 0, 0, 0, 1);
+                  r->sh, (uint8_t)opaque, 0, 0, 1);
         return;
     }
     step_x = tile_x ? r->sw : r->dw;
@@ -798,7 +798,7 @@ static void draw_tiled_region(sdl3_ui *ui, const ui_slice_region *r, int ax,
             sw = tile_x && dw < r->sw ? dw : r->sw;
             sh = tile_y && dh < r->sh ? dh : r->sh;
             push_quad(ui, r->dx + x, r->dy + y, dw, dh, ax + r->sx, ay + r->sy,
-                      sw, sh, 0, 0, 0, 1);
+                      sw, sh, (uint8_t)opaque, 0, 0, 1);
         }
     }
 }
@@ -817,10 +817,11 @@ static void draw_image9(sdl3_ui *ui, const ui_cmd *c)
         if (r[i].sw <= 0 || r[i].sh <= 0 || r[i].dw <= 0 || r[i].dh <= 0)
             continue;
         if (c->tile)
-            draw_tiled_region(ui, &r[i], ax, ay, tile_x, tile_y);
+            draw_tiled_region(ui, &r[i], ax, ay, tile_x, tile_y, c->opaque);
         else
             push_quad(ui, r[i].dx, r[i].dy, r[i].dw, r[i].dh, ax + r[i].sx,
-                      ay + r[i].sy, r[i].sw, r[i].sh, 0, 0, 0, 1);
+                      ay + r[i].sy, r[i].sw, r[i].sh,
+                      (uint8_t)(c->opaque ? 1 : 0), 0, 0, 1);
     }
 }
 

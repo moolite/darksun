@@ -69,6 +69,11 @@ target_include_directories(test_hud PRIVATE apps/dsun)
 target_link_libraries(test_hud PRIVATE darksun)
 add_test(NAME hud COMMAND test_hud)
 
+add_executable(test_vmui tests/test_vmui.c apps/dsun/vmui.c)
+target_include_directories(test_vmui PRIVATE apps/dsun)
+target_link_libraries(test_vmui PRIVATE darksun)
+add_test(NAME vmui COMMAND test_vmui)
+
 add_executable(dsui tools/dsui.c)
 target_link_libraries(dsui PRIVATE darksun)
 
@@ -335,7 +340,8 @@ target_link_libraries(gplrun PRIVATE darksun)
 
 add_executable(dsun apps/dsun/main.c apps/dsun/context.c
                     apps/dsun/ui_shell.c apps/dsun/debug_console.c
-                    apps/dsun/inventory.c apps/dsun/hud.c)
+                    apps/dsun/inventory.c apps/dsun/hud.c
+                    apps/dsun/vmui.c)
 target_include_directories(dsun PRIVATE apps/dsun)
 target_link_libraries(dsun PRIVATE darksun platform_null)
 
