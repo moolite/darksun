@@ -92,7 +92,19 @@ static void slot_icon(dsun_hud_action *a)
     a->art = (ui_nine_slice){a->icon, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 }
 
-void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u)
+int hud_button_at(int mx, int my)
+{
+    if (my < HUD_BTN_Y || my >= HUD_BTN_Y + HUD_BTN_H)
+        return HUD_BUTTON_NONE;
+    if (mx >= HUD_BTN_PARTY_X && mx < HUD_BTN_PARTY_X + HUD_BTN_W)
+        return HUD_BUTTON_PARTY;
+    if (mx >= HUD_BTN_INV_X && mx < HUD_BTN_INV_X + HUD_BTN_W)
+        return HUD_BUTTON_INVENTORY;
+    return HUD_BUTTON_NONE;
+}
+
+void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
+               int mouse_y)
 {
     Clay_Color bg, border, ink, accent;
     int i;
@@ -138,18 +150,55 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u)
                         }
                 }
             }
+            {
+                int bh = hud_button_at(mouse_x, mouse_y);
+                CLAY(CLAY_ID("hud_btn_party"),
+                     {.layout = {.sizing = {CLAY_SIZING_FIXED(HUD_BTN_W),
+                                            CLAY_SIZING_FIXED(HUD_BTN_H)},
+                                 .padding = {2, 2, 3, 0},
+                                 .childAlignment = {CLAY_ALIGN_X_CENTER,
+                                                    CLAY_ALIGN_Y_CENTER}},
+                      .backgroundColor = bg,
+                      .border = {.color =
+                                     bh == HUD_BUTTON_PARTY ? accent : border,
+                                 .width = CLAY_BORDER_ALL(1)},
+                      .floating = {
+                          .offset = {(float)HUD_BTN_PARTY_X, (float)HUD_BTN_Y},
+                          .zIndex = 12,
+                          .attachTo = CLAY_ATTACH_TO_ROOT}})
+                {
+                    CLAY_TEXT(
+                        clay_str("PARTY"),
+                        CLAY_TEXT_CONFIG({.textColor = ink,
+                                          .fontId = UI_CMD_FONT_BODY,
+                                          .fontSize = 9,
+                                          .wrapMode = CLAY_TEXT_WRAP_NONE}));
+                }
+                CLAY(CLAY_ID("hud_btn_inv"),
+                     {.layout = {.sizing = {CLAY_SIZING_FIXED(HUD_BTN_W),
+                                            CLAY_SIZING_FIXED(HUD_BTN_H)},
+                                 .padding = {2, 2, 3, 0},
+                                 .childAlignment = {CLAY_ALIGN_X_CENTER,
+                                                    CLAY_ALIGN_Y_CENTER}},
+                      .backgroundColor = bg,
+                      .border = {.color = bh == HUD_BUTTON_INVENTORY ? accent
+                                                                     : border,
+                                 .width = CLAY_BORDER_ALL(1)},
+                      .floating = {
+                          .offset = {(float)HUD_BTN_INV_X, (float)HUD_BTN_Y},
+                          .zIndex = 12,
+                          .attachTo = CLAY_ATTACH_TO_ROOT}})
+                {
+                    CLAY_TEXT(
+                        clay_str("ITEMS"),
+                        CLAY_TEXT_CONFIG({.textColor = ink,
+                                          .fontId = UI_CMD_FONT_BODY,
+                                          .fontSize = 9,
+                                          .wrapMode = CLAY_TEXT_WRAP_NONE}));
+                }
+            }
         }
         if (h->bar_on) {
-            CLAY(CLAY_ID("hud_bar"),
-                 {.layout = {.sizing = {CLAY_SIZING_FIXED(320),
-                                        CLAY_SIZING_FIXED(BAR_H)}},
-                  .backgroundColor = bg,
-                  .border = {.color = border, .width = {0, 0, 1, 0, 0}},
-                  .floating = {.offset = {0, (float)BAR_Y},
-                               .zIndex = 10,
-                               .attachTo = CLAY_ATTACH_TO_ROOT}})
-            {
-            }
             for (i = 0; i < h->nslots; i++) {
                 dsun_hud_action *a = &h->slots[i];
                 Clay_Color edge = (i == h->hover || a->armed) ? accent : border;

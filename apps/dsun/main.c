@@ -3,7 +3,7 @@
  * Usage: dsun [-p null|sdl3|sdl3gpu] [-d DATADIR] [-r REGION_HEX] [-P PAL_ID]
  *             [--scene NAME] [--debug] [--fight] [-x CHUNK[,ENTRY]]
  *             [--ppm OUT] [--replay FILE] [--transcript FILE]
- *             [--frames N] [--inventory]
+ *             [--frames N] [--inventory] [--party]
  * Defaults: -p sdl3, DATADIR=~/Games/DOS/DarkSun/SL/data, region 2, CPAL 300.
  *
  * F1 or the backquote key toggles the SDL3 debug console; --debug opens it
@@ -17,6 +17,7 @@
 #include "debug_console.h"
 #include "hud.h"
 #include "inventory.h"
+#include "party.h"
 #include "ui_shell.h"
 #include "vmui.h"
 #include "engine/combat.h"
@@ -858,6 +859,7 @@ typedef struct app_party_slot {
 static app_party_slot APP_PARTY[PARTY_SLOT_MAX];
 static int APP_PARTY_N;
 static dsun_hud APP_HUD;
+static party_ui APP_PARTY_VIEW;
 static int APP_SHELL_READY;
 
 static void party_strip_reset(void)
@@ -1889,8 +1891,7 @@ static int APP_CURSOR_MX, APP_CURSOR_MY;
  * (otherwise the layer would cover it); the no-Clay fallback blits it into
  * the frame with app_cursor_draw(). */
 static void app_cursor_pick(const engine_input *in, dsun_region_view *view,
-                            gpl_world *w, gpl_combat *battle, gpl_vm *vm,
-                            int bar_on)
+                            gpl_world *w, gpl_combat *battle, gpl_vm *vm)
 {
     const uiart_sprite *icon, *no;
     int id = 6001, overlay = 0, ok = 1, mx, my;
@@ -1904,10 +1905,8 @@ static void app_cursor_pick(const engine_input *in, dsun_region_view *view,
     APP_CURSOR_BASE = APP_CURSOR_BAD = NULL;
     APP_CURSOR_MX = mx;
     APP_CURSOR_MY = my;
-    /* over the bar the button highlight and its tooltip are the feedback:
-     * a sword or arrow sprite on top of the icon would only be noise */
-    if (bar_on && action_slot_at(mx, my) >= 0)
-        return;
+    /* the pointer stays visible over the HUD: the button highlight and the
+     * tooltip are additional feedback, not a replacement for the cursor */
     if (APP_CMD == APP_CMD_ATTACK) {
         id = 6003;
         overlay = 6004;
@@ -3374,6 +3373,7 @@ int main(int argc, char **argv)
     int fight = 0, arena_intro_done = 0, combat_log_seen = 0;
     int scriptfight = 0;
     int start_inventory = 0;
+    int start_party = 0;
     int new_game = 0;
     int campaign_triggers = 0;
     int replayed = 0;
@@ -3444,6 +3444,8 @@ int main(int argc, char **argv)
             frames_limit = (unsigned)strtoul(argv[++i], NULL, 0);
         else if (strcmp(argv[i], "--inventory") == 0)
             start_inventory = 1;
+        else if (strcmp(argv[i], "--party") == 0)
+            start_party = 1;
         else if (strcmp(argv[i], "-x") == 0 && i + 1 < argc) {
             char *spec = argv[++i];
             char *comma = strchr(spec, ',');
@@ -3770,6 +3772,7 @@ int main(int argc, char **argv)
         APP_SHELL_READY = 1;
     }
     inventory_init(&inv, APP_CHROME.window);
+    party_ui_init(&APP_PARTY_VIEW, APP_CHROME.window, &APP_ART);
     if (view && world) {
         gpl_world_host_init(&host, world);
         world->game = 1; /* DS1 request numbering for the SL data */
@@ -3862,6 +3865,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "dsun: inventory open (%d items, %s)\n", inv.count,
                 inv.member);
     }
+    if (start_party && world)
+        party_ui_open(&APP_PARTY_VIEW, world);
 
     while (1) {
         engine_input input;
@@ -3899,9 +3904,22 @@ int main(int argc, char **argv)
             else if (world && APP_ITEMS &&
                      (dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION ||
                       dsun_context_kind_of(&ctx) == DSUN_CTX_DIALOGUE)) {
+                party_ui_close(&APP_PARTY_VIEW);
                 inventory_open(&inv, world, APP_ITEMS, view);
                 fprintf(stderr, "dsun: inventory open (%d items, %s)\n",
                         inv.count, inv.member);
+            }
+        }
+        if ((input.buttons & ENGINE_BTN_PARTY) &&
+            !(input.buttons_prev & ENGINE_BTN_PARTY)) {
+            if (APP_PARTY_VIEW.open) {
+                party_ui_close(&APP_PARTY_VIEW);
+                fprintf(stderr, "dsun: party view close\n");
+            } else if (world &&
+                       (dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION ||
+                        dsun_context_kind_of(&ctx) == DSUN_CTX_DIALOGUE)) {
+                inventory_close(&inv);
+                party_ui_open(&APP_PARTY_VIEW, world);
             }
         }
         if (inv.open) {
@@ -3919,6 +3937,17 @@ int main(int argc, char **argv)
             }
             goto render;
         }
+        if (APP_PARTY_VIEW.open) {
+            uint32_t pressed = input.buttons & ~input.buttons_prev;
+            if (party_ui_input(&APP_PARTY_VIEW, pressed)) {
+                party_ui_close(&APP_PARTY_VIEW);
+                fprintf(stderr, "dsun: party view close\n");
+            }
+            if (APP_PARTY_VIEW.open && input.mouse_clicked)
+                party_ui_click(&APP_PARTY_VIEW, input.mouse_x,
+                               input.mouse_y);
+            goto render;
+        }
         /* UI chrome clicks are routed before world clicks in every mode */
         {
             int strip_on = party_strip_active(world, have_vm ? &gui : NULL,
@@ -3927,8 +3956,27 @@ int main(int argc, char **argv)
                          (battle && APP_BOUT_PHASE == APP_BOUT_NONE);
             if (input.mouse_clicked && bar_on) {
                 int ui_consumed = 0;
-                if (strip_on &&
-                    party_strip_click(world, input.mouse_x, input.mouse_y))
+                int btn = strip_on
+                              ? hud_button_at(input.mouse_x, input.mouse_y)
+                              : HUD_BUTTON_NONE;
+                if (btn == HUD_BUTTON_PARTY) {
+                    if (world) {
+                        inventory_close(&inv);
+                        party_ui_open(&APP_PARTY_VIEW, world);
+                    }
+                    ui_consumed = 1;
+                } else if (btn == HUD_BUTTON_INVENTORY) {
+                    if (world && APP_ITEMS) {
+                        party_ui_close(&APP_PARTY_VIEW);
+                        inventory_open(&inv, world, APP_ITEMS, view);
+                        fprintf(stderr,
+                                "dsun: inventory open (%d items, %s)\n",
+                                inv.count, inv.member);
+                    }
+                    ui_consumed = 1;
+                } else if (strip_on &&
+                           party_strip_click(world, input.mouse_x,
+                                             input.mouse_y))
                     ui_consumed = 1;
                 else if (action_bar_click(input.mouse_x, input.mouse_y))
                     ui_consumed = 1;
@@ -4367,7 +4415,7 @@ int main(int argc, char **argv)
             hud_fill(&APP_HUD, strip_on, bar_on, input.mouse_x,
                      input.mouse_y);
             app_cursor_pick(&input, view, world, battle,
-                            have_vm ? vm : NULL, bar_on);
+                            have_vm ? vm : NULL);
             if (!APP_SHELL_READY)
                 app_cursor_draw(&ui_ctx);
         }
@@ -4405,10 +4453,15 @@ int main(int argc, char **argv)
                 else if (inv.open)
                     inventory_build(&inv, shell_pal, input.mouse_x,
                                     input.mouse_y);
-                else {
+                else if (APP_PARTY_VIEW.open) {
+                    party_ui_refresh(&APP_PARTY_VIEW, world);
+                    party_ui_build(&APP_PARTY_VIEW, shell_pal, input.mouse_x,
+                                   input.mouse_y);
+                } else {
                     vmui_build(&ui_ctx, shell_pal, APP_CURSOR_BASE,
                                APP_CURSOR_BAD, APP_CURSOR_MX, APP_CURSOR_MY);
-                    hud_build(&APP_HUD, shell_pal, &ui_ctx);
+                    hud_build(&APP_HUD, shell_pal, &ui_ctx, input.mouse_x,
+                              input.mouse_y);
                 }
                 shell = dsun_shell_end(shell_pal);
             }

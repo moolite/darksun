@@ -15,6 +15,20 @@
 
 #define DSUN_HUD_PARTY_MAX 4
 #define DSUN_HUD_SLOTS 16 /* visible action-bar slots */
+
+/* Persistent screen buttons (top-right, visible with the party strip). The
+ * app and the builder share the hit boxes. */
+#define HUD_BTN_W 36
+#define HUD_BTN_H 14
+#define HUD_BTN_Y 2
+#define HUD_BTN_GAP 2
+#define HUD_BTN_INV_X 282 /* 320 - 2 - HUD_BTN_W */
+#define HUD_BTN_PARTY_X (HUD_BTN_INV_X - HUD_BTN_GAP - HUD_BTN_W)
+
+enum { HUD_BUTTON_NONE = 0, HUD_BUTTON_PARTY, HUD_BUTTON_INVENTORY };
+
+/* Which screen button is under the canvas point, or HUD_BUTTON_NONE. */
+int hud_button_at(int mx, int my);
 #define DSUN_HUD_NAME 48
 #define DSUN_HUD_LABEL 16
 
@@ -52,7 +66,9 @@ dsun_hud_action *hud_add_action(dsun_hud *h);
 
 /* Lay the HUD out into the current Clay frame. `pal` is the displayed game
  * palette and `u` supplies the UI ink/border colours and the bitmap text
- * metrics used for the tooltip box. Does nothing when both parts are off. */
-void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u);
+ * metrics used for the tooltip box. `mouse_x/y` drive the screen-button
+ * hover state. Does nothing when both parts are off. */
+void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
+               int mouse_y);
 
 #endif

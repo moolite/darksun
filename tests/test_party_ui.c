@@ -1,0 +1,176 @@
+/* test_party_ui.c — the Clay party screen's display list and input.
+ *
+ * Fills a synthetic gpl_world party (four members, one dead, one non-main),
+ * builds the screen at 320x200 and asserts the 9-slice chrome, title, rows,
+ * HP/stat lines, main/selected palette states, cursor and keyboard/click
+ * selection. No game data or GPU is needed.
+ */
+#include "clay.h"
+
+#include "engine/fonts.h"
+#include "engine/uicmd.h"
+#include "engine/uicmd_clay.h"
+#include "party.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#define W 320
+#define H 200
+
+#define C_ACCENT 45
+
+static void make_palette(engine_palette *pal)
+{
+    int i;
+    for (i = 0; i < 256; i++) {
+        pal->r[i] = (uint8_t)i;
+        pal->g[i] = (uint8_t)((i * 3 + 1) & 0xFF);
+        pal->b[i] = (uint8_t)((i * 7 + 3) & 0xFF);
+    }
+}
+
+static int has_text(const ui_cmd_list *l, const char *s)
+{
+    int i;
+    for (i = 0; i < l->n; i++)
+        if (l->cmd[i].kind == UI_CMD_TEXT &&
+            strstr(ui_cmd_text_of(l, &l->cmd[i]), s))
+            return 1;
+    return 0;
+}
+
+static const ui_cmd *find_text(const ui_cmd_list *l, const char *s)
+{
+    int i;
+    for (i = 0; i < l->n; i++)
+        if (l->cmd[i].kind == UI_CMD_TEXT &&
+            strcmp(ui_cmd_text_of(l, &l->cmd[i]), s) == 0)
+            return &l->cmd[i];
+    return NULL;
+}
+
+static int border_at(const ui_cmd_list *l, int x, int y, int w, int h,
+                     uint8_t color)
+{
+    int i;
+    for (i = 0; i < l->n; i++)
+        if (l->cmd[i].kind == UI_CMD_BORDER && l->cmd[i].x == x &&
+            l->cmd[i].y == y && l->cmd[i].w == w && l->cmd[i].h == h &&
+            l->cmd[i].color == color)
+            return 1;
+    return 0;
+}
+
+int main(void)
+{
+    static uint8_t clay_mem[8 * 1024 * 1024];
+    static uint8_t chrome_px[320 * 58];
+    engine_palette pal;
+    gpl_font body, title;
+    ui u;
+    ui_cmd_list list;
+    ui_cmd_list *lp = &list;
+    uint8_t frame[W * H];
+    res_bitmap chrome;
+    gpl_world world;
+    party_ui p;
+    Clay_Arena arena;
+    Clay_RenderCommandArray cmds;
+    int i;
+    const ui_cmd *c;
+
+    make_palette(&pal);
+    memset(&u, 0, sizeof(u));
+    ui_init(&u, frame, W, H, W);
+    assert(gpl_font_bind(&body, dsun_font_bitty, dsun_font_bitty_len) == 0);
+    assert(gpl_font_bind(&title, dsun_font_anvil, dsun_font_anvil_len) == 0);
+    ui_set_font(&u, &body);
+    ui_set_title_font(&u, &title);
+
+    memset(chrome_px, 17, sizeof(chrome_px));
+    memset(&chrome, 0, sizeof(chrome));
+    chrome.w = 320;
+    chrome.h = 58;
+    chrome.px = chrome_px;
+
+    memset(&world, 0, sizeof(world));
+    world.nparty = 4;
+    for (i = 0; i < 4; i++) {
+        gpl_party_member *m = &world.party[i];
+        snprintf(m->name, sizeof(m->name), "Hero %d", i);
+        m->hp = i == 2 ? 0 : 20 - i;
+        m->max_hp = 20;
+        m->ac = 5 + i;
+        m->level = i == 3 ? 0 : 3;
+        m->main = i == 0;
+        m->figure = i;
+        m->stats[0] = (uint8_t)(20 + i);
+        m->stats[1] = 15;
+        m->stats[2] = 18;
+        m->stats[3] = 12;
+        m->stats[4] = 10;
+        m->stats[5] = 9;
+    }
+
+    party_ui_init(&p, &chrome, NULL);
+    party_ui_open(&p, &world);
+    assert(p.open && p.count == 4);
+
+    arena = Clay_CreateArenaWithCapacityAndMemory(sizeof(clay_mem), clay_mem);
+    assert(Clay_Initialize(arena, (Clay_Dimensions){W, H},
+                           (Clay_ErrorHandler){ui_clay_error, NULL}) != NULL);
+    Clay_SetMeasureTextFunction(ui_clay_measure, &u);
+
+    Clay_BeginLayout();
+    party_ui_build(&p, &pal, 100, 100);
+    cmds = Clay_EndLayout(0.0f);
+    assert(cmds.length > 0);
+    ui_cmd_reset(lp);
+    ui_clay_commands(lp, &cmds, &pal, W, H);
+    assert(lp->n > 0 && !lp->overflow);
+
+    assert(has_text(lp, "PARTY"));
+    assert(has_text(lp, "Hero 0"));
+    assert(has_text(lp, "Hero 3"));
+    assert(has_text(lp, "HP 20/20   AC 5   LV 3"));
+    assert(has_text(lp, "HP 0/20   AC 7   LV 3"));
+    assert(has_text(lp, "STR 20  DEX 15  CON 18  INT 12  WIS 10  CHA 9"));
+    assert(has_text(lp, "HP 17/20   AC 8")); /* level 0 is omitted */
+    assert(has_text(lp, "UP/DOWN SELECT   C CLOSE"));
+    /* main member's name is accent; the first row's border is selected */
+    c = find_text(lp, "Hero 0");
+    assert(c && c->color == C_ACCENT);
+    assert(border_at(lp, 14, 28, 292, 36, C_ACCENT));
+    /* the cursor square is in the list */
+    assert(border_at(lp, 99, 99, 3, 3, C_ACCENT));
+
+    /* Down moves the selection; Down again; Up goes back */
+    assert(party_ui_input(&p, ENGINE_BTN_DOWN) == 0 && p.selected == 1);
+    Clay_BeginLayout();
+    party_ui_build(&p, &pal, 0, 0);
+    cmds = Clay_EndLayout(0.0f);
+    ui_cmd_reset(lp);
+    ui_clay_commands(lp, &cmds, &pal, W, H);
+    assert(border_at(lp, 14, 67, 292, 36, C_ACCENT));
+    assert(!border_at(lp, 14, 28, 292, 36, C_ACCENT));
+    assert(party_ui_input(&p, ENGINE_BTN_UP) == 0 && p.selected == 0);
+
+    /* clicking a row selects it; clicks inside the panel are consumed */
+    assert(party_ui_click(&p, 100, 70) == 1 && p.selected == 1);
+    assert(party_ui_click(&p, 1, 1) == 0);
+    assert(party_ui_click(&p, 10, 10) == 1);
+
+    /* live refresh: a dead member comes back with HP */
+    world.party[2].hp = 7;
+    party_ui_refresh(&p, &world);
+    assert(p.member[2].hp == 7 && !p.member[2].dead);
+
+    assert(party_ui_input(&p, ENGINE_BTN_CANCEL) == 1);
+    party_ui_close(&p);
+    assert(!p.open);
+
+    printf("test_party_ui: ok (chrome, 4 rows, HP/stats, selection, cursor)\n");
+    return 0;
+}

@@ -315,6 +315,8 @@ void sdl3_poll(engine_platform *p, engine_input *out)
                 b |= ENGINE_BTN_INVENTORY;
             else if (ev.key.key == SDLK_D)
                 b |= ENGINE_BTN_DROP;
+            else if (ev.key.key == SDLK_C)
+                b |= ENGINE_BTN_PARTY;
         }
     }
     out->buttons_prev = out->buttons;

@@ -7,3 +7,7 @@ CLICK@20,112 1
 NONE 4
 CLICK@67,190 1
 NONE 30
+# the HUD PARTY button (top-right, next to the strip) opens the roster
+NONE 2
+CLICK@250,9 1
+NONE 4

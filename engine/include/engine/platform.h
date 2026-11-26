@@ -23,6 +23,7 @@ enum {
     ENGINE_BTN_DEBUG = 1 << 9, /* F1 / `: toggle the debug console */
     ENGINE_BTN_INVENTORY = 1 << 10, /* I: toggle the inventory */
     ENGINE_BTN_DROP = 1 << 11,      /* D: drop the selected inventory item */
+    ENGINE_BTN_PARTY = 1 << 12,     /* C: toggle the party/character view */
 };
 
 typedef struct engine_input {

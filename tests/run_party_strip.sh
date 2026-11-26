@@ -30,6 +30,10 @@ if ! printf '%s\n' "$out" | grep -q "dsun: action DETONATE"; then
     echo "party_strip: FAIL (action-bar click did not select the power)"
     exit 1
 fi
+if ! printf '%s\n' "$out" | grep -q "dsun: party view open"; then
+    echo "party_strip: FAIL (HUD PARTY button did not open the roster)"
+    exit 1
+fi
 if ! printf '%s\n' "$out" | grep -q "dsun: party strip on"; then
     echo "party_strip: FAIL (party strip never became visible)"
     exit 1

@@ -3,9 +3,9 @@
 # identical pixels for the same frames. Runs both hidden with fixed ticks and
 # a screenshot after palette cycling (frame 40), then compares every pixel.
 # The optional second argument "ui" opens the debug console, "inventory" the
-# 9-slice inventory screen and "fight" the combat HUD (party strip + action
-# bar), so the GPU display-list layer is compared against the software replay
-# in each state. DSUN_GPU_BITMAP_TEXT
+# 9-slice inventory screen, "party" the party roster and "fight" the combat
+# HUD (party strip + action bar), so the GPU display-list layer is compared
+# against the software replay in each state. DSUN_GPU_BITMAP_TEXT
 # forces the bitmap glyph path: vector text is native-resolution and would
 # never match the software replay, so it has its own test (run_gpu_text.sh).
 # Skips (77) when the GPU or the renderer is unavailable.
@@ -26,6 +26,9 @@ elif [ "$mode" = "inventory" ]; then
 elif [ "$mode" = "fight" ]; then
     extra="--fight"
     label="gpu_hud_parity"
+elif [ "$mode" = "party" ]; then
+    extra="--party"
+    label="gpu_party_parity"
 else
     extra=""
     label="gpu_parity"

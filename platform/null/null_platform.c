@@ -9,7 +9,7 @@
 typedef struct null_state {
     FILE *out;
     int frames;
-    int dump_nth; /* write every nth frame (default: only the last) */
+    int dump_nth;   /* write every nth frame (default: only the last) */
     uint32_t ticks; /* deterministic 16 ms per query */
     uint8_t *last;
     int last_size;
@@ -52,6 +52,8 @@ static unsigned button_mask(const char *name)
         return ENGINE_BTN_DEBUG;
     if (strcmp(name, "INV") == 0 || strcmp(name, "INVENTORY") == 0)
         return ENGINE_BTN_INVENTORY;
+    if (strcmp(name, "PARTY") == 0 || strcmp(name, "CHAR") == 0)
+        return ENGINE_BTN_PARTY;
     if (strcmp(name, "DROP") == 0)
         return ENGINE_BTN_DROP;
     return 0; /* NONE / unknown */
@@ -174,8 +176,7 @@ static void null_poll(engine_platform *p, engine_input *out)
             out->mouse_x = s->steps[s->step].mouse_x;
             out->mouse_y = s->steps[s->step].mouse_y;
             out->mouse_clicked = s->steps[s->step].mouse_clicked;
-            out->mouse_right_clicked =
-                s->steps[s->step].mouse_right_clicked;
+            out->mouse_right_clicked = s->steps[s->step].mouse_right_clicked;
             if (--s->left <= 0)
                 s->step++;
         } else {

@@ -70,8 +70,8 @@ int main(void)
     dsun_hud_action *a;
     Clay_Arena arena;
     Clay_RenderCommandArray cmds;
-    int i, portraits = 0, icons = 0, leader = 0, hover = 0, labels = 0;
-    int bar = 0, tooltip = 0;
+    int i, portraits = 0, icons = 0, leader = 0, hover = 0;
+    int party_btn = 0, inv_btn = 0, tooltip = 0;
     int tip_y;
 
     make_palette(&pal);
@@ -141,7 +141,7 @@ int main(void)
     Clay_SetMeasureTextFunction(ui_clay_measure, &u);
 
     Clay_BeginLayout();
-    hud_build(&h, &pal, &u);
+    hud_build(&h, &pal, &u, 250, 5);
     cmds = Clay_EndLayout(0.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(lp);
@@ -166,9 +166,12 @@ int main(void)
         if (c->kind == UI_CMD_BORDER && c->color == C_ACCENT &&
             c->edge_l == 1 && c->y == 182)
             hover++;
-        if (c->kind == UI_CMD_RECT && c->x == 0 && c->y == 180 && c->w == 320 &&
-            c->h == 20)
-            bar++;
+        if (c->kind == UI_CMD_BORDER && c->x == 244 && c->y == 2 &&
+            c->w == 36 && c->h == 14 && c->color == C_ACCENT)
+            party_btn++;
+        if (c->kind == UI_CMD_BORDER && c->x == 282 && c->y == 2 &&
+            c->w == 36 && c->h == 14 && c->color == C_BORDER)
+            inv_btn++;
         if (c->kind == UI_CMD_BORDER && c->color == C_ACCENT && c->y == tip_y &&
             c->x >= 1 && c->x + c->w <= W)
             tooltip++;
@@ -179,8 +182,11 @@ int main(void)
     assert(icons == 15); /* 13 icons + More + the armed DETONATE */
     assert(leader >= 1);
     assert(hover >= 1);
-    assert(bar == 1);
+    assert(party_btn == 1); /* hovered (mouse at 250,5) */
+    assert(inv_btn == 1);
     assert(tooltip == 1);
+    assert(has_text(lp, "PARTY"));
+    assert(has_text(lp, "ITEMS"));
     assert(has_text(lp, "NOICON"));
     assert(has_text(lp, "DETONATE"));
     assert(count_kind(lp, UI_CMD_TEXT) >= 2);
