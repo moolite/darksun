@@ -46,7 +46,10 @@ static int width_full(const gpl_ui *b, unsigned char c)
     int inset, limit;
     if (!b->console || !b->u || !b->u->font)
         return 0;
-    inset = b->u->chrome ? b->u->chrome->text_x : 3;
+    /* the portrait column is reserved only while a picture is up */
+    inset = (b->u->chrome && b->u->picture && b->u->picture->open)
+                ? b->u->chrome->text_x
+                : 10;
     /* the pager column (BUTN 2093/2094 at the right edge) stays clear */
     limit = b->console->w - inset - 16;
     if (limit <= 0)

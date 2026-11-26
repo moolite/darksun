@@ -19,6 +19,7 @@
 
 #define W 320
 #define H 200
+#define C_ACCENT 45
 
 static void make_palette(engine_palette *pal)
 {
@@ -48,6 +49,18 @@ static const ui_cmd *find_text(const ui_cmd_list *l, const char *s)
             strcmp(ui_cmd_text_of(l, &l->cmd[i]), s) == 0)
             return &l->cmd[i];
     return NULL;
+}
+
+static int find_rect(const ui_cmd_list *l, int x, int y, int w, int h,
+                     uint8_t color)
+{
+    int i;
+    for (i = 0; i < l->n; i++)
+        if (l->cmd[i].kind == UI_CMD_RECT && l->cmd[i].x == x &&
+            l->cmd[i].y == y && l->cmd[i].w == w && l->cmd[i].h == h &&
+            l->cmd[i].color == color)
+            return 1;
+    return 0;
 }
 
 static const ui_cmd *find_image(const ui_cmd_list *l, const res_bitmap *bm)
@@ -182,12 +195,11 @@ int main(void)
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(lp->n > 0 && !lp->overflow);
 
-    c = find_image(lp, &window);
-    assert(c && c->x == 0 && c->y == 0 && c->w == 320 && c->h == 200);
-    assert(c->opaque == 0);
-    c = find_image(lp, &box);
-    assert(c && c->x == 58 && c->y == 6 && c->w == 243 && c->h == 47);
-    assert(c->opaque == 1);
+    /* flat dark card with the accent top edge */
+    assert(find_rect(lp, 1, 0, 318, 58, 17));
+    assert(find_rect(lp, 2, 1, 316, 2, 45));
+    assert(!find_image(lp, &box));
+    assert(!find_image(lp, &window));
     c = find_image(lp, &plaque);
     assert(c && c->x == 8 && c->y == 6);
     c = find_image(lp, &face);
@@ -218,9 +230,9 @@ int main(void)
     ui_cmd_reset(lp);
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     c = find_text(lp, "WHAT DO YOU SAY?");
-    assert(c && c->x == 4 && c->y == 142);
+    assert(c && c->x == 11 && c->y == 143);
     c = find_text(lp, "Attack");
-    assert(c && c->x == 3 && c->y == 153);
+    assert(c && c->x == 13 && c->y == 153);
     c = find_text(lp, "Talk");
     assert(c && c->y == 161);
     ui_menu_close(&u, &menu);
@@ -239,9 +251,9 @@ int main(void)
         ui_panel *ip = ui_top(&u);
         assert(ip && ip->kind == UI_PANEL_INPUT);
         c = find_text(lp, "NAME?");
-        assert(c && c->x == ip->x + 3 && c->y == ip->y + 8);
+        assert(c && c->x == ip->x + 10 && c->y == ip->y + 8);
         c = find_text(lp, "Ulf");
-        assert(c && c->x == ip->x + 3 && c->y == ip->y + 8 + ip->lh);
+        assert(c && c->x == ip->x + 10 && c->y == ip->y + 8 + ip->lh);
         c = find_text(lp, "_");
         assert(c && c->y == ip->y + 8 + ip->lh);
     }
@@ -279,16 +291,18 @@ int main(void)
         ui_cmd_reset(lp);
         ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
         c = find_text(lp, "RESTING");
-        assert(c && c->x == 11 && c->y == 170);
+        assert(c && c->x == 18 && c->y == 172);
         {
-            int bars = 0, i;
+            int track = 0, fill = 0, i;
             for (i = 0; i < lp->n; i++)
-                if (lp->cmd[i].kind == UI_CMD_TEXT) {
-                    const char *t = ui_cmd_text_of(lp, &lp->cmd[i]);
-                    if (t[0] == '#' && strchr(t, '-'))
-                        bars++;
+                if (lp->cmd[i].kind == UI_CMD_RECT && lp->cmd[i].y == 184 &&
+                    lp->cmd[i].h == 3) {
+                    if (lp->cmd[i].color == C_ACCENT)
+                        fill++;
+                    else
+                        track++;
                 }
-            assert(bars == 1);
+            assert(track == 1 && fill == 1);
         }
         ui_wait_close(&u, &wait);
     }

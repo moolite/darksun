@@ -33,9 +33,16 @@ static int vm_z = 1;
 /* Clay text is copied only in ui_clay_commands(), after this builder
  * returns: these strings must outlive the layout pass. */
 static char vm_label[32];
-static char vm_bar[UI_CONSOLE_MAX_COLS + 1];
 
 static const Clay_Color VM_CLEAR = {0, 0, 0, 0};
+
+/* Card skin colours (the inventory's palette indices): dark plate, grey-blue
+ * frame, light ink and the amber accent. The recorded EBOX face is the
+ * card texture; the stone band art is no longer blitted as the composition. */
+#define VM_BG 17
+#define VM_BORDER 25
+#define VM_TEXT 26
+#define VM_ACCENT 45
 
 static Clay_String clay_str(const char *s)
 {
@@ -159,6 +166,15 @@ static int has_response(const ui *u)
     return u->chrome && u->chrome->window;
 }
 
+/* Modern panel: a flat dark plate with a thin frame and an accent top edge.
+ * The recorded plaque, portraits and pager chevrons remain the art. */
+static void card(const ui *u, int x, int y, int w, int h, int z)
+{
+    (void)u;
+    rect(x, y, w, h, VM_BG, VM_BORDER, z);
+    rect(x + 1, y + 1, w - 2, 2, VM_ACCENT, -1, z + 1);
+}
+
 /* The recorded WIND art is one 320x200 bitmap whose top 58 rows are the
  * window; blitting the whole bitmap (index 0 transparent) is exactly what
  * the engine did. */
@@ -186,23 +202,25 @@ static void console_panel(const ui *u, ui_panel *p)
         return;
     if (p->nlines == 0 && !(u->picture && u->picture->open))
         return;
-    if (c && (c->window || c->box)) {
-        if (c->window)
-            window_art(u, p, 10);
-        else
-            rect(p->x, p->y, p->w, p->h, -1, u->border, 10);
-        if (c->box)
-            image(c->box, 0, 0, c->box->w, c->box->h, p->x + c->box_x,
-                  p->y + c->box_y, 1, 11);
+    card(u, p->x, p->y, p->w, p->h, 10);
+    if (c && u->picture && u->picture->open) {
+        /* the speaker's card: plaque + face inside the band (a menu on top
+         * of the picture panel must not hide the portrait) */
+        image(c->portrait, 0, 0, c->portrait->w, c->portrait->h, c->portrait_x,
+              c->portrait_y, 0, 11);
+        if (u->picture->art)
+            image(u->picture->art, 0, 0, u->picture->art->w, u->picture->art->h,
+                  c->portrait_x + c->face_x, c->portrait_y + c->face_y, 1, 12);
         tx = c->text_x;
         ty = c->text_y;
-    } else {
-        rect(p->x, p->y, p->w, p->h, u->bg, u->border, 10);
+    } else if (c) {
+        tx = 10;
+        ty = 6;
     }
     if (p->nlines == 0)
         return;
     if (p->title[0])
-        text(p->title, p->x + tx, p->y + ty, u->title_fg, 1, 12);
+        text(p->title, p->x + tx, p->y + ty, VM_ACCENT, 1, 12);
     rows = ui_console_visible_rows(p);
     start = p->page;
     if (start > p->nlines - rows)
@@ -211,7 +229,7 @@ static void console_panel(const ui *u, ui_panel *p)
         start = 0;
     y = p->y + ty + (p->title[0] ? p->tlh : 0);
     for (i = start; i < p->nlines && y + p->lh <= p->y + p->h - 1; i++) {
-        text(ui_console_line(p, i), p->x + tx, y, u->fg, 0, 12);
+        text(ui_console_line(p, i), p->x + tx, y, VM_TEXT, 0, 12);
         y += p->lh;
     }
     if (start + rows < p->nlines || p->page > 0) {
@@ -222,7 +240,7 @@ static void console_panel(const ui *u, ui_panel *p)
                 pager(c->page_down, p->x + c->page_down_x,
                       p->y + c->page_down_y, 13);
         } else if (start + rows < p->nlines) {
-            text("MORE", p->x + p->w - 20, p->y + ty, u->fg, 0, 12);
+            text("MORE", p->x + p->w - 24, p->y + p->h - 13, VM_ACCENT, 0, 12);
         }
     }
 }
@@ -231,20 +249,24 @@ static void menu_panel(const ui *u, ui_panel *p)
 {
     ui_menu *m = u->menu;
     int response = has_response(u);
-    int rows, i, y, tx, row_h;
+    int rows, i, y, tx, row_h, sel;
 
     if (!m)
         return;
+    card(u, p->x, p->y, p->w, p->h, 20);
+    if (p->title[0])
+        text(p->title, p->x + 10, p->y + (response ? 3 : 1), VM_ACCENT, 1, 21);
     if (response) {
-        window_art(u, p, 20);
-        if (p->title[0])
-            text(p->title, p->x + 3, p->y + 2, u->title_fg, 1, 21);
+        rect(p->x + 10, p->y + 12, p->w - 20, 1, VM_BORDER, -1, 21);
         if (m->count <= 0)
             return;
         y = p->y + 13;
-        tx = p->x + 2;
+        tx = p->x + 12;
         for (i = m->top; i < m->count && i < m->top + 5; i++) {
-            text(m->items[i], tx, y, u->fg, 0, 21);
+            sel = i == m->sel;
+            if (sel)
+                rect(p->x + 8, y + 1, 2, 6, VM_ACCENT, -1, 21);
+            text(m->items[i], tx, y, sel ? VM_ACCENT : VM_TEXT, 0, 22);
             y += 8;
         }
         if (m->top > 0 && u->chrome->response_up)
@@ -253,22 +275,17 @@ static void menu_panel(const ui *u, ui_panel *p)
             pager(u->chrome->response_down, p->x + 304, p->y + 18, 21);
         return;
     }
-    rect(p->x, p->y, p->w, p->h, u->bg, u->border, 20);
-    if (p->title[0])
-        text(p->title, p->x + 3, p->y + 2, u->title_fg, 1, 21);
     if (m->count <= 0)
         return;
     rows = m->rows > 0 ? m->rows : 1;
     row_h = p->lh > 0 ? p->lh : UI_TEXT_HEIGHT;
     y = p->y + 10;
-    tx = p->x + 4;
+    tx = p->x + 12;
     for (i = m->top; i < m->count && i < m->top + rows; i++) {
-        if (i == m->sel) {
-            rect(p->x + 2, y - 1, p->w - 4, row_h - 1, u->border, -1, 21);
-            text(m->items[i], tx, y, u->bg, 0, 22);
-        } else {
-            text(m->items[i], tx, y, u->fg, 0, 22);
-        }
+        sel = i == m->sel;
+        if (sel)
+            rect(p->x + 8, y + 1, 2, row_h - 2, VM_ACCENT, -1, 21);
+        text(m->items[i], tx, y, sel ? VM_ACCENT : VM_TEXT, 0, 22);
         y += row_h;
     }
 }
@@ -281,27 +298,31 @@ static void input_panel(const ui *u, ui_panel *p)
     if (!in)
         return;
     response = in->kind == UI_INPUT_YESNO && has_response(u);
-    if (response)
-        window_art(u, p, 20);
-    else
-        rect(p->x, p->y, p->w, p->h, u->bg, u->border, 20);
+    card(u, p->x, p->y, p->w, p->h, 20);
     if (p->title[0])
-        text(p->title, p->x + 3, p->y + 2, u->title_fg, 1, 21);
+        text(p->title, p->x + 10, p->y + (response ? 3 : 2), VM_ACCENT, 1, 21);
     if (response) {
         int row;
-        for (row = 0; row < 2; row++)
-            text(row == 0 ? "Yes" : "No", p->x + 2, p->y + 13 + row * 8, u->fg,
-                 0, 21);
+        for (row = 0; row < 2; row++) {
+            int y = p->y + 13 + row * 8;
+            int sel = (row == 0) == (in->answer != 0);
+            if (sel)
+                rect(p->x + 8, y + 1, 2, 6, VM_ACCENT, -1, 21);
+            text(row == 0 ? "Yes" : "No", p->x + 12, y,
+                 sel ? VM_ACCENT : VM_TEXT, 0, 22);
+        }
         return;
     }
-    text(in->prompt, p->x + 3, p->y + 8, u->fg, 0, 21);
+    text(in->prompt, p->x + 10, p->y + 8, VM_TEXT, 0, 21);
     if (in->kind == UI_INPUT_YESNO) {
-        text(in->answer ? "  NO  [YES]" : "[NO]  YES  ", p->x + 3,
-             p->y + 8 + p->lh, u->fg, 0, 21);
+        int y = p->y + 8 + p->lh;
+        text("NO", p->x + 12, y, in->answer ? VM_TEXT : VM_ACCENT, 0, 21);
+        text("YES", p->x + p->w / 2 + 8, y, in->answer ? VM_ACCENT : VM_TEXT, 0,
+             21);
     } else {
-        int caret = p->x + 4 + ui_text_measure(u, in->text);
-        text(in->text, p->x + 3, p->y + 8 + p->lh, u->fg, 0, 21);
-        text("_", caret, p->y + 8 + p->lh, u->border, 0, 21);
+        int caret = p->x + 12 + ui_text_measure(u, in->text);
+        text(in->text, p->x + 10, p->y + 8 + p->lh, VM_TEXT, 0, 21);
+        text("_", caret, p->y + 8 + p->lh, VM_ACCENT, 0, 21);
     }
 }
 
@@ -313,18 +334,11 @@ static void picture_panel(const ui *u, ui_panel *p)
     if (!pic || pic->id < 0)
         return;
     if (c && c->portrait) {
-        image(c->portrait, 0, 0, c->portrait->w, c->portrait->h, p->x, p->y, 0,
-              21);
-        if (pic->art) {
-            image(pic->art, 0, 0, pic->art->w, pic->art->h, p->x + c->face_x,
-                  p->y + c->face_y, 1, 22);
-            return;
-        }
-        snprintf(vm_label, sizeof(vm_label), "%d", pic->id);
-        text(vm_label, p->x + c->face_x, p->y + p->h / 2 - 3, u->fg, 0, 22);
+        /* the console band draws the plaque/face (so a menu on top cannot
+         * hide the speaker); only the no-chrome placeholder remains here */
         return;
     }
-    rect(p->x + 2, p->y + 2, p->w - 4, p->h - 4, -1, u->border, 21);
+    rect(p->x + 2, p->y + 2, p->w - 4, p->h - 4, -1, VM_BORDER, 21);
     snprintf(vm_label, sizeof(vm_label), "%d", pic->id);
     text(vm_label, p->x + 4, p->y + p->h / 2 - 3, u->fg, 0, 22);
 }
@@ -336,63 +350,55 @@ static void request_panel(const ui *u, ui_panel *p)
 
     if (!r)
         return;
-    rect(p->x, p->y, p->w, p->h, u->bg, u->border, 20);
+    card(u, p->x, p->y, p->w, p->h, 20);
     if (p->title[0])
-        text(p->title, p->x + 3, p->y + 2, u->title_fg, 1, 21);
-    y = p->y + 10;
+        text(p->title, p->x + 10, p->y + 3, VM_ACCENT, 1, 21);
+    rect(p->x + 10, p->y + 12, p->w - 20, 1, VM_BORDER, -1, 21);
+    y = p->y + 16;
     for (i = 0; i < r->nlines && y + p->lh <= p->y + p->h; i++) {
-        text(r->lines[i], p->x + 3, y, u->fg, 0, 21);
+        text(r->lines[i], p->x + 10, y, VM_TEXT, 0, 22);
         y += p->lh;
     }
 }
 
-static void bar_text(char *out, int n, int filled, char on, char off)
+static void progress_bar(const ui *u, ui_panel *p, int filled, int total)
 {
-    int i;
-    if (n < 0)
-        n = 0;
-    for (i = 0; i < n; i++)
-        out[i] = i < filled ? on : off;
-    out[n] = '\0';
+    int bw = p->w - 20;
+    int done = bw;
+    (void)u;
+    if (total > 0)
+        done = (total - filled) * bw / total;
+    if (done < 0)
+        done = 0;
+    if (done > bw)
+        done = bw;
+    rect(p->x + 10, p->y + 16, bw, 3, VM_BORDER, -1, 21);
+    if (done > 0)
+        rect(p->x + 10, p->y + 16, done, 3, VM_ACCENT, -1, 22);
 }
 
 static void wait_panel(const ui *u, ui_panel *p)
 {
     ui_wait *w = u->wait;
-    int n, filled;
 
     if (!w)
         return;
-    rect(p->x, p->y, p->w, p->h, u->bg, u->border, 20);
-    if (p->title[0])
-        text(p->title, p->x + 3, p->y + 2, u->title_fg, 1, 21);
-    text(w->prompt[0] ? w->prompt : "WAIT", p->x + 3, p->y + 2, u->fg, 0, 22);
-    n = p->w - 8;
-    if (n > UI_CONSOLE_MAX_COLS)
-        n = UI_CONSOLE_MAX_COLS;
-    filled = w->total > 0 ? (w->total - w->frames) * n / w->total : n;
-    bar_text(vm_bar, n, filled, '#', '-');
-    text(vm_bar, p->x + 3, p->y + 2 + p->lh, u->border, 0, 22);
+    card(u, p->x, p->y, p->w, p->h, 20);
+    text(w->prompt[0] ? w->prompt : (p->title[0] ? p->title : "WAIT"),
+         p->x + 10, p->y + 4, VM_ACCENT, 0, 22);
+    progress_bar(u, p, w->frames, w->total);
 }
 
 static void transition_panel(const ui *u, ui_panel *p)
 {
     ui_transition *t = u->transition;
-    int n, filled;
 
     if (!t)
         return;
-    rect(p->x, p->y, p->w, p->h, u->bg, u->border, 20);
-    if (p->title[0])
-        text(p->title, p->x + 3, p->y + 2, u->title_fg, 1, 21);
-    text(t->label[0] ? t->label : "TRANSITION", p->x + 3, p->y + 2, u->fg, 0,
-         22);
-    n = p->w - 8;
-    if (n > UI_CONSOLE_MAX_COLS)
-        n = UI_CONSOLE_MAX_COLS;
-    filled = t->total > 0 ? (t->total - t->frames) * n / t->total : n;
-    bar_text(vm_bar, n, filled, '=', '-');
-    text(vm_bar, p->x + 3, p->y + 2 + p->lh, u->border, 0, 22);
+    card(u, p->x, p->y, p->w, p->h, 20);
+    text(t->label[0] ? t->label : (p->title[0] ? p->title : "TRANSITION"),
+         p->x + 10, p->y + 4, VM_ACCENT, 0, 22);
+    progress_bar(u, p, t->frames, t->total);
 }
 
 static void combat_panel(const ui *u, ui_panel *p)
