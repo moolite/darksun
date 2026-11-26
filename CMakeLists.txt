@@ -59,7 +59,8 @@ add_executable(test_uicmd tests/test_uicmd.c)
 target_link_libraries(test_uicmd PRIVATE darksun)
 add_test(NAME uicmd COMMAND test_uicmd)
 
-add_executable(test_inventory tests/test_inventory.c apps/dsun/inventory.c)
+add_executable(test_inventory tests/test_inventory.c apps/dsun/inventory.c
+                             apps/dsun/ui_skin.c)
 target_include_directories(test_inventory PRIVATE apps/dsun)
 target_link_libraries(test_inventory PRIVATE darksun)
 add_test(NAME inventory COMMAND test_inventory)
@@ -80,7 +81,8 @@ target_include_directories(test_vmui PRIVATE apps/dsun)
 target_link_libraries(test_vmui PRIVATE darksun)
 add_test(NAME vmui COMMAND test_vmui)
 
-add_executable(test_party_ui tests/test_party_ui.c apps/dsun/party.c)
+add_executable(test_party_ui tests/test_party_ui.c apps/dsun/party.c
+                             apps/dsun/ui_skin.c)
 target_include_directories(test_party_ui PRIVATE apps/dsun)
 target_link_libraries(test_party_ui PRIVATE darksun)
 add_test(NAME party_ui COMMAND test_party_ui)
@@ -352,7 +354,8 @@ target_link_libraries(gplrun PRIVATE darksun)
 add_executable(dsun apps/dsun/main.c apps/dsun/context.c
                     apps/dsun/ui_shell.c apps/dsun/debug_console.c
                     apps/dsun/inventory.c apps/dsun/hud.c
-                    apps/dsun/vmui.c apps/dsun/party.c)
+                    apps/dsun/vmui.c apps/dsun/party.c
+                    apps/dsun/ui_skin.c)
 target_include_directories(dsun PRIVATE apps/dsun)
 target_link_libraries(dsun PRIVATE darksun platform_null)
 

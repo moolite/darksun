@@ -3,11 +3,10 @@
  * A master-detail page fed by the live world party. The left column lists
  * the members (face crop, name, HP bar) and scrolls with the selection; the
  * right panel is the character sheet: the standing portrait, HP/AC/LV/PSP
- * and the six stats. The panel skinned with BMP 10000 (its bottom plaque
- * carries the name), the screen frame with BMP 10003, the backdrop with BMP
- * 13001 and the faces with BMP 20000+figure, all drawn through 9-slice
- * descriptors so the layout controls their size. Arrow keys or clicks move
- * the selection; C/Esc closes.
+ * and the six stats. The panel and frame come from the hand-sliced original
+ * art kit (BMP 10000 relief over a flat card, BMP 10003 corners plus tiled
+ * edge strips); the backdrop is BMP 13001 and the faces are BMP
+ * 20000+figure. Arrow keys or clicks move the selection; C/Esc closes.
  */
 #ifndef DSUN_PARTY_H
 #define DSUN_PARTY_H
@@ -17,6 +16,7 @@
 #include "engine/res.h"
 #include "engine/uiart.h"
 #include "engine/uicmd.h"
+#include "ui_skin.h"
 
 #define PARTY_UI_MAX 8
 
@@ -41,8 +41,7 @@ typedef struct party_ui {
     const uiart *art; /* figure and skin lookup; may be NULL */
     const res_bitmap *bg;
     ui_nine_slice bg_art; /* the backdrop descriptor */
-    ui_nine_slice frame;  /* BMP 10003 screen frame */
-    ui_nine_slice panel;  /* BMP 10000 character sheet */
+    ui_skin skin;         /* sliced frame + panel */
     ui_nine_slice chrome; /* fallback dialogue band */
     ui_nine_slice portrait;
     int has_portrait;

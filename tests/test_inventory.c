@@ -1,9 +1,10 @@
 /* test_inventory.c — the Clay inventory screen's display list.
  *
  * Builds three synthetic items with icons/stats, lays the screen out at
- * 320x200, and asserts the 9-slice panel, title/member/detail text, slot
- * backgrounds, selected border and icon commands. Also exercises keyboard
- * and mouse selection. No game data or GPU is needed.
+ * 320x200, and asserts the sliced frame/panel kit (8 pieces each, 4 tiled
+ * runs), the 12000 slots, title/member/detail text, the selected border and
+ * the icon commands. Also exercises keyboard and mouse selection. No game
+ * data or GPU is needed.
  */
 #include "clay.h"
 
@@ -51,6 +52,8 @@ int main(void)
     static uint8_t chrome_px[320 * 58];
     static uint8_t skin_px[8 * 8];
     static uint8_t icon_px[16 * 16];
+    static uiart_sprite sprites[12001];
+    uiart art;
     engine_palette pal;
     gpl_font body, title;
     ui u;
@@ -64,7 +67,8 @@ int main(void)
     Clay_Arena arena;
     Clay_RenderCommandArray cmds;
     int i, image9 = 0, panel = 0, icons = 0, rects = 0, border1 = 0;
-    int frame9 = 0, slot9 = 0;
+    int frame9 = 0, panel9 = 0, slot9 = 0;
+    int frame_tiles = 0, panel_tiles = 0;
 
     make_palette(&pal);
     memset(&u, 0, sizeof(u));
@@ -81,14 +85,27 @@ int main(void)
     chrome.px = chrome_px;
     memset(skin_px, C_BORDER, sizeof(skin_px));
     memset(&frame_bm, 0, sizeof(frame_bm));
-    frame_bm.w = frame_bm.h = 8;
+    frame_bm.w = 265;
+    frame_bm.h = 178;
     frame_bm.px = skin_px;
     memset(&panel_bm, 0, sizeof(panel_bm));
-    panel_bm.w = panel_bm.h = 8;
+    panel_bm.w = 210;
+    panel_bm.h = 116;
     panel_bm.px = skin_px;
     memset(&slot_bm, 0, sizeof(slot_bm));
-    slot_bm.w = slot_bm.h = 8;
+    slot_bm.w = 48;
+    slot_bm.h = 47;
     slot_bm.px = skin_px;
+    memset(sprites, 0, sizeof(sprites));
+    sprites[10003].ok = 1;
+    sprites[10003].bm = frame_bm;
+    sprites[10000].ok = 1;
+    sprites[10000].bm = panel_bm;
+    sprites[12000].ok = 1;
+    sprites[12000].bm = slot_bm;
+    memset(&art, 0, sizeof(art));
+    art.bmp = sprites;
+    art.nbmp = 12001;
     memset(icon_px, C_ACCENT, sizeof(icon_px));
     memset(&icon, 0, sizeof(icon));
     icon.w = 16;
@@ -114,10 +131,8 @@ int main(void)
     item[2].slot = DS1_SLOT_PACK0;
     stats[2].weight = 5;
 
-    inventory_init(&inv, &chrome, NULL);
-    inv.frame = (ui_nine_slice){&frame_bm, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
-    inv.panel = (ui_nine_slice){&panel_bm, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
-    inv.slot = (ui_nine_slice){&slot_bm, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0};
+    inventory_init(&inv, &chrome, &art);
+    assert(inv.skin.ready);
     inv.open = 1;
     inv.selected = 0;
     inv.count = 3;
@@ -148,9 +163,15 @@ int main(void)
             image9++;
             if (c->image == &chrome && c->tile == 1 && c->src_h == 58)
                 panel++;
-            if (c->image == &frame_bm)
+            if (c->image == &sprites[10003].bm) {
                 frame9++;
-            if (c->image == &slot_bm)
+                frame_tiles += c->tile != 0;
+            }
+            if (c->image == &sprites[10000].bm) {
+                panel9++;
+                panel_tiles += c->tile != 0;
+            }
+            if (c->image == &sprites[12000].bm)
                 slot9++;
             if (c->image == &icon)
                 icons++;
@@ -172,10 +193,11 @@ int main(void)
     assert(has_text(lp, "ITEMS 1-3 OF 3"));
     assert(has_text(lp, "D DROP   ESC CLOSE"));
     assert(panel == 1);
-    assert(frame9 == 1);
+    assert(frame9 == 8 && frame_tiles == 4);
+    assert(panel9 == 8 && panel_tiles == 4);
     assert(slot9 == 16);
     assert(icons == 3);
-    assert(image9 == 22);
+    assert(image9 == 36);
     assert(rects >= 16);
     assert(border1 >= 1);
 
@@ -192,7 +214,7 @@ int main(void)
     assert(has_text(lp, "QTY 2"));
 
     /* mouse: the third slot is a 24x24 cell after two 2px gaps */
-    assert(inventory_click(&inv, 40 + 2 * (24 + 2) + 12, 42 + 12) == 1);
+    assert(inventory_click(&inv, 42 + 2 * (24 + 2) + 12, 36 + 12) == 1);
     assert(inv.selected == 2);
 
     /* demo drop removes the entry from the display */
@@ -235,8 +257,8 @@ int main(void)
         assert(it.item[2].slot == DS1_SLOT_NONE);
     }
 
-    printf("test_inventory: ok (frame/panel/slot 9-slices, %d icons, "
-           "%d rects)\n",
+    printf("test_inventory: ok (sliced frame/panel kit, slot 9-slices, "
+           "%d icons, %d rects)\n",
            icons, rects);
     return 0;
 }

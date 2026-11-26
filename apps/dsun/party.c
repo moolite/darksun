@@ -1,11 +1,10 @@
 /* party.c — Clay party roster and character sheet over the live party.
  *
  * The composition is ours (a master-detail page), the skin is the original
- * interface art: BMP 13001 is the stone backdrop, BMP 10003 the spiked
- * screen frame, BMP 10000 the character sheet (its bottom plaque carries
- * the name) and BMP 20000+figure the faces. Every art piece is drawn via a
- * ui_nine_slice descriptor, so the layout, not the bitmap size, decides the
- * box; the insets keep the corners intact while the middle stretches.
+ * interface art: BMP 13001 is the stone backdrop, the ui_skin kit rebuilds
+ * the BMP 10003 frame and BMP 10000 character sheet from native corners and
+ * tiled edge strips over a flat card (its bottom plaque carries the name),
+ * and BMP 20000+figure are the faces.
  */
 #include "party.h"
 
@@ -24,17 +23,17 @@
 #define FRAME_H 196
 
 /* Roster column: six rows of 22px + 1px between them. */
-#define LIST_X 40
-#define LIST_Y 38
-#define LIST_W 80
+#define LIST_X 44
+#define LIST_Y 36
+#define LIST_W 72
 #define ROW_H 22
 #define ROW_GAP 1
 #define VIS_ROWS 6
 
 /* Character sheet (BMP 10000, 210x116). The bottom 30 source rows hold the
  * plaque, so the name sits in the same place at any panel height. */
-#define PANEL_X 124
-#define PANEL_Y 34
+#define PANEL_X 120
+#define PANEL_Y 33
 #define PANEL_W 156
 #define PANEL_H 145
 #define PANEL_L 26
@@ -50,9 +49,9 @@
 #define PLATE_Y (PANEL_Y + PANEL_H - 20)
 
 /* Header line: SPARTY .. right-aligned selection/hint. */
-#define HEAD_X 40
-#define HEAD_Y 23
-#define HEAD_W 240
+#define HEAD_X 44
+#define HEAD_Y 22
+#define HEAD_W 232
 #define HEAD_H 11
 
 #define C_BG 17
@@ -77,19 +76,7 @@ static void skin_load(party_ui *p)
         return;
     p->bg = art_bmp(p->art, 13001);
     p->bg_art = (ui_nine_slice){p->bg, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
-    p->frame = (ui_nine_slice){
-        art_bmp(p->art, 10003), 36, 19, 35, 18, 0, 0, 0, 0, 0, 0};
-    p->panel = (ui_nine_slice){art_bmp(p->art, 10000),
-                               PANEL_L,
-                               PANEL_T,
-                               PANEL_R,
-                               PANEL_B,
-                               0,
-                               0,
-                               0,
-                               0,
-                               0,
-                               0};
+    ui_skin_load(&p->skin, p->art);
 }
 
 static Clay_String clay_str(const char *s)
@@ -396,7 +383,8 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
         } else {
             put_rect(0, 0, 320, 200, bg, border, 0, &id);
         }
-        custom_art(FRAME_X, FRAME_Y, FRAME_W, FRAME_H, &p->frame, 1, &id);
+        ui_skin_frame(&p->skin, FRAME_X, FRAME_Y, FRAME_W, FRAME_H, party_z, 1,
+                      &id);
 
         CLAY(CLAY_ID("party_head"),
              {.layout = {.sizing = {CLAY_SIZING_FIXED(HEAD_W * party_z),
@@ -446,11 +434,9 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
             }
         }
 
-        if (p->panel.image) {
-            custom_art(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, &p->panel, 1, &id);
-        } else {
+        if (!ui_skin_panel(&p->skin, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, bg,
+                           party_z, 1, &id))
             put_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, bg, border, 1, &id);
-        }
         if (p->has_portrait)
             custom_art(IN_X, IN_Y, PORTRAIT_W, PORTRAIT_H, &p->portrait, 3,
                        &id);

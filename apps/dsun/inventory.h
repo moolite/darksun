@@ -18,6 +18,7 @@
 #include "engine/res.h"
 #include "engine/uiart.h"
 #include "engine/uicmd.h"
+#include "ui_skin.h"
 
 #define INV_ENTRY_MAX 32
 #define INV_SLOTS 16
@@ -42,8 +43,7 @@ typedef struct inventory_ui {
     const uiart *art; /* original skin lookup; may be NULL */
     const res_bitmap *bg;
     ui_nine_slice bg_art;          /* BMP 13001 backdrop */
-    ui_nine_slice frame;           /* BMP 10003 screen frame */
-    ui_nine_slice panel;           /* BMP 10000 detail panel */
+    ui_skin skin;                  /* sliced frame + detail panel */
     ui_nine_slice slot;            /* BMP 12000 item plaque */
     ui_nine_slice chrome;          /* fallback dialogue band */
     ui_nine_slice icon[INV_SLOTS]; /* per-frame icon descriptors */

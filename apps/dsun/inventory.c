@@ -1,9 +1,10 @@
 /* inventory.c — Clay inventory screen over the DS1 item model.
  *
  * The grid cells are BMP 12000 stone plaques (transparent centre) with the
- * item icon over the middle, the detail card is BMP 10000 (its bottom
- * plaque carries the item name), and the backdrop/frame are BMP 13001 and
- * BMP 10003. All are 9-slice descriptors, so the boxes come from the layout.
+ * item icon over the middle. The screen frame and the detail panel come from
+ * the hand-sliced skin kit (BMP 10003 corners + tiled edge strips, BMP 10000
+ * relief + a flat card); the item name sits on the panel's original plaque.
+ * The backdrop is BMP 13001.
  */
 #include "inventory.h"
 
@@ -20,24 +21,24 @@
 #define FRAME_H 196
 
 /* Header: screen title, member name, item count. */
-#define HEAD_X 40
-#define HEAD_Y 23
-#define HEAD_W 240
+#define HEAD_X 44
+#define HEAD_Y 22
+#define HEAD_W 232
 #define HEAD_H 11
 
 /* 4x4 plaques of 24px + 2px between them. */
-#define GRID_X 40
-#define GRID_Y 42
+#define GRID_X 42
+#define GRID_Y 36
 #define CELL 24
 #define GAP 2
 #define COLS 4
 #define ROWS 4
-#define HINT_Y 148
+#define HINT_Y 144
 
 /* Detail card (BMP 10000); its plaque holds the item name. */
 #define DETAIL_X 148
-#define DETAIL_Y 34
-#define DETAIL_W 132
+#define DETAIL_Y 33
+#define DETAIL_W 128
 #define DETAIL_H 145
 #define DETAIL_L 26
 #define DETAIL_T 22
@@ -74,21 +75,9 @@ static void skin_load(inventory_ui *inv)
         return;
     inv->bg = art_bmp(inv->art, 13001);
     inv->bg_art = (ui_nine_slice){inv->bg, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
-    inv->frame = (ui_nine_slice){
-        art_bmp(inv->art, 10003), 36, 19, 35, 18, 0, 0, 0, 0, 0, 0};
-    inv->panel = (ui_nine_slice){art_bmp(inv->art, 10000),
-                                 DETAIL_L,
-                                 DETAIL_T,
-                                 DETAIL_R,
-                                 DETAIL_B,
-                                 0,
-                                 0,
-                                 0,
-                                 0,
-                                 0,
-                                 0};
     inv->slot =
         (ui_nine_slice){art_bmp(inv->art, 12000), 8, 7, 8, 8, 0, 0, 0, 0, 0, 0};
+    ui_skin_load(&inv->skin, inv->art);
 }
 
 static Clay_String clay_str(const char *s)
@@ -326,7 +315,8 @@ void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
         } else {
             put_rect(0, 0, 320, 200, bg, border, 0, &id);
         }
-        custom_art(FRAME_X, FRAME_Y, FRAME_W, FRAME_H, &inv->frame, 1, &id);
+        ui_skin_frame(&inv->skin, FRAME_X, FRAME_Y, FRAME_W, FRAME_H, z, 1,
+                      &id);
 
         CLAY(CLAY_ID("inv_head"),
              {.layout = {.sizing = {CLAY_SIZING_FIXED(HEAD_W * inv_z),
@@ -430,13 +420,10 @@ void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
             }
         }
 
-        if (inv->panel.image) {
-            custom_art(DETAIL_X, DETAIL_Y, DETAIL_W, DETAIL_H, &inv->panel, 1,
-                       &id);
-        } else {
+        if (!ui_skin_panel(&inv->skin, DETAIL_X, DETAIL_Y, DETAIL_W, DETAIL_H,
+                           bg, z, 1, &id))
             put_rect(DETAIL_X, DETAIL_Y, DETAIL_W, DETAIL_H, bg, border, 1,
                      &id);
-        }
         CLAY(CLAY_ID("inv_detail"),
              {.layout = {.sizing = {CLAY_SIZING_FIXED(DETAIL_IN_W * inv_z),
                                     CLAY_SIZING_FIT(0)},
