@@ -342,12 +342,18 @@ embedded vector face at native window resolution and alpha-composited over
 the palette panel. The bitmap path stays as the fallback and as the
 pixel-parity oracle.
 
-- `platform/sdl3/fonts/DejaVuSansCondensed.ttf` (+ licence) is embedded by
-  path via `DSUN_UI_FONT_PATH`; `DSUN_UI_FONT` overrides it. `DSUN_GPU_BITMAP_TEXT=1`
-  forces the bitmap glyph path (parity tests).
-- SDL_ttf sizes the body/title faces from the game font heights
-  (`0.9 * height * scale`) and the path activates only at scale >= 2; at 1:1
-  the baked glyphs are already native-resolution and cheaper.
+- The faces are Goburinbro's **Sekaiju** pixel fonts (CC0), vendored under
+  `platform/sdl3/fonts/`: **Beta** (8 px design) for body text and **Alpha**
+  (12 px design) for headings. They are only crisp at integer multiples of
+  their design size, so the nominal size (`0.9 * game height * scale`) is
+  snapped to the nearest design multiple (headings round up), bounded by the
+  layout line height. `DSUN_UI_FONT_BODY` / `DSUN_UI_FONT_TITLE` override the
+  files and `DSUN_UI_FONT_BODY_PX` / `DSUN_UI_FONT_TITLE_PX` the design sizes
+  (0 = free scaling); `DSUN_UI_FONT` still sets both. At scale 4 the body is
+  Beta 32 px and headings Alpha 36 px. `DSUN_GPU_BITMAP_TEXT=1` forces the
+  bitmap glyph path (parity tests).
+- The vector path activates only at scale >= 2; at 1:1 the baked glyphs are
+  already native-resolution and cheaper.
 - Glyphs are rasterized on first use into a second 2048x2048 R8 atlas (shelf
   packed, per-frame uploads through their own transfer buffer). The fragment
   shader gained mode 3: the atlas texel is coverage, `meta.x` the palette

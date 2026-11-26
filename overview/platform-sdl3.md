@@ -92,11 +92,14 @@ holds images and baked glyph cells, flat per-vertex palette indices select
 solids/text shades/outlines, and each clip range becomes a scissor + draw.
 
 **Hybrid vector text (M3).** Body/heading strings are rasterized by SDL_ttf
-(`SDL3_ttf::SDL3_ttf`, devShell `sdl3-ttf`) from
-`platform/sdl3/fonts/DejaVuSansCondensed.ttf` into a second R8 coverage
-atlas at window scale; the fragment shader's mode 3 composites the coverage
-over the panel with a dilated ring in the shade tone for contrast. It is
-active only at scale >= 2. `DSUN_UI_FONT=/path.ttf` overrides the face and
+(`SDL3_ttf::SDL3_ttf`, devShell `sdl3-ttf`) from the vendored **Sekaiju**
+pixel fonts (`platform/sdl3/fonts/`, CC0 by Goburinbro) into a second R8
+coverage atlas at window scale; the fragment shader's mode 3 composites the
+coverage over the panel with a dilated ring in the shade tone for contrast.
+Beta (8 px design) is the body face and Alpha (12 px) the heading face;
+sizes are snapped to integer design multiples so the pixel grid stays crisp.
+It is active only at scale >= 2. `DSUN_UI_FONT_BODY`/`_TITLE` override the
+files, `..._PX` the design sizes and `DSUN_UI_FONT` both faces;
 `DSUN_GPU_BITMAP_TEXT=1` forces the baked bitmap glyphs (the parity tests
 use this because vector text is native-resolution by design).
 The app hands `engine_ui_layer` to `video_present_ex` when

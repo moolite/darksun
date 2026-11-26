@@ -113,9 +113,12 @@ The shell keeps the 320x200 layout grid and the recorded bitmap art; only
 text is re-rasterized natively so headings and body copy stay crisp on a
 1280x800+ window.
 
-- The SDL_GPU layer (`sdl3_ui.c`) loads DejaVu Sans Condensed (SDL_ttf) and
-  sizes the body/title faces as `0.9 * game_font_height * scale`; both faces
-  and their glyph caches are rebuilt when the window scale changes.
+- The SDL_GPU layer (`sdl3_ui.c`) loads the CC0 **Sekaiju** pixel fonts
+  (SDL_ttf): Beta (8 px design) for body, Alpha (12 px) for headings. The
+  nominal size `0.9 * game_font_height * scale` is snapped to an integer
+  multiple of the face's design size (headings round up) and capped by the
+  layout line, so the pixel grid stays crisp; both faces and their glyph
+  caches are rebuilt when the window scale changes.
 - Glyphs are baked on first use into a second 2048x2048 R8 atlas, shelf
   packed, and uploaded through their own transfer buffer in the same copy
   pass as the art atlas.
