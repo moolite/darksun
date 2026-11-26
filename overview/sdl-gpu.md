@@ -4,9 +4,9 @@ title: SDL_GPU presentation plan
 
 # SDL_GPU presentation plan
 
-Status: **M0, M1 and M2 implemented** 2026-11-26 (shader pipeline, Clay
-debug console, backend split, SDL_GPU present, palette display-list
-renderer). Next: 9-slice chrome from the recorded art, then the M3 hi-res
+Status: **M0, M1, M2 and M2.5 implemented** 2026-11-26 (shader pipeline,
+Clay debug console, backend split, SDL_GPU present, palette display-list
+renderer, 9-slice chrome). Next: the inventory screen, then the M3 hi-res
 shell decision. This page supersedes the one-paragraph "Next: SDL_GPU" note
 in [SDL3 platform](platform-sdl3.md) and extends the UI direction in
 [Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23).
@@ -308,7 +308,7 @@ but does not have to.
 - The Amiga/null/renderer builds are untouched: they still replay the list.
 - 52/52 ctest.
 
-## M2.5 — 9-slice chrome from the recorded art (next)
+## M2.5 — 9-slice chrome from the recorded art — done
 
 The original window art is already usable for a fluid Clay layout: the
 large dialogue rectangle (`WIND 3007`), the `BUTN` frames and `EBOX` text
@@ -317,16 +317,21 @@ tiled/stretched — so one recorded bitmap becomes a resizable panel instead
 of a fixed-size blit. This is the skinning step the widget layer was waiting
 for.
 
-- Display list: extend the image command with slice insets (reuse
-  `edge_l/t/r/b`, or add `UI_CMD_IMAGE9`). Nine source->dest quads.
-- Software replay: nine clipped `res_bitmap` sub-blits (the reference).
-- GPU: the atlas image entry already holds the whole bitmap; emitting nine
-  quads with edge UVs needs no new shader. Tiling vs stretching per axis is
-  a flag on the command.
-- Clay: a custom element / image + border declaration maps to the command;
-  the app chooses the art id and insets from the recorded widget geometry.
-- Test with the recorded `WIND 3007`/`BUTN` art and a synthetic bitmap at
-  several destination sizes, software vs GPU.
+- `UI_CMD_IMAGE9`: `edge_l/t/r/b` are source insets and `tile` repeats the
+  edge/centre slices instead of stretching. `ui_nine_slice_regions()` gives
+  the 3x3 source/destination rects, clamped like a border.
+- Software replay: `uiart_blit_part_scaled()` (nearest, the same
+  `(2*local+1)*src/(2*dst)` mapping) for each region; partial tiles crop.
+- GPU: one quad per region/tile. The UI shader now carries flat integer
+  source/destination rects and samples texel centres with that same formula;
+  interpolated atlas UVs caused half-texel ties on stretched slices (a
+  5-pixel difference with the recorded window art).
+- Clay: a custom element whose `.customData` is a `ui_nine_slice` descriptor
+  becomes the command; the app chooses the art id and insets.
+- Verified with the recorded `RESOURCE.GFF` BMP 3007 (stretch and tile) and
+  a synthetic bitmap (stretch, tile with partial last tiles, clipped):
+  64000/64000 pixels identical, software vs GPU. `test_uicmd` pins the
+  Clay custom-element conversion. 52/52 tests.
 
 ## M3 — hi-res shell (decision deferred)
 
@@ -360,7 +365,8 @@ gameplay/UI work is done.
 - **M1:** `tests/run_gpu_smoke.sh` (hidden window, `--frames`, screenshot,
   startup log, BMP size/pixels) and `tests/run_gpu_parity.sh` (renderer vs
   GPU with fixed ticks). Both gated so CI without a GPU skips.
-- **M2:** `test_gpu_ui` (synthetic list incl. images/clips, offscreen) and
+- **M2/M2.5:** `test_gpu_ui` (synthetic list incl. images, 9-slice stretch/
+  tile/clipped and the recorded BMP 3007 when data is installed) and
   `gpu_ui_parity` (debug console, GPU vs software replay). Both skippable.
 - **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
   vsync/present mode, HDR display (force SDR), long runs for leaks (destroy

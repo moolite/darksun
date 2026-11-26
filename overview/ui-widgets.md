@@ -12,9 +12,9 @@ consume later.
 
 Status: foundation 2026-11-23 (Clay 0.14, display list, software replay,
 `test_uicmd`); the SDL_GPU display-list renderer landed with M2 on
-2026-11-26 (`sdl3_ui.c`, atlas shown below). The next step is 9-slice chrome
-from the recorded `WIND`/`BUTN`/`EBOX` art, then the first real screen
-(items/inventory).
+2026-11-26 (`sdl3_ui.c`, atlas shown below), and 9-slice chrome with M2.5.
+The next step is the first real screen (items/inventory) using the recorded
+`WIND`/`BUTN`/`EBOX` art as a resizable skin.
 
 ## Pipeline
 
@@ -63,10 +63,10 @@ Clay layout (app/test)                 engine/uicmd_clay.h
 designed to be uploaded to a GPU buffer or replayed in software without
 allocation in the frame loop.
 
-Current omissions, deliberate: corner radii, image tint, 9-slice scaling
-and overlay colors are still ignored. The GPU renderer draws a plain image
-command today; 9-slice is the next step and needs only the command insets
-plus nine quads (the atlas already holds the whole bitmap).
+Current omissions, deliberate: corner radii, image tint and overlay colors
+are still ignored. 9-slice images are implemented (`UI_CMD_IMAGE9`); the
+software replay and the GPU emit the same nine regions, and the shader uses
+flat integer source/destination rects so stretched slices stay pixel-exact.
 
 ## Tests
 
@@ -85,22 +85,28 @@ column, then asserts:
 Set `UICMD_PPM=/tmp/uicmd.ppm` to dump the mock screen (the test uses a
 synthetic palette, so it is a structural check, not a style check).
 
-## 9-slice chrome (next)
+## 9-slice chrome (implemented)
 
-The original window art is already usable as a fluid Clay skin: the large
-dialogue rectangle (`WIND 3007`), `BUTN` frames and the `EBOX` text box can
-be 9-sliced — fixed corners, tiled or stretched edges and centre — so one
-recorded bitmap becomes a resizable panel. The command list needs slice
-insets (reuse `edge_l/t/r/b` or add `UI_CMD_IMAGE9`); the software replay
-does nine clipped sub-blits and the GPU renderer emits nine quads with edge
-UVs (no shader change). Test at several destination sizes against the
-software replay.
+The original window art is usable as a fluid Clay skin: the large dialogue
+rectangle (`WIND 3007`), `BUTN` frames and the `EBOX` text box are
+9-sliced — fixed corners, tiled or stretched edges and centre — so one
+recorded bitmap becomes a resizable panel.
+
+- `UI_CMD_IMAGE9`: `edge_l/t/r/b` are source insets, `tile` selects repeat
+  vs stretch. `ui_nine_slice_regions()` clamps source/destination slices.
+- Software: nine nearest-scaled sub-blits, partial tiles cropped.
+- GPU: one quad per region/tile, with the flat integer src/dst attributes
+  added for the exact `(2*local+1)*src/(2*dst)` mapping.
+- Clay: a custom element with a `ui_nine_slice` descriptor.
+
+Verified against the recorded BMP 3007 and a synthetic bitmap (stretch,
+tile with partial tiles, clipped): 64000/64000 pixels identical.
 
 ## Next
 
-1. 9-slice chrome from the recorded art, then widget states via palette swap.
-2. Inventory model and screen (items from the save/object records, slot grid,
-   selection, use/drop actions, tooltips).
+1. Inventory model and screen (items from the save/object records, slot grid,
+   selection, use/drop actions, tooltips), skinned with the 9-slice chrome.
+2. Widget states via palette swap.
 3. HUD migration where it helps; the action bar/strip can stay hand-positioned.
 4. M3: hi-res shell canvas/text decision.
 5. CRT shader last.

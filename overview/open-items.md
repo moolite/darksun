@@ -83,9 +83,10 @@ Planned (decided 2026-11-23), in order — see
   GPU/renderer frames are pixel-identical; the Clay shell list is drawn by
   `sdl3_ui` (R8 atlas, palette LUT, clip batches) and matches the software
   replay pixel-for-pixel (`gpu_ui_parity`, `test_gpu_ui`).
-- 9-slice widget chrome from the recorded `WIND`/`BUTN`/`EBOX` art (the
-  large dialogue rectangle slices into a resizable panel), then
-  palette-swapped states. Next, per the [plan](sdl-gpu.md#m25--9-slice-chrome-from-the-recorded-art-next).
+- 9-slice widget chrome from the recorded `WIND`/`BUTN`/`EBOX` art is
+  implemented (M2.5, 2026-11-26): `UI_CMD_IMAGE9`, software+GPU parity, and
+  a Clay custom-element bridge. Next: the inventory screen using it, then
+  palette-swapped states.
 - **CRT shader last**, after all gameplay/UI work.
 
 Combat attacks are rated per combatant as a fraction of attacks per round,

@@ -110,10 +110,10 @@ original engine.
   at fixed ticks (`gpu_parity`, `gpu_ui_parity`, `test_gpu_ui`), while
   gameplay frames remain the software oracle. See
   [Widget layer](ui-widgets.md).
-- **Order of work**: 9-slice chrome from the recorded art (the large
-  dialogue rectangle and `BUTN`/`EBOX` frames) next; then the
-  items/inventory screen; then a hi-res shell decision (M3); the **CRT
-  shader last**, after everything else, as a presentation-only effect.
+- **Order of work**: 9-slice chrome (M2.5) is implemented; the
+  items/inventory screen using the recorded dialog/`BUTN`/`EBOX` skin is
+  next; then a hi-res shell decision (M3); the **CRT shader last**, after
+  everything else, as a presentation-only effect.
 
 ## Coverage rule
 
