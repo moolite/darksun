@@ -1,3 +1,5 @@
-sha256 9577394931c509572e3195db217c77039195bd370d455978ce255c680b4781e9
+sha256 9747afc00310ab5124d0b935aa38beb27b60fbbc0f8baa971fd078e82d9d9c66
 shader palette.frag
 shader palette.vert
+shader ui.frag
+shader ui.vert

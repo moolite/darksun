@@ -369,7 +369,8 @@ if(WITH_SDL3)
         platform/sdl3/sdl3_common.c
         platform/sdl3/sdl3_renderer.c
         platform/sdl3/sdl3_gpu.c
-        platform/sdl3/sdl3_platform.c)
+        platform/sdl3/sdl3_platform.c
+        platform/sdl3/sdl3_ui.c)
     target_link_libraries(platform_sdl3 PUBLIC darksun SDL3::SDL3 m
                           platform_sdl3_shaders)
     target_compile_definitions(dsun PRIVATE WITH_SDL3)
@@ -392,4 +393,8 @@ if(WITH_SDL3)
              COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
                      $<TARGET_FILE:dsun>)
     set_tests_properties(gpu_parity PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME gpu_ui_parity
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
+                     $<TARGET_FILE:dsun> ui)
+    set_tests_properties(gpu_ui_parity PROPERTIES SKIP_RETURN_CODE 77)
 endif()

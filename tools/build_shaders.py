@@ -41,6 +41,8 @@ STAGES = {
 EXPECT = {
     "palette.vert": {"samplers": 0, "storage_textures": 0, "inputs": 2},
     "palette.frag": {"samplers": 2, "storage_textures": 0, "inputs": 1},
+    "ui.vert": {"samplers": 0, "storage_textures": 0, "inputs": 3},
+    "ui.frag": {"samplers": 2, "storage_textures": 0, "inputs": 2},
 }
 
 MANIFEST = "MANIFEST"

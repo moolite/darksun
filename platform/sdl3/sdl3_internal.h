@@ -66,6 +66,8 @@ void sdl3_renderer_shutdown(engine_platform *p);
 /* ---- GPU path (sdl3_gpu.c) ---- */
 int sdl3_gpu_init(engine_platform *p);
 void sdl3_gpu_present(engine_platform *p, const uint8_t *frame8, int pitch);
+void sdl3_gpu_present_ex(engine_platform *p, const uint8_t *frame8, int pitch,
+                         const engine_ui_layer *layer);
 void sdl3_gpu_shutdown(engine_platform *p);
 
 #endif
