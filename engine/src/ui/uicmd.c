@@ -53,6 +53,150 @@ const char *ui_cmd_text_of(const ui_cmd_list *l, const ui_cmd *c)
     return l->text + c->text;
 }
 
+void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9])
+{
+    const res_bitmap *bm;
+    int sl, sr, st, sb, dl, dr, dt, db, smw, smh, dmw, dmh;
+    int sx[3], sw[3], dx[3], dw[3];
+    int sy[3], sh[3], dy[3], dh[3];
+    int i, j;
+
+    if (!out)
+        return;
+    memset(out, 0, sizeof(ui_slice_region) * 9);
+    if (!c || !c->image || !c->image->px || c->w <= 0 || c->h <= 0)
+        return;
+    bm = c->image;
+    sl = c->edge_l;
+    if (sl > bm->w)
+        sl = bm->w;
+    sr = c->edge_r;
+    if (sr > bm->w - sl)
+        sr = bm->w - sl;
+    st = c->edge_t;
+    if (st > bm->h)
+        st = bm->h;
+    sb = c->edge_b;
+    if (sb > bm->h - st)
+        sb = bm->h - st;
+    smw = bm->w - sl - sr;
+    smh = bm->h - st - sb;
+
+    dl = sl;
+    dr = sr;
+    dt = st;
+    db = sb;
+    if (dl + dr > c->w) {
+        dl = c->w / 2;
+        dr = c->w - dl;
+    }
+    if (dt + db > c->h) {
+        dt = c->h / 2;
+        db = c->h - dt;
+    }
+    dmw = c->w - dl - dr;
+    dmh = c->h - dt - db;
+    if (dmw < 0)
+        dmw = 0;
+    if (dmh < 0)
+        dmh = 0;
+
+    sx[0] = 0;
+    sw[0] = sl;
+    dx[0] = c->x;
+    dw[0] = dl;
+    sx[1] = sl;
+    sw[1] = smw;
+    dx[1] = c->x + dl;
+    dw[1] = dmw;
+    sx[2] = bm->w - sr;
+    sw[2] = sr;
+    dx[2] = c->x + c->w - dr;
+    dw[2] = dr;
+    sy[0] = 0;
+    sh[0] = st;
+    dy[0] = c->y;
+    dh[0] = dt;
+    sy[1] = st;
+    sh[1] = smh;
+    dy[1] = c->y + dt;
+    dh[1] = dmh;
+    sy[2] = bm->h - sb;
+    sh[2] = sb;
+    dy[2] = c->y + c->h - db;
+    dh[2] = db;
+
+    for (j = 0; j < 3; j++)
+        for (i = 0; i < 3; i++) {
+            ui_slice_region *r = &out[j * 3 + i];
+            r->sx = sx[i];
+            r->sy = sy[j];
+            r->sw = sw[i];
+            r->sh = sh[j];
+            r->dx = dx[i];
+            r->dy = dy[j];
+            r->dw = dw[i];
+            r->dh = dh[j];
+            if (r->sw <= 0 || r->sh <= 0 || r->dw <= 0 || r->dh <= 0)
+                r->sw = r->sh = r->dw = r->dh = 0;
+        }
+}
+
+static void blit_region(ui *u, const res_bitmap *bm, const ui_slice_region *r)
+{
+    uiart_blit_part_scaled(u, bm, r->sx, r->sy, r->sw, r->sh, r->dx, r->dy,
+                           r->dw, r->dh, 0);
+}
+
+/* Tile the middle slices at their source size; non-tiled axes stretch.
+ * A partial last tile crops the source (1:1). */
+static void blit_region_tiled(ui *u, const res_bitmap *bm,
+                              const ui_slice_region *r, int tile_x, int tile_y)
+{
+    int step_x, step_y, x, y;
+    if (!tile_x && !tile_y) {
+        blit_region(u, bm, r);
+        return;
+    }
+    step_x = tile_x ? r->sw : r->dw;
+    step_y = tile_y ? r->sh : r->dh;
+    if (step_x <= 0 || step_y <= 0)
+        return;
+    for (y = 0; y < r->dh; y += step_y) {
+        int dh = r->dh - y;
+        if (dh > step_y)
+            dh = step_y;
+        for (x = 0; x < r->dw; x += step_x) {
+            int dw = r->dw - x;
+            int sw, sh;
+            if (dw > step_x)
+                dw = step_x;
+            sw = tile_x && dw < r->sw ? dw : r->sw;
+            sh = tile_y && dh < r->sh ? dh : r->sh;
+            uiart_blit_part_scaled(u, bm, r->sx, r->sy, sw, sh, r->dx + x,
+                                   r->dy + y, dw, dh, 0);
+        }
+    }
+}
+
+static void render_image9(const ui_cmd *c, ui *u)
+{
+    ui_slice_region r[9];
+    int i;
+    ui_nine_slice_regions(c, r);
+    for (i = 0; i < 9; i++) {
+        int col = i % 3, row = i / 3;
+        int tile_x = c->tile && col == 1;
+        int tile_y = c->tile && row == 1;
+        if (r[i].sw <= 0 || r[i].sh <= 0 || r[i].dw <= 0 || r[i].dh <= 0)
+            continue;
+        if (c->tile)
+            blit_region_tiled(u, c->image, &r[i], tile_x, tile_y);
+        else
+            blit_region(u, c->image, &r[i]);
+    }
+}
+
 static void render_border(const ui_cmd *c, ui *u)
 {
     int l = c->edge_l, r = c->edge_r, t = c->edge_t, b = c->edge_b;
@@ -102,6 +246,10 @@ void ui_cmd_render(const ui_cmd_list *l, ui *u)
         case UI_CMD_IMAGE:
             if (c->image && c->image->px)
                 uiart_blit(u, c->image, c->x, c->y, 0);
+            break;
+        case UI_CMD_IMAGE9:
+            if (c->image && c->image->px)
+                render_image9(c, u);
             break;
         default:
             break;

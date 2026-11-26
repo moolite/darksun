@@ -23,7 +23,8 @@ enum {
     UI_CMD_RECT = 1,
     UI_CMD_BORDER,
     UI_CMD_TEXT,
-    UI_CMD_IMAGE
+    UI_CMD_IMAGE,
+    UI_CMD_IMAGE9 /* nine-slice image: edge_l/t/r/b are source insets */
 };
 
 enum {
@@ -33,22 +34,41 @@ enum {
 
 typedef struct ui_cmd {
     int kind;
-    int x, y, w, h;              /* target box, whole pixels */
-    int clip_x, clip_y, clip_w, clip_h; /* scissor at emission time */
-    uint8_t color;               /* palette index */
-    uint8_t edge_l, edge_t, edge_r, edge_b; /* UI_CMD_BORDER widths */
-    const res_bitmap *image;     /* UI_CMD_IMAGE: indexed art, 0 = none */
-    int text;                    /* pool offset into ui_cmd_list.text, -1 */
-    int font;                    /* UI_CMD_FONT_* */
+    int x, y, w, h;                         /* target box, whole pixels */
+    int clip_x, clip_y, clip_w, clip_h;     /* scissor at emission time */
+    uint8_t color;                          /* palette index */
+    uint8_t edge_l, edge_t, edge_r, edge_b; /* border widths / 9-slice insets */
+    uint8_t tile;            /* UI_CMD_IMAGE9: repeat middle slices */
+    const res_bitmap *image; /* UI_CMD_IMAGE: indexed art, 0 = none */
+    int text;                /* pool offset into ui_cmd_list.text, -1 */
+    int font;                /* UI_CMD_FONT_* */
 } ui_cmd;
 
 #define UI_CMD_MAX 512
 #define UI_CMD_TEXT_MAX 16384
 
+/* 9-slice descriptor for Clay custom elements. The app declares a custom
+ * element with .custom.customData = &ui_nine_slice; ui_clay_commands turns
+ * the element's box into UI_CMD_IMAGE9. The descriptor must stay alive
+ * until ui_clay_commands() returns (a static or app-owned struct). */
+typedef struct ui_nine_slice {
+    const res_bitmap *image;
+    uint8_t l, t, r, b; /* source slice insets in pixels */
+    uint8_t tile;       /* 1: repeat the edge/centre slices, 0: stretch */
+} ui_nine_slice;
+
+/* One of the nine source->destination regions. Row-major (top-left first);
+ * the middle row/column are the stretch or tile targets. Empty regions have
+ * zero sizes. */
+typedef struct ui_slice_region {
+    int sx, sy, sw, sh;
+    int dx, dy, dw, dh;
+} ui_slice_region;
+
 typedef struct ui_cmd_list {
     ui_cmd cmd[UI_CMD_MAX];
     int n;
-    int overflow;             /* a command did not fit */
+    int overflow; /* a command did not fit */
     char text[UI_CMD_TEXT_MAX];
     size_t text_len;
 } ui_cmd_list;
@@ -66,9 +86,15 @@ int ui_cmd_set_text(ui_cmd_list *l, const char *s, int len);
 /* The command's string, or "" when it has none. */
 const char *ui_cmd_text_of(const ui_cmd_list *l, const ui_cmd *c);
 
+/* Compute the nine regions of a UI_CMD_IMAGE9 command. Source and
+ * destination insets are clamped (destination like a border); the regions
+ * always cover 3x3, with empty entries zeroed. */
+void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9]);
+
 /* Replay the list into the indexed framebuffer through the ui primitives.
  * Text uses the attached body/title fonts and the ui text style (scale,
- * outline, shade). Clipping is exact for rects, borders, text and images. */
+ * outline, shade). Clipping is exact for rects, borders, text, images and
+ * nine-slice images. */
 void ui_cmd_render(const ui_cmd_list *l, ui *u);
 
 #endif

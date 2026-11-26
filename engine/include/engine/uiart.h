@@ -24,14 +24,14 @@ enum {
 };
 
 typedef struct uiart_sprite {
-    int ok;      /* decode succeeded */
-    int frames;  /* frames in the container (only frame 0 is decoded) */
+    int ok;     /* decode succeeded */
+    int frames; /* frames in the container (only frame 0 is decoded) */
     res_bitmap bm;
 } uiart_sprite;
 
 typedef struct uiart {
     gff_file *res;
-    uiart_sprite *bmp;  /* [max bmp id + 1], NULL when RESOURCE has none */
+    uiart_sprite *bmp; /* [max bmp id + 1], NULL when RESOURCE has none */
     int nbmp;
     uiart_sprite *icon; /* [max icon id + 1] */
     int nicon;
@@ -52,8 +52,16 @@ int uiart_count(const uiart *a, int kind);
 /* Draw a decoded bitmap at (x,y). `transparent` is the palette index to skip
  * (pass -1 to draw every pixel); clipped to the ui framebuffer. */
 void uiart_blit(ui *u, const res_bitmap *bm, int x, int y, int transparent);
-/* Blit clipped to a rect (panel-local tiles must not bleed past their panel). */
-void uiart_blit_clip(ui *u, const res_bitmap *bm, int x, int y,
-                     int transparent, int cx, int cy, int cw, int ch);
+/* Blit clipped to a rect (panel-local tiles must not bleed past their panel).
+ */
+void uiart_blit_clip(ui *u, const res_bitmap *bm, int x, int y, int transparent,
+                     int cx, int cy, int cw, int ch);
+
+/* Blit a source sub-rect scaled to the destination with nearest sampling
+ * (the same mapping the GPU display-list renderer uses). `transparent` is
+ * the skipped source index; pass -1 to draw every pixel. */
+void uiart_blit_part_scaled(ui *u, const res_bitmap *bm, int sx, int sy, int sw,
+                            int sh, int dx, int dy, int dw, int dh,
+                            int transparent);
 
 #endif

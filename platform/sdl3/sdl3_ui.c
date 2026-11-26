@@ -36,7 +36,8 @@
 
 struct ui_vertex {
     float x, y;
-    float u, v;
+    int32_t src_x, src_y, src_w, src_h; /* atlas source rect */
+    int32_t dst_x, dst_y, dst_w, dst_h; /* target pixel rect */
     uint8_t idx;     /* palette index (rect colour or text foreground) */
     uint8_t shade;   /* text: index for the font's 0x14 tone */
     uint8_t outline; /* text: index for the baked ring, 0xFF = none */
@@ -353,8 +354,8 @@ static void push_quad(sdl3_ui *ui, int ux, int uy, int uw, int uh, int ax,
                       uint8_t outline, uint8_t mode)
 {
     struct ui_vertex *v;
-    float x0, y0, x1, y1, u0, v0, u1, v1;
-    int x, y, w, h;
+    float x0, y0, x1, y1;
+    int x, y, w, h, i;
 
     if (ui->vert_error || uw <= 0 || uh <= 0)
         return;
@@ -371,18 +372,33 @@ static void push_quad(sdl3_ui *ui, int ux, int uy, int uw, int uh, int ax,
     x1 = 2.0f * (float)(x + w) / (float)ui->target_w - 1.0f;
     y0 = 1.0f - 2.0f * (float)y / (float)ui->target_h;
     y1 = 1.0f - 2.0f * (float)(y + h) / (float)ui->target_h;
-    u0 = (float)ax / (float)UI_ATLAS_W;
-    v0 = (float)ay / (float)UI_ATLAS_H;
-    u1 = (float)(ax + aw) / (float)UI_ATLAS_W;
-    v1 = (float)(ay + ah) / (float)UI_ATLAS_H;
-
     v = &ui->verts[ui->nverts];
-    v[0] = (struct ui_vertex){x0, y0, u0, v0, idx, shade, outline, mode, {0}};
-    v[1] = (struct ui_vertex){x1, y0, u1, v0, idx, shade, outline, mode, {0}};
-    v[2] = (struct ui_vertex){x1, y1, u1, v1, idx, shade, outline, mode, {0}};
+    for (i = 0; i < 6; i++) {
+        struct ui_vertex *d = &v[i];
+        d->src_x = ax;
+        d->src_y = ay;
+        d->src_w = aw;
+        d->src_h = ah;
+        d->dst_x = x;
+        d->dst_y = y;
+        d->dst_w = w;
+        d->dst_h = h;
+        d->idx = idx;
+        d->shade = shade;
+        d->outline = outline;
+        d->mode = mode;
+        d->pad[0] = d->pad[1] = d->pad[2] = d->pad[3] = 0;
+    }
+    v[0].x = x0;
+    v[0].y = y0;
+    v[1].x = x1;
+    v[1].y = y0;
+    v[2].x = x1;
+    v[2].y = y1;
     v[3] = v[0];
     v[4] = v[2];
-    v[5] = (struct ui_vertex){x0, y1, u0, v1, idx, shade, outline, mode, {0}};
+    v[5].x = x0;
+    v[5].y = y1;
     ui->nverts += 6;
 }
 
@@ -451,6 +467,57 @@ static void draw_image(sdl3_ui *ui, const ui_cmd *c)
               c->image->h, 0, 0, 0, 1);
 }
 
+static void draw_tiled_region(sdl3_ui *ui, const ui_slice_region *r, int ax,
+                              int ay, int tile_x, int tile_y)
+{
+    int step_x, step_y, x, y;
+    if (!tile_x && !tile_y) {
+        push_quad(ui, r->dx, r->dy, r->dw, r->dh, ax + r->sx, ay + r->sy, r->sw,
+                  r->sh, 0, 0, 0, 1);
+        return;
+    }
+    step_x = tile_x ? r->sw : r->dw;
+    step_y = tile_y ? r->sh : r->dh;
+    if (step_x <= 0 || step_y <= 0)
+        return;
+    for (y = 0; y < r->dh; y += step_y) {
+        int dh = r->dh - y;
+        if (dh > step_y)
+            dh = step_y;
+        for (x = 0; x < r->dw; x += step_x) {
+            int dw = r->dw - x;
+            int sw, sh;
+            if (dw > step_x)
+                dw = step_x;
+            sw = tile_x && dw < r->sw ? dw : r->sw;
+            sh = tile_y && dh < r->sh ? dh : r->sh;
+            push_quad(ui, r->dx + x, r->dy + y, dw, dh, ax + r->sx, ay + r->sy,
+                      sw, sh, 0, 0, 0, 1);
+        }
+    }
+}
+
+static void draw_image9(sdl3_ui *ui, const ui_cmd *c)
+{
+    ui_slice_region r[9];
+    int i, ax, ay;
+    if (!image_ensure(ui, c->image, &ax, &ay))
+        return;
+    ui_nine_slice_regions(c, r);
+    for (i = 0; i < 9; i++) {
+        int col = i % 3, row = i / 3;
+        int tile_x = c->tile && col == 1;
+        int tile_y = c->tile && row == 1;
+        if (r[i].sw <= 0 || r[i].sh <= 0 || r[i].dw <= 0 || r[i].dh <= 0)
+            continue;
+        if (c->tile)
+            draw_tiled_region(ui, &r[i], ax, ay, tile_x, tile_y);
+        else
+            push_quad(ui, r[i].dx, r[i].dy, r[i].dw, r[i].dh, ax + r[i].sx,
+                      ay + r[i].sy, r[i].sw, r[i].sh, 0, 0, 0, 1);
+    }
+}
+
 static void draw_command(sdl3_ui *ui, const ui_cmd_list *l, const ui_cmd *c,
                          const engine_ui_layer *layer)
 {
@@ -480,6 +547,9 @@ static void draw_command(sdl3_ui *ui, const ui_cmd_list *l, const ui_cmd *c,
     case UI_CMD_IMAGE:
         draw_image(ui, c);
         break;
+    case UI_CMD_IMAGE9:
+        draw_image9(ui, c);
+        break;
     default:
         break;
     }
@@ -493,7 +563,7 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
     const sdl3_shader_blob *vb, *fb;
     SDL_GPUGraphicsPipelineCreateInfo pi;
     SDL_GPUVertexBufferDescription vbd;
-    SDL_GPUVertexAttribute attrs[3];
+    SDL_GPUVertexAttribute attrs[4];
     SDL_GPUColorTargetDescription tdesc;
     SDL_GPUSamplerCreateInfo smpi;
     SDL_GPUBufferCreateInfo bci;
@@ -541,12 +611,16 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
     attrs[0].offset = 0;
     attrs[1].location = 1;
     attrs[1].buffer_slot = 0;
-    attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
+    attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_INT4;
     attrs[1].offset = (Uint32)sizeof(float) * 2;
     attrs[2].location = 2;
     attrs[2].buffer_slot = 0;
-    attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4;
-    attrs[2].offset = (Uint32)sizeof(float) * 4;
+    attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_INT4;
+    attrs[2].offset = (Uint32)sizeof(float) * 2 + 4 * sizeof(int32_t);
+    attrs[3].location = 3;
+    attrs[3].buffer_slot = 0;
+    attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4;
+    attrs[3].offset = (Uint32)sizeof(float) * 2 + 8 * sizeof(int32_t);
 
     memset(&pi, 0, sizeof(pi));
     pi.vertex_shader = ui->vs;
@@ -554,7 +628,7 @@ sdl3_ui *sdl3_ui_create(SDL_GPUDevice *dev, SDL_GPUShaderFormat shader_format,
     pi.vertex_input_state.vertex_buffer_descriptions = &vbd;
     pi.vertex_input_state.num_vertex_buffers = 1;
     pi.vertex_input_state.vertex_attributes = attrs;
-    pi.vertex_input_state.num_vertex_attributes = 3;
+    pi.vertex_input_state.num_vertex_attributes = 4;
     pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;

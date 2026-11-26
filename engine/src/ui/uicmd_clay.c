@@ -65,8 +65,7 @@ Clay_Dimensions ui_clay_measure(Clay_StringSlice text,
         if (f == u->title_font) {
             int w;
             const uint8_t *px;
-            d.width += (float)(gpl_font_glyph(f, ch, &w, &px) == 0 ? w + 1
-                                                                   : 4);
+            d.width += (float)(gpl_font_glyph(f, ch, &w, &px) == 0 ? w + 1 : 4);
         } else {
             d.width += (float)gpl_font_advance(f, ch);
         }
@@ -113,11 +112,9 @@ void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
                 clip[clip_n].x = (float)(ax0 > bx0 ? ax0 : bx0);
                 clip[clip_n].y = (float)(ay0 > by0 ? ay0 : by0);
                 clip[clip_n].width =
-                    (float)((ax1 < bx1 ? ax1 : bx1) -
-                            (ax0 > bx0 ? ax0 : bx0));
+                    (float)((ax1 < bx1 ? ax1 : bx1) - (ax0 > bx0 ? ax0 : bx0));
                 clip[clip_n].height =
-                    (float)((ay1 < by1 ? ay1 : by1) -
-                            (ay0 > by0 ? ay0 : by0));
+                    (float)((ay1 < by1 ? ay1 : by1) - (ay0 > by0 ? ay0 : by0));
                 if (clip[clip_n].width < 0)
                     clip[clip_n].width = 0;
                 if (clip[clip_n].height < 0)
@@ -134,7 +131,8 @@ void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
         if (rc->commandType != CLAY_RENDER_COMMAND_TYPE_RECTANGLE &&
             rc->commandType != CLAY_RENDER_COMMAND_TYPE_BORDER &&
             rc->commandType != CLAY_RENDER_COMMAND_TYPE_TEXT &&
-            rc->commandType != CLAY_RENDER_COMMAND_TYPE_IMAGE)
+            rc->commandType != CLAY_RENDER_COMMAND_TYPE_IMAGE &&
+            rc->commandType != CLAY_RENDER_COMMAND_TYPE_CUSTOM)
             continue;
         x0 = snap(cb->x);
         y0 = snap(cb->y);
@@ -144,7 +142,8 @@ void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
             continue;
         switch (rc->commandType) {
         case CLAY_RENDER_COMMAND_TYPE_RECTANGLE:
-            color = ui_clay_palette_index(pal, rc->renderData.rectangle.backgroundColor);
+            color = ui_clay_palette_index(
+                pal, rc->renderData.rectangle.backgroundColor);
             if (color < 0)
                 continue;
             c = ui_cmd_push(l, UI_CMD_RECT);
@@ -189,6 +188,22 @@ void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
                 return;
             c->image = (const res_bitmap *)rc->renderData.image.imageData;
             break;
+        case CLAY_RENDER_COMMAND_TYPE_CUSTOM: {
+            const ui_nine_slice *ns =
+                (const ui_nine_slice *)rc->renderData.custom.customData;
+            if (!ns || !ns->image)
+                continue;
+            c = ui_cmd_push(l, UI_CMD_IMAGE9);
+            if (!c)
+                return;
+            c->image = ns->image;
+            c->edge_l = ns->l;
+            c->edge_t = ns->t;
+            c->edge_r = ns->r;
+            c->edge_b = ns->b;
+            c->tile = ns->tile;
+            break;
+        }
         default:
             continue;
         }

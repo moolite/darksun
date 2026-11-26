@@ -55,23 +55,25 @@ static void write_ppm(const char *path, const uint8_t *frame,
 }
 
 static void layout_inventory(const engine_palette *pal, const res_bitmap *art,
-                             int nitems)
+                             int nitems, const ui_nine_slice *chrome)
 {
     int row, col;
     Clay_BeginLayout();
-    CLAY(CLAY_ID("inv"), { .layout = { .sizing = { CLAY_SIZING_GROW(0),
-                                   CLAY_SIZING_GROW(0) },
-                       .padding = CLAY_PADDING_ALL(6),
-                       .childGap = 4,
-                       .layoutDirection = CLAY_TOP_TO_BOTTOM },
-           .backgroundColor = ui_clay_color(pal, C_BG) }) {
-        CLAY(CLAY_ID("title"), { .layout = { .sizing = { CLAY_SIZING_GROW(0),
-                                       CLAY_SIZING_FIXED(13) },
-                           .padding = { 4, 4, 0, 0 },
-                           .childAlignment = { .y = CLAY_ALIGN_Y_CENTER } },
-               .backgroundColor = ui_clay_color(pal, C_PANEL),
-               .border = { .color = ui_clay_color(pal, C_BORDER),
-                           .width = { 0, 0, 0, 1, 0 } } }) {
+    CLAY(CLAY_ID("inv"),
+         {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
+                     .padding = CLAY_PADDING_ALL(6),
+                     .childGap = 4,
+                     .layoutDirection = CLAY_TOP_TO_BOTTOM},
+          .backgroundColor = ui_clay_color(pal, C_BG)})
+    {
+        CLAY(CLAY_ID("title"),
+             {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(13)},
+                         .padding = {4, 4, 0, 0},
+                         .childAlignment = {.y = CLAY_ALIGN_Y_CENTER}},
+              .backgroundColor = ui_clay_color(pal, C_PANEL),
+              .border = {.color = ui_clay_color(pal, C_BORDER),
+                         .width = {0, 0, 0, 1, 0}}})
+        {
             CLAY_TEXT(CLAY_STRING("INVENTORY"),
                       CLAY_TEXT_CONFIG({
                           .textColor = ui_clay_color(pal, C_TEXT),
@@ -80,40 +82,49 @@ static void layout_inventory(const engine_palette *pal, const res_bitmap *art,
                           .wrapMode = CLAY_TEXT_WRAP_NONE,
                       }));
         }
-        CLAY(CLAY_ID("body"), { .layout = { .sizing = { CLAY_SIZING_GROW(0),
-                                       CLAY_SIZING_GROW(0) },
-                           .padding = CLAY_PADDING_ALL(4),
-                           .childGap = 4,
-                           .layoutDirection = CLAY_LEFT_TO_RIGHT },
-               .backgroundColor = ui_clay_color(pal, C_PANEL),
-               .border = { .color = ui_clay_color(pal, C_BORDER),
-                           .width = CLAY_BORDER_OUTSIDE(1) } }) {
-            CLAY(CLAY_ID("grid"), { .layout = { .sizing = { CLAY_SIZING_GROW(0),
-                                           CLAY_SIZING_GROW(0) },
-                               .childGap = 4,
-                               .layoutDirection = CLAY_TOP_TO_BOTTOM } }) {
+        CLAY(CLAY_ID("body"),
+             {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
+                         .padding = CLAY_PADDING_ALL(4),
+                         .childGap = 4,
+                         .layoutDirection = CLAY_LEFT_TO_RIGHT},
+              .backgroundColor = ui_clay_color(pal, C_PANEL),
+              .border = {.color = ui_clay_color(pal, C_BORDER),
+                         .width = CLAY_BORDER_OUTSIDE(1)}})
+        {
+            CLAY(CLAY_ID("grid"),
+                 {.layout = {
+                      .sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
+                      .childGap = 4,
+                      .layoutDirection = CLAY_TOP_TO_BOTTOM}})
+            {
                 for (row = 0; row < 3; row++) {
-                    CLAY(CLAY_IDI("gridrow", row), { .layout = { .sizing = { CLAY_SIZING_GROW(0),
-                                                   CLAY_SIZING_FIXED(20) },
-                                       .childGap = 4,
-                                       .layoutDirection = CLAY_LEFT_TO_RIGHT } }) {
+                    CLAY(CLAY_IDI("gridrow", row),
+                         {.layout = {.sizing = {CLAY_SIZING_GROW(0),
+                                                CLAY_SIZING_FIXED(20)},
+                                     .childGap = 4,
+                                     .layoutDirection = CLAY_LEFT_TO_RIGHT}})
+                    {
                         for (col = 0; col < 4; col++) {
                             int idx = row * 4 + col;
-                            CLAY(CLAY_IDI("slot", idx), { .layout = { .sizing = {
-                                                   CLAY_SIZING_FIXED(20),
-                                                   CLAY_SIZING_FIXED(20) },
-                                               .childAlignment = {
-                                                   CLAY_ALIGN_X_CENTER,
-                                                   CLAY_ALIGN_Y_CENTER } },
-                                   .backgroundColor = ui_clay_color(pal, C_SLOT),
-                                   .border = {
-                                       .color = ui_clay_color(pal, C_BORDER),
-                                       .width = CLAY_BORDER_OUTSIDE(1) } }) {
+                            CLAY(CLAY_IDI("slot", idx),
+                                 {.layout =
+                                      {.sizing = {CLAY_SIZING_FIXED(20),
+                                                  CLAY_SIZING_FIXED(20)},
+                                       .childAlignment = {CLAY_ALIGN_X_CENTER,
+                                                          CLAY_ALIGN_Y_CENTER}},
+                                  .backgroundColor = ui_clay_color(pal, C_SLOT),
+                                  .border = {.color =
+                                                 ui_clay_color(pal, C_BORDER),
+                                             .width = CLAY_BORDER_OUTSIDE(1)}})
+                            {
                                 if (idx < nitems) {
-                                    CLAY(CLAY_IDI("item", idx), { .layout = { .sizing = {
-                                                           CLAY_SIZING_FIXED(16),
-                                                           CLAY_SIZING_FIXED(16) } },
-                                           .image = { .imageData = (void *)art } }) {
+                                    CLAY(CLAY_IDI("item", idx),
+                                         {.layout =
+                                              {.sizing = {CLAY_SIZING_FIXED(16),
+                                                          CLAY_SIZING_FIXED(
+                                                              16)}},
+                                          .image = {.imageData = (void *)art}})
+                                    {
                                     }
                                 }
                             }
@@ -121,14 +132,16 @@ static void layout_inventory(const engine_palette *pal, const res_bitmap *art,
                     }
                 }
             }
-            CLAY(CLAY_ID("detail"), { .layout = { .sizing = { CLAY_SIZING_FIXED(92),
-                                           CLAY_SIZING_GROW(0) },
-                               .padding = CLAY_PADDING_ALL(4),
-                               .childGap = 3,
-                               .layoutDirection = CLAY_TOP_TO_BOTTOM },
-                   .backgroundColor = ui_clay_color(pal, C_BG),
-                   .border = { .color = ui_clay_color(pal, C_BORDER),
-                               .width = CLAY_BORDER_OUTSIDE(1) } }) {
+            CLAY(CLAY_ID("detail"),
+                 {.layout = {.sizing = {CLAY_SIZING_FIXED(92),
+                                        CLAY_SIZING_GROW(0)},
+                             .padding = CLAY_PADDING_ALL(4),
+                             .childGap = 3,
+                             .layoutDirection = CLAY_TOP_TO_BOTTOM},
+                  .backgroundColor = ui_clay_color(pal, C_BG),
+                  .border = {.color = ui_clay_color(pal, C_BORDER),
+                             .width = CLAY_BORDER_OUTSIDE(1)}})
+            {
                 CLAY_TEXT(CLAY_STRING("BRACERS"),
                           CLAY_TEXT_CONFIG({
                               .textColor = ui_clay_color(pal, C_TEXT),
@@ -142,6 +155,11 @@ static void layout_inventory(const engine_palette *pal, const res_bitmap *art,
                               .wrapMode = CLAY_TEXT_WRAP_NONE,
                           }));
             }
+        }
+        CLAY(CLAY_ID("chrome"), {.layout = {.sizing = {CLAY_SIZING_GROW(0),
+                                                       CLAY_SIZING_FIXED(20)}},
+                                 .custom = {.customData = (void *)chrome}})
+        {
         }
     }
 }
@@ -161,6 +179,8 @@ int main(void)
     int i, rects = 0, borders = 0, texts = 0, images = 0;
     int title_x = -1, title_y = -1;
     int item_x = -1, item_y = -1;
+    int image9 = 0;
+    ui_nine_slice ns;
 
     make_palette(&pal);
     memset(art_px, C_ITEM, sizeof(art_px));
@@ -183,7 +203,8 @@ int main(void)
     Clay_SetMeasureTextFunction(ui_clay_measure, &u);
 
     /* geometry: three rows of four 20x20 slots, two with items */
-    layout_inventory(&pal, &art, 2);
+    ns = (ui_nine_slice){&art, 4, 4, 4, 4, 1};
+    layout_inventory(&pal, &art, 2, &ns);
     cmds = Clay_EndLayout(1.0f / 60.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(&list);
@@ -199,8 +220,12 @@ int main(void)
         assert(c->clip_x + c->clip_w <= W);
         assert(c->clip_y + c->clip_h <= H);
         switch (c->kind) {
-        case UI_CMD_RECT: rects++; break;
-        case UI_CMD_BORDER: borders++; break;
+        case UI_CMD_RECT:
+            rects++;
+            break;
+        case UI_CMD_BORDER:
+            borders++;
+            break;
         case UI_CMD_TEXT:
             texts++;
             if (strstr(ui_cmd_text_of(&list, c), "INVENTORY")) {
@@ -216,13 +241,23 @@ int main(void)
                 assert(c->w == 16 && c->h == 16);
             }
             break;
-        default: assert(0);
+        case UI_CMD_IMAGE9:
+            image9++;
+            assert(c->image == &art);
+            assert(c->edge_l == 4 && c->edge_t == 4);
+            assert(c->edge_r == 4 && c->edge_b == 4);
+            assert(c->tile == 1);
+            assert(c->w > 4 + 4 && c->h == 20);
+            break;
+        default:
+            assert(0);
         }
     }
     assert(rects >= 2);
     assert(borders >= 12); /* the slots plus the panel frames */
     assert(texts >= 3);
     assert(images == 2);
+    assert(image9 == 1);
     assert(title_x >= 0 && item_x >= 0);
 
     /* replay: panel and item pixels land where the commands say */
@@ -249,14 +284,28 @@ int main(void)
         assert(c);
         memset(c, 0, sizeof(*c));
         c->kind = UI_CMD_RECT;
-        c->x = 10; c->y = 10; c->w = 20; c->h = 20; c->color = 1;
-        c->clip_x = 0; c->clip_y = 0; c->clip_w = 15; c->clip_h = 15;
+        c->x = 10;
+        c->y = 10;
+        c->w = 20;
+        c->h = 20;
+        c->color = 1;
+        c->clip_x = 0;
+        c->clip_y = 0;
+        c->clip_w = 15;
+        c->clip_h = 15;
         c = ui_cmd_push(&list, UI_CMD_IMAGE);
         assert(c);
         memset(c, 0, sizeof(*c));
         c->kind = UI_CMD_IMAGE;
-        c->x = 0; c->y = 0; c->w = 16; c->h = 16; c->image = &art;
-        c->clip_x = 8; c->clip_y = 8; c->clip_w = 4; c->clip_h = 4;
+        c->x = 0;
+        c->y = 0;
+        c->w = 16;
+        c->h = 16;
+        c->image = &art;
+        c->clip_x = 8;
+        c->clip_y = 8;
+        c->clip_w = 4;
+        c->clip_h = 4;
     }
     ui_cmd_render(&list, &u);
     assert(frame[12 * W + 12] == 1);
@@ -283,7 +332,8 @@ int main(void)
         /* re-render the inventory for the optional eyeball check */
         ui_clear(&u, 0xEE);
         ui_cmd_reset(&list);
-        layout_inventory(&pal, &art, 2);
+        ns = (ui_nine_slice){&art, 4, 4, 4, 4, 1};
+        layout_inventory(&pal, &art, 2, &ns);
         cmds = Clay_EndLayout(1.0f / 60.0f);
         ui_clay_commands(&list, &cmds, &pal, W, H);
         ui_cmd_render(&list, &u);

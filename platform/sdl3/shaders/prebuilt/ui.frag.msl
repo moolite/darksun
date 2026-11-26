@@ -10,69 +10,71 @@ struct main0_out
 
 struct main0_in
 {
-    float2 in_var_TEXCOORD1 [[user(locn0)]];
-    uint4 in_var_TEXCOORD2 [[user(locn1)]];
+    int4 in_var_TEXCOORD1 [[user(locn0)]];
+    int4 in_var_TEXCOORD2 [[user(locn1)]];
+    uint4 in_var_TEXCOORD3 [[user(locn2)]];
 };
 
-fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> atlas_tex [[texture(0)]], texture2d<float> pal_tex [[texture(1)]], sampler atlas_smp [[sampler(0)]], sampler pal_smp [[sampler(1)]])
+fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> atlas_tex [[texture(0)]], texture2d<float> pal_tex [[texture(1)]], sampler atlas_smp [[sampler(0)]], sampler pal_smp [[sampler(1)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
-    uint _91;
-    if (in.in_var_TEXCOORD2.w == 0u)
+    uint _135;
+    if (in.in_var_TEXCOORD3.w == 0u)
     {
-        _91 = in.in_var_TEXCOORD2.x;
+        _135 = in.in_var_TEXCOORD3.x;
     }
     else
     {
-        float4 _54 = atlas_tex.sample(atlas_smp, in.in_var_TEXCOORD1);
-        uint _58 = uint((_54.x * 255.0) + 0.5);
-        if (_58 == 0u)
+        int2 _63 = int2(gl_FragCoord.xy) - in.in_var_TEXCOORD2.xy;
+        float4 _98 = atlas_tex.sample(atlas_smp, float2((float(in.in_var_TEXCOORD1.x + ((((2 * _63.x) + 1) * in.in_var_TEXCOORD1.z) / (2 * in.in_var_TEXCOORD2.z))) + 0.5) * 0.00048828125, (float(in.in_var_TEXCOORD1.y + ((((2 * _63.y) + 1) * in.in_var_TEXCOORD1.w) / (2 * in.in_var_TEXCOORD2.w))) + 0.5) * 0.00048828125));
+        uint _102 = uint((_98.x * 255.0) + 0.5);
+        if (_102 == 0u)
         {
             discard_fragment();
         }
-        uint _90;
-        if (in.in_var_TEXCOORD2.w == 1u)
+        uint _134;
+        if (in.in_var_TEXCOORD3.w == 1u)
         {
-            _90 = _58;
+            _134 = _102;
         }
         else
         {
-            uint _89;
-            if (_58 == 254u)
+            uint _133;
+            if (_102 == 254u)
             {
-                _89 = in.in_var_TEXCOORD2.x;
+                _133 = in.in_var_TEXCOORD3.x;
             }
             else
             {
-                uint _88;
-                if (_58 == 20u)
+                uint _132;
+                if (_102 == 20u)
                 {
-                    _88 = in.in_var_TEXCOORD2.y;
+                    _132 = in.in_var_TEXCOORD3.y;
                 }
                 else
                 {
-                    uint _87;
-                    if (_58 == 253u)
+                    uint _131;
+                    if (_102 == 253u)
                     {
-                        if (in.in_var_TEXCOORD2.z == 255u)
+                        if (in.in_var_TEXCOORD3.z == 255u)
                         {
                             discard_fragment();
                         }
-                        _87 = in.in_var_TEXCOORD2.z;
+                        _131 = in.in_var_TEXCOORD3.z;
                     }
                     else
                     {
-                        _87 = _58;
+                        _131 = _102;
                     }
-                    _88 = _87;
+                    _132 = _131;
                 }
-                _89 = _88;
+                _133 = _132;
             }
-            _90 = _89;
+            _134 = _133;
         }
-        _91 = _90;
+        _135 = _134;
     }
-    out.out_var_SV_Target0 = float4(pal_tex.sample(pal_smp, float2((float(_91) + 0.5) * 0.00390625, 0.5)).xyz, 1.0);
+    out.out_var_SV_Target0 = float4(pal_tex.sample(pal_smp, float2((float(_135) + 0.5) * 0.00390625, 0.5)).xyz, 1.0);
     return out;
 }
 

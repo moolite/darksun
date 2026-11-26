@@ -121,8 +121,8 @@ void uiart_blit(ui *u, const res_bitmap *bm, int x, int y, int transparent)
 
 /* Blit clipped to a rectangle (the dialogue band's tiles must not paint
  * past the panel rect — uiart_blit only clips to the frame). */
-void uiart_blit_clip(ui *u, const res_bitmap *bm, int x, int y,
-                     int transparent, int cx, int cy, int cw, int ch)
+void uiart_blit_clip(ui *u, const res_bitmap *bm, int x, int y, int transparent,
+                     int cx, int cy, int cw, int ch)
 {
     int gx, gy;
     if (!u || !bm || !bm->px)
@@ -155,6 +155,45 @@ void uiart_blit_clip(ui *u, const res_bitmap *bm, int x, int y,
             if (transparent >= 0 && v == (uint8_t)transparent)
                 continue;
             u->frame[(size_t)dy * (size_t)u->pitch + (size_t)dx] = v;
+        }
+    }
+}
+
+/* Nearest-neighbour sub-rect blit. The source coordinate uses the pixel
+ * centre, (2*x+1) * sw / (2*dw), which is what a GPU quad with edge UVs and
+ * nearest sampling produces. */
+void uiart_blit_part_scaled(ui *u, const res_bitmap *bm, int sx, int sy, int sw,
+                            int sh, int dx, int dy, int dw, int dh,
+                            int transparent)
+{
+    int x, y;
+    if (!u || !bm || !bm->px || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0)
+        return;
+    for (y = 0; y < dh; y++) {
+        int py = dy + y;
+        int syy;
+        if (py < 0 || py >= u->h)
+            continue;
+        if (u->clip_on && (py < u->clip_y || py >= u->clip_y + u->clip_h))
+            continue;
+        syy = sy + (int)(((long long)(2 * y + 1) * sh) / (2 * dh));
+        if (syy < 0 || syy >= bm->h)
+            continue;
+        for (x = 0; x < dw; x++) {
+            int px = dx + x;
+            int sxx;
+            uint8_t v;
+            if (px < 0 || px >= u->w)
+                continue;
+            if (u->clip_on && (px < u->clip_x || px >= u->clip_x + u->clip_w))
+                continue;
+            sxx = sx + (int)(((long long)(2 * x + 1) * sw) / (2 * dw));
+            if (sxx < 0 || sxx >= bm->w)
+                continue;
+            v = bm->px[syy * bm->w + sxx];
+            if (transparent >= 0 && v == (uint8_t)transparent)
+                continue;
+            u->frame[(size_t)py * (size_t)u->pitch + (size_t)px] = v;
         }
     }
 }

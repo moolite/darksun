@@ -9,9 +9,12 @@
  */
 #include <SDL3/SDL.h>
 
+#include "engine/arena.h"
 #include "engine/font.h"
 #include "engine/fonts.h"
+#include "engine/gff.h"
 #include "engine/ui.h"
+#include "engine/uiart.h"
 #include "engine/uicmd.h"
 #include "sdl3_ui.h"
 #include "shader_blobs.h"
@@ -36,6 +39,9 @@
 
 static uint8_t art_px[16 * 16];
 static res_bitmap art;
+static uint8_t frame9_px[16 * 16];
+static res_bitmap frame9;
+static engine_arena *recorded_arena;
 
 static void make_palette(engine_palette *pal)
 {
@@ -65,6 +71,29 @@ static void make_art(void)
                 v = C_ART_B;
             art_px[y * 16 + x] = v;
         }
+
+    memset(&frame9, 0, sizeof(frame9));
+    frame9.w = 16;
+    frame9.h = 16;
+    frame9.px = frame9_px;
+    for (y = 0; y < 16; y++)
+        for (x = 0; x < 16; x++) {
+            int corner = (x < 4 || x >= 12) && (y < 4 || y >= 12);
+            int top_bottom = (y < 4 || y >= 12);
+            int left_right = (x < 4 || x >= 12);
+            uint8_t v;
+            if (corner)
+                v = C_ART_A;
+            else if (top_bottom)
+                v = ((x / 2) & 1) ? C_ART_B : C_ART_A;
+            else if (left_right)
+                v = ((y / 2) & 1) ? C_ART_B : C_ART_A;
+            else
+                v = ((x + y) & 1) ? C_ART_A : C_ART_B;
+            if (x == 7 && y == 8)
+                v = 0; /* transparent centre pixel */
+            frame9_px[y * 16 + x] = v;
+        }
 }
 
 static void set_box(ui_cmd *c, int x, int y, int w, int h, int cx, int cy,
@@ -90,6 +119,61 @@ static void add_text(ui_cmd_list *l, const char *s, int x, int y, int w, int h,
     set_box(c, x, y, w, h, cx, cy, cw, ch, color);
     c->text = ui_cmd_set_text(l, s, (int)strlen(s));
     c->font = title ? UI_CMD_FONT_TITLE : UI_CMD_FONT_BODY;
+}
+
+static void add_image9(ui_cmd_list *l, const res_bitmap *bm, int x, int y,
+                       int w, int h, int cx, int cy, int cw, int ch, int l_,
+                       int t_, int r_, int b_, int tile)
+{
+    ui_cmd *c = ui_cmd_push(l, UI_CMD_IMAGE9);
+    if (!c)
+        return;
+    set_box(c, x, y, w, h, cx, cy, cw, ch, 0);
+    c->image = bm;
+    c->edge_l = (uint8_t)l_;
+    c->edge_t = (uint8_t)t_;
+    c->edge_r = (uint8_t)r_;
+    c->edge_b = (uint8_t)b_;
+    c->tile = (uint8_t)tile;
+}
+
+/* When the SL data is installed, also slice the recorded dialogue window
+ * (RESOURCE.GFF BMP 3007) and compare it through both renderers. The arena
+ * owns the decoded art and is released after the comparison. */
+static int add_recorded_art(ui_cmd_list *l)
+{
+    const char *dir = getenv("DARKSUN_SL");
+    char path[512];
+    gff_file *res;
+    uiart art;
+    const uiart_sprite *w;
+    FILE *probe;
+
+    if (!dir || !dir[0])
+        dir = "$HOME/Games/DOS/DarkSun/SL/data";
+    if (strncmp(dir, "$HOME/", 6) == 0) {
+        const char *home = getenv("HOME");
+        snprintf(path, sizeof(path), "%s/%s/RESOURCE.GFF", home ? home : "",
+                 dir + 6);
+    } else {
+        snprintf(path, sizeof(path), "%s/RESOURCE.GFF", dir);
+    }
+    probe = fopen(path, "rb");
+    if (!probe)
+        return 0;
+    fclose(probe);
+    recorded_arena = engine_arena_create(64 * 1024 * 1024);
+    if (!recorded_arena)
+        return 0;
+    res = gff_open(recorded_arena, path);
+    if (!res || uiart_load(&art, recorded_arena, res) <= 0)
+        return 0;
+    w = uiart_get(&art, UIART_BMP, 3007);
+    if (!w || !w->ok)
+        return 0;
+    add_image9(l, &w->bm, 8, 8, 140, 60, 0, 0, W, H, 12, 12, 12, 12, 0);
+    add_image9(l, &w->bm, 170, 8, 140, 70, 0, 0, W, H, 12, 12, 12, 12, 1);
+    return 2;
 }
 
 static void build_list(ui_cmd_list *l)
@@ -138,6 +222,16 @@ static void build_list(ui_cmd_list *l)
         c->edge_t = 1;
         c->edge_r = 1;
         c->edge_b = 1;
+    }
+
+    /* 9-slice: stretch, tile (with partial last tiles), and clipped tile */
+    add_image9(l, &frame9, 10, 150, 90, 40, 0, 0, W, H, 4, 4, 4, 4, 0);
+    add_image9(l, &frame9, 110, 150, 115, 37, 0, 0, W, H, 4, 4, 4, 4, 1);
+    add_image9(l, &frame9, 240, 150, 70, 40, 248, 157, 40, 25, 4, 4, 4, 4, 1);
+    {
+        int n = add_recorded_art(l);
+        if (n)
+            printf("gpu_ui: recorded art added (%d 9-slice panels)\n", n);
     }
 }
 
@@ -378,7 +472,7 @@ int main(void)
             if (got[i * 4 + 0] != expected[i * 3 + 0] ||
                 got[i * 4 + 1] != expected[i * 3 + 1] ||
                 got[i * 4 + 2] != expected[i * 3 + 2]) {
-                if (!bad)
+                if (bad < 10)
                     fprintf(stderr,
                             "gpu_ui: pixel %d (%d,%d) is %u,%u,%u, want "
                             "%u,%u,%u\n",
@@ -420,5 +514,7 @@ done:
     if (dev)
         SDL_DestroyGPUDevice(dev);
     SDL_Quit();
+    if (recorded_arena)
+        engine_arena_destroy(recorded_arena);
     return result;
 }
