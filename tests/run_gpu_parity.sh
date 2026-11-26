@@ -2,9 +2,10 @@
 # run_gpu_parity.sh — the SDL_GPU and SDL_Renderer present paths must produce
 # identical pixels for the same frames. Runs both hidden with fixed ticks and
 # a screenshot after palette cycling (frame 40), then compares every pixel.
-# The optional second argument "ui" opens the debug console and "inventory"
-# opens the 9-slice inventory screen, so the GPU display-list layer is
-# compared against the software replay in both states. DSUN_GPU_BITMAP_TEXT
+# The optional second argument "ui" opens the debug console, "inventory" the
+# 9-slice inventory screen and "fight" the combat HUD (party strip + action
+# bar), so the GPU display-list layer is compared against the software replay
+# in each state. DSUN_GPU_BITMAP_TEXT
 # forces the bitmap glyph path: vector text is native-resolution and would
 # never match the software replay, so it has its own test (run_gpu_text.sh).
 # Skips (77) when the GPU or the renderer is unavailable.
@@ -22,6 +23,9 @@ if [ "$mode" = "ui" ]; then
 elif [ "$mode" = "inventory" ]; then
     extra="--inventory"
     label="gpu_inventory_parity"
+elif [ "$mode" = "fight" ]; then
+    extra="--fight"
+    label="gpu_hud_parity"
 else
     extra=""
     label="gpu_parity"

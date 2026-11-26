@@ -15,6 +15,7 @@
  * context is stepped on the script's result. */
 #include "context.h"
 #include "debug_console.h"
+#include "hud.h"
 #include "inventory.h"
 #include "ui_shell.h"
 #include "engine/combat.h"
@@ -848,11 +849,14 @@ typedef struct app_party_slot {
     int32_t object;
     int figure; /* base-figure index 0..13 (race/gender appearance) */
     int hp;
+    int max_hp;
     int main;
+    char name[GPL_WORLD_NAME_LEN];
 } app_party_slot;
 
 static app_party_slot APP_PARTY[PARTY_SLOT_MAX];
 static int APP_PARTY_N;
+static dsun_hud APP_HUD;
 
 static void party_strip_reset(void)
 {
@@ -872,7 +876,10 @@ static void party_ui_sync(gpl_world *w)
         APP_PARTY[i].object = m->object;
         APP_PARTY[i].figure = m->figure;
         APP_PARTY[i].hp = m->hp;
+        APP_PARTY[i].max_hp = m->max_hp > 0 ? m->max_hp : m->hp;
         APP_PARTY[i].main = m->main;
+        snprintf(APP_PARTY[i].name, sizeof(APP_PARTY[i].name), "%s",
+                 m->name);
         APP_PARTY_N++;
     }
 }
@@ -888,28 +895,6 @@ static const res_bitmap *party_figure(int figure)
         return NULL;
     sp = uiart_get(&APP_ART, UIART_BMP, 20000 + figure);
     return sp && sp->ok ? &sp->bm : NULL;
-}
-
-static void party_figure_blit(ui *u, const res_bitmap *bm, int x, int y)
-{
-    int w = PARTY_SLOT_W - 4, h = PARTY_SLOT_H - 6;
-    int sx = bm->w > w ? (bm->w - w) / 2 : 0;
-    int ox = bm->w < w ? (w - bm->w) / 2 : 0;
-    int r, c;
-    if (!u || !bm || !bm->px)
-        return;
-    for (r = 0; r < bm->h && r < h; r++) {
-        int dy = y + r;
-        if (dy < 0 || dy >= u->h)
-            continue;
-        for (c = 0; c < bm->w - sx && c < w; c++) {
-            uint8_t p = bm->px[(size_t)r * bm->w + sx + c];
-            int dx = x + ox + c;
-            if (p == 0 || dx < 0 || dx >= u->w)
-                continue;
-            u->frame[(size_t)dy * u->pitch + dx] = p;
-        }
-    }
 }
 
 /* Any dialogue/menu/request overlay that should stop a queued walk when it
@@ -942,31 +927,6 @@ static int party_strip_active(gpl_world *w, gpl_ui *gui,
         gui->yn_pending || gui->request.open || gui->transition.open)
         return 0;
     return 1;
-}
-
-static void party_strip_render(ui *u)
-{
-    int i;
-    if (!u)
-        return;
-    for (i = 0; i < APP_PARTY_N; i++) {
-        app_party_slot *slot = &APP_PARTY[i];
-        int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
-        const res_bitmap *face = party_figure(slot->figure);
-        ui_rect(u, x, y, PARTY_SLOT_W, PARTY_SLOT_H - 2, 0);
-        ui_rect_frame(u, x, y, PARTY_SLOT_W, PARTY_SLOT_H - 2,
-                      slot->main ? u->title_fg : u->border);
-        if (face)
-            party_figure_blit(u, face, x + 2, y + 2);
-        else {
-            char id[16];
-            snprintf(id, sizeof(id), "%d", slot->figure);
-            ui_text(u, x + 2, y + (PARTY_SLOT_H - 2) / 2 - 3, id, u->fg);
-        }
-        if (slot->main)
-            ui_rect(u, x - 1, y + (PARTY_SLOT_H - 2) / 2 - 2, 2, 5,
-                    u->title_fg);
-    }
 }
 
 static int party_strip_click(gpl_world *w, int mx, int my)
@@ -1265,71 +1225,84 @@ static int action_slot_at(int mx, int my)
     return -1;
 }
 
-/* The hover tooltip: the action name in a small box above the bar. This is
- * why the buttons can stay square: text never widens them. */
-static void action_tooltip(ui *u, const char *text, int slot)
+static int party_slot_at(int mx, int my)
 {
-    int tw, th, tx, ty;
-    if (!u || !text || !*text)
-        return;
-    tw = ui_text_measure(u, text) + 8;
-    th = ui_line_height(u) + 4;
-    if (tw > FRAME_W)
-        tw = FRAME_W;
-    tx = 1 + slot * APP_ACTION_STEP + APP_ACTION_BTN / 2 - tw / 2;
-    if (tx < 1)
-        tx = 1;
-    if (tx + tw > FRAME_W - 1)
-        tx = FRAME_W - 1 - tw;
-    ty = APP_ACTION_BAR_Y - th - 2;
-    ui_rect(u, tx, ty, tw, th, 0);
-    ui_rect_frame(u, tx, ty, tw - 1, th - 1, u->title_fg);
-    ui_text(u, tx + 4, ty + 2, text, u->fg);
+    int i;
+    for (i = 0; i < APP_PARTY_N; i++) {
+        int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
+        if (mx >= x && mx < x + PARTY_SLOT_W && my >= y &&
+            my < y + PARTY_SLOT_H - 2)
+            return i;
+    }
+    return -1;
 }
 
-static void action_bar_render(ui *u)
+/* Fill the Clay HUD snapshot from the retained party/action models. This is
+ * the one place the live game state meets the widget layer: portraits and
+ * leader/hover/dead states from gpl_world's party, button icons, labels and
+ * the armed state from the current actor's items and powers. */
+static void hud_fill(dsun_hud *h, int strip_on, int bar_on, int mx, int my)
 {
-    int i, shown, hover = -1, hot;
+    int i, shown, hot, strip_hot;
     const char *tip = NULL;
-    if (!u || APP_ACTION_N <= 0)
+
+    hud_clear(h);
+    h->party_on = strip_on;
+    h->bar_on = bar_on;
+    strip_hot = party_slot_at(mx, my);
+    if (strip_on) {
+        for (i = 0; i < APP_PARTY_N; i++) {
+            const app_party_slot *p = &APP_PARTY[i];
+            dsun_hud_slot *s = hud_add_party(h);
+            if (!s)
+                break;
+            s->name = p->name;
+            s->hp = p->hp;
+            s->max_hp = p->max_hp;
+            s->main = p->main;
+            s->dead = p->hp <= 0;
+            s->clickable = !p->main && !s->dead;
+            s->hover = strip_hot == i && s->clickable;
+            s->figure = party_figure(p->figure);
+        }
+    }
+    if (!bar_on || APP_ACTION_N <= 0)
         return;
-    ui_rect(u, 0, APP_ACTION_BAR_Y, FRAME_W, APP_ACTION_BAR_H, 0);
-    ui_rect(u, 0, APP_ACTION_BAR_Y, FRAME_W, 1, u->border);
     shown = APP_ACTION_N > APP_ACTION_VISIBLE ? APP_ACTION_VISIBLE - 1
                                               : APP_ACTION_N;
     for (i = 0; i < APP_ACTION_VISIBLE; i++) {
-        int x = 1 + i * APP_ACTION_STEP;
-        int y = APP_ACTION_BAR_Y + 2;
-        const app_action *a = NULL;
-        const uiart_sprite *icon;
-        int more = 0, armed = 0;
+        const app_action *src = NULL;
+        dsun_hud_action *a;
+        const uiart_sprite *sp;
+        int more = 0;
         if (i < shown)
-            a = &APP_ACTIONS[APP_ACTION_PAGE + i];
+            src = &APP_ACTIONS[APP_ACTION_PAGE + i];
         else if (APP_ACTION_N > APP_ACTION_VISIBLE && i == shown)
             more = 1;
         else
-            continue;
-        hot = action_slot_at(APP_CURSOR_X, APP_CURSOR_Y) == i;
-        if (hot) {
-            hover = i;
-            tip = more ? "More" : a->name;
+            break;
+        a = hud_add_action(h);
+        if (!a)
+            break;
+        if (more) {
+            a->name = "More";
+            a->more = 1;
+            sp = uiart_get(&APP_ART, UIART_ICON, APP_ICON_MORE);
+        } else {
+            a->name = src->name;
+            a->label = src->label;
+            a->armed = src->kind == APP_ACT_CMD && APP_CMD == src->id;
+            sp = uiart_get(&APP_ART, UIART_ICON, src->icon);
         }
-        armed = a && a->kind == APP_ACT_CMD && APP_CMD == a->id;
-        ui_rect(u, x, y, APP_ACTION_BTN, APP_ACTION_BTN, 0);
-        ui_rect_frame(u, x, y, APP_ACTION_BTN - 1, APP_ACTION_BTN - 1,
-                      hot || armed ? u->title_fg : u->border);
-        icon = uiart_get(&APP_ART, UIART_ICON, more ? APP_ICON_MORE : a->icon);
-        if (icon && icon->ok)
-            uiart_blit(u, &icon->bm, x + 1, y + 1, 0);
-        else if (!more)
-            ui_text(u, x + 3, y + 5, a->label, u->fg);
+        a->icon = sp && sp->ok ? &sp->bm : NULL;
     }
-    if (hover >= 0)
-        action_tooltip(u, tip, hover);
-    if (getenv("DSUN_UI_DEBUG") && hover != APP_BAR_HOVER) {
-        APP_BAR_HOVER = hover;
-        fprintf(stderr, "dsun: bar hover %s\n",
-                hover < 0 ? "-" : tip ? tip : "?");
+    hot = action_slot_at(mx, my);
+    h->hover = hot >= 0 && hot < h->nslots ? hot : -1;
+    if (h->hover >= 0)
+        tip = h->slots[h->hover].name;
+    if (getenv("DSUN_UI_DEBUG") && h->hover != APP_BAR_HOVER) {
+        APP_BAR_HOVER = h->hover;
+        fprintf(stderr, "dsun: bar hover %s\n", tip ? tip : "-");
     }
 }
 
@@ -4363,15 +4336,13 @@ int main(int argc, char **argv)
                         dsun_context_depth(&ctx));
                 strip_last = strip_on;
             }
-            if (strip_on)
-                party_strip_render(&ui_ctx);
             /* the action bar stays up in a fight even though the strip is
              * hidden behind the combat card */
             bar_on = strip_on || (battle && APP_BOUT_PHASE == APP_BOUT_NONE);
-            if (bar_on) {
+            if (bar_on)
                 action_bar_sync(view, world, battle);
-                action_bar_render(&ui_ctx);
-            }
+            hud_fill(&APP_HUD, strip_on, bar_on, input.mouse_x,
+                     input.mouse_y);
             app_cursor_render(&ui_ctx, &input, view, world, battle,
                               have_vm ? vm : NULL, bar_on);
         }
@@ -4400,15 +4371,17 @@ int main(int argc, char **argv)
         }
         {
             const ui_cmd_list *shell = NULL;
-            if (inv.open || debug_open) {
+            {
                 const engine_palette *shell_pal =
                     APP_CYCLE_READY ? &APP_CYCLE_PAL : &pal;
                 dsun_shell_begin();
                 if (debug_open)
                     debug_console_build(&dbg);
-                else
+                else if (inv.open)
                     inventory_build(&inv, shell_pal, input.mouse_x,
                                     input.mouse_y);
+                else
+                    hud_build(&APP_HUD, shell_pal, &ui_ctx);
                 shell = dsun_shell_end(shell_pal);
             }
             if (shell && plat->supports_ui_layer && plat->video_present_ex &&
