@@ -383,6 +383,14 @@ if(WITH_SDL3)
     add_test(NAME gpu_shader COMMAND test_gpu_shader)
     set_tests_properties(gpu_shader PROPERTIES SKIP_RETURN_CODE 77)
 
+    # display-list renderer: images, borders, text and clipping at 1:1
+    add_executable(test_gpu_ui tests/test_gpu_ui.c)
+    target_include_directories(test_gpu_ui PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/platform/sdl3)
+    target_link_libraries(test_gpu_ui PRIVATE platform_sdl3)
+    add_test(NAME gpu_ui COMMAND test_gpu_ui)
+    set_tests_properties(gpu_ui PROPERTIES SKIP_RETURN_CODE 77)
+
     # desktop present path: forced GPU smoke + GPU/renderer pixel parity.
     # Both skip (77) when the machine has no usable GPU or renderer.
     add_test(NAME gpu_smoke
