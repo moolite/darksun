@@ -132,9 +132,10 @@ struct sdl3_ui {
     size_t vec_cell_cap;
     struct vec_glyph {
         int ax, ay; /* quad source origin in the text atlas */
-        int w, h;   /* tight glyph size */
-        int pw, ph; /* glyph plus the two sides of ring padding */
-        int minx, maxy, adv, ok;
+        int w, h;   /* glyph surface size */
+        int pw, ph; /* surface plus the two sides of ring padding */
+        int qx, qy; /* surface origin relative to the pen/baseline */
+        int adv, ok;
     } vec[2][256];
 };
 
@@ -409,7 +410,14 @@ static uint8_t *vec_cell_reserve(sdl3_ui *ui, size_t need)
 /* Rasterize one glyph at the current scale into the text atlas. The cell
  * holds the alpha coverage; alpha is what the shader composites. The cell is
  * padded by two outline radii on every side and the quad starts one radius
- * inside that padding, so the shader's ring samples never leave the cell. */
+ * inside that padding, so the shader's ring samples never leave the cell.
+ *
+ * TTF_RenderGlyph_Blended returns a line-box sized surface, not a tight ink
+ * box: the ink sits at a different offset inside it per glyph (and the
+ * surface height itself varies with the ascent). Placing surfaces by the
+ * glyph's maxy therefore makes characters drift vertically. Measure the
+ * ink origin while copying and store the surface origin relative to the
+ * pen/baseline, so every glyph's ink lands at (minx, -maxy) exactly. */
 static struct vec_glyph *glyph_vec(sdl3_ui *ui, int title, unsigned char ch)
 {
     TTF_Font *tf = title ? ui->ttf_title : ui->ttf_body;
@@ -419,6 +427,7 @@ static struct vec_glyph *glyph_vec(sdl3_ui *ui, int title, unsigned char ch)
     uint8_t *cell;
     int minx = 0, maxx = 0, miny = 0, maxy = 0, adv = 0;
     int pad = 2 * ui->text_pad, cw, chh, x, y;
+    int ink_x = -1, ink_y = -1;
 
     if (!tf || g->ok)
         return g;
@@ -432,8 +441,6 @@ static struct vec_glyph *glyph_vec(sdl3_ui *ui, int title, unsigned char ch)
         return g;
     }
     g->adv = adv;
-    g->minx = minx;
-    g->maxy = maxy;
     surf = TTF_RenderGlyph_Blended(tf, ch, white);
     if (!surf) {
         g->ok = 1;
@@ -459,7 +466,19 @@ static struct vec_glyph *glyph_vec(sdl3_ui *ui, int title, unsigned char ch)
             if (!SDL_ReadSurfacePixel(surf, x, y, &r, &gg, &b, &a))
                 a = 0;
             cell[(y + pad) * cw + x + pad] = a;
+            if (a) {
+                if (ink_x < 0 || x < ink_x)
+                    ink_x = x;
+                if (ink_y < 0 || y < ink_y)
+                    ink_y = y;
+            }
         }
+    if (ink_x < 0 || ink_y < 0) {
+        /* blank glyph (space): advance only, nothing to draw */
+        SDL_DestroySurface(surf);
+        g->ok = 1;
+        return g;
+    }
     if (text_add(ui, cell, cw, chh, &g->ax, &g->ay)) {
         g->ax += ui->text_pad;
         g->ay += ui->text_pad;
@@ -467,6 +486,8 @@ static struct vec_glyph *glyph_vec(sdl3_ui *ui, int title, unsigned char ch)
         g->h = surf->h;
         g->pw = surf->w + 2 * ui->text_pad;
         g->ph = surf->h + 2 * ui->text_pad;
+        g->qx = minx - ink_x;
+        g->qy = -maxy - ink_y;
     }
     SDL_DestroySurface(surf);
     g->ok = 1;
@@ -722,7 +743,7 @@ static void draw_text_vector(sdl3_ui *ui, const ui_cmd *c, const char *s,
         if (!g)
             continue;
         if (g->ok && g->pw > 0 && g->ph > 0)
-            push_quad_at(ui, pen + g->minx - p, baseline - g->maxy - p, g->pw,
+            push_quad_at(ui, pen + g->qx - p, baseline + g->qy - p, g->pw,
                          g->ph, g->ax, g->ay, g->pw, g->ph, c->color, meta_y,
                          meta_z, 3);
         pen += g->adv;
