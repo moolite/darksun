@@ -33,6 +33,7 @@
 #include "engine/res.h"
 #include "engine/save.h"
 #include "engine/ui.h"
+#include "engine/uicmd.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -4358,14 +4359,34 @@ int main(int argc, char **argv)
             dbg.open = debug_open;
             frame_no++;
         }
-        if (debug_open) {
-            const engine_palette *shell_pal =
-                APP_CYCLE_READY ? &APP_CYCLE_PAL : &pal;
-            dsun_shell_begin();
-            debug_console_build(&dbg);
-            dsun_shell_end(&ui_ctx, shell_pal);
+        {
+            const ui_cmd_list *shell = NULL;
+            if (debug_open) {
+                const engine_palette *shell_pal =
+                    APP_CYCLE_READY ? &APP_CYCLE_PAL : &pal;
+                dsun_shell_begin();
+                debug_console_build(&dbg);
+                shell = dsun_shell_end(shell_pal);
+            }
+            if (shell && plat->supports_ui_layer && plat->video_present_ex &&
+                ui_ctx.font && ui_ctx.scale_n == ui_ctx.scale_d) {
+                engine_ui_layer layer;
+                memset(&layer, 0, sizeof(layer));
+                layer.cmds = shell;
+                layer.body_font = ui_ctx.font;
+                layer.title_font = ui_ctx.title_font;
+                layer.text_scale_n = ui_ctx.scale_n;
+                layer.text_scale_d = ui_ctx.scale_d;
+                layer.line_height = ui_ctx.lh;
+                layer.text_shade = ui_ctx.text_shade;
+                layer.text_outline = ui_ctx.text_outline;
+                plat->video_present_ex(plat, frame, FRAME_W, &layer);
+            } else {
+                if (shell)
+                    ui_cmd_render(shell, &ui_ctx);
+                plat->video_present(plat, frame, FRAME_W);
+            }
         }
-        plat->video_present(plat, frame, FRAME_W);
         frames_done++;
         if (frames_limit && frames_done >= frames_limit)
             break;

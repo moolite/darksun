@@ -33,6 +33,25 @@ typedef struct engine_input {
 
 typedef struct engine_platform engine_platform;
 
+/* Forward-declared so the core does not include the UI headers through this
+ * seam (ui.h includes platform.h). */
+struct ui_cmd_list;
+struct gpl_font;
+
+/* The shell layer: a palette-indexed display list plus the text style it was
+ * built with. Backends that can draw it natively (SDL_GPU) take it through
+ * video_present_ex; the others leave supports_ui_layer at 0 and the app
+ * replays it into the indexed frame with ui_cmd_render(). */
+typedef struct engine_ui_layer {
+    const struct ui_cmd_list *cmds;
+    const struct gpl_font *body_font;
+    const struct gpl_font *title_font;
+    int text_scale_n, text_scale_d;
+    int line_height;        /* body line step, for embedded newlines */
+    uint8_t text_shade;     /* palette index for the font's 0x14 tone */
+    uint8_t text_outline;   /* palette index, or 0xFF for no outline */
+} engine_ui_layer;
+
 struct engine_platform {
     const char *name;
     /* video: engine renders an 8-bit paletted frame, platform presents it */
@@ -40,6 +59,11 @@ struct engine_platform {
                       const engine_palette *pal);
     void (*video_present)(engine_platform *p, const uint8_t *frame8,
                           int pitch);
+    /* Optional: compose the shell layer over the frame in one present.
+     * Only called when supports_ui_layer is set. */
+    int supports_ui_layer;
+    void (*video_present_ex)(engine_platform *p, const uint8_t *frame8,
+                             int pitch, const engine_ui_layer *layer);
     void (*palette_upload)(engine_platform *p, const engine_palette *pal);
     /* input */
     void (*input_poll)(engine_platform *p, engine_input *out);

@@ -57,12 +57,12 @@ void dsun_shell_begin(void)
     Clay_BeginLayout();
 }
 
-void dsun_shell_end(ui *u, const engine_palette *pal)
+const ui_cmd_list *dsun_shell_end(const engine_palette *pal)
 {
     Clay_RenderCommandArray cmds;
 
-    if (!shell_ready || !u)
-        return;
+    if (!shell_ready)
+        return NULL;
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(&shell_list);
     ui_clay_commands(&shell_list, &cmds, pal, shell_w, shell_h);
@@ -73,5 +73,5 @@ void dsun_shell_end(ui *u, const engine_palette *pal)
                 "bytes)\n",
                 shell_list.n, shell_list.text_len);
     }
-    ui_cmd_render(&shell_list, u);
+    return &shell_list;
 }
