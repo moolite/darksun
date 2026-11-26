@@ -12,9 +12,10 @@ consume later.
 
 Status: foundation 2026-11-23 (Clay 0.14, display list, software replay,
 `test_uicmd`); the SDL_GPU display-list renderer landed with M2 on
-2026-11-26 (`sdl3_ui.c`, atlas shown below), 9-slice chrome with M2.5, and
-the first real screen — the **inventory** — with the recorded band skin.
-Next: palette-swapped widget states and HUD migration, then M3.
+2026-11-26 (`sdl3_ui.c`, atlas shown below), 9-slice chrome with M2.5, the
+first real screen — the **inventory** — with the recorded band skin, and
+hybrid vector text with M3. Next: palette-swapped widget states and HUD
+migration, then the CRT pass.
 
 ## Pipeline
 
@@ -42,11 +43,15 @@ Clay layout (app/test)                 engine/uicmd_clay.h
   `ui_clay_color(pal, idx)`; the nearest-index conversion maps them back
   exactly (palette duplicates may resolve to the first equal entry, which is
   visually identical). Alpha <= 0 means "do not draw".
-- **Text** is the game's bitmap font at 1:1: `fontId` 0 = body (Bitty),
-  `fontId` 1 = title (Anvil, the baked heading face). `ui_clay_measure` feeds
-  Clay the per-glyph advances so wrapping and sizing match what is drawn;
+- **Text** uses the game's bitmap font as the metric source: `fontId` 0 =
+  body (the RESOURCE.GFF font when installed, else Bitty), `fontId` 1 =
+  title (Anvil, the baked heading face). `ui_clay_measure` feeds Clay the
+  per-glyph advances so wrapping and sizing match what is drawn;
   `letterSpacing` is honored. Clay strings are not NUL-terminated, so the
-  display list copies them into its own pool.
+  display list copies them into its own pool. On the SDL_GPU desktop path
+  the same strings are drawn from an embedded vector face at native window
+  resolution when the integer scale is at least 2; see
+  [Hybrid vector text](#hybrid-vector-text-m3) below.
 - **Images** are `const res_bitmap *` passed through Clay's `.image.imageData`
   (palette index 0 transparent). No scaling/tinting yet, so an image element
   should be sized to the art (16x16 for ICONs).
@@ -102,12 +107,32 @@ recorded bitmap becomes a resizable panel.
 Verified against the recorded BMP 3007 and a synthetic bitmap (stretch,
 tile with partial tiles, clipped): 64000/64000 pixels identical.
 
+## Hybrid vector text (M3)
+
+The shell keeps the 320x200 layout grid and the recorded bitmap art; only
+text is re-rasterized natively so headings and body copy stay crisp on a
+1280x800+ window.
+
+- The SDL_GPU layer (`sdl3_ui.c`) loads DejaVu Sans Condensed (SDL_ttf) and
+  sizes the body/title faces as `0.9 * game_font_height * scale`; both faces
+  and their glyph caches are rebuilt when the window scale changes.
+- Glyphs are baked on first use into a second 2048x2048 R8 atlas, shelf
+  packed, and uploaded through their own transfer buffer in the same copy
+  pass as the art atlas.
+- `UI_CMD_TEXT` mode 3 in `ui.frag`: the texel is coverage and the alpha
+  output blends it over the panel. Ring samples at `meta.z` cover the
+  outline; `meta.y` is `text_outline` when the layer sets one, otherwise
+  `text_shade`. The latter matters because the game font's contrast comes
+  from its baked 0x14 shade tone, not from a generated outline.
+- The bitmap glyph path remains for the Amiga/null/renderer targets and for
+  pixel parity; `DSUN_GPU_BITMAP_TEXT=1` forces it, and both GPU parity
+  tests use that so the display list is compared apples-to-apples.
+
 ## Next
 
 1. Widget states via palette swap (the inventory's selected/slot styling).
 2. HUD migration where it helps; the action bar/strip can stay hand-positioned.
-3. M3: hi-res shell canvas/text decision.
-4. CRT shader last.
+3. CRT shader last.
 
 ## Inventory screen (implemented 2026-11-26)
 

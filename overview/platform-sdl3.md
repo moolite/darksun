@@ -83,10 +83,22 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
   the GPU display-list layer is checked against the software replay.
 - `gpu_inventory_parity` — the same with the 9-sliced inventory screen
   open (`--inventory`), covering the real screen's panel/icons/text.
+- `gpu_text` — hybrid vector text: renders the inventory with and without
+  `DSUN_GPU_BITMAP_TEXT=1` and checks the vector render is active and keeps
+  its contrast. Skips below window scale 2.
 
 The Clay shell display list is drawn by the same GPU path: one R8 atlas
 holds images and baked glyph cells, flat per-vertex palette indices select
 solids/text shades/outlines, and each clip range becomes a scissor + draw.
+
+**Hybrid vector text (M3).** Body/heading strings are rasterized by SDL_ttf
+(`SDL3_ttf::SDL3_ttf`, devShell `sdl3-ttf`) from
+`platform/sdl3/fonts/DejaVuSansCondensed.ttf` into a second R8 coverage
+atlas at window scale; the fragment shader's mode 3 composites the coverage
+over the panel with a dilated ring in the shade tone for contrast. It is
+active only at scale >= 2. `DSUN_UI_FONT=/path.ttf` overrides the face and
+`DSUN_GPU_BITMAP_TEXT=1` forces the baked bitmap glyphs (the parity tests
+use this because vector text is native-resolution by design).
 The app hands `engine_ui_layer` to `video_present_ex` when
 `supports_ui_layer` is set; the null/renderer paths keep the software
 replay. See [Widget layer](ui-widgets.md).
@@ -94,8 +106,9 @@ replay. See [Widget layer](ui-widgets.md).
 The shader build uses `shadercross` when available and the committed blobs
 otherwise; MSL uses the `main0` entry point, SPIR-V/DXIL use `main`, and
 each sampled texture has its own `SamplerState` in `space2`. See the
-[SDL_GPU presentation plan](sdl-gpu.md) for the milestones (M2 display
-list done; next 9-slice chrome, then the M3 hi-res shell decision).
+[SDL_GPU presentation plan](sdl-gpu.md) for the milestones (M2 display list,
+M2.5 9-slice chrome and M3 hybrid text done; next widget states, then the
+CRT pass).
 
 ## Headless video checks
 

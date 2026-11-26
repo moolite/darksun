@@ -86,8 +86,10 @@ original engine.
   is the items/inventory work; the HUD (action bar, party strip, combat
   card) can move over incrementally or stay hand-positioned where its fixed
   pixel grid is simpler. Layout stays on the 320x200 pixel grid: round box
-  edges to integers and keep text at 1:1 (the bitmap font has no fractional
-  scale).
+  edges to integers. Text metrics come from the bitmap font; on SDL_GPU the
+  strings themselves are drawn from an embedded vector face at native window
+  resolution (M3 hybrid), while the Amiga/null/renderer paths keep the
+  bitmap glyphs.
 - **Presentation: SDL_GPU**, not `SDL_Renderer`. `SDL_Renderer` cannot take
   custom shaders; `SDL_GPU` can, and one HLSL source cross-compiled at build
   time with **SDL_shadercross** emits SPIR-V/DXBC/MSL, so the shader is
@@ -110,10 +112,10 @@ original engine.
   at fixed ticks (`gpu_parity`, `gpu_ui_parity`, `test_gpu_ui`), while
   gameplay frames remain the software oracle. See
   [Widget layer](ui-widgets.md).
-- **Order of work**: 9-slice chrome (M2.5) and the inventory screen are
-  implemented; palette-swapped widget states and HUD migration are next;
-  then a hi-res shell decision (M3); the **CRT shader last**, after
-  everything else, as a presentation-only effect.
+- **Order of work**: 9-slice chrome (M2.5), the inventory screen and hybrid
+  vector text (M3) are implemented; palette-swapped widget states and HUD
+  migration are next; the **CRT shader last**, after everything else, as a
+  presentation-only effect.
 
 ## Coverage rule
 

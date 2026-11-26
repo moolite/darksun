@@ -4,11 +4,12 @@ title: SDL_GPU presentation plan
 
 # SDL_GPU presentation plan
 
-Status: **M0, M1, M2 and M2.5 implemented** 2026-11-26 (shader pipeline,
-Clay debug console, backend split, SDL_GPU present, palette display-list
-renderer, 9-slice chrome); the first real screen (inventory) is also in.
-Next: the M3 hi-res shell decision, then the CRT pass. This page supersedes the one-paragraph "Next: SDL_GPU" note
-in [SDL3 platform](platform-sdl3.md) and extends the UI direction in
+Status: **M0, M1, M2, M2.5 and M3 implemented** 2026-11-26 (shader
+pipeline, Clay debug console, backend split, SDL_GPU present, palette
+display-list renderer, 9-slice chrome, hybrid vector text); the first real
+screen (inventory) is also in. Next: widget states/HUD migration, then the
+CRT pass. This page supersedes the one-paragraph "Next: SDL_GPU" note in
+[SDL3 platform](platform-sdl3.md) and extends the UI direction in
 [Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23).
 
 ## Decisions (2026-11-26)
@@ -333,23 +334,38 @@ for.
   64000/64000 pixels identical, software vs GPU. `test_uicmd` pins the
   Clay custom-element conversion. 52/52 tests.
 
-## M3 — hi-res shell (decision deferred)
+## M3 — hybrid vector text — done
 
-The GPU path makes a larger UI canvas possible, but the text strategy is a
-product decision, not an SDL_GPU one:
+Chosen variant: **hybrid**. The Clay layout and the bitmap art keep the
+320x200 canvas and its integer scale; body/heading text is rasterized from an
+embedded vector face at native window resolution and alpha-composited over
+the palette panel. The bitmap path stays as the fallback and as the
+pixel-parity oracle.
 
-- **Bitmap UI at integer scale (current).** Layout in 320x200 units, the game
-  rect's integer scale applies. No new dependencies; Amiga parity is exact;
-  text stays pixel-art.
-- **Native-resolution UI with vector text (RGBA).** Clay layout in window
-  pixels, embedded vector font (e.g. stb_truetype) or SDL_ttf, alpha-blended
-  RGBA sprites/text. The palette LUT remains for the game surface; the shell
-  gets an RGBA path. Amiga would keep the bitmap fallback.
-- **Hybrid.** Layout scales, bitmap art scales, headings use a vector font.
-
-Do not decide before the inventory screen exists at 1:1. M2's layer seam is
-already scale-parameterized (`scale_n/scale_d`) so M3 can add a UI canvas
-scale without reworking the command list.
+- `platform/sdl3/fonts/DejaVuSansCondensed.ttf` (+ licence) is embedded by
+  path via `DSUN_UI_FONT_PATH`; `DSUN_UI_FONT` overrides it. `DSUN_GPU_BITMAP_TEXT=1`
+  forces the bitmap glyph path (parity tests).
+- SDL_ttf sizes the body/title faces from the game font heights
+  (`0.9 * height * scale`) and the path activates only at scale >= 2; at 1:1
+  the baked glyphs are already native-resolution and cheaper.
+- Glyphs are rasterized on first use into a second 2048x2048 R8 atlas (shelf
+  packed, per-frame uploads through their own transfer buffer). The fragment
+  shader gained mode 3: the atlas texel is coverage, `meta.x` the palette
+  index and the output alpha is the coverage, so text blends over the art.
+- **Contrast.** The game font is not a ring-outlined font: its readability
+  comes from the baked 0x14 shade tone (the light ink is `0xFE` ->
+  `text_color`, the dark body is the shade colour). The vector face has one
+  tone, so mode 3 dilates the coverage on two rings at `meta.z` (half the
+  window scale, 1..6 px) and fills it with `meta.y`. `meta.y` is
+  `layer.text_outline` when set, else `layer.text_shade`; the latter is what
+  keeps the light-chrome inventory text (member name, footer hint) readable.
+  Glyph cells are padded by two outline radii so every ring sample stays
+  inside the uploaded cell.
+- Verified: the inventory renders "Gerakis" and the footer with a dark ring
+  on the light chrome and light body text on the dark detail panel;
+  `gpu_text` pins both (vector vs bitmap renders differ, member/detail regions
+  keep their ink), and the GPU UI/inventory parity tests still match the
+  software replay exactly when bitmap text is forced.
 
 ## M4 — CRT shader (last)
 
@@ -369,7 +385,12 @@ gameplay/UI work is done.
   tile/clipped and the recorded BMP 3007 when data is installed) and
   `gpu_ui_parity` (debug console, GPU vs software replay). Both skippable.
 - **Inventory:** `gpu_inventory_parity` (the 9-sliced inventory screen at
-  frame 40, GPU vs software), plus `test_inventory` and `inventory_scene`.
+  frame 40, GPU vs software, bitmap text forced), plus `test_inventory` and
+  `inventory_scene`.
+- **M3 text:** `gpu_text` renders the inventory with and without
+  `DSUN_GPU_BITMAP_TEXT=1` and checks the vector path is active (the renders
+  differ) and that the member name and detail line keep their contrast. It
+  skips when the window scale is below 2.
 - **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
   vsync/present mode, HDR display (force SDR), long runs for leaks (destroy
   per-frame uploads, reuse textures/buffers).
@@ -403,8 +424,9 @@ gameplay/UI work is done.
 - `ui_cmd_list` is fixed-capacity (512 commands, 16 KB text); overflow is
   reported, never silent. The GPU path must handle a full/partial list.
 - The GPU display list is drawn at the game's integer scale from the
-  320x200 grid; native-resolution shell text is the M3 decision. The
-  software replay remains the oracle and the null/renderer path.
+  320x200 grid; vector text is native-resolution and only active at
+  scale >= 2. The software replay remains the oracle and the null/renderer
+  path, which is why the parity tests force the bitmap glyph path.
 
 ## File map
 
