@@ -121,9 +121,10 @@ static void add_text(ui_cmd_list *l, const char *s, int x, int y, int w, int h,
     c->font = title ? UI_CMD_FONT_TITLE : UI_CMD_FONT_BODY;
 }
 
-static void add_image9(ui_cmd_list *l, const res_bitmap *bm, int x, int y,
-                       int w, int h, int cx, int cy, int cw, int ch, int l_,
-                       int t_, int r_, int b_, int tile)
+static void add_image9_src(ui_cmd_list *l, const res_bitmap *bm, int x, int y,
+                           int w, int h, int cx, int cy, int cw, int ch, int l_,
+                           int t_, int r_, int b_, int tile, int sx, int sy,
+                           int sw, int sh)
 {
     ui_cmd *c = ui_cmd_push(l, UI_CMD_IMAGE9);
     if (!c)
@@ -135,6 +136,18 @@ static void add_image9(ui_cmd_list *l, const res_bitmap *bm, int x, int y,
     c->edge_r = (uint8_t)r_;
     c->edge_b = (uint8_t)b_;
     c->tile = (uint8_t)tile;
+    c->src_x = sx;
+    c->src_y = sy;
+    c->src_w = sw;
+    c->src_h = sh;
+}
+
+static void add_image9(ui_cmd_list *l, const res_bitmap *bm, int x, int y,
+                       int w, int h, int cx, int cy, int cw, int ch, int l_,
+                       int t_, int r_, int b_, int tile)
+{
+    add_image9_src(l, bm, x, y, w, h, cx, cy, cw, ch, l_, t_, r_, b_, tile, 0,
+                   0, 0, 0);
 }
 
 /* When the SL data is installed, also slice the recorded dialogue window
@@ -171,8 +184,11 @@ static int add_recorded_art(ui_cmd_list *l)
     w = uiart_get(&art, UIART_BMP, 3007);
     if (!w || !w->ok)
         return 0;
-    add_image9(l, &w->bm, 8, 8, 140, 60, 0, 0, W, H, 12, 12, 12, 12, 0);
-    add_image9(l, &w->bm, 170, 8, 140, 70, 0, 0, W, H, 12, 12, 12, 12, 1);
+    /* the recorded band is only the top 58 rows of the 320x200 chunk */
+    add_image9_src(l, &w->bm, 8, 8, 140, 60, 0, 0, W, H, 12, 8, 12, 8, 0, 0, 0,
+                   320, 58);
+    add_image9_src(l, &w->bm, 170, 8, 140, 70, 0, 0, W, H, 12, 8, 12, 8, 1, 0,
+                   0, 320, 58);
     return 2;
 }
 

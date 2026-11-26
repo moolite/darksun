@@ -56,7 +56,7 @@ const char *ui_cmd_text_of(const ui_cmd_list *l, const ui_cmd *c)
 void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9])
 {
     const res_bitmap *bm;
-    int sl, sr, st, sb, dl, dr, dt, db, smw, smh, dmw, dmh;
+    int bx, by, bw, bh, sl, sr, st, sb, dl, dr, dt, db, smw, smh, dmw, dmh;
     int sx[3], sw[3], dx[3], dw[3];
     int sy[3], sh[3], dy[3], dh[3];
     int i, j;
@@ -67,20 +67,38 @@ void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9])
     if (!c || !c->image || !c->image->px || c->w <= 0 || c->h <= 0)
         return;
     bm = c->image;
+    bx = c->src_x;
+    by = c->src_y;
+    bw = c->src_w > 0 ? c->src_w : bm->w;
+    bh = c->src_h > 0 ? c->src_h : bm->h;
+    if (bx < 0) {
+        bw += bx;
+        bx = 0;
+    }
+    if (by < 0) {
+        bh += by;
+        by = 0;
+    }
+    if (bx + bw > bm->w)
+        bw = bm->w - bx;
+    if (by + bh > bm->h)
+        bh = bm->h - by;
+    if (bw <= 0 || bh <= 0)
+        return;
     sl = c->edge_l;
-    if (sl > bm->w)
-        sl = bm->w;
+    if (sl > bw)
+        sl = bw;
     sr = c->edge_r;
-    if (sr > bm->w - sl)
-        sr = bm->w - sl;
+    if (sr > bw - sl)
+        sr = bw - sl;
     st = c->edge_t;
-    if (st > bm->h)
-        st = bm->h;
+    if (st > bh)
+        st = bh;
     sb = c->edge_b;
-    if (sb > bm->h - st)
-        sb = bm->h - st;
-    smw = bm->w - sl - sr;
-    smh = bm->h - st - sb;
+    if (sb > bh - st)
+        sb = bh - st;
+    smw = bw - sl - sr;
+    smh = bh - st - sb;
 
     dl = sl;
     dr = sr;
@@ -101,27 +119,27 @@ void ui_nine_slice_regions(const ui_cmd *c, ui_slice_region out[9])
     if (dmh < 0)
         dmh = 0;
 
-    sx[0] = 0;
+    sx[0] = bx;
     sw[0] = sl;
     dx[0] = c->x;
     dw[0] = dl;
-    sx[1] = sl;
+    sx[1] = bx + sl;
     sw[1] = smw;
     dx[1] = c->x + dl;
     dw[1] = dmw;
-    sx[2] = bm->w - sr;
+    sx[2] = bx + bw - sr;
     sw[2] = sr;
     dx[2] = c->x + c->w - dr;
     dw[2] = dr;
-    sy[0] = 0;
+    sy[0] = by;
     sh[0] = st;
     dy[0] = c->y;
     dh[0] = dt;
-    sy[1] = st;
+    sy[1] = by + st;
     sh[1] = smh;
     dy[1] = c->y + dt;
     dh[1] = dmh;
-    sy[2] = bm->h - sb;
+    sy[2] = by + bh - sb;
     sh[2] = sb;
     dy[2] = c->y + c->h - db;
     dh[2] = db;

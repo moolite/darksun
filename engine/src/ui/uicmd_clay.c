@@ -202,6 +202,10 @@ void ui_clay_commands(ui_cmd_list *l, const Clay_RenderCommandArray *cmds,
             c->edge_r = ns->r;
             c->edge_b = ns->b;
             c->tile = ns->tile;
+            c->src_x = ns->sx;
+            c->src_y = ns->sy;
+            c->src_w = ns->sw;
+            c->src_h = ns->sh;
             break;
         }
         default:
