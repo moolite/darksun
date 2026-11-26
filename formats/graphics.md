@@ -421,6 +421,21 @@ instead of drawing a bordered rectangle; without art they fall back to the
 primitives. The picture panel does not paint a background behind the plaque:
 its index 0 must stay transparent over the band.
 
+### Party / inventory screen art
+
+The full-screen interface bitmaps are `BMP` chunks in `RESOURCE.GFF`, drawn
+through 9-slice descriptors by the Clay shell (index 0 transparent unless
+noted):
+
+| BMP | size | role | 9-slice insets (l,t,r,b) |
+|---|---|---|---|
+| `13001` | 320x200 | stone backdrop (opaque) | — drawn whole |
+| `10003` | 265x178 | spiked screen frame, open centre | 36,19,35,18 (the exact flood-filled opening is 40,20,39,19; the tighter box only trims inner corner spikes) |
+| `10000` | 210x116 | relief frame, stone face + bottom plaque | 26,22,26,30 (the plaque top is source row 86) |
+| `12000` | 48x47 | portrait/item plaque, 32x32 open centre | 8,7,8,8 |
+| `10001` | 192x28 | beveled horizontal bar | 7,5,11,13 |
+| `20000`–`20013` | 48x95 | standing party portraits | — |
+
 Still placeholder: the speaker's *bitmap*. `showpic` passes 118/119, which are
 neither `BMP` nor `ICON` ids, so the portrait frame is drawn empty with the id
 inside it.

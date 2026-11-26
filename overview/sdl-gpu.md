@@ -323,10 +323,13 @@ for.
   the 3x3 source/destination rects, clamped like a border.
 - Software replay: `uiart_blit_part_scaled()` (nearest, the same
   `(2*local+1)*src/(2*dst)` mapping) for each region; partial tiles crop.
-- GPU: one quad per region/tile. The UI shader now carries flat integer
-  source/destination rects and samples texel centres with that same formula;
-  interpolated atlas UVs caused half-texel ties on stretched slices (a
-  5-pixel difference with the recorded window art).
+- GPU: one quad per region/tile. The UI shader carries flat integer
+  source/destination rects plus the canvas scale (a 5th vertex attribute),
+  and quantizes the sample to the canvas grid: `local = (pos - dst) / scale`,
+  `dst.wh /= scale`. This matches the 1x software replay texel for texel even
+  when a stretch ratio is non-integer (device-space sampling picked a texel
+  per device pixel and left seams in the stone art). Interpolated atlas UVs
+  had the earlier half-texel ties, so the flat rects stay.
 - Clay: a custom element whose `.customData` is a `ui_nine_slice` descriptor
   becomes the command; the app chooses the art id and insets.
 - Verified with the recorded `RESOURCE.GFF` BMP 3007 (stretch and tile) and
@@ -403,8 +406,9 @@ gameplay/UI work is done.
 - **VM overlays:** `vmui` (band/EBOX/plaque/menu/prompt/combat/wait
   geometry and opaque images) plus the arena `gpu_parity` frame, which now
   includes the Clay dialogue band.
-- **Party roster:** `party_ui` (Clay conversion from a synthetic world) and
-  `gpu_party_parity` (`--party`, GPU vs software replay).
+- **Party roster:** `party_ui` (frame/panel 9-slices from a synthetic world)
+  and `gpu_party_parity` (`--party`, GPU vs software replay, pixel-exact with
+  the BMP 13001/10003/10000 skin stretched).
 - **UI grid:** `ui_zoom` (2x Clay canvas, doubled HUD boxes, measure and the
   1x replay). The GPU parity tests force `DSUN_UI_ZOOM=1` because the
   renderer cannot reproduce sub-game-pixel positions.

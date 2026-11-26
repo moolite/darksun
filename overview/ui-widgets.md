@@ -98,8 +98,10 @@ allocation in the frame loop.
 
 Current omissions, deliberate: corner radii, image tint and overlay colors
 are still ignored. 9-slice images are implemented (`UI_CMD_IMAGE9`); the
-software replay and the GPU emit the same nine regions, and the shader uses
-flat integer source/destination rects so stretched slices stay pixel-exact.
+software replay and the GPU emit the same nine regions, and both quantize
+the source texel to the **canvas grid**. The GPU derives it from the device
+pixel divided by the layer scale, so a stretched slice picks the same texel
+per canvas pixel as the 1x replay; parity runs at UI zoom 1 and is exact.
 
 ## Tests
 
@@ -129,11 +131,29 @@ recorded bitmap becomes a resizable panel.
   vs stretch. `ui_nine_slice_regions()` clamps source/destination slices.
 - Software: nine nearest-scaled sub-blits, partial tiles cropped.
 - GPU: one quad per region/tile, with the flat integer src/dst attributes
-  added for the exact `(2*local+1)*src/(2*dst)` mapping.
+  plus the canvas scale (5th vertex attribute).
 - Clay: a custom element with a `ui_nine_slice` descriptor.
 
 Verified against the recorded BMP 3007 and a synthetic bitmap (stretch,
 tile with partial tiles, clipped): 64000/64000 pixels identical.
+
+### Original-art skins (implemented 2026-11-26)
+
+The party and inventory screens use the full UI art through the same
+descriptors, with the layout owning the box sizes:
+
+- BMP **13001** (320x200 stone backdrop) behind both screens, opaque;
+- BMP **10003** (265x178 spiked frame) 9-sliced to 316x196 with insets
+  36/19/35/18; the relief edges stretch while the corners stay put;
+- BMP **10000** (210x116 frame with a bottom plaque) as the character
+  sheet (156x145) and the item detail card (132x145); insets 26/22/26/30
+  keep the corner relief and the plaque intact, the name sits on the plaque;
+- BMP **12000** (48x47 plaque) as the 24x24 item slots with insets 8/7/8/8,
+  its transparent centre showing the cell or the item icon.
+
+This is the resizable-skin proof: the same bitmaps are drawn at sizes far
+from their native ones, and the GPU/renderer parity tests still pass at UI
+zoom 1.
 
 ## In-world HUD (implemented 2026-11-26)
 
@@ -168,21 +188,27 @@ renderer/null it is replayed into the 320x200 frame with `ui_cmd_render`.
 15 icons, tooltip) and `gpu_hud_parity` compares a combat frame (strip + bar
 visible) between the two paths, pixel-exact.
 
-## Party roster (implemented 2026-11-26)
+## Party screen (implemented 2026-11-26, reskinned 2026-11-26)
 
-`apps/dsun/party.{c,h}` is a read-only detail page fed by the live
-`gpl_world` party: a band-chrome panel with one row per member — portrait
-crop, name (main in accent, dead dimmed), `HP n/m  AC n  LV n` and the six
-stats. Up/Down or a click move the selected row (accent border), C/Esc
-close. It opens from the HUD PARTY button or the C key, and the HUD ITEMS
-button / I key open the inventory (the two screens are mutually exclusive).
-`party_ui_refresh` runs every frame while open, so HP changes (combat,
-script damage) show live.
+`apps/dsun/party.{c,h}` is a master-detail character page fed by the live
+`gpl_world` party. The left column lists up to six members (16x16 face
+crop, name, HP bar; the selection scrolls the window) and the right
+character sheet shows the standing portrait (BMP 20000+figure), HP, AC,
+LV, PSP and the six stats, with the name on the BMP 10000 plaque. Up/Down,
+the mouse or a click move the selection; C/Esc close. It opens from the HUD
+PARTY button or the C key, and the HUD ITEMS button / I key open the
+inventory (the two screens are mutually exclusive). `party_ui_refresh` runs
+every frame while open, so HP changes (combat, script damage) show live.
 
-`test_party_ui` pins the chrome, four rows, HP/stat lines, the level-0
-format, main/selected palette states, cursor, keyboard and click selection;
-`gpu_party_parity` compares the real arena roster between GPU and software
-replay (pixel-exact, bitmap text forced).
+The skin is original art (BMP 13001/10003/10000) drawn through 9-slice
+descriptors; the layout chooses 316x196, 156x145 and 24x24 boxes. `chrome`
+(the dialogue band) remains the fallback when the art is absent.
+
+`test_party_ui` pins the frame/panel 9-slices, four roster rows, the
+individual HP/AC/LV/stat lines, the level-0 omission, selected palette
+state, cursor, keyboard and click selection; `gpu_party_parity` compares
+the real arena roster between GPU and software replay (pixel-exact, bitmap
+text forced).
 
 ## GPL VM overlays (implemented 2026-11-26)
 
@@ -254,21 +280,20 @@ text is re-rasterized natively so headings and body copy stay crisp on a
 
 ## Next
 
-1. A finer UI canvas (e.g. 640x400 layout units at 2 native px per unit)
-   while the game frame keeps its integer scale. This needs a scaled
-   software replay for renderer/null and a layout pass over the screens.
-2. CRT shader last.
+The 2x layout grid is in place; the party and inventory screens are now
+skinned with the original art. Remaining shell work: the character-sheet
+sub-pages (skills/spells), then the CRT shader last.
 
-## Inventory screen (implemented 2026-11-26)
+## Inventory screen (implemented 2026-11-26, reskinned 2026-11-26)
 
 `apps/dsun/inventory.c` is the first real shell screen:
 
-- 9-sliced recorded band (`BMP 3007`, rows 0..58) as the panel; source
-  sub-rect support was added to `UI_CMD_IMAGE9` for it.
-- 4x4 item grid, 32 px slots, 24 px centered icons from `region_view_bmp`
-  (OJFF.bmp_id / object BMP); a detail pane with name, weight, value,
-  damage/AC, slot, quantity.
-- Up/down/left/right selection, mouse slot selection, page window
+- Original-art skin: BMP 13001 backdrop, BMP 10003 frame, BMP 12000 plaques
+  as the 4x4 slots (24 px cells, 16 px icons over the transparent centre)
+  and BMP 10000 as the detail card; the item name sits on its plaque.
+- Item grid from `region_view_bmp` (OJFF.bmp_id / object BMP); the detail
+  card shows weight, value, damage/AC, slot, quantity and enchant.
+- Up/down/left/right selection, mouse slot selection + hover, page window
   (`ITEMS a-b OF n`), D drop (`ds1_items_unlink` for real chains; demo
   entries leave the display), Esc close.
 - Opens with I in exploration/dialogue, pauses the world; the main party
@@ -277,4 +302,5 @@ text is re-rasterized natively so headings and body copy stay crisp on a
   `ds1_party_inventory`.
 - Same display list as the shell: software replay on null/renderer,
   `sdl3_ui` on the GPU path. `gpu_inventory_parity` compares both at frame
-  40; `test_inventory` pins the layout/icons/detail/selection/drop.
+  40; `test_inventory` pins the frame/panel/slot 9-slices, icons, detail,
+  selection and drop.

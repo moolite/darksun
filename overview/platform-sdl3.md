@@ -81,8 +81,9 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
   the frame-40 screenshots (after palette cycling) must match every pixel.
 - `gpu_ui_parity` — the same comparison with the debug console open, so
   the GPU display-list layer is checked against the software replay.
-- `gpu_inventory_parity` — the same with the 9-sliced inventory screen
-  open (`--inventory`), covering the real screen's panel/icons/text.
+- `gpu_inventory_parity` — the same with the original-art inventory open
+  (`--inventory`): BMP 13001/10003/10000/12000 stretched through 9-slice
+  descriptors, so the art texel mapping is compared too.
 - `gpu_text` — hybrid vector text: renders the inventory with and without
   `DSUN_GPU_BITMAP_TEXT=1` and checks the vector render is active and keeps
   its contrast. Skips below window scale 2.
@@ -92,14 +93,18 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
 - `vmui` — the GPL VM overlays (dialogue band with the opaque EBOX face,
   portrait plaque, response menu, prompt, combat card, wait bar) converted to
   the display list; the arena `gpu_parity` frame draws the real band.
-- `party_ui` / `gpu_party_parity` — the party roster screen (HUD PARTY
-  button / C key), headless and GPU-vs-software at frame 40.
+- `party_ui` / `gpu_party_parity` — the party character page (HUD PARTY
+  button / C key), headless (frame + BMP 10000 panel 9-slices) and
+  GPU-vs-software at frame 40 with the stretched original art.
 - `ui_zoom` — the 2x shell layout (HUD boxes, measure, scaled 1x replay);
   `DSUN_UI_ZOOM` overrides, and the parity tests force 1.
 
 The Clay shell display list is drawn by the same GPU path: one R8 atlas
 holds images and baked glyph cells, flat per-vertex palette indices select
 solids/text shades/outlines, and each clip range becomes a scissor + draw.
+Each vertex also carries the canvas scale: the fragment quantizes stretched
+9-slice sampling to the canvas pixel grid, which is what keeps the GPU and
+the 1x software replay pixel-identical for the original-art skins.
 
 **Hybrid vector text (M3).** Body/heading strings are rasterized by SDL_ttf
 (`SDL3_ttf::SDL3_ttf`, devShell `sdl3-ttf`) from the vendored **Sekaiju**
