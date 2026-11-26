@@ -86,6 +86,20 @@ unit is 2 native pixels (the user's "8 px game pixel / 4 px UI pixel" idea).
   Use explicit `(Clay_BorderWidth){l, r, t, b, 0}` widths.
 - `test_ui_zoom` pins the 2x HUD boxes, the measure and the scaled replay;
   `DSUN_UI_ZOOM` (1..4) overrides the app's grid.
+- The effective zoom is **clamped to the window's integer game scale** every
+  frame: the UI canvas is game pixels * zoom and the backend draws it at
+  game_scale / zoom, so an odd game scale (5x, 3x) would make the layer
+  prepare fail and hide the whole UI. `dsun_shell_fit_zoom(want, scale)`
+  returns the largest divisor <= want; `dsun_shell_set_zoom` updates the
+  Canvas dimensions and `ui.ui_zoom` before the pass. `video_game_scale`
+  is a platform callback (SDL3 GPU and renderer), and the app logs
+  `dsun: ui zoom N (game scale M)` on a change. A resize to 1600x1000
+  therefore falls back to zoom 1 instead of vanishing.
+- Vector text quads are **device-space** (1:1) while art/bitmap text are
+  canvas-space: `push_quad_at` marks them scale 1 and `push_quad` marks its
+  six vertices with the canvas scale. Without that split the GPU divides the
+  vector glyph cells by the window scale and leaves only their outline
+  fragments.
 
 ## The command list
 

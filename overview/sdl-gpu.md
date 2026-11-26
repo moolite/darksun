@@ -328,8 +328,9 @@ for.
   and quantizes the sample to the canvas grid: `local = (pos - dst) / scale`,
   `dst.wh /= scale`. This matches the 1x software replay texel for texel even
   when a stretch ratio is non-integer (device-space sampling picked a texel
-  per device pixel and left seams in the stone art). Interpolated atlas UVs
-  had the earlier half-texel ties, so the flat rects stay.
+  per device pixel and left seams in the stone art). Device-space quads
+  (vector text) pass scale 1 and stay 1:1. Interpolated atlas UVs had the
+  earlier half-texel ties, so the flat rects stay.
 - Clay: a custom element whose `.customData` is a `ui_nine_slice` descriptor
   becomes the command; the app chooses the art id and insets.
 - Verified with the recorded `RESOURCE.GFF` BMP 3007 (stretch and tile) and
@@ -409,6 +410,9 @@ gameplay/UI work is done.
 - **Party roster:** `party_ui` (frame/panel 9-slices from a synthetic world)
   and `gpu_party_parity` (`--party`, GPU vs software replay, pixel-exact with
   the BMP 13001/10003/10000 skin stretched).
+- **Resize:** `gpu_resize_parity` repeats the party frame at 1600x1000 (5x
+  game scale): the app clamps the UI zoom to the game scale (zoom 1) so the
+  layer survives the resize, and both paths still match.
 - **UI grid:** `ui_zoom` (2x Clay canvas, doubled HUD boxes, measure and the
   1x replay). The GPU parity tests force `DSUN_UI_ZOOM=1` because the
   renderer cannot reproduce sub-game-pixel positions.

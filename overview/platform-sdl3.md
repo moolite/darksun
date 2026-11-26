@@ -96,15 +96,24 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
 - `party_ui` / `gpu_party_parity` — the party character page (HUD PARTY
   button / C key), headless (frame + BMP 10000 panel 9-slices) and
   GPU-vs-software at frame 40 with the stretched original art.
-- `ui_zoom` — the 2x shell layout (HUD boxes, measure, scaled 1x replay);
-  `DSUN_UI_ZOOM` overrides, and the parity tests force 1.
+- `gpu_resize_parity` — the same party frame in a 1600x1000 window (an odd
+  5x game scale). The shell must fall back to UI zoom 1 (asserted by the
+  `dsun: ui zoom 1 (game scale 5)` log line) and the GPU/renderer pixels
+  must still match. `ENGINE_SDL_SIZE=WxH` creates the test window at an
+  exact drawable size (and skips the high-DPI flag).
+- `ui_zoom` — the 2x shell layout (HUD boxes, measure, scaled 1x replay)
+  plus `dsun_shell_fit_zoom` (2->2 at scale 4, 2->1 at scale 5, 4->3 at
+  scale 6); `DSUN_UI_ZOOM` overrides, and the parity tests force 1 unless
+  they deliberately exercise the fallback.
 
 The Clay shell display list is drawn by the same GPU path: one R8 atlas
 holds images and baked glyph cells, flat per-vertex palette indices select
 solids/text shades/outlines, and each clip range becomes a scissor + draw.
 Each vertex also carries the canvas scale: the fragment quantizes stretched
 9-slice sampling to the canvas pixel grid, which is what keeps the GPU and
-the 1x software replay pixel-identical for the original-art skins.
+the 1x software replay pixel-identical for the original-art skins. Vector
+text quads are device-space (scale 1); only canvas-space quads get the
+window scale.
 
 **Hybrid vector text (M3).** Body/heading strings are rasterized by SDL_ttf
 (`SDL3_ttf::SDL3_ttf`, devShell `sdl3-ttf`) from the vendored **Sekaiju**
