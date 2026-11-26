@@ -151,23 +151,28 @@ recorded bitmap becomes a resizable panel.
 Verified against the recorded BMP 3007 and a synthetic bitmap (stretch,
 tile with partial tiles, clipped): 64000/64000 pixels identical.
 
-### Original-art skins (implemented 2026-11-26)
+### Hand-sliced skin kit (implemented 2026-11-26)
 
-The party and inventory screens use the full UI art through the same
-descriptors, with the layout owning the box sizes:
+The screens no longer stretch whole interface bitmaps. `apps/dsun/ui_skin.{c,h}`
+slices the recorded art into native-size corner pieces and clean edge strips,
+then composes the frame/panel from those pieces plus Clay cards:
 
-- BMP **13001** (320x200 stone backdrop) behind both screens, opaque;
-- BMP **10003** (265x178 spiked frame) 9-sliced to 316x196 with insets
-  36/19/35/18; the relief edges stretch while the corners stay put;
-- BMP **10000** (210x116 frame with a bottom plaque) as the character
-  sheet (156x145) and the item detail card (132x145); insets 26/22/26/30
-  keep the corner relief and the plaque intact, the name sits on the plaque;
-- BMP **12000** (48x47 plaque) as the 24x24 item slots with insets 8/7/8/8,
-  its transparent centre showing the cell or the item icon.
+- BMP **13001** (320x200 stone backdrop) behind both screens, opaque.
+- BMP **10003** screen frame: 40x20 corner bosses from the four corners; the
+  straight runs tile 40x20 strips (top/bottom from source x=60..99, sides
+  from y=40..79), so the centre peaks are never smeared. Drawn at 316x196.
+- BMP **10000** panel: 26x22 top and 26x30 bottom corners (the bottom ones
+  carry the plaque ends), 30x22/30x30 tiled top/bottom strips and 26x30 side
+  strips. The interior is a flat dark Clay card; the bottom band keeps the
+  original plaque for the name. 156x145 (party) / 128x145 (inventory).
+- BMP **12000** (48x47) still backs the 4x4 inventory slots at 24 px (whole
+  plaque, transparent centre for the icon).
 
-This is the resizable-skin proof: the same bitmaps are drawn at sizes far
-from their native ones, and the GPU/renderer parity tests still pass at UI
-zoom 1.
+`ui_skin_frame` / `ui_skin_panel` draw each piece as a zero-inset
+`ui_nine_slice`; the runs set `tile=1` and the corners stay native, so the
+layout chooses the box and only the straight edges repeat. `ui_skin_panel`
+also draws the flat interior fill under the relief. The corners keep their
+native pixels instead of being resampled with the stretched edges.
 
 ## In-world HUD (implemented 2026-11-26)
 
@@ -214,13 +219,14 @@ PARTY button or the C key, and the HUD ITEMS button / I key open the
 inventory (the two screens are mutually exclusive). `party_ui_refresh` runs
 every frame while open, so HP changes (combat, script damage) show live.
 
-The skin is original art (BMP 13001/10003/10000) drawn through 9-slice
-descriptors; the layout chooses 316x196, 156x145 and 24x24 boxes. `chrome`
-(the dialogue band) remains the fallback when the art is absent.
+The skin is the hand-sliced kit: BMP 13001 backdrop, the BMP 10003 frame at
+316x196 and the BMP 10000 sheet at 156x145 with a flat dark interior and the
+original plaque carrying the name. `chrome` (the dialogue band) remains the
+fallback when the art is absent.
 
-`test_party_ui` pins the frame/panel 9-slices, four roster rows, the
-individual HP/AC/LV/stat lines, the level-0 omission, selected palette
-state, cursor, keyboard and click selection; `gpu_party_parity` compares
+`test_party_ui` pins the sliced frame/panel kit (8 pieces each, four tiled
+runs), four roster rows, the individual HP/AC/LV/stat lines, the level-0
+omission, selected palette state, cursor, keyboard and click selection; `gpu_party_parity` compares
 the real arena roster between GPU and software replay (pixel-exact, bitmap
 text forced).
 
@@ -302,9 +308,10 @@ sub-pages (skills/spells), then the CRT shader last.
 
 `apps/dsun/inventory.c` is the first real shell screen:
 
-- Original-art skin: BMP 13001 backdrop, BMP 10003 frame, BMP 12000 plaques
-  as the 4x4 slots (24 px cells, 16 px icons over the transparent centre)
-  and BMP 10000 as the detail card; the item name sits on its plaque.
+- Hand-sliced skin: BMP 13001 backdrop, the BMP 10003 frame kit, BMP 12000
+  plaques as the 4x4 slots (24 px cells, 16 px icons over the transparent
+  centre) and the BMP 10000 relief with a flat dark detail card; the item
+  name sits on the original plaque.
 - Item grid from `region_view_bmp` (OJFF.bmp_id / object BMP); the detail
   card shows weight, value, damage/AC, slot, quantity and enchant.
 - Up/down/left/right selection, mouse slot selection + hover, page window
@@ -316,5 +323,5 @@ sub-pages (skills/spells), then the CRT shader last.
   `ds1_party_inventory`.
 - Same display list as the shell: software replay on null/renderer,
   `sdl3_ui` on the GPU path. `gpu_inventory_parity` compares both at frame
-  40; `test_inventory` pins the frame/panel/slot 9-slices, icons, detail,
-  selection and drop.
+  40; `test_inventory` pins the sliced frame/panel kit, the 12000 slots, icons,
+  detail, selection and drop.

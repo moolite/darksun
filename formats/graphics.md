@@ -423,18 +423,23 @@ its index 0 must stay transparent over the band.
 
 ### Party / inventory screen art
 
-The full-screen interface bitmaps are `BMP` chunks in `RESOURCE.GFF`, drawn
-through 9-slice descriptors by the Clay shell (index 0 transparent unless
-noted):
+The full-screen interface bitmaps are `BMP` chunks in `RESOURCE.GFF`. The
+shell slices them by hand into native corner pieces plus clean edge strips
+(`apps/dsun/ui_skin.c`); index 0 is transparent unless noted:
 
-| BMP | size | role | 9-slice insets (l,t,r,b) |
+| BMP | size | role | slices |
 |---|---|---|---|
-| `13001` | 320x200 | stone backdrop (opaque) | — drawn whole |
-| `10003` | 265x178 | spiked screen frame, open centre | 36,19,35,18 (the exact flood-filled opening is 40,20,39,19; the tighter box only trims inner corner spikes) |
-| `10000` | 210x116 | relief frame, stone face + bottom plaque | 26,22,26,30 (the plaque top is source row 86) |
-| `12000` | 48x47 | portrait/item plaque, 32x32 open centre | 8,7,8,8 |
+| `13001` | 320x200 | stone backdrop (opaque) | drawn whole |
+| `10003` | 265x178 | spiked screen frame | corners 40x20 at (0,0)/(225,0)/(0,158)/(225,158); top/bottom strips (60,0,40,20)/(60,158,40,20) tiled; sides (0,40,40,40)/(225,40,40,40) tiled |
+| `10000` | 210x116 | relief panel with bottom plaque | top corners 26x22, bottom corners 26x30 (plaque ends); top strip (55,0,30,22), bottom (55,86,30,30) tiled; sides (0,40,26,30)/(184,40,26,30) tiled; the flip-filled opening is 26,22,26,30 |
+| `12000` | 48x47 | portrait/item plaque, 32x32 open centre | 8,7,8,8 when used whole |
 | `10001` | 192x28 | beveled horizontal bar | 7,5,11,13 |
 | `20000`–`20013` | 48x95 | standing party portraits | — |
+
+The frame's centre peaks are deliberately left out of the strips, so the
+straight runs can repeat without smearing them; the four corners keep their
+native pixels. The panel's flat interior is a Clay card, not a stretched
+copy of the stone face.
 
 Still placeholder: the speaker's *bitmap*. `showpic` passes 118/119, which are
 neither `BMP` nor `ICON` ids, so the portrait frame is drawn empty with the id

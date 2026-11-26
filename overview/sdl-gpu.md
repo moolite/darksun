@@ -407,9 +407,9 @@ gameplay/UI work is done.
 - **VM overlays:** `vmui` (band/EBOX/plaque/menu/prompt/combat/wait
   geometry and opaque images) plus the arena `gpu_parity` frame, which now
   includes the Clay dialogue band.
-- **Party roster:** `party_ui` (frame/panel 9-slices from a synthetic world)
-  and `gpu_party_parity` (`--party`, GPU vs software replay, pixel-exact with
-  the BMP 13001/10003/10000 skin stretched).
+- **Party roster:** `party_ui` (sliced frame/panel kit from a synthetic
+  world) and `gpu_party_parity` (`--party`, GPU vs software replay,
+  pixel-exact with the tiled BMP 13001/10003/10000 skin).
 - **Resize:** `gpu_resize_parity` repeats the party frame at 1600x1000 (5x
   game scale): the app clamps the UI zoom to the game scale (zoom 1) so the
   layer survives the resize, and both paths still match.

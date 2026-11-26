@@ -82,8 +82,8 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
 - `gpu_ui_parity` — the same comparison with the debug console open, so
   the GPU display-list layer is checked against the software replay.
 - `gpu_inventory_parity` — the same with the original-art inventory open
-  (`--inventory`): BMP 13001/10003/10000/12000 stretched through 9-slice
-  descriptors, so the art texel mapping is compared too.
+  (`--inventory`): the sliced BMP 13001/10003/10000 kit and the BMP 12000
+  slots, so the art texel mapping is compared too.
 - `gpu_text` — hybrid vector text: renders the inventory with and without
   `DSUN_GPU_BITMAP_TEXT=1` and checks the vector render is active and keeps
   its contrast. Skips below window scale 2.
@@ -94,8 +94,8 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
   portrait plaque, response menu, prompt, combat card, wait bar) converted to
   the display list; the arena `gpu_parity` frame draws the real band.
 - `party_ui` / `gpu_party_parity` — the party character page (HUD PARTY
-  button / C key), headless (frame + BMP 10000 panel 9-slices) and
-  GPU-vs-software at frame 40 with the stretched original art.
+  button / C key), headless (the sliced BMP 10003/10000 kit) and
+  GPU-vs-software at frame 40 with the tiled original-art skin.
 - `gpu_resize_parity` — the same party frame in a 1600x1000 window (an odd
   5x game scale). The shell must fall back to UI zoom 1 (asserted by the
   `dsun: ui zoom 1 (game scale 5)` log line) and the GPU/renderer pixels
