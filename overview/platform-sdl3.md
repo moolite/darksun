@@ -81,6 +81,8 @@ Tests (all skip with exit 77 when the machine has no usable GPU/renderer):
   the frame-40 screenshots (after palette cycling) must match every pixel.
 - `gpu_ui_parity` — the same comparison with the debug console open, so
   the GPU display-list layer is checked against the software replay.
+- `gpu_inventory_parity` — the same with the 9-sliced inventory screen
+  open (`--inventory`), covering the real screen's panel/icons/text.
 
 The Clay shell display list is drawn by the same GPU path: one R8 atlas
 holds images and baked glyph cells, flat per-vertex palette indices select

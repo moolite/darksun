@@ -6,8 +6,8 @@ title: SDL_GPU presentation plan
 
 Status: **M0, M1, M2 and M2.5 implemented** 2026-11-26 (shader pipeline,
 Clay debug console, backend split, SDL_GPU present, palette display-list
-renderer, 9-slice chrome). Next: the inventory screen, then the M3 hi-res
-shell decision. This page supersedes the one-paragraph "Next: SDL_GPU" note
+renderer, 9-slice chrome); the first real screen (inventory) is also in.
+Next: the M3 hi-res shell decision, then the CRT pass. This page supersedes the one-paragraph "Next: SDL_GPU" note
 in [SDL3 platform](platform-sdl3.md) and extends the UI direction in
 [Engine architecture](engine-architecture.md#ui-direction-decided-2026-11-23).
 
@@ -368,6 +368,8 @@ gameplay/UI work is done.
 - **M2/M2.5:** `test_gpu_ui` (synthetic list incl. images, 9-slice stretch/
   tile/clipped and the recorded BMP 3007 when data is installed) and
   `gpu_ui_parity` (debug console, GPU vs software replay). Both skippable.
+- **Inventory:** `gpu_inventory_parity` (the 9-sliced inventory screen at
+  frame 40, GPU vs software), plus `test_inventory` and `inventory_scene`.
 - **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
   vsync/present mode, HDR display (force SDR), long runs for leaks (destroy
   per-frame uploads, reuse textures/buffers).

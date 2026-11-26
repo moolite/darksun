@@ -34,9 +34,8 @@ From [gpl-host-api](../exe/gpl-host-api.md) §6–7:
 
 ## Modern engine status (2026-11-26)
 
-The arena MVP is implemented and covered by tests (`ctest`, 52/52; the
-five SDL_GPU tests skip with exit 77 when the machine has no usable
-GPU/renderer):
+The arena MVP is implemented and covered by tests (`ctest`, 55/55; the
+SDL_GPU tests skip with exit 77 when the machine has no usable GPU/renderer):
 
 - **Entity placements**: `ETAB` is the entity table (OpenDS layout); the
   engine seeds world objects from it (RGN2A 103, RGN02 465 on-grid). The old
@@ -83,10 +82,11 @@ Planned (decided 2026-11-23), in order — see
   GPU/renderer frames are pixel-identical; the Clay shell list is drawn by
   `sdl3_ui` (R8 atlas, palette LUT, clip batches) and matches the software
   replay pixel-for-pixel (`gpu_ui_parity`, `test_gpu_ui`).
-- 9-slice widget chrome from the recorded `WIND`/`BUTN`/`EBOX` art is
-  implemented (M2.5, 2026-11-26): `UI_CMD_IMAGE9`, software+GPU parity, and
-  a Clay custom-element bridge. Next: the inventory screen using it, then
-  palette-swapped states.
+- 9-slice widget chrome and the first real screen (the inventory) are
+  implemented (M2.5 + inventory, 2026-11-26): `UI_CMD_IMAGE9`, the recorded
+  band skin, OJFF/BMP item icons, selection/detail/paging/drop, and GPU vs
+  software parity. Next: palette-swapped widget states and HUD migration,
+  then the M3 hi-res shell decision.
 - **CRT shader last**, after all gameplay/UI work.
 
 Combat attacks are rated per combatant as a fraction of attacks per round,

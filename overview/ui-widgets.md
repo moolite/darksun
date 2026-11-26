@@ -12,9 +12,9 @@ consume later.
 
 Status: foundation 2026-11-23 (Clay 0.14, display list, software replay,
 `test_uicmd`); the SDL_GPU display-list renderer landed with M2 on
-2026-11-26 (`sdl3_ui.c`, atlas shown below), and 9-slice chrome with M2.5.
-The next step is the first real screen (items/inventory) using the recorded
-`WIND`/`BUTN`/`EBOX` art as a resizable skin.
+2026-11-26 (`sdl3_ui.c`, atlas shown below), 9-slice chrome with M2.5, and
+the first real screen — the **inventory** — with the recorded band skin.
+Next: palette-swapped widget states and HUD migration, then M3.
 
 ## Pipeline
 
@@ -104,9 +104,27 @@ tile with partial tiles, clipped): 64000/64000 pixels identical.
 
 ## Next
 
-1. Inventory model and screen (items from the save/object records, slot grid,
-   selection, use/drop actions, tooltips), skinned with the 9-slice chrome.
-2. Widget states via palette swap.
-3. HUD migration where it helps; the action bar/strip can stay hand-positioned.
-4. M3: hi-res shell canvas/text decision.
-5. CRT shader last.
+1. Widget states via palette swap (the inventory's selected/slot styling).
+2. HUD migration where it helps; the action bar/strip can stay hand-positioned.
+3. M3: hi-res shell canvas/text decision.
+4. CRT shader last.
+
+## Inventory screen (implemented 2026-11-26)
+
+`apps/dsun/inventory.c` is the first real shell screen:
+
+- 9-sliced recorded band (`BMP 3007`, rows 0..58) as the panel; source
+  sub-rect support was added to `UI_CMD_IMAGE9` for it.
+- 4x4 item grid, 32 px slots, 24 px centered icons from `region_view_bmp`
+  (OJFF.bmp_id / object BMP); a detail pane with name, weight, value,
+  damage/AC, slot, quantity.
+- Up/down/left/right selection, mouse slot selection, page window
+  (`ITEMS a-b OF n`), D drop (`ds1_items_unlink` for real chains; demo
+  entries leave the display), Esc close.
+- Opens with I in exploration/dialogue, pauses the world; the main party
+  member is shown. The fixture party has no item chains, so the screen
+  shows the live equipment pool as demo data; a saved party uses
+  `ds1_party_inventory`.
+- Same display list as the shell: software replay on null/renderer,
+  `sdl3_ui` on the GPU path. `gpu_inventory_parity` compares both at frame
+  40; `test_inventory` pins the layout/icons/detail/selection/drop.
