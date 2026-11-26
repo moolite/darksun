@@ -59,6 +59,34 @@ Clay layout (app/test)                 engine/uicmd_clay.h
   rect. `ui_cmd_render` installs it via the new `ui_set_clip`, which the
   rect/text/image primitives honor exactly.
 
+## Layout grid and zoom (implemented 2026-11-26)
+
+The shell has its own layout grid, finer than the game's pixel grid. The
+Clay canvas is the game frame multiplied by `ui.ui_zoom` (default **2**):
+the app's UI uses half-game-pixel units, i.e. with the game at 4x one UI
+unit is 2 native pixels (the user's "8 px game pixel / 4 px UI pixel" idea).
+
+- `ui_clay_measure` returns the game-font metrics multiplied by the zoom;
+  the display list stores UI units and each consumed list carries `zoom`
+  (`ui_cmd_list.zoom`).
+- Art and bitmap-font metrics stay in **game pixels**: the GPU layer carries
+  `canvas_w/canvas_h/zoom` and multiplies images, bitmap glyph cells,
+  advances and 9-slice destination edges by the zoom; the vector face is
+  sized from `game_scale = native-per-UI-unit * zoom`, so its physical size
+  is unchanged.
+- The software replay (`ui_cmd_render`) divides UI units back to game pixels
+  (rounding), so the renderer/null path keeps a 1x UI. Sub-game-pixel
+  layouts therefore cannot be pixel-identical between the two paths; the
+  parity tests force `DSUN_UI_ZOOM=1`.
+- Screens keep their design values in game pixels and scale them through a
+  local zoom helper (`hud_z`, `vm_z`, `party_z`, the inventory `z`). New UI
+  work can place at 1/zoom game-pixel steps (half pixels at 2).
+- `CLAY_BORDER_ALL(w)` also sets `betweenChildren`, which draws separator
+  lines between every child (it showed as stripes in the debug console).
+  Use explicit `(Clay_BorderWidth){l, r, t, b, 0}` widths.
+- `test_ui_zoom` pins the 2x HUD boxes, the measure and the scaled replay;
+  `DSUN_UI_ZOOM` (1..4) overrides the app's grid.
+
 ## The command list
 
 `ui_cmd` kinds: `UI_CMD_RECT`, `UI_CMD_BORDER` (four edge widths),

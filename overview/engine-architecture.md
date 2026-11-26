@@ -85,11 +85,13 @@ original engine.
   this engine's 8-bit palette art and bitmap font. The first real consumer
   is the items/inventory work; the HUD (action bar, party strip, combat
   card) can move over incrementally or stay hand-positioned where its fixed
-  pixel grid is simpler. Layout stays on the 320x200 pixel grid: round box
-  edges to integers. Text metrics come from the bitmap font; on SDL_GPU the
-  strings themselves are drawn from an embedded vector face at native window
+  pixel grid is simpler. The layout has its own grid, finer than the game
+  pixel: the Clay canvas is 2x the 320x200 frame (`ui_zoom`), so UI elements
+  can sit at half-pixel steps while art and text metrics stay game-pixel
+  based. Text metrics come from the bitmap font; on SDL_GPU the strings
+  themselves are drawn from an embedded vector face at native window
   resolution (M3 hybrid), while the Amiga/null/renderer paths keep the
-  bitmap glyphs.
+  bitmap glyphs and a 1x replay.
 - **Presentation: SDL_GPU**, not `SDL_Renderer`. `SDL_Renderer` cannot take
   custom shaders; `SDL_GPU` can, and one HLSL source cross-compiled at build
   time with **SDL_shadercross** emits SPIR-V/DXBC/MSL, so the shader is

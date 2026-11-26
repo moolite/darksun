@@ -405,6 +405,9 @@ gameplay/UI work is done.
   includes the Clay dialogue band.
 - **Party roster:** `party_ui` (Clay conversion from a synthetic world) and
   `gpu_party_parity` (`--party`, GPU vs software replay).
+- **UI grid:** `ui_zoom` (2x Clay canvas, doubled HUD boxes, measure and the
+  1x replay). The GPU parity tests force `DSUN_UI_ZOOM=1` because the
+  renderer cannot reproduce sub-game-pixel positions.
 - **Manual:** resize, minimize/restore, palette cycling, multi-monitor DPI,
   vsync/present mode, HDR display (force SDR), long runs for leaks (destroy
   per-frame uploads, reuse textures/buffers).
