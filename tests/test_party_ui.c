@@ -168,7 +168,7 @@ int main(void)
     }
     /* 12 guide-cut frame pieces + 8 panel pieces (4 tiled panel runs) */
     assert(chrome9 == 1 && frame9 == 12 && panel9 == 8);
-    assert(frame_tiles == 0 && panel_tiles == 4);
+    assert(frame_tiles == 6 && panel_tiles == 4);
 
     assert(has_text(lp, "PARTY"));
     assert(has_text(lp, "Hero 0"));

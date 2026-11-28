@@ -193,7 +193,7 @@ int main(void)
     assert(has_text(lp, "ITEMS 1-3 OF 3"));
     assert(has_text(lp, "D DROP   ESC CLOSE"));
     assert(panel == 1);
-    assert(frame9 == 12 && frame_tiles == 0);
+    assert(frame9 == 12 && frame_tiles == 6);
     assert(panel9 == 8 && panel_tiles == 4);
     assert(slot9 == 16);
     assert(icons == 3);

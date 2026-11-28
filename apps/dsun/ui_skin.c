@@ -60,8 +60,10 @@ void ui_skin_load(ui_skin *s, const uiart *art)
 
     /* 10003: cut at the GIMP guides V x=60/111/150/195, H y=50/127.
      * The corner widths/heights are native (60/70 x 50/51); the top and
-     * bottom borders are three pieces with a fixed centre ornament (39 px),
-     * and the left/right borders keep the side ornaments in one piece. */
+     * bottom borders are three pieces with a fixed centre ornament (39 px);
+     * the left/right borders keep the side ornaments in one piece.
+     * Border cells repeat from the top/left instead of stretching; the last
+     * partial repeat crops at its source size. */
     s->f_lw = 60;
     s->f_rw = 70;
     s->f_th = 50;
@@ -71,14 +73,14 @@ void ui_skin_load(ui_skin *s, const uiart *art)
     s->f_tr = (ui_nine_slice){f, 0, 0, 0, 0, 0, 195, 0, 70, 50, 0};
     s->f_bl = (ui_nine_slice){f, 0, 0, 0, 0, 0, 0, 127, 60, 51, 0};
     s->f_br = (ui_nine_slice){f, 0, 0, 0, 0, 0, 195, 127, 70, 51, 0};
-    s->f_top_l = (ui_nine_slice){f, 0, 0, 0, 0, 0, 60, 0, 51, 50, 0};
+    s->f_top_l = (ui_nine_slice){f, 0, 0, 0, 0, 1, 60, 0, 51, 50, 0};
     s->f_top_m = (ui_nine_slice){f, 0, 0, 0, 0, 0, 111, 0, 39, 50, 0};
-    s->f_top_r = (ui_nine_slice){f, 0, 0, 0, 0, 0, 150, 0, 45, 50, 0};
-    s->f_bot_l = (ui_nine_slice){f, 0, 0, 0, 0, 0, 60, 127, 51, 51, 0};
+    s->f_top_r = (ui_nine_slice){f, 0, 0, 0, 0, 1, 150, 0, 45, 50, 0};
+    s->f_bot_l = (ui_nine_slice){f, 0, 0, 0, 0, 1, 60, 127, 51, 51, 0};
     s->f_bot_m = (ui_nine_slice){f, 0, 0, 0, 0, 0, 111, 127, 39, 51, 0};
-    s->f_bot_r = (ui_nine_slice){f, 0, 0, 0, 0, 0, 150, 127, 45, 51, 0};
-    s->f_left = (ui_nine_slice){f, 0, 0, 0, 0, 0, 0, 50, 60, 77, 0};
-    s->f_right = (ui_nine_slice){f, 0, 0, 0, 0, 0, 195, 50, 70, 77, 0};
+    s->f_bot_r = (ui_nine_slice){f, 0, 0, 0, 0, 1, 150, 127, 45, 51, 0};
+    s->f_left = (ui_nine_slice){f, 0, 0, 0, 0, 1, 0, 50, 60, 77, 0};
+    s->f_right = (ui_nine_slice){f, 0, 0, 0, 0, 1, 195, 50, 70, 77, 0};
 
     /* 10000: 26x22 top corners, 26x30 bottom corners (the plaque ends);
      * clean edge strips avoid the three top peaks and the side bulges. */
@@ -110,8 +112,8 @@ int ui_skin_frame(const ui_skin *s, int x, int y, int w, int h, int zoom, int z,
     bh = s->f_bh;
     mx = x + (w - s->f_mw) / 2;
     yb = y + h - bh;
-    /* corners are native; the top/bottom borders stretch around the fixed
-     * centre ornament, the left/right borders stretch vertically. */
+    /* corners and centre ornaments are native; border cells repeat from
+     * the top/left corner (see the tile flags in ui_skin_load). */
     place(&s->f_tl, x, y, lw, th, z, zoom, id);
     place(&s->f_top_l, x + lw, y, mx - (x + lw), th, z, zoom, id);
     place(&s->f_top_m, mx, y, s->f_mw, th, z, zoom, id);
