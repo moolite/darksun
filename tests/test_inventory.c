@@ -1,10 +1,10 @@
 /* test_inventory.c — the Clay inventory screen's display list.
  *
  * Builds three synthetic items with icons/stats, lays the screen out at
- * 320x200, and asserts the sliced frame/panel kit (8 pieces each, 4 tiled
- * runs), the 12000 slots, title/member/detail text, the selected border and
- * the icon commands. Also exercises keyboard and mouse selection. No game
- * data or GPU is needed.
+ * 320x200, and asserts the guide-cut 12-piece frame, the 8-piece panel
+ * (4 tiled runs), the 12000 slots, title/member/detail text, the selected
+ * border and the icon commands. Also exercises keyboard and mouse selection.
+ * No game data or GPU is needed.
  */
 #include "clay.h"
 
@@ -193,11 +193,11 @@ int main(void)
     assert(has_text(lp, "ITEMS 1-3 OF 3"));
     assert(has_text(lp, "D DROP   ESC CLOSE"));
     assert(panel == 1);
-    assert(frame9 == 8 && frame_tiles == 4);
+    assert(frame9 == 12 && frame_tiles == 0);
     assert(panel9 == 8 && panel_tiles == 4);
     assert(slot9 == 16);
     assert(icons == 3);
-    assert(image9 == 36);
+    assert(image9 == 40);
     assert(rects >= 16);
     assert(border1 >= 1);
 

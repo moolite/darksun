@@ -18,9 +18,9 @@
 /* The screen frame (BMP 10003, 265x178). Its insets are the flood-filled
  * inner opening, so no corner ornament is ever cut by a slice. */
 #define FRAME_X 2
-#define FRAME_Y 2
+#define FRAME_Y 1
 #define FRAME_W 316
-#define FRAME_H 196
+#define FRAME_H 197
 
 /* Roster column: six rows of 22px + 1px between them. */
 #define LIST_X 44

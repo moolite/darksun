@@ -22,10 +22,16 @@
 
 typedef struct ui_skin {
     int ready;
-    /* Screen frame: BMP 10003 (265x178). */
+    /* Screen frame: BMP 10003 (265x178), cut at the GIMP guides
+     * x=60/111/150/195, y=50/127.  The corner widths differ (60/70), and
+     * the top/bottom centre ornaments are separate fixed pieces. */
     ui_nine_slice f_tl, f_tr, f_bl, f_br;
-    ui_nine_slice f_top, f_bot, f_left, f_right;
-    int f_cw, f_ch; /* corner size, 40x20 */
+    ui_nine_slice f_top_l, f_top_m, f_top_r;
+    ui_nine_slice f_bot_l, f_bot_m, f_bot_r;
+    ui_nine_slice f_left, f_right;
+    int f_lw, f_rw; /* corner widths, 60/70 */
+    int f_th, f_bh; /* top/bottom corner heights, 50/51 */
+    int f_mw;       /* top/bottom middle width, 39 */
     /* Character/item panel: BMP 10000 (210x116). */
     ui_nine_slice p_tl, p_tr, p_bl, p_br;
     ui_nine_slice p_top, p_bot, p_left, p_right;

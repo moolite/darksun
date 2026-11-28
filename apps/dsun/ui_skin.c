@@ -58,18 +58,27 @@ void ui_skin_load(ui_skin *s, const uiart *art)
     if (!f || !p)
         return;
 
-    /* 10003: 40x20 corner bosses; the straight runs use clean strips away
-     * from the centre peaks (top x=60..99, bottom x=60..99, sides y=40..79). */
-    s->f_cw = 40;
-    s->f_ch = 20;
-    s->f_tl = (ui_nine_slice){f, 0, 0, 0, 0, 0, 0, 0, 40, 20, 0};
-    s->f_tr = (ui_nine_slice){f, 0, 0, 0, 0, 0, 225, 0, 40, 20, 0};
-    s->f_bl = (ui_nine_slice){f, 0, 0, 0, 0, 0, 0, 158, 40, 20, 0};
-    s->f_br = (ui_nine_slice){f, 0, 0, 0, 0, 0, 225, 158, 40, 20, 0};
-    s->f_top = (ui_nine_slice){f, 0, 0, 0, 0, 1, 60, 0, 40, 20, 0};
-    s->f_bot = (ui_nine_slice){f, 0, 0, 0, 0, 1, 60, 158, 40, 20, 0};
-    s->f_left = (ui_nine_slice){f, 0, 0, 0, 0, 1, 0, 40, 40, 40, 0};
-    s->f_right = (ui_nine_slice){f, 0, 0, 0, 0, 1, 225, 40, 40, 40, 0};
+    /* 10003: cut at the GIMP guides V x=60/111/150/195, H y=50/127.
+     * The corner widths/heights are native (60/70 x 50/51); the top and
+     * bottom borders are three pieces with a fixed centre ornament (39 px),
+     * and the left/right borders keep the side ornaments in one piece. */
+    s->f_lw = 60;
+    s->f_rw = 70;
+    s->f_th = 50;
+    s->f_bh = 51;
+    s->f_mw = 39;
+    s->f_tl = (ui_nine_slice){f, 0, 0, 0, 0, 0, 0, 0, 60, 50, 0};
+    s->f_tr = (ui_nine_slice){f, 0, 0, 0, 0, 0, 195, 0, 70, 50, 0};
+    s->f_bl = (ui_nine_slice){f, 0, 0, 0, 0, 0, 0, 127, 60, 51, 0};
+    s->f_br = (ui_nine_slice){f, 0, 0, 0, 0, 0, 195, 127, 70, 51, 0};
+    s->f_top_l = (ui_nine_slice){f, 0, 0, 0, 0, 0, 60, 0, 51, 50, 0};
+    s->f_top_m = (ui_nine_slice){f, 0, 0, 0, 0, 0, 111, 0, 39, 50, 0};
+    s->f_top_r = (ui_nine_slice){f, 0, 0, 0, 0, 0, 150, 0, 45, 50, 0};
+    s->f_bot_l = (ui_nine_slice){f, 0, 0, 0, 0, 0, 60, 127, 51, 51, 0};
+    s->f_bot_m = (ui_nine_slice){f, 0, 0, 0, 0, 0, 111, 127, 39, 51, 0};
+    s->f_bot_r = (ui_nine_slice){f, 0, 0, 0, 0, 0, 150, 127, 45, 51, 0};
+    s->f_left = (ui_nine_slice){f, 0, 0, 0, 0, 0, 0, 50, 60, 77, 0};
+    s->f_right = (ui_nine_slice){f, 0, 0, 0, 0, 0, 195, 50, 70, 77, 0};
 
     /* 10000: 26x22 top corners, 26x30 bottom corners (the plaque ends);
      * clean edge strips avoid the three top peaks and the side bulges. */
@@ -91,19 +100,32 @@ void ui_skin_load(ui_skin *s, const uiart *art)
 int ui_skin_frame(const ui_skin *s, int x, int y, int w, int h, int zoom, int z,
                   int *id)
 {
-    int l, t;
-    if (!s || !s->ready || w <= 2 * s->f_cw || h <= 2 * s->f_ch)
+    int lw, rw, th, bh, mx, yb;
+    if (!s || !s->ready || w <= s->f_lw + s->f_mw + s->f_rw ||
+        h <= s->f_th + s->f_bh)
         return 0;
-    l = s->f_cw;
-    t = s->f_ch;
-    place(&s->f_tl, x, y, l, t, z, zoom, id);
-    place(&s->f_tr, x + w - l, y, l, t, z, zoom, id);
-    place(&s->f_bl, x, y + h - t, l, t, z, zoom, id);
-    place(&s->f_br, x + w - l, y + h - t, l, t, z, zoom, id);
-    place(&s->f_top, x + l, y, w - 2 * l, t, z, zoom, id);
-    place(&s->f_bot, x + l, y + h - t, w - 2 * l, t, z, zoom, id);
-    place(&s->f_left, x, y + t, l, h - 2 * t, z, zoom, id);
-    place(&s->f_right, x + w - l, y + t, l, h - 2 * t, z, zoom, id);
+    lw = s->f_lw;
+    rw = s->f_rw;
+    th = s->f_th;
+    bh = s->f_bh;
+    mx = x + (w - s->f_mw) / 2;
+    yb = y + h - bh;
+    /* corners are native; the top/bottom borders stretch around the fixed
+     * centre ornament, the left/right borders stretch vertically. */
+    place(&s->f_tl, x, y, lw, th, z, zoom, id);
+    place(&s->f_top_l, x + lw, y, mx - (x + lw), th, z, zoom, id);
+    place(&s->f_top_m, mx, y, s->f_mw, th, z, zoom, id);
+    place(&s->f_top_r, mx + s->f_mw, y, x + w - rw - (mx + s->f_mw), th, z,
+          zoom, id);
+    place(&s->f_tr, x + w - rw, y, rw, th, z, zoom, id);
+    place(&s->f_bl, x, yb, lw, bh, z, zoom, id);
+    place(&s->f_bot_l, x + lw, yb, mx - (x + lw), bh, z, zoom, id);
+    place(&s->f_bot_m, mx, yb, s->f_mw, bh, z, zoom, id);
+    place(&s->f_bot_r, mx + s->f_mw, yb, x + w - rw - (mx + s->f_mw), bh, z,
+          zoom, id);
+    place(&s->f_br, x + w - rw, yb, rw, bh, z, zoom, id);
+    place(&s->f_left, x, y + th, lw, h - th - bh, z, zoom, id);
+    place(&s->f_right, x + w - rw, y + th, rw, h - th - bh, z, zoom, id);
     return 1;
 }
 

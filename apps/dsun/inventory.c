@@ -16,9 +16,9 @@
 #include <string.h>
 
 #define FRAME_X 2
-#define FRAME_Y 2
+#define FRAME_Y 1
 #define FRAME_W 316
-#define FRAME_H 196
+#define FRAME_H 197
 
 /* Header: screen title, member name, item count. */
 #define HEAD_X 44

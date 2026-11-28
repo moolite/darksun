@@ -1,10 +1,10 @@
 /* test_party_ui.c — the Clay party screen's display list and input.
  *
  * Fills a synthetic gpl_world party (four members, one dead, one non-main),
- * builds the screen at 320x200 and asserts the sliced frame/panel kit (8
- * pieces each, 4 tiled runs), title, roster rows, individual HP/AC/LV/stat
- * lines, selected palette state, the cursor and keyboard/click selection.
- * No game data or GPU is needed.
+ * builds the screen at 320x200 and asserts the guide-cut 12-piece frame,
+ * the 8-piece panel (4 tiled runs), title, roster rows, individual
+ * HP/AC/LV/stat lines, selected palette state, the cursor and
+ * keyboard/click selection. No game data or GPU is needed.
  */
 #include "clay.h"
 
@@ -166,9 +166,9 @@ int main(void)
         if (c->kind == UI_CMD_IMAGE9 && c->image == &chrome)
             chrome9++;
     }
-    /* 8 frame pieces + 8 panel pieces, 4 tiled edges each */
-    assert(chrome9 == 1 && frame9 == 8 && panel9 == 8);
-    assert(frame_tiles == 4 && panel_tiles == 4);
+    /* 12 guide-cut frame pieces + 8 panel pieces (4 tiled panel runs) */
+    assert(chrome9 == 1 && frame9 == 12 && panel9 == 8);
+    assert(frame_tiles == 0 && panel_tiles == 4);
 
     assert(has_text(lp, "PARTY"));
     assert(has_text(lp, "Hero 0"));
