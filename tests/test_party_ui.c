@@ -69,7 +69,7 @@ int main(void)
     static uint8_t clay_mem[8 * 1024 * 1024];
     static uint8_t chrome_px[320 * 58];
     static uint8_t skin_px[8 * 8];
-    static uiart_sprite sprites[10004];
+    static uiart_sprite sprites[20014];
     uiart art;
     engine_palette pal;
     gpl_font body, title;
@@ -77,13 +77,13 @@ int main(void)
     ui_cmd_list list;
     ui_cmd_list *lp = &list;
     uint8_t frame[W * H];
-    res_bitmap chrome, frame_bm, panel_bm;
+    res_bitmap chrome, frame_bm, panel_bm, figure_bm;
     gpl_world world;
     party_ui p;
     Clay_Arena arena;
     Clay_RenderCommandArray cmds;
     int i, frame9 = 0, panel9 = 0, chrome9 = 0;
-    int frame_tiles = 0, panel_tiles = 0;
+    int frame_tiles = 0, panel_tiles = 0, portrait = 0;
     const ui_cmd *c;
 
     make_palette(&pal);
@@ -108,14 +108,20 @@ int main(void)
     panel_bm.w = 210;
     panel_bm.h = 116;
     panel_bm.px = skin_px;
+    memset(&figure_bm, 0, sizeof(figure_bm));
+    figure_bm.w = 48;
+    figure_bm.h = 95;
+    figure_bm.px = skin_px;
     memset(sprites, 0, sizeof(sprites));
     sprites[10003].ok = 1;
     sprites[10003].bm = frame_bm;
     sprites[10000].ok = 1;
     sprites[10000].bm = panel_bm;
+    sprites[20000].ok = 1;
+    sprites[20000].bm = figure_bm;
     memset(&art, 0, sizeof(art));
     art.bmp = sprites;
-    art.nbmp = 10004;
+    art.nbmp = 20014;
 
     memset(&world, 0, sizeof(world));
     world.nparty = 4;
@@ -165,10 +171,18 @@ int main(void)
         }
         if (c->kind == UI_CMD_IMAGE9 && c->image == &chrome)
             chrome9++;
+        if (c->kind == UI_CMD_IMAGE9 && c->image == &sprites[20000].bm &&
+            c->w == 39 && c->h == 93) {
+            assert(c->x == 150 && c->y == 55);
+            assert(c->src_w == 48 && c->src_h == 95);
+            portrait++;
+        }
     }
     /* 12 guide-cut frame pieces + 8 panel pieces (4 tiled panel runs) */
     assert(chrome9 == 1 && frame9 == 12 && panel9 == 8);
     assert(frame_tiles == 6 && panel_tiles == 4);
+    /* 4:3 sprite aspect: 48x95 source -> 39x93 in the sheet */
+    assert(portrait == 1);
 
     assert(has_text(lp, "PARTY"));
     assert(has_text(lp, "Hero 0"));

@@ -42,8 +42,12 @@
 #define PANEL_B 30
 #define IN_X (PANEL_X + PANEL_L)
 #define IN_Y (PANEL_Y + PANEL_T)
-#define PORTRAIT_W 48
+/* DOS 320x200 on a 4:3 display stretches y by 1.2; the original figure
+ * therefore reads taller than the raw sprite.  Keep that proportion in
+ * the sheet: source 48x95 -> 39x93 (1/1.2 width), centred in a 48 px slot. */
+#define PORTRAIT_W 39
 #define PORTRAIT_H 93
+#define PORTRAIT_X (IN_X + 4)
 #define STATS_X (IN_X + PORTRAIT_W + 4)
 #define STAT_LINE 9 /* game px between stat lines */
 #define STAT_GAP 2  /* extra gap after HP/AC/LV/PSP */
@@ -384,8 +388,8 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
     p->has_portrait = 0;
     if (sel && sel->figure_bm && sel->figure_bm->px) {
         const res_bitmap *bm = sel->figure_bm;
-        int sh = bm->h > PORTRAIT_H ? PORTRAIT_H : bm->h;
-        p->portrait = (ui_nine_slice){bm, 0, 0, 0, 0, 0, 0, 0, bm->w, sh, 0};
+        p->portrait =
+            (ui_nine_slice){bm, 0, 0, 0, 0, 0, 0, 0, bm->w, bm->h, 0};
         p->has_portrait = 1;
     }
     if (p->count > 0)
@@ -460,8 +464,8 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
                            party_z, 1, &id))
             put_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, bg, border, 1, &id);
         if (p->has_portrait)
-            custom_art(IN_X, IN_Y, PORTRAIT_W, PORTRAIT_H, &p->portrait, 3,
-                       &id);
+            custom_art(PORTRAIT_X, IN_Y, PORTRAIT_W, PORTRAIT_H, &p->portrait,
+                       3, &id);
 
         if (sel) {
             int sy = IN_Y;
