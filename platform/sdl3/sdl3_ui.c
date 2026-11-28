@@ -1192,8 +1192,10 @@ int sdl3_ui_prepare(sdl3_ui *ui, SDL_GPUDevice *dev, SDL_GPUCopyPass *copy,
         int lh_canvas = layer->line_height > 0 ? layer->line_height
                                                : layer->body_font->height + 1;
         int max_h = lh_canvas * game_scale;
+        /* The shell body copy is deliberately smaller than the game cell
+         * (0.75) so it fits inside the panels; headings keep the 0.9 step. */
         int bp =
-            (int)((float)layer->body_font->height * (float)game_scale * 0.9f +
+            (int)((float)layer->body_font->height * (float)game_scale * 0.75f +
                   0.5f);
         int tp = (int)((float)th * (float)game_scale * 0.9f + 0.5f);
         if (bp < 8)

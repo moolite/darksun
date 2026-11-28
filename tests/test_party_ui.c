@@ -180,6 +180,11 @@ int main(void)
     assert(!has_text(lp, "LV 0")); /* level 0 is omitted */
     assert(has_text(lp, "STR 20"));
     assert(has_text(lp, "CHA 9"));
+    /* fixed 9 px stat lines: the last line stays inside the sheet */
+    c = find_text(lp, "HP 20/20");
+    assert(c && c->y == 55);
+    c = find_text(lp, "CHA 9");
+    assert(c && c->y == 129 && c->y + c->h <= 148);
     /* the dead member's sheet data is ready for selection */
     assert(p.member[2].dead && strcmp(p.member[2].head[0], "HP 0/20") == 0);
     /* selected member's name is accent; the row border is selected */

@@ -45,7 +45,8 @@
 #define PORTRAIT_W 48
 #define PORTRAIT_H 93
 #define STATS_X (IN_X + PORTRAIT_W + 4)
-#define STATS_W (PANEL_W - PANEL_L - PANEL_R - PORTRAIT_W - 4)
+#define STAT_LINE 9 /* game px between stat lines */
+#define STAT_GAP 2  /* extra gap after HP/AC/LV/PSP */
 #define PLATE_Y (PANEL_Y + PANEL_H - 20)
 
 /* Header line: SPARTY .. right-aligned selection/hint. */
@@ -77,6 +78,27 @@ static void skin_load(party_ui *p)
     p->bg = art_bmp(p->art, 13001);
     p->bg_art = (ui_nine_slice){p->bg, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
     ui_skin_load(&p->skin, p->art);
+}
+
+static Clay_String clay_str(const char *s);
+
+static void put_line(const char *s, int x, int y, Clay_Color color, int z,
+                     int *id)
+{
+    if (!s || !*s)
+        return;
+    CLAY(CLAY_IDI("party_line", (*id)++),
+         {.layout = {.sizing = {CLAY_SIZING_FIT(0), CLAY_SIZING_FIT(0)}},
+          .floating = {.offset = {(float)(x * party_z), (float)(y * party_z)},
+                       .zIndex = (int16_t)z,
+                       .attachTo = CLAY_ATTACH_TO_ROOT}})
+    {
+        CLAY_TEXT(clay_str(s),
+                  CLAY_TEXT_CONFIG({.textColor = color,
+                                    .fontId = UI_CMD_FONT_BODY,
+                                    .fontSize = 9,
+                                    .wrapMode = CLAY_TEXT_WRAP_NONE}));
+    }
 }
 
 static Clay_String clay_str(const char *s)
@@ -442,34 +464,18 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
                        &id);
 
         if (sel) {
-            CLAY(CLAY_ID("party_stats"),
-                 {.layout = {.sizing = {CLAY_SIZING_FIXED(STATS_W * party_z),
-                                        CLAY_SIZING_FIT(0)},
-                             .layoutDirection = CLAY_TOP_TO_BOTTOM},
-                  .floating = {.offset = {(float)(STATS_X * party_z),
-                                          (float)(IN_Y * party_z)},
-                               .zIndex = 3,
-                               .attachTo = CLAY_ATTACH_TO_ROOT}})
-            {
-                for (i = 0; i < sel->nhead; i++)
-                    CLAY_TEXT(
-                        clay_str(sel->head[i]),
-                        CLAY_TEXT_CONFIG({.textColor = text,
-                                          .fontId = UI_CMD_FONT_BODY,
-                                          .fontSize = 9,
-                                          .wrapMode = CLAY_TEXT_WRAP_NONE}));
-                CLAY(CLAY_ID("party_stat_gap"),
-                     {.layout = {.sizing = {CLAY_SIZING_FIXED(1 * party_z),
-                                            CLAY_SIZING_FIXED(2 * party_z)}}})
-                {
-                }
-                for (i = 0; i < 6; i++)
-                    CLAY_TEXT(
-                        clay_str(sel->stat[i]),
-                        CLAY_TEXT_CONFIG({.textColor = text,
-                                          .fontId = UI_CMD_FONT_BODY,
-                                          .fontSize = 9,
-                                          .wrapMode = CLAY_TEXT_WRAP_NONE}));
+            int sy = IN_Y;
+            /* Fixed game-pixel line positions: the Clay text box height can
+             * differ from the vector face at some window scales, so the
+             * sheet must not depend on the layout stacking the lines. */
+            for (i = 0; i < sel->nhead; i++) {
+                put_line(sel->head[i], STATS_X, sy, text, 3, &id);
+                sy += STAT_LINE;
+            }
+            sy += STAT_GAP;
+            for (i = 0; i < 6; i++) {
+                put_line(sel->stat[i], STATS_X, sy, text, 3, &id);
+                sy += STAT_LINE;
             }
             CLAY(CLAY_ID("party_plate"),
                  {.layout = {.sizing = {CLAY_SIZING_FIXED(
