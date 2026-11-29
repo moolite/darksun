@@ -57,6 +57,12 @@ static unsigned button_mask(const char *name)
         return ENGINE_BTN_PARTY;
     if (strcmp(name, "DROP") == 0)
         return ENGINE_BTN_DROP;
+    if (strcmp(name, "S") == 0 || strcmp(name, "SPELLS") == 0)
+        return ENGINE_BTN_SPELLS;
+    if (strcmp(name, "PAGEUP") == 0 || strcmp(name, "PGUP") == 0)
+        return ENGINE_BTN_PAGE_UP;
+    if (strcmp(name, "PAGEDOWN") == 0 || strcmp(name, "PGDN") == 0)
+        return ENGINE_BTN_PAGE_DOWN;
     return 0; /* NONE / unknown */
 }
 

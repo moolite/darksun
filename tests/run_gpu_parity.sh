@@ -3,9 +3,10 @@
 # identical pixels for the same frames. Runs both hidden with fixed ticks and
 # a screenshot after palette cycling (frame 40), then compares every pixel.
 # The optional second argument "ui" opens the debug console, "inventory" the
-# 9-slice inventory screen, "party" the party roster and "fight" the combat
-# HUD (party strip + action bar), so the GPU display-list layer is compared
-# against the software replay in each state. DSUN_GPU_BITMAP_TEXT
+# 9-slice inventory screen, "party" the party roster, "party_spells" its spell
+# page (grouped school/level list) and "fight" the combat HUD (party strip +
+# action bar), so the GPU display-list layer is compared against the software
+# replay in each state. DSUN_GPU_BITMAP_TEXT
 # forces the bitmap glyph path: vector text is native-resolution and would
 # never match the software replay, so it has its own test (run_gpu_text.sh).
 # "resize" runs the party screen in a 1152x648 window (an odd 3x canvas
@@ -22,6 +23,7 @@ dir="${DARKSUN_SL:-$HOME/Games/DOS/DarkSun/SL/data}"
 here=$(dirname "$0")
 ui_env="DSUN_UI_ZOOM=1"
 size_env=""
+spell_env=""
 want_zoom=""
 if [ "$mode" = "ui" ]; then
     extra="--debug"
@@ -35,6 +37,10 @@ elif [ "$mode" = "fight" ]; then
 elif [ "$mode" = "party" ]; then
     extra="--party"
     label="gpu_party_parity"
+elif [ "$mode" = "party_spells" ]; then
+    extra="--party"
+    label="gpu_party_spells_parity"
+    spell_env="DSUN_PARTY_SPELLS=1"
 elif [ "$mode" = "resize" ]; then
     extra="--party"
     label="gpu_resize_parity"
@@ -65,13 +71,13 @@ rm -f "$gpu" "$ren" "$glog" "$rlog"
 # integer UI grid so sub-game-pixel shell layouts cannot differ.  The resize
 # case leaves DSUN_UI_ZOOM unset: the 5x game scale forces the shell's own
 # fallback to 1.
-env $ui_env $size_env \
+env $ui_env $size_env $spell_env \
 ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 DSUN_GPU_BITMAP_TEXT=1 \
 ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$gpu" \
     "$app" -p sdl3gpu -d "$dir" --scene arena --frames 50 $extra \
         >"$glog" 2>&1
 grc=$?
-env $ui_env $size_env \
+env $ui_env $size_env $spell_env \
 ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 \
 ENGINE_SDL_SCREENSHOT_FRAME=40 ENGINE_SDL_SCREENSHOT="$ren" \
 ENGINE_SDL_GPU=0 \

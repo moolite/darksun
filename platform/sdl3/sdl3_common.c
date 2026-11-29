@@ -323,6 +323,7 @@ void sdl3_poll(engine_platform *p, engine_input *out)
     int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
     out->mouse_clicked = 0;
     out->mouse_right_clicked = 0;
+    out->wheel = 0;
     if (!have_mouse) {
         out->mouse_x = p->frame_w / 2;
         out->mouse_y = p->frame_h / 2;
@@ -358,6 +359,11 @@ void sdl3_poll(engine_platform *p, engine_input *out)
                 else
                     out->mouse_right_clicked = 1;
             }
+        } else if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
+            if (ev.wheel.y > 0.0f)
+                out->wheel += 1;
+            else if (ev.wheel.y < 0.0f)
+                out->wheel -= 1;
         } else if (ev.type == SDL_EVENT_KEY_DOWN) {
             if (ev.key.key == SDLK_ESCAPE)
                 b |= ENGINE_BTN_CANCEL; /* window close is the quit path */
@@ -384,6 +390,12 @@ void sdl3_poll(engine_platform *p, engine_input *out)
                 b |= ENGINE_BTN_DROP;
             else if (ev.key.key == SDLK_C)
                 b |= ENGINE_BTN_PARTY;
+            else if (ev.key.key == SDLK_S)
+                b |= ENGINE_BTN_SPELLS;
+            else if (ev.key.key == SDLK_PAGEUP)
+                b |= ENGINE_BTN_PAGE_UP;
+            else if (ev.key.key == SDLK_PAGEDOWN)
+                b |= ENGINE_BTN_PAGE_DOWN;
         }
     }
     out->buttons_prev = out->buttons;

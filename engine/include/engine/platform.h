@@ -24,6 +24,9 @@ enum {
     ENGINE_BTN_INVENTORY = 1 << 10, /* I: toggle the inventory */
     ENGINE_BTN_DROP = 1 << 11,      /* D: drop the selected inventory item */
     ENGINE_BTN_PARTY = 1 << 12,     /* C: toggle the party/character view */
+    ENGINE_BTN_PAGE_UP = 1 << 13,   /* PageUp: scroll the active detail page */
+    ENGINE_BTN_PAGE_DOWN = 1 << 14, /* PageDown */
+    ENGINE_BTN_SPELLS = 1 << 15,    /* S: party sheet/stats page switch */
 };
 
 typedef struct engine_input {
@@ -33,6 +36,7 @@ typedef struct engine_input {
     int mouse_ui_x, mouse_ui_y; /* widescreen UI canvas coordinates */
     int mouse_clicked;          /* primary button pressed this poll */
     int mouse_right_clicked;    /* secondary button pressed this poll */
+    int wheel; /* notches this poll: +1 away from the user (scroll up) */
 } engine_input;
 
 typedef struct engine_platform engine_platform;

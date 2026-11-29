@@ -19,6 +19,16 @@
 #include "ui_skin.h"
 
 #define PARTY_UI_MAX 8
+#define PARTY_SPELL_LINES 160
+
+/* One row of the spell page: a school heading, a level label or a spell. */
+enum { PARTY_SPELL_SCHOOL = 1, PARTY_SPELL_LEVEL, PARTY_SPELL_ITEM };
+
+typedef struct party_spell_line {
+    uint8_t kind;  /* PARTY_SPELL_* */
+    uint8_t level; /* spell level (0 for school/psionic rows) */
+    char text[44]; /* heading, "LEVEL n", or the spell name */
+} party_spell_line;
 
 typedef struct party_member_view {
     const char *name; /* into the world party (stable during the pass) */
@@ -32,11 +42,15 @@ typedef struct party_member_view {
     ui_nine_slice face; /* face crop for the roster row */
     char head[4][28];   /* HP / AC / LV / PSP lines */
     int nhead;
-    char stat[6][20]; /* STR .. CHA */
+    char stat[6][20];                          /* STR .. CHA */
+    party_spell_line spell[PARTY_SPELL_LINES]; /* grouped known powers */
+    int nspell;
 } party_member_view;
 
 typedef struct party_ui {
     int open, selected, count, first; /* first = first visible roster row */
+    int spell_view;   /* 1 = the detail page shows the spell list */
+    int spell_scroll; /* first visible spell line (whole-line scroll) */
     party_member_view member[PARTY_UI_MAX];
     const uiart *art; /* figure and skin lookup; may be NULL */
     const res_bitmap *bg;
@@ -61,9 +75,11 @@ void party_ui_close(party_ui *p);
 void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
                     int mouse_y, int zoom);
 
-/* Edge-triggered buttons: Up/Down move the selection, Cancel closes.
- * Returns 1 when the screen should close. */
-int party_ui_input(party_ui *p, uint32_t pressed);
+/* Edge-triggered buttons: Up/Down move the selection, S switches the
+ * stats/spell page, PageUp/PageDown scroll it, Cancel closes. `wheel` is the
+ * raw wheel notches for this poll (+1 = away from the user) and only moves
+ * the spell page. Returns 1 when the screen should close. */
+int party_ui_input(party_ui *p, uint32_t pressed, int wheel);
 
 /* Select the row under the point; returns 1 when the click is inside the
  * screen (consumed). */

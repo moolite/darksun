@@ -3987,7 +3987,7 @@ int main(int argc, char **argv)
         }
         if (APP_PARTY_VIEW.open) {
             uint32_t pressed = input.buttons & ~input.buttons_prev;
-            if (party_ui_input(&APP_PARTY_VIEW, pressed)) {
+            if (party_ui_input(&APP_PARTY_VIEW, pressed, input.wheel)) {
                 party_ui_close(&APP_PARTY_VIEW);
                 fprintf(stderr, "dsun: party view close\n");
             }

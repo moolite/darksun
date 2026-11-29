@@ -463,6 +463,10 @@ if(WITH_SDL3)
              COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
                      $<TARGET_FILE:dsun> party)
     set_tests_properties(gpu_party_parity PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME gpu_party_spells_parity
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
+                     $<TARGET_FILE:dsun> party_spells)
+    set_tests_properties(gpu_party_spells_parity PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME gpu_resize_parity
              COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_gpu_parity.sh
                      $<TARGET_FILE:dsun> resize)
