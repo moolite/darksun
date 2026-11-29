@@ -998,7 +998,7 @@ typedef struct app_action {
 #define APP_ACTION_MAX 64
 #define APP_ACTION_VISIBLE 16
 #define APP_ACTION_BAR_H 20
-#define APP_ACTION_BAR_Y (FRAME_H - APP_ACTION_BAR_H)
+#define APP_ACTION_BAR_Y (UI_H - APP_ACTION_BAR_H)
 #define APP_ACTION_BTN 18
 #define APP_ACTION_STEP 19 /* 1 px gap: 16 slots end at x=304 */
 
@@ -1899,6 +1899,24 @@ static int app_move_target(gpl_world *w, int mx, int my)
 static const res_bitmap *APP_CURSOR_BASE, *APP_CURSOR_BAD;
 static int APP_CURSOR_MX, APP_CURSOR_MY;
 
+/* The window HUD covers part of the game viewport's edge (the action bar,
+ * the strip's inner 6 px, the top-right buttons). Over those areas the
+ * pointer is the plain walk arrow, not a contextual world cursor. */
+static int app_hud_pointer(int uix, int uiy)
+{
+    if (uix >= 1 && uix < 1 + APP_ACTION_VISIBLE * APP_ACTION_STEP &&
+        uiy >= APP_ACTION_BAR_Y && uiy < APP_ACTION_BAR_Y + APP_ACTION_BAR_H)
+        return 1;
+    if (uix >= HUD_BTN_PARTY_X && uix < HUD_BTN_INV_X + HUD_BTN_W &&
+        uiy >= HUD_BTN_Y && uiy < HUD_BTN_Y + HUD_BTN_H)
+        return 1;
+    if (uix >= PARTY_STRIP_X && uix < PARTY_STRIP_X + PARTY_SLOT_W &&
+        uiy >= PARTY_STRIP_Y &&
+        uiy < PARTY_STRIP_Y + DSUN_HUD_PARTY_MAX * PARTY_SLOT_H)
+        return 1;
+    return 0;
+}
+
 /* Pick the pointer art. The Clay UI draws it in the same list as the panels
  * (otherwise the layer would cover it); the no-Clay fallback blits it into
  * the frame with app_cursor_draw(). */
@@ -1911,6 +1929,20 @@ static void app_cursor_pick(const engine_input *in, dsun_region_view *view,
         return;
     mx = in->mouse_x;
     my = in->mouse_y;
+    /* over the window chrome or the window HUD the pointer is a plain walk
+     * arrow: the clamped game cell must not turn it into an attack/look
+     * cursor */
+    if (in->mouse_ui_x < VIEW_X || in->mouse_ui_x >= VIEW_X + FRAME_W ||
+        in->mouse_ui_y < VIEW_Y || in->mouse_ui_y >= VIEW_Y + FRAME_H ||
+        app_hud_pointer(in->mouse_ui_x, in->mouse_ui_y)) {
+        icon = uiart_get(&APP_ART, UIART_ICON, 6001);
+        APP_CURSOR_X = mx;
+        APP_CURSOR_Y = my;
+        APP_CURSOR_BASE = icon && icon->ok ? &icon->bm : NULL;
+        APP_CURSOR_BAD = NULL;
+        APP_CURSOR_ATTACK_OK = 1;
+        return;
+    }
     APP_CURSOR_X = mx;
     APP_CURSOR_Y = my;
     APP_CURSOR_ATTACK_OK = 1;
@@ -4005,7 +4037,8 @@ int main(int argc, char **argv)
             if (input.mouse_clicked && bar_on) {
                 int ui_consumed = 0;
                 int btn = strip_on
-                              ? hud_button_at(input.mouse_x, input.mouse_y)
+                              ? hud_button_at(input.mouse_ui_x,
+                                              input.mouse_ui_y)
                               : HUD_BUTTON_NONE;
                 if (btn == HUD_BUTTON_PARTY) {
                     if (world) {
@@ -4023,11 +4056,19 @@ int main(int argc, char **argv)
                     }
                     ui_consumed = 1;
                 } else if (strip_on &&
-                           party_strip_click(world, input.mouse_x,
-                                             input.mouse_y))
+                           party_strip_click(world, input.mouse_ui_x,
+                                             input.mouse_ui_y))
                     ui_consumed = 1;
-                else if (action_bar_click(input.mouse_x, input.mouse_y))
+                else if (action_bar_click(input.mouse_ui_x,
+                                           input.mouse_ui_y))
                     ui_consumed = 1;
+                else if (bar_on && input.mouse_ui_x >= 1 &&
+                         input.mouse_ui_x <
+                             1 + APP_ACTION_VISIBLE * APP_ACTION_STEP &&
+                         input.mouse_ui_y >= APP_ACTION_BAR_Y &&
+                         input.mouse_ui_y <
+                             APP_ACTION_BAR_Y + APP_ACTION_BAR_H)
+                    ui_consumed = 1; /* the bar swallows empty slots too */
                 if (APP_ACTION_PICK)
                     app_action_apply(&ctx, world, &battle, &combat_panel,
                                      have_vm ? vm : NULL);
@@ -4035,6 +4076,15 @@ int main(int argc, char **argv)
                     input.mouse_clicked = 0;
             }
         }
+        /* the game view is the world's pointer domain: a click on the window
+         * chrome or the HUD margins must not reach the world or the
+         * viewport-anchored VM panels at the clamped edge */
+        if (input.mouse_clicked &&
+            !(input.mouse_ui_x >= VIEW_X &&
+              input.mouse_ui_x < VIEW_X + FRAME_W &&
+              input.mouse_ui_y >= VIEW_Y &&
+              input.mouse_ui_y < VIEW_Y + FRAME_H))
+            input.mouse_clicked = 0;
         /* combat owns the frame while it runs: player input drives the
          * current party member; the console shows the combat log */
         if (battle && APP_BOUT_AUTO) {
@@ -4460,8 +4510,8 @@ int main(int argc, char **argv)
             bar_on = strip_on || (battle && APP_BOUT_PHASE == APP_BOUT_NONE);
             if (bar_on)
                 action_bar_sync(view, world, battle);
-            hud_fill(&APP_HUD, strip_on, bar_on, input.mouse_x,
-                     input.mouse_y);
+            hud_fill(&APP_HUD, strip_on, bar_on, input.mouse_ui_x,
+                     input.mouse_ui_y);
             app_cursor_pick(&input, view, world, battle,
                             have_vm ? vm : NULL);
             if (!APP_SHELL_READY)
@@ -4520,11 +4570,13 @@ int main(int argc, char **argv)
                                    shell_ui.ui_zoom);
                 } else {
                     vmui_build(&shell_ui, shell_pal,
-                               APP_SHELL_BG_OK ? &APP_SHELL_BG : NULL,
-                               APP_CURSOR_BASE, APP_CURSOR_BAD,
-                               APP_CURSOR_MX, APP_CURSOR_MY);
-                    hud_build(&APP_HUD, shell_pal, &shell_ui, input.mouse_x,
-                              input.mouse_y);
+                               APP_SHELL_BG_OK ? &APP_SHELL_BG : NULL);
+                    hud_build(&APP_HUD, shell_pal, &shell_ui,
+                              input.mouse_ui_x, input.mouse_ui_y);
+                    /* the pointer is a window-space layer above both */
+                    vmui_cursor_build(&shell_ui, APP_CURSOR_BASE,
+                                      APP_CURSOR_BAD, input.mouse_ui_x,
+                                      input.mouse_ui_y);
                 }
                 shell = dsun_shell_end(shell_pal);
             }

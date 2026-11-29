@@ -12,14 +12,15 @@
 #include "engine/uicmd.h"
 #include "engine/uicmd_clay.h"
 #include "hud.h"
+#include "ui_canvas.h"
 #include "ui_shell.h"
 
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
-#define W 320
-#define H 200
+#define W DSUN_UI_W
+#define H DSUN_UI_H
 #define Z 2
 #define CW (W * Z)
 #define CH (H * Z)
@@ -140,12 +141,12 @@ int main(void)
     /* party slot (2,16,36,38) and its portrait crop, doubled */
     assert(border_at(lp, 4, 32, 72, 76));
     assert(image_at(lp, &face, 8, 36, 64, 68, 32, 34));
-    /* action button (1,182,18,18) and icon (16x16) doubled */
-    assert(border_at(lp, 2, 364, 36, 36));
-    assert(image_at(lp, &icon, 4, 366, 32, 32, 0, 0));
-    /* screen buttons at the top right, doubled */
-    assert(border_at(lp, 488, 4, 72, 28));
-    assert(border_at(lp, 564, 4, 72, 28));
+    /* action button (1,198,18,18) and icon (16x16) doubled */
+    assert(border_at(lp, 2, 396, 36, 36));
+    assert(image_at(lp, &icon, 4, 398, 32, 32, 0, 0));
+    /* screen buttons at the window's top right, doubled */
+    assert(border_at(lp, 616, 4, 72, 28));
+    assert(border_at(lp, 692, 4, 72, 28));
 
     /* the 1x replay divides layout units back to game pixels */
     memset(frame, 0, sizeof(frame));

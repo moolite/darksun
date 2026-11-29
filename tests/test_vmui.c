@@ -188,7 +188,8 @@ int main(void)
     pic.art = &face;
 
     Clay_BeginLayout();
-    vmui_build(&u, &pal, NULL, &cursor, NULL, 100, 50);
+    vmui_build(&u, &pal, NULL);
+    vmui_cursor_build(&u, &cursor, NULL, 100, 50);
     cmds = Clay_EndLayout(0.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(lp);
@@ -217,7 +218,7 @@ int main(void)
                 found++;
         assert(found == 1);
     }
-    /* the cursor art is in the list (drawn above the panels by zIndex) */
+    /* the cursor layer is emitted after the panels */
     c = find_image(lp, &cursor);
     assert(c && c->x == 100 && c->y == 50 && c->w == 16 && c->h == 16);
 
@@ -225,7 +226,7 @@ int main(void)
     ui_picture_close(&u, &pic);
     assert(ui_menu_open(&u, &menu, "WHAT DO YOU SAY?", labels, 3) == 3);
     Clay_BeginLayout();
-    vmui_build(&u, &pal, NULL, NULL, NULL, 0, 0);
+    vmui_build(&u, &pal, NULL);
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(lp);
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
@@ -243,7 +244,7 @@ int main(void)
     ui_input_char(&in, 'l');
     ui_input_char(&in, 'f');
     Clay_BeginLayout();
-    vmui_build(&u, &pal, NULL, NULL, NULL, 0, 0);
+    vmui_build(&u, &pal, NULL);
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(lp);
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
@@ -269,7 +270,7 @@ int main(void)
         combat.move_max = 3;
         combat.move_left = 2;
         Clay_BeginLayout();
-        vmui_build(&u, &pal, NULL, NULL, NULL, 0, 0);
+        vmui_build(&u, &pal, NULL);
         cmds = Clay_EndLayout(0.0f);
         ui_cmd_reset(lp);
         ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
@@ -286,7 +287,7 @@ int main(void)
         assert(ui_wait_open(&u, &wait, "RESTING", 10) == 1);
         ui_wait_tick(&wait);
         Clay_BeginLayout();
-        vmui_build(&u, &pal, NULL, NULL, NULL, 0, 0);
+        vmui_build(&u, &pal, NULL);
         cmds = Clay_EndLayout(0.0f);
         ui_cmd_reset(lp);
         ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
@@ -320,7 +321,7 @@ int main(void)
         u.view_y = 8;
         Clay_SetLayoutDimensions((Clay_Dimensions){384.0f, 216.0f});
         Clay_BeginLayout();
-        vmui_build(&u, &pal, &bg, NULL, NULL, 0, 0);
+        vmui_build(&u, &pal, &bg);
         cmds = Clay_EndLayout(0.0f);
         ui_cmd_reset(lp);
         ui_clay_commands(lp, &cmds, &pal, 384, 216, u.ui_zoom);

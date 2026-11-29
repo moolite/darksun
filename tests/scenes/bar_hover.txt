@@ -1,6 +1,7 @@
 # hover the fourth action-bar slot (DETONATE): the square icon buttons carry
-# no printed labels, so the action name is a tooltip
+# no printed labels, so the action name is a tooltip. The bar is on the
+# window's bottom edge now, so this is a window-canvas move.
 CONFIRM 700
 NONE 100
-MOVE@67,190 30
+UMOVE@67,207 30
 NONE 10

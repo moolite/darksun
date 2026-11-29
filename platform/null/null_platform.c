@@ -21,6 +21,7 @@ typedef struct null_state {
         unsigned buttons;
         int frames;
         int mouse_x, mouse_y;
+        int mouse_ui_x, mouse_ui_y, mouse_ui_set; /* window-canvas coords */
         int mouse_clicked;
         int mouse_right_clicked;
     } *steps;
@@ -82,6 +83,7 @@ static void null_load_script(null_state *s)
         char names[128], *hash, *tok;
         int frames, i, mouse_x = 0, mouse_y = 0, mouse_clicked = 0;
         int mouse_right_clicked = 0;
+        int ui_x = 0, ui_y = 0, ui_set = 0;
         unsigned buttons = 0;
         hash = strchr(line, '#');
         if (hash)
@@ -93,8 +95,13 @@ static void null_load_script(null_state *s)
             continue;
         if (sscanf(names, "CLICK@%d,%d", &mouse_x, &mouse_y) == 2)
             mouse_clicked = 1;
-        else if (sscanf(names, "RCLICK@%d,%d", &mouse_x, &mouse_y) == 2)
+        else if (sscanf(names, "UCLICK@%d,%d", &ui_x, &ui_y) == 2) {
+            mouse_clicked = 1;
+            ui_set = 1;
+        } else if (sscanf(names, "RCLICK@%d,%d", &mouse_x, &mouse_y) == 2)
             mouse_right_clicked = 1;
+        else if (sscanf(names, "UMOVE@%d,%d", &ui_x, &ui_y) == 2)
+            ui_set = 1;
         else if (sscanf(names, "MOVE@%d,%d", &mouse_x, &mouse_y) == 2)
             (void)0; /* motion only: hold the cursor here */
         else
@@ -108,6 +115,9 @@ static void null_load_script(null_state *s)
         s->steps[s->nsteps].frames = frames;
         s->steps[s->nsteps].mouse_x = mouse_x;
         s->steps[s->nsteps].mouse_y = mouse_y;
+        s->steps[s->nsteps].mouse_ui_x = ui_x;
+        s->steps[s->nsteps].mouse_ui_y = ui_y;
+        s->steps[s->nsteps].mouse_ui_set = ui_set;
         s->steps[s->nsteps].mouse_clicked = mouse_clicked;
         s->steps[s->nsteps].mouse_right_clicked = mouse_right_clicked;
         s->nsteps++;
@@ -199,12 +209,26 @@ static void null_poll(engine_platform *p, engine_input *out)
             int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
             int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
             out->buttons = s->steps[s->step].buttons;
-            out->mouse_x = s->steps[s->step].mouse_x;
-            out->mouse_y = s->steps[s->step].mouse_y;
-            /* scripts stay in game-frame coordinates; the UI canvas is
-             * offset by the centered viewport */
-            out->mouse_ui_x = out->mouse_x + (cw - p->frame_w) / 2;
-            out->mouse_ui_y = out->mouse_y + (ch - p->frame_h) / 2;
+            if (s->steps[s->step].mouse_ui_set) {
+                /* UCLICK/UMOVE speak window-canvas coordinates directly */
+                out->mouse_ui_x = s->steps[s->step].mouse_ui_x;
+                out->mouse_ui_y = s->steps[s->step].mouse_ui_y;
+                out->mouse_x = out->mouse_ui_x - (cw - p->frame_w) / 2;
+                out->mouse_y = out->mouse_ui_y - (ch - p->frame_h) / 2;
+            } else {
+                out->mouse_x = s->steps[s->step].mouse_x;
+                out->mouse_y = s->steps[s->step].mouse_y;
+                out->mouse_ui_x = out->mouse_x + (cw - p->frame_w) / 2;
+                out->mouse_ui_y = out->mouse_y + (ch - p->frame_h) / 2;
+            }
+            if (out->mouse_x < 0)
+                out->mouse_x = 0;
+            if (out->mouse_y < 0)
+                out->mouse_y = 0;
+            if (out->mouse_x >= p->frame_w)
+                out->mouse_x = p->frame_w - 1;
+            if (out->mouse_y >= p->frame_h)
+                out->mouse_y = p->frame_h - 1;
             out->mouse_clicked = s->steps[s->step].mouse_clicked;
             out->mouse_right_clicked = s->steps[s->step].mouse_right_clicked;
             if (--s->left <= 0)
@@ -216,10 +240,25 @@ static void null_poll(engine_platform *p, engine_input *out)
             if (s->nsteps > 0) {
                 int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
                 int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
-                out->mouse_x = s->steps[s->nsteps - 1].mouse_x;
-                out->mouse_y = s->steps[s->nsteps - 1].mouse_y;
-                out->mouse_ui_x = out->mouse_x + (cw - p->frame_w) / 2;
-                out->mouse_ui_y = out->mouse_y + (ch - p->frame_h) / 2;
+                if (s->steps[s->nsteps - 1].mouse_ui_set) {
+                    out->mouse_ui_x = s->steps[s->nsteps - 1].mouse_ui_x;
+                    out->mouse_ui_y = s->steps[s->nsteps - 1].mouse_ui_y;
+                    out->mouse_x = out->mouse_ui_x - (cw - p->frame_w) / 2;
+                    out->mouse_y = out->mouse_ui_y - (ch - p->frame_h) / 2;
+                    if (out->mouse_x < 0)
+                        out->mouse_x = 0;
+                    if (out->mouse_y < 0)
+                        out->mouse_y = 0;
+                    if (out->mouse_x >= p->frame_w)
+                        out->mouse_x = p->frame_w - 1;
+                    if (out->mouse_y >= p->frame_h)
+                        out->mouse_y = p->frame_h - 1;
+                } else {
+                    out->mouse_x = s->steps[s->nsteps - 1].mouse_x;
+                    out->mouse_y = s->steps[s->nsteps - 1].mouse_y;
+                    out->mouse_ui_x = out->mouse_x + (cw - p->frame_w) / 2;
+                    out->mouse_ui_y = out->mouse_y + (ch - p->frame_h) / 2;
+                }
             }
             s->grace++;
             if (s->grace > 5)

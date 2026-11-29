@@ -11,7 +11,8 @@
  *   request   plain panel with title and lines;
  *   combat    text-only card (portrait crop, lines, move pips);
  *   wait      progress bar; transition the same with = / -.
- * The game cursor is drawn last so it stays on top of every panel.
+ * The game cursor is a separate canvas-space layer added after the screen
+ * builders, so it stays on top of the panels, the side chrome and the HUD.
  */
 #include "vmui.h"
 
@@ -142,27 +143,6 @@ static void image(const res_bitmap *bm, int sx, int sy, int sw, int sh, int x,
     CLAY(CLAY_IDI("vm_i", vm_id++),
          {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(a->sw * vm_z)),
                                 CLAY_SIZING_FIXED((float)(a->sh * vm_z))}},
-          .custom = {.customData = a},
-          .floating = {.offset = {(float)((vm_ox + x) * vm_z),
-                                  (float)((vm_oy + y) * vm_z)},
-                       .zIndex = (int16_t)z,
-                       .attachTo = CLAY_ATTACH_TO_ROOT}})
-    {
-    }
-}
-
-/* Scale the whole bitmap into a destination box (cursor art is 1:1). */
-static void image_box(const res_bitmap *bm, int x, int y, int w, int h, int z)
-{
-    ui_nine_slice *a;
-    if (!bm || !bm->px || w <= 0 || h <= 0)
-        return;
-    a = add_art(bm, 0, 0, bm->w, bm->h, 0);
-    if (!a)
-        return;
-    CLAY(CLAY_IDI("vm_ib", vm_id++),
-         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(w * vm_z)),
-                                CLAY_SIZING_FIXED((float)(h * vm_z))}},
           .custom = {.customData = a},
           .floating = {.offset = {(float)((vm_ox + x) * vm_z),
                                   (float)((vm_oy + y) * vm_z)},
@@ -533,8 +513,7 @@ static void top_panel(const ui *u, ui_panel *p)
 }
 
 void vmui_build(ui *u, const engine_palette *pal,
-                const ui_nine_slice *canvas_bg, const res_bitmap *cursor,
-                const res_bitmap *cursor_bad, int mouse_x, int mouse_y)
+                const ui_nine_slice *canvas_bg)
 {
     ui_panel *top;
     int i;
@@ -579,10 +558,41 @@ void vmui_build(ui *u, const engine_palette *pal,
         if (top && top->kind != UI_PANEL_CONSOLE &&
             top->kind != UI_PANEL_SIGNAL)
             top_panel(u, top);
-        if (cursor)
-            image_box(cursor, mouse_x, mouse_y, cursor->w, cursor->h, 100);
-        if (cursor_bad)
-            image_box(cursor_bad, mouse_x, mouse_y, cursor_bad->w,
-                      cursor_bad->h, 101);
+    }
+}
+
+/* The cursor descriptors are static: the VM builder owns the frame-local
+ * art pool and its entries must survive until ui_clay_commands(). */
+static ui_nine_slice vm_cursor_art[2];
+
+static const ui_nine_slice *cursor_slice(const res_bitmap *bm,
+                                         ui_nine_slice *ns)
+{
+    if (!bm || !bm->px)
+        return NULL;
+    memset(ns, 0, sizeof(*ns));
+    ns->image = bm;
+    ns->sw = bm->w;
+    ns->sh = bm->h;
+    return ns;
+}
+
+void vmui_cursor_build(const ui *u, const res_bitmap *cursor,
+                       const res_bitmap *cursor_bad, int x, int y)
+{
+    const ui_nine_slice *a;
+    if (!u)
+        return;
+    vm_z = u->ui_zoom > 0 ? u->ui_zoom : 1;
+    CLAY(CLAY_ID("vm_cursor_root"),
+         {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)}},
+          .backgroundColor = VM_CLEAR})
+    {
+        a = cursor_slice(cursor, &vm_cursor_art[0]);
+        if (a)
+            canvas_image(a, x, y, cursor->w, cursor->h, 100);
+        a = cursor_slice(cursor_bad, &vm_cursor_art[1]);
+        if (a)
+            canvas_image(a, x, y, cursor_bad->w, cursor_bad->h, 101);
     }
 }

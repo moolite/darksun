@@ -1,33 +1,38 @@
 /* hud.h — the in-world HUD (party strip + action bar) as a Clay screen.
  *
  * The app fills the snapshot from the live world/party/combat models and the
- * retained action list, then hud_build() lays it out in the same 320x200
- * cells the engine UI used. Colours are palette indices from the app's ui
- * context, so widget states (main, hover, armed, dead) are pure palette
- * swaps. The resulting display list is drawn natively by SDL_GPU or replayed
- * into the frame by ui_cmd_render.
+ * retained action list, then hud_build() lays it out on the **window canvas**
+ * (384x216), not the centered 320x200 game viewport: the party strip hugs the
+ * window's left edge, the action bar its bottom edge and the screen buttons
+ * its top-right corner, so the extra margins carry the UI instead of the
+ * world. Colours are palette indices from the app's ui context, so widget
+ * states (main, hover, armed, dead) are pure palette swaps. The resulting
+ * display list is drawn natively by SDL_GPU or replayed into the canvas by
+ * ui_cmd_render.
  */
 #ifndef DSUN_HUD_H
 #define DSUN_HUD_H
 
 #include "engine/ui.h"
 #include "engine/uicmd.h"
+#include "ui_canvas.h"
 
 #define DSUN_HUD_PARTY_MAX 4
 #define DSUN_HUD_SLOTS 16 /* visible action-bar slots */
 
-/* Persistent screen buttons (top-right, visible with the party strip). The
- * app and the builder share the hit boxes. */
+/* Persistent screen buttons (window top-right, visible with the party strip).
+ * The app and the builder share the hit boxes; the coordinates are window
+ * canvas cells, not game-frame cells. */
 #define HUD_BTN_W 36
 #define HUD_BTN_H 14
 #define HUD_BTN_Y 2
 #define HUD_BTN_GAP 2
-#define HUD_BTN_INV_X 282 /* 320 - 2 - HUD_BTN_W */
+#define HUD_BTN_INV_X (DSUN_UI_W - 2 - HUD_BTN_W)
 #define HUD_BTN_PARTY_X (HUD_BTN_INV_X - HUD_BTN_GAP - HUD_BTN_W)
 
 enum { HUD_BUTTON_NONE = 0, HUD_BUTTON_PARTY, HUD_BUTTON_INVENTORY };
 
-/* Which screen button is under the canvas point, or HUD_BUTTON_NONE. */
+/* Which screen button is under the window point, or HUD_BUTTON_NONE. */
 int hud_button_at(int mx, int my);
 #define DSUN_HUD_NAME 48
 #define DSUN_HUD_LABEL 16

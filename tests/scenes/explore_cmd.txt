@@ -2,7 +2,7 @@
 # runs exactly as a contextual click, but the command is consumed by it
 CONFIRM 700
 NONE 100
-CLICK@29,190 1
+UCLICK@29,207 1
 NONE 10
 MOVE@200,140 4
 CLICK@200,140 1

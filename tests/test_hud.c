@@ -12,13 +12,14 @@
 #include "engine/uicmd.h"
 #include "engine/uicmd_clay.h"
 #include "hud.h"
+#include "ui_canvas.h"
 
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
-#define W 320
-#define H 200
+#define W DSUN_UI_W
+#define H DSUN_UI_H
 
 #define C_BORDER 25
 #define C_TEXT 26
@@ -133,7 +134,7 @@ int main(void)
         }
     }
     h.hover = 14; /* the hovered armed slot gets the tooltip */
-    tip_y = 180 - (ui_line_height(&u) + 4) - 2;
+    tip_y = (H - 20) - (ui_line_height(&u) + 4) - 2;
 
     arena = Clay_CreateArenaWithCapacityAndMemory(sizeof(clay_mem), clay_mem);
     assert(Clay_Initialize(arena, (Clay_Dimensions){W, H},
@@ -141,7 +142,7 @@ int main(void)
     Clay_SetMeasureTextFunction(ui_clay_measure, &u);
 
     Clay_BeginLayout();
-    hud_build(&h, &pal, &u, 250, 5);
+    hud_build(&h, &pal, &u, 320, 6);
     cmds = Clay_EndLayout(0.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(lp);
@@ -164,12 +165,12 @@ int main(void)
             c->edge_l == 2 && c->w == 36 && c->h == 38)
             leader++;
         if (c->kind == UI_CMD_BORDER && c->color == C_ACCENT &&
-            c->edge_l == 1 && c->y == 182)
+            c->edge_l == 1 && c->y == 198)
             hover++;
-        if (c->kind == UI_CMD_BORDER && c->x == 244 && c->y == 2 &&
+        if (c->kind == UI_CMD_BORDER && c->x == 308 && c->y == 2 &&
             c->w == 36 && c->h == 14 && c->color == C_ACCENT)
             party_btn++;
-        if (c->kind == UI_CMD_BORDER && c->x == 282 && c->y == 2 &&
+        if (c->kind == UI_CMD_BORDER && c->x == 346 && c->y == 2 &&
             c->w == 36 && c->h == 14 && c->color == C_BORDER)
             inv_btn++;
         if (c->kind == UI_CMD_BORDER && c->color == C_ACCENT && c->y == tip_y &&
