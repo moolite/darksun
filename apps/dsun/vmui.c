@@ -22,7 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define VM_ART_MAX 16
+#define VM_ART_MAX 24
 
 static ui_nine_slice vm_art[VM_ART_MAX];
 static int vm_art_n;
@@ -170,6 +170,59 @@ static void image_box(const res_bitmap *bm, int x, int y, int w, int h, int z)
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
     }
+}
+
+/* Canvas-absolute art box (no viewport offset): the margin chrome. */
+static void canvas_image(const ui_nine_slice *ns, int x, int y, int w, int h,
+                         int z)
+{
+    if (!ns || !ns->image || !ns->image->px || w <= 0 || h <= 0)
+        return;
+    CLAY(CLAY_IDI("vm_cimg", vm_id++),
+         {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(w * vm_z)),
+                                CLAY_SIZING_FIXED((float)(h * vm_z))}},
+          .custom = {.customData = (void *)ns},
+          .floating = {.offset = {(float)(x * vm_z), (float)(y * vm_z)},
+                       .zIndex = (int16_t)z,
+                       .attachTo = CLAY_ATTACH_TO_ROOT}})
+    {
+    }
+}
+
+/* The margin chrome: rebuild the canvas-sized backdrop from four stretched
+ * source slices, skipping the viewport, so the stone frame runs continuously
+ * around the game window. Returns 0 when all four slices were emitted. */
+static int canvas_backdrop(const ui_nine_slice *ns, int cw, int ch, int cx,
+                           int cy, int vw, int vh, int z)
+{
+    int sx, sy, sw, sh, x0, x1, y0, y1;
+    ui_nine_slice *l, *r, *t, *b;
+    if (!ns || !ns->image || !ns->image->px || vm_art_n + 4 > VM_ART_MAX)
+        return -1;
+    sx = ns->sx;
+    sy = ns->sy;
+    sw = ns->sw > 0 ? ns->sw : ns->image->w;
+    sh = ns->sh > 0 ? ns->sh : ns->image->h;
+    if (sw <= 0 || sh <= 0 || cw <= 0 || ch <= 0)
+        return -1;
+    x0 = sx + cx * sw / cw;
+    x1 = sx + (cx + vw) * sw / cw;
+    y0 = sy + cy * sh / ch;
+    y1 = sy + (cy + vh) * sh / ch;
+    if (x0 <= sx || x1 <= x0 || x1 >= sx + sw || y0 <= sy || y1 <= y0 ||
+        y1 >= sy + sh)
+        return -1;
+    l = add_art(ns->image, sx, sy, x0 - sx, sh, ns->opaque);
+    r = add_art(ns->image, x1, sy, sx + sw - x1, sh, ns->opaque);
+    t = add_art(ns->image, x0, sy, x1 - x0, y0 - sy, ns->opaque);
+    b = add_art(ns->image, x0, y1, x1 - x0, sy + sh - y1, ns->opaque);
+    if (!l || !r || !t || !b)
+        return -1;
+    canvas_image(l, 0, 0, cx, ch, z);
+    canvas_image(r, cx + vw, 0, cw - cx - vw, ch, z);
+    canvas_image(t, cx, 0, vw, cy, z);
+    canvas_image(b, cx, cy + vh, vw, ch - cy - vh, z);
+    return 0;
 }
 
 static int has_response(const ui *u)
@@ -479,7 +532,8 @@ static void top_panel(const ui *u, ui_panel *p)
     }
 }
 
-void vmui_build(ui *u, const engine_palette *pal, const res_bitmap *cursor,
+void vmui_build(ui *u, const engine_palette *pal,
+                const ui_nine_slice *canvas_bg, const res_bitmap *cursor,
                 const res_bitmap *cursor_bad, int mouse_x, int mouse_y)
 {
     ui_panel *top;
@@ -505,12 +559,17 @@ void vmui_build(ui *u, const engine_palette *pal, const res_bitmap *cursor,
             int cx = u->view_x, cy = u->view_y;
             int vw = u->w - 2 * cx, vh = u->h - 2 * cy;
             if (vw > 0 && vh > 0) {
+                /* the flat card face is the fallback and the backing under
+                 * the stone art, so a missing/failed backdrop still covers
+                 * the canvas in both render paths */
                 rect_at(0, 0, u->w, cy, VM_BG, -1, 0);
                 rect_at(0, cy + vh, u->w, u->h - cy - vh, VM_BG, -1, 0);
                 rect_at(0, cy, cx, vh, VM_BG, -1, 0);
                 rect_at(cx + vw, cy, u->w - cx - vw, vh, VM_BG, -1, 0);
-                rect_at(cx - 2, cy - 2, vw + 4, vh + 4, -1, VM_BORDER, 1);
-                rect_at(cx - 1, cy - 1, vw + 2, vh + 2, -1, VM_ACCENT, 2);
+                if (canvas_bg)
+                    canvas_backdrop(canvas_bg, u->w, u->h, cx, cy, vw, vh, 1);
+                rect_at(cx - 2, cy - 2, vw + 4, vh + 4, -1, VM_BORDER, 2);
+                rect_at(cx - 1, cy - 1, vw + 2, vh + 2, -1, VM_ACCENT, 3);
             }
         }
         for (i = 0; i < u->depth; i++)

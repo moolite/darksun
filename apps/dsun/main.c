@@ -144,6 +144,8 @@ static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
 static uiart APP_ART;      /* RESOURCE.GFF BMP/ICON art */
 static uint8_t APP_SHELL_FRAME[UI_W * UI_H]; /* composed widescreen UI */
+static ui_nine_slice APP_SHELL_BG; /* 13001 stone chrome around the viewport */
+static int APP_SHELL_BG_OK;
 static ui_chrome APP_CHROME; /* recorded dialogue chrome, when resolved */
 static int APP_UI_ZOOM = 2;  /* DSUN_UI_ZOOM: maximum layout zoom */
 static int APP_UI_ZOOM_EFF;  /* effective zoom last logged */
@@ -3809,6 +3811,16 @@ int main(int argc, char **argv)
     }
     inventory_init(&inv, APP_CHROME.window, &APP_ART);
     party_ui_init(&APP_PARTY_VIEW, APP_CHROME.window, &APP_ART);
+    /* The world screen plates its margins with the original stone backdrop,
+     * cut around the centered viewport by vmui_build. */
+    {
+        const uiart_sprite *bg = uiart_get(&APP_ART, UIART_BMP, 13001);
+        if (bg && bg->ok && bg->bm.px) {
+            APP_SHELL_BG = (ui_nine_slice){&bg->bm, 0, 0, 0, 0, 0,
+                                           0, 0, 0, 0, 1};
+            APP_SHELL_BG_OK = 1;
+        }
+    }
     if (view && world) {
         gpl_world_host_init(&host, world);
         world->game = 1; /* DS1 request numbering for the SL data */
@@ -4507,8 +4519,10 @@ int main(int argc, char **argv)
                                    input.mouse_ui_x, input.mouse_ui_y,
                                    shell_ui.ui_zoom);
                 } else {
-                    vmui_build(&shell_ui, shell_pal, APP_CURSOR_BASE,
-                               APP_CURSOR_BAD, APP_CURSOR_MX, APP_CURSOR_MY);
+                    vmui_build(&shell_ui, shell_pal,
+                               APP_SHELL_BG_OK ? &APP_SHELL_BG : NULL,
+                               APP_CURSOR_BASE, APP_CURSOR_BAD,
+                               APP_CURSOR_MX, APP_CURSOR_MY);
                     hud_build(&APP_HUD, shell_pal, &shell_ui, input.mouse_x,
                               input.mouse_y);
                 }

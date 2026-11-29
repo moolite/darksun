@@ -12,11 +12,14 @@
 
 #include "engine/res.h"
 #include "engine/ui.h"
+#include "engine/uicmd.h"
 
 /* Build every visible VM overlay into the current Clay frame. `pal` is the
- * displayed palette and `cursor`/`cursor_bad` the pointer art (either may be
- * NULL). */
-void vmui_build(ui *u, const engine_palette *pal, const res_bitmap *cursor,
+ * displayed palette, `canvas_bg` the backdrop art that plates the canvas
+ * margins around the game viewport (NULL keeps the flat card face), and
+ * `cursor`/`cursor_bad` the pointer art (either may be NULL). */
+void vmui_build(ui *u, const engine_palette *pal,
+                const ui_nine_slice *canvas_bg, const res_bitmap *cursor,
                 const res_bitmap *cursor_bad, int mouse_x, int mouse_y);
 
 #endif
