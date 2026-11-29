@@ -18,6 +18,7 @@
 #include "hud.h"
 #include "inventory.h"
 #include "party.h"
+#include "ui_canvas.h"
 #include "ui_shell.h"
 #include "vmui.h"
 #include "engine/combat.h"
@@ -46,8 +47,14 @@
 #define GAME_ARENA_BYTES (256u * 1024u * 1024u)
 #define SCRATCH_ARENA_BYTES (8u * 1024u * 1024u)
 #define REGION_ARENA_BYTES (128u * 1024u * 1024u)
-#define FRAME_W 320
-#define FRAME_H 200
+#define FRAME_W DSUN_GAME_W
+#define FRAME_H DSUN_GAME_H
+/* Widescreen shell: a 16:9 UI canvas with the 320x200 game viewport
+ * centered; the side margins are UI chrome (see ui_canvas.h). */
+#define UI_W DSUN_UI_W
+#define UI_H DSUN_UI_H
+#define VIEW_X DSUN_VIEW_X
+#define VIEW_Y DSUN_VIEW_Y
 #define SCROLL_STEP 2 /* tiles per key press */
 #define TICK_MS 100   /* fixed world step: 10 ticks per second */
 
@@ -136,6 +143,7 @@ static engine_arena *APP_GAME; /* for arena-owned combat objects */
 static gpl_font APP_BODY;  /* Bitty: body text */
 static gpl_font APP_TITLE; /* Anvil: headings and large labels */
 static uiart APP_ART;      /* RESOURCE.GFF BMP/ICON art */
+static uint8_t APP_SHELL_FRAME[UI_W * UI_H]; /* composed widescreen UI */
 static ui_chrome APP_CHROME; /* recorded dialogue chrome, when resolved */
 static int APP_UI_ZOOM = 2;  /* DSUN_UI_ZOOM: maximum layout zoom */
 static int APP_UI_ZOOM_EFF;  /* effective zoom last logged */
@@ -3365,6 +3373,7 @@ int main(int argc, char **argv)
     gpl_vm *vm = NULL;
     gpl_ui gui;
     ui ui_ctx;
+    ui shell_ui;
     dsun_fields field_ctx;
     int have_vm = 0;
     int game_font = 0;
@@ -3635,6 +3644,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "dsun: palette: %s\n", src);
     }
 
+    plat->canvas_w = UI_W;
+    plat->canvas_h = UI_H;
     if (plat->video_init(plat, FRAME_W, FRAME_H, have_region ? &pal : NULL) != 0) {
         fprintf(stderr, "video init failed\n");
         return 2;
@@ -3780,8 +3791,18 @@ int main(int argc, char **argv)
                 APP_CHROME.page_down ? APP_CHROME.page_down->w : 0,
                 APP_CHROME.page_down ? APP_CHROME.page_down->h : 0);
     }
-    /* one Clay pass for the shell; the debug console is its first consumer */
-    if (dsun_shell_init(&ui_ctx) != 0) {
+    /* one Clay pass for the shell; the debug console is its first consumer.
+     * The shell draws on the 384x216 widescreen canvas; the 320x200 game
+     * frame is centered inside it. */
+    shell_ui = ui_ctx;
+    shell_ui.frame = APP_SHELL_FRAME;
+    shell_ui.w = UI_W;
+    shell_ui.h = UI_H;
+    shell_ui.pitch = UI_W;
+    shell_ui.view_x = VIEW_X;
+    shell_ui.view_y = VIEW_Y;
+    memset(APP_SHELL_FRAME, 0, sizeof(APP_SHELL_FRAME));
+    if (dsun_shell_init(&shell_ui) != 0) {
         fprintf(stderr, "dsun: Clay shell unavailable\n");
     } else {
         APP_SHELL_READY = 1;
@@ -3944,7 +3965,7 @@ int main(int argc, char **argv)
                 fprintf(stderr, "dsun: inventory close\n");
             }
             if (inv.open && input.mouse_clicked)
-                inventory_click(&inv, input.mouse_x, input.mouse_y);
+                inventory_click(&inv, input.mouse_ui_x, input.mouse_ui_y);
             if (inv.open && (pressed & ENGINE_BTN_DROP)) {
                 if (inventory_drop(&inv, world, APP_ITEMS, view))
                     fprintf(stderr, "dsun: inventory drop (%d left)\n",
@@ -3959,8 +3980,8 @@ int main(int argc, char **argv)
                 fprintf(stderr, "dsun: party view close\n");
             }
             if (APP_PARTY_VIEW.open && input.mouse_clicked)
-                party_ui_click(&APP_PARTY_VIEW, input.mouse_x,
-                               input.mouse_y);
+                party_ui_click(&APP_PARTY_VIEW, input.mouse_ui_x,
+                               input.mouse_ui_y);
             goto render;
         }
         /* UI chrome clicks are routed before world clicks in every mode */
@@ -4466,52 +4487,64 @@ int main(int argc, char **argv)
                              ? plat->video_game_scale(plat)
                              : 0;
                 int z = gs > 0 ? dsun_shell_fit_zoom(APP_UI_ZOOM, gs)
-                               : ui_ctx.ui_zoom;
+                               : shell_ui.ui_zoom;
                 if (gs > 0 && z != APP_UI_ZOOM_EFF) {
                     APP_UI_ZOOM_EFF = z;
                     fprintf(stderr, "dsun: ui zoom %d (game scale %d)\n", z,
                             gs);
                 }
-                dsun_shell_set_zoom(&ui_ctx, z);
+                dsun_shell_set_zoom(&shell_ui, z);
+                ui_ctx.ui_zoom = z;
                 dsun_shell_begin();
                 if (debug_open)
-                    debug_console_build(&dbg, ui_ctx.ui_zoom);
+                    debug_console_build(&dbg, shell_ui.ui_zoom);
                 else if (inv.open)
-                    inventory_build(&inv, shell_pal, input.mouse_x,
-                                    input.mouse_y, ui_ctx.ui_zoom);
+                    inventory_build(&inv, shell_pal, input.mouse_ui_x,
+                                    input.mouse_ui_y, shell_ui.ui_zoom);
                 else if (APP_PARTY_VIEW.open) {
                     party_ui_refresh(&APP_PARTY_VIEW, world);
                     party_ui_build(&APP_PARTY_VIEW, shell_pal,
-                                   input.mouse_x, input.mouse_y,
-                                   ui_ctx.ui_zoom);
+                                   input.mouse_ui_x, input.mouse_ui_y,
+                                   shell_ui.ui_zoom);
                 } else {
-                    vmui_build(&ui_ctx, shell_pal, APP_CURSOR_BASE,
+                    vmui_build(&shell_ui, shell_pal, APP_CURSOR_BASE,
                                APP_CURSOR_BAD, APP_CURSOR_MX, APP_CURSOR_MY);
-                    hud_build(&APP_HUD, shell_pal, &ui_ctx, input.mouse_x,
+                    hud_build(&APP_HUD, shell_pal, &shell_ui, input.mouse_x,
                               input.mouse_y);
                 }
                 shell = dsun_shell_end(shell_pal);
             }
             if (shell && plat->supports_ui_layer && plat->video_present_ex &&
-                ui_ctx.font && ui_ctx.scale_n == ui_ctx.scale_d) {
+                shell_ui.font && shell_ui.scale_n == shell_ui.scale_d) {
                 engine_ui_layer layer;
                 memset(&layer, 0, sizeof(layer));
                 layer.cmds = shell;
-                layer.body_font = ui_ctx.font;
-                layer.title_font = ui_ctx.title_font;
-                layer.text_scale_n = ui_ctx.scale_n;
-                layer.text_scale_d = ui_ctx.scale_d;
-                layer.canvas_w = FRAME_W * ui_ctx.ui_zoom;
-                layer.canvas_h = FRAME_H * ui_ctx.ui_zoom;
-                layer.zoom = ui_ctx.ui_zoom;
-                layer.line_height = ui_ctx.lh;
-                layer.text_shade = ui_ctx.text_shade;
-                layer.text_outline = ui_ctx.text_outline;
+                layer.body_font = shell_ui.font;
+                layer.title_font = shell_ui.title_font;
+                layer.text_scale_n = shell_ui.scale_n;
+                layer.text_scale_d = shell_ui.scale_d;
+                layer.canvas_w = UI_W * shell_ui.ui_zoom;
+                layer.canvas_h = UI_H * shell_ui.ui_zoom;
+                layer.zoom = shell_ui.ui_zoom;
+                layer.line_height = shell_ui.lh;
+                layer.text_shade = shell_ui.text_shade;
+                layer.text_outline = shell_ui.text_outline;
                 plat->video_present_ex(plat, frame, FRAME_W, &layer);
             } else {
+                /* software replay: compose the game viewport into the
+                 * widescreen frame, then render the same shell list over it */
+                int y;
+                memset(APP_SHELL_FRAME, 0, sizeof(APP_SHELL_FRAME));
+                for (y = 0; y < FRAME_H; y++)
+                    memcpy(APP_SHELL_FRAME + (VIEW_Y + y) * UI_W + VIEW_X,
+                           frame + y * FRAME_W, FRAME_W);
                 if (shell)
-                    ui_cmd_render(shell, &ui_ctx);
-                plat->video_present(plat, frame, FRAME_W);
+                    ui_cmd_render(shell, &shell_ui);
+                if (plat->video_present_wide)
+                    plat->video_present_wide(plat, APP_SHELL_FRAME, UI_W, UI_W,
+                                             UI_H);
+                else
+                    plat->video_present(plat, frame, FRAME_W);
             }
         }
         frames_done++;

@@ -8,7 +8,7 @@
 # against the software replay in each state. DSUN_GPU_BITMAP_TEXT
 # forces the bitmap glyph path: vector text is native-resolution and would
 # never match the software replay, so it has its own test (run_gpu_text.sh).
-# "resize" runs the party screen in a 1600x1000 window (an odd 5x game
+# "resize" runs the party screen in a 1152x648 window (an odd 3x canvas
 # scale), where the shell must fall back to UI zoom 1 instead of hiding the
 # layer; it checks the fallback log line as well as the pixels.
 # Skips (77) when the GPU or the renderer is unavailable.
@@ -39,8 +39,8 @@ elif [ "$mode" = "resize" ]; then
     extra="--party"
     label="gpu_resize_parity"
     ui_env=""
-    size_env="ENGINE_SDL_SIZE=1600x1000"
-    want_zoom="dsun: ui zoom 1 (game scale 5)"
+    size_env="ENGINE_SDL_SIZE=1152x648"
+    want_zoom="dsun: ui zoom 1 (game scale 3)"
 else
     extra=""
     label="gpu_parity"
@@ -102,7 +102,7 @@ if [ ! -s "$gpu" ] || [ ! -s "$ren" ]; then
     exit 1
 fi
 if [ -n "$want_zoom" ] && ! grep -q "$want_zoom" "$glog"; then
-    echo "$label: FAIL (shell did not fall back to UI zoom 1 at 1600x1000)"
+    echo "$label: FAIL (shell did not fall back to UI zoom 1 at 1152x648)"
     cat "$glog"
     rm -f "$gpu" "$ren" "$glog" "$rlog"
     exit 1

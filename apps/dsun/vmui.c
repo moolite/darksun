@@ -30,6 +30,8 @@ static int vm_id;
 /* Layout is in UI units (ui->ui_zoom per game pixel); these helpers take
  * game-pixel geometry/art sizes and scale them into the canvas. */
 static int vm_z = 1;
+/* Canvas origin of the game viewport (widescreen shell), in game pixels. */
+static int vm_ox, vm_oy;
 /* Clay text is copied only in ui_clay_commands(), after this builder
  * returns: these strings must outlive the layout pass. */
 static char vm_label[32];
@@ -87,7 +89,8 @@ static void text(const char *s, int x, int y, uint8_t idx, int title, int z)
         return;
     CLAY(CLAY_IDI("vm_t", vm_id++),
          {.layout = {.sizing = {CLAY_SIZING_FIT(0), CLAY_SIZING_FIT(0)}},
-          .floating = {.offset = {(float)(x * vm_z), (float)(y * vm_z)},
+          .floating = {.offset = {(float)((vm_ox + x) * vm_z),
+                                  (float)((vm_oy + y) * vm_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -100,7 +103,7 @@ static void text(const char *s, int x, int y, uint8_t idx, int title, int z)
     }
 }
 
-static void rect(int x, int y, int w, int h, int fill, int border, int z)
+static void rect_at(int x, int y, int w, int h, int fill, int border, int z)
 {
     if (w <= 0 || h <= 0)
         return;
@@ -120,6 +123,12 @@ static void rect(int x, int y, int w, int h, int fill, int border, int z)
     }
 }
 
+/* A game-frame rect, anchored to the centered viewport. */
+static void rect(int x, int y, int w, int h, int fill, int border, int z)
+{
+    rect_at(vm_ox + x, vm_oy + y, w, h, fill, border, z);
+}
+
 /* Draw a bitmap at its source size (or a sub-rect) at the given origin. */
 static void image(const res_bitmap *bm, int sx, int sy, int sw, int sh, int x,
                   int y, int opaque, int z)
@@ -134,7 +143,8 @@ static void image(const res_bitmap *bm, int sx, int sy, int sw, int sh, int x,
          {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(a->sw * vm_z)),
                                 CLAY_SIZING_FIXED((float)(a->sh * vm_z))}},
           .custom = {.customData = a},
-          .floating = {.offset = {(float)(x * vm_z), (float)(y * vm_z)},
+          .floating = {.offset = {(float)((vm_ox + x) * vm_z),
+                                  (float)((vm_oy + y) * vm_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -154,7 +164,8 @@ static void image_box(const res_bitmap *bm, int x, int y, int w, int h, int z)
          {.layout = {.sizing = {CLAY_SIZING_FIXED((float)(w * vm_z)),
                                 CLAY_SIZING_FIXED((float)(h * vm_z))}},
           .custom = {.customData = a},
-          .floating = {.offset = {(float)(x * vm_z), (float)(y * vm_z)},
+          .floating = {.offset = {(float)((vm_ox + x) * vm_z),
+                                  (float)((vm_oy + y) * vm_z)},
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
@@ -478,6 +489,8 @@ void vmui_build(ui *u, const engine_palette *pal, const res_bitmap *cursor,
         return;
     vm_pal = pal;
     vm_z = u->ui_zoom > 0 ? u->ui_zoom : 1;
+    vm_ox = u->view_x;
+    vm_oy = u->view_y;
     vm_art_n = 0;
     vm_id = 0;
 
@@ -485,6 +498,20 @@ void vmui_build(ui *u, const engine_palette *pal, const res_bitmap *cursor,
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)}},
           .backgroundColor = VM_CLEAR})
     {
+        /* Widescreen chrome: plate the margins around the centered game
+         * viewport and draw a hairline just outside its edge. The panels
+         * below stay in game-frame cells, so they anchor to the viewport. */
+        if (u->view_x > 0 || u->view_y > 0) {
+            int cx = u->view_x, cy = u->view_y;
+            int vw = u->w - 2 * cx, vh = u->h - 2 * cy;
+            if (vw > 0 && vh > 0) {
+                rect_at(0, 0, u->w, cy, VM_BG, -1, 0);
+                rect_at(0, cy + vh, u->w, u->h - cy - vh, VM_BG, -1, 0);
+                rect_at(0, cy, cx, vh, VM_BG, -1, 0);
+                rect_at(cx + vw, cy, u->w - cx - vw, vh, VM_BG, -1, 0);
+                rect_at(cx - 1, cy - 1, vw + 2, vh + 2, -1, VM_BORDER, 1);
+            }
+        }
         for (i = 0; i < u->depth; i++)
             if (u->panels[i].kind == UI_PANEL_CONSOLE)
                 console_panel(u, &u->panels[i]);

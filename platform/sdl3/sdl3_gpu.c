@@ -395,17 +395,22 @@ static void screenshot(engine_platform *p, const uint8_t *frame8, int pitch,
                 SDL_GetError());
         return;
     }
-    sdl3_game_rect(p, out_w, out_h, &gx, &gy, &gw, &gh);
     {
-        SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
-        upload_textures(g, s, dev, cp, frame8, pitch, p->frame_w, p->frame_h);
-        if (layer && g->ui &&
-            sdl3_ui_prepare(g->ui, dev, cp, layer, gx, gy, gw, gh, out_w,
-                            out_h) != 0)
-            layer = NULL;
-        SDL_EndGPUCopyPass(cp);
+        int ux, uy, uw, uh, usc;
+        sdl3_ui_rect(p, out_w, out_h, &ux, &uy, &uw, &uh, &usc);
+        sdl3_game_rect(p, out_w, out_h, &gx, &gy, &gw, &gh);
+        {
+            SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+            upload_textures(g, s, dev, cp, frame8, pitch, p->frame_w,
+                            p->frame_h);
+            if (layer && g->ui &&
+                sdl3_ui_prepare(g->ui, dev, cp, layer, ux, uy, uw, uh, out_w,
+                                out_h) != 0)
+                layer = NULL;
+            SDL_EndGPUCopyPass(cp);
+        }
+        draw_frame(g, cmd, target, gx, gy, gw, gh, layer);
     }
-    draw_frame(g, cmd, target, gx, gy, gw, gh, layer);
 
     memset(&src, 0, sizeof(src));
     src.texture = target;
@@ -650,18 +655,22 @@ static void gpu_present(engine_platform *p, const uint8_t *frame8, int pitch,
         s->shot_frame++;
         return;
     }
-    sdl3_game_rect(p, (int)sw, (int)sh, &gx, &gy, &gw, &gh);
     {
-        SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
-        upload_textures(g, s, s->gpu, cp, frame8, pitch, p->frame_w,
-                        p->frame_h);
-        if (layer && g->ui &&
-            sdl3_ui_prepare(g->ui, s->gpu, cp, layer, gx, gy, gw, gh, (int)sw,
-                            (int)sh) != 0)
-            layer = NULL;
-        SDL_EndGPUCopyPass(cp);
+        int ux, uy, uw, uh, usc;
+        sdl3_ui_rect(p, (int)sw, (int)sh, &ux, &uy, &uw, &uh, &usc);
+        sdl3_game_rect(p, (int)sw, (int)sh, &gx, &gy, &gw, &gh);
+        {
+            SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
+            upload_textures(g, s, s->gpu, cp, frame8, pitch, p->frame_w,
+                            p->frame_h);
+            if (layer && g->ui &&
+                sdl3_ui_prepare(g->ui, s->gpu, cp, layer, ux, uy, uw, uh,
+                                (int)sw, (int)sh) != 0)
+                layer = NULL;
+            SDL_EndGPUCopyPass(cp);
+        }
+        draw_frame(g, cmd, swap, gx, gy, gw, gh, layer);
     }
-    draw_frame(g, cmd, swap, gx, gy, gw, gh, layer);
     SDL_SubmitGPUCommandBuffer(cmd);
     s->shot_frame++;
 }

@@ -4,7 +4,8 @@
 # twice (vector and DSUN_GPU_BITMAP_TEXT=1) and checks that the vector render
 # is active, that the member name keeps its dark contrast on the light chrome
 # (the ring outline standing in for the game font's 0x14 shade tone) and that
-# the dark detail panel still shows the light body text.
+# the dark detail panel still shows the light body text. The canvas is the
+# widescreen shell canvas (384 px), so the default window gives scale 4.
 # Skips (77) when the GPU backend or the embedded font is unavailable and
 # when the window scale is below 2 (vector text is off there).
 #

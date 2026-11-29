@@ -16,7 +16,9 @@ static int sdl3_window_create(engine_platform *p)
     sdl3_state *s = (sdl3_state *)p->priv;
     const SDL_DisplayMode *mode;
     const char *size = getenv("ENGINE_SDL_SIZE");
-    int win_w = p->frame_w * 4, win_h = p->frame_h * 4; /* 1280x800 */
+    int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+    int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
+    int win_w = cw * 4, win_h = ch * 4; /* widescreen canvas, 4x */
     int forced = 0;
 
     /* A forced size is used verbatim (and without the high-DPI flag) so
@@ -25,23 +27,23 @@ static int sdl3_window_create(engine_platform *p)
         win_h > 0) {
         forced = 1;
     } else {
-        win_w = p->frame_w * 4;
-        win_h = p->frame_h * 4;
+        win_w = cw * 4;
+        win_h = ch * 4;
     }
 
-    /* Pick a high-resolution window that fits the display. The game stays a
-     * 320x200 texture scaled into it. */
+    /* Pick a high-resolution window that fits the display. The UI canvas is
+     * integer-scaled into it; the game viewport is centered inside. */
     mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
     if (!forced && mode) {
         int max_w = mode->w * 9 / 10;
         int max_h = mode->h * 9 / 10;
         if (win_w > max_w || win_h > max_h) {
             int scale = 2;
-            while (scale < 6 && p->frame_w * (scale + 1) <= max_w &&
-                   p->frame_h * (scale + 1) <= max_h)
+            while (scale < 4 && cw * (scale + 1) <= max_w &&
+                   ch * (scale + 1) <= max_h)
                 scale++;
-            win_w = p->frame_w * scale;
-            win_h = p->frame_h * scale;
+            win_w = cw * scale;
+            win_h = ch * scale;
         }
     }
     {
@@ -157,6 +159,16 @@ void sdl3_video_present(engine_platform *p, const uint8_t *frame8, int pitch)
         sdl3_renderer_present(p, frame8, pitch);
 }
 
+void sdl3_video_present_wide(engine_platform *p, const uint8_t *frame8,
+                             int pitch, int w, int h)
+{
+    sdl3_state *s = (sdl3_state *)p->priv;
+    if (!s)
+        return;
+    if (s->path == SDL3_PATH_RENDERER)
+        sdl3_renderer_present_wide(p, frame8, pitch, w, h);
+}
+
 void sdl3_palette_upload(engine_platform *p, const engine_palette *pal)
 {
     sdl3_state *s = (sdl3_state *)p->priv;
@@ -183,14 +195,14 @@ void sdl3_output_size(sdl3_state *s, int *w, int *h)
 int sdl3_video_game_scale(engine_platform *p)
 {
     sdl3_state *s;
-    int out_w, out_h, gx, gy, gw, gh;
+    int out_w, out_h, ux, uy, uw, uh, sc;
     if (!p || !(s = p->priv) || p->frame_w <= 0)
         return 0;
     sdl3_output_size(s, &out_w, &out_h);
     if (out_w <= 0 || out_h <= 0)
         return 0;
-    sdl3_game_rect(p, out_w, out_h, &gx, &gy, &gw, &gh);
-    return gw / p->frame_w;
+    sdl3_ui_rect(p, out_w, out_h, &ux, &uy, &uw, &uh, &sc);
+    return sc;
 }
 
 int sdl3_screenshot_due(sdl3_state *s)
@@ -210,23 +222,40 @@ int sdl3_screenshot_due(sdl3_state *s)
     return (unsigned)s->shot_frame == want;
 }
 
+void sdl3_ui_rect(engine_platform *p, int out_w, int out_h, int *x, int *y,
+                  int *w, int *h, int *scale)
+{
+    int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+    int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
+    int sc;
+    if (out_w <= 0)
+        out_w = cw;
+    if (out_h <= 0)
+        out_h = ch;
+    sc = out_w / cw;
+    if (out_h / ch < sc)
+        sc = out_h / ch;
+    if (sc < 1)
+        sc = 1;
+    *w = cw * sc;
+    *h = ch * sc;
+    *x = (out_w - *w) / 2;
+    *y = (out_h - *h) / 2;
+    if (scale)
+        *scale = sc;
+}
+
 void sdl3_game_rect(engine_platform *p, int out_w, int out_h, int *x, int *y,
                     int *w, int *h)
 {
-    int scale;
-    if (out_w <= 0)
-        out_w = p->frame_w;
-    if (out_h <= 0)
-        out_h = p->frame_h;
-    scale = out_w / p->frame_w;
-    if (out_h / p->frame_h < scale)
-        scale = out_h / p->frame_h;
-    if (scale < 1)
-        scale = 1;
-    *w = p->frame_w * scale;
-    *h = p->frame_h * scale;
-    *x = (out_w - *w) / 2;
-    *y = (out_h - *h) / 2;
+    int ux, uy, uw, uh, sc;
+    int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+    int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
+    sdl3_ui_rect(p, out_w, out_h, &ux, &uy, &uw, &uh, &sc);
+    *w = p->frame_w * sc;
+    *h = p->frame_h * sc;
+    *x = ux + ((cw - p->frame_w) / 2) * sc;
+    *y = uy + ((ch - p->frame_h) / 2) * sc;
 }
 
 /* Window-space event coordinates -> output pixels. The renderer path uses
@@ -258,19 +287,22 @@ static void event_output_pos(sdl3_state *s, SDL_Event *ev, float *x, float *y)
 }
 
 static int sdl3_map_pointer(engine_platform *p, float x, float y, int *mx,
-                            int *my)
+                            int *my, int *uix, int *uiy)
 {
     sdl3_state *s = (sdl3_state *)p->priv;
-    int out_w, out_h, gx, gy, gw, gh, scale;
+    int out_w, out_h, ux, uy, uw, uh, sc, cw, ch, gx, gy;
     sdl3_output_size(s, &out_w, &out_h);
-    sdl3_game_rect(p, out_w, out_h, &gx, &gy, &gw, &gh);
-    scale = gw / p->frame_w;
-    if (scale < 1)
-        scale = 1;
-    if (x < gx || x >= gx + gw || y < gy || y >= gy + gh)
+    sdl3_ui_rect(p, out_w, out_h, &ux, &uy, &uw, &uh, &sc);
+    if (x < ux || x >= ux + uw || y < uy || y >= uy + uh)
         return 0;
-    *mx = (int)(x - gx) / scale;
-    *my = (int)(y - gy) / scale;
+    *uix = (int)(x - ux) / sc;
+    *uiy = (int)(y - uy) / sc;
+    cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+    ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
+    gx = *uix - (cw - p->frame_w) / 2;
+    gy = *uiy - (ch - p->frame_h) / 2;
+    *mx = gx;
+    *my = gy;
     if (*mx < 0)
         *mx = 0;
     if (*my < 0)
@@ -287,32 +319,40 @@ void sdl3_poll(engine_platform *p, engine_input *out)
     SDL_Event ev;
     uint32_t b = out->buttons & ENGINE_BTN_QUIT;
     int have_mouse = out->mouse_x || out->mouse_y;
+    int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+    int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
     out->mouse_clicked = 0;
     out->mouse_right_clicked = 0;
     if (!have_mouse) {
         out->mouse_x = p->frame_w / 2;
         out->mouse_y = p->frame_h / 2;
+        out->mouse_ui_x = cw / 2;
+        out->mouse_ui_y = ch / 2;
     }
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_QUIT)
             b |= ENGINE_BTN_QUIT;
         else if (ev.type == SDL_EVENT_MOUSE_MOTION) {
-            int mx, my;
+            int mx, my, uix, uiy;
             float x, y;
             event_output_pos((sdl3_state *)p->priv, &ev, &x, &y);
-            if (sdl3_map_pointer(p, x, y, &mx, &my)) {
+            if (sdl3_map_pointer(p, x, y, &mx, &my, &uix, &uiy)) {
                 out->mouse_x = mx;
                 out->mouse_y = my;
+                out->mouse_ui_x = uix;
+                out->mouse_ui_y = uiy;
             }
         } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                    (ev.button.button == SDL_BUTTON_LEFT ||
                     ev.button.button == SDL_BUTTON_RIGHT)) {
-            int mx, my;
+            int mx, my, uix, uiy;
             float x, y;
             event_output_pos((sdl3_state *)p->priv, &ev, &x, &y);
-            if (sdl3_map_pointer(p, x, y, &mx, &my)) {
+            if (sdl3_map_pointer(p, x, y, &mx, &my, &uix, &uiy)) {
                 out->mouse_x = mx;
                 out->mouse_y = my;
+                out->mouse_ui_x = uix;
+                out->mouse_ui_y = uiy;
                 if (ev.button.button == SDL_BUTTON_LEFT)
                     out->mouse_clicked = 1;
                 else

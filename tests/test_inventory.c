@@ -1,7 +1,8 @@
 /* test_inventory.c — the Clay inventory screen's display list.
  *
- * Builds three synthetic items with icons/stats, lays the screen out at
- * 320x200, and asserts the guide-cut 12-piece frame, the 8-piece panel
+ * Builds three synthetic items with icons/stats, lays the screen out on the
+ * 384x216 widescreen shell canvas, and asserts the guide-cut 12-piece frame,
+ * the 8-piece panel
  * (4 tiled runs), the 12000 slots, title/member/detail text, the selected
  * border and the icon commands. Also exercises keyboard and mouse selection.
  * No game data or GPU is needed.
@@ -12,14 +13,15 @@
 #include "engine/uicmd.h"
 #include "engine/uicmd_clay.h"
 #include "inventory.h"
+#include "ui_canvas.h"
 
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define W 320
-#define H 200
+#define W DSUN_UI_W
+#define H DSUN_UI_H
 
 #define C_BG 17
 #define C_BORDER 25

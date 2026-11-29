@@ -226,6 +226,12 @@ typedef struct ui {
      * positions and sizes. Art and bitmap-font metrics stay in game pixels
      * and are multiplied by this when drawn. */
     int ui_zoom;
+    /* Widescreen shell: origin of the game viewport inside the UI canvas,
+     * in canvas game pixels. Builders that lay out in game-frame cells (the
+     * HUD, the VM overlays) add it before emitting commands; the party and
+     * inventory screens lay out on the canvas itself. 0 keeps the legacy
+     * 320x200 frame where the viewport fills the canvas. */
+    int view_x, view_y;
     uint8_t text_shade;
     uint8_t text_outline;
     /* optional clip window in framebuffer pixels: every primitive is

@@ -111,10 +111,13 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
 {
     Clay_Color bg, border, ink, accent;
     int i;
+    int ox, oy; /* canvas origin of the game viewport (widescreen shell) */
 
     if (!h || !pal || !u)
         return;
     hud_z = u->ui_zoom > 0 ? u->ui_zoom : 1;
+    ox = u->view_x * hud_z;
+    oy = u->view_y * hud_z;
     bg = ui_clay_color(pal, 0); /* the black HUD plates */
     border = ui_clay_color(pal, u->border);
     ink = ui_clay_color(pal, u->fg);
@@ -142,9 +145,9 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                                            bw.top * hud_z, bw.bottom * hud_z,
                                            0}},
                       .floating = {
-                          .offset = {(float)(PARTY_X * hud_z),
-                                     (float)((PARTY_Y + i * PARTY_STEP) *
-                                             hud_z)},
+                          .offset = {(float)(ox + PARTY_X * hud_z),
+                                     (float)(oy + (PARTY_Y + i * PARTY_STEP) *
+                                                      hud_z)},
                           .zIndex = 10,
                           .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
@@ -174,10 +177,11 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                                     bh == HUD_BUTTON_PARTY ? accent : border,
                                 .width = (Clay_BorderWidth){hud_z, hud_z, hud_z,
                                                             hud_z, 0}},
-                     .floating = {.offset = {(float)(HUD_BTN_PARTY_X * hud_z),
-                                             (float)(HUD_BTN_Y * hud_z)},
-                                  .zIndex = 12,
-                                  .attachTo = CLAY_ATTACH_TO_ROOT}})
+                     .floating = {
+                         .offset = {(float)(ox + HUD_BTN_PARTY_X * hud_z),
+                                    (float)(oy + HUD_BTN_Y * hud_z)},
+                         .zIndex = 12,
+                         .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                     CLAY_TEXT(
                         clay_str("PARTY"),
@@ -199,10 +203,11 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                                                                     : border,
                                 .width = (Clay_BorderWidth){hud_z, hud_z, hud_z,
                                                             hud_z, 0}},
-                     .floating = {.offset = {(float)(HUD_BTN_INV_X * hud_z),
-                                             (float)(HUD_BTN_Y * hud_z)},
-                                  .zIndex = 12,
-                                  .attachTo = CLAY_ATTACH_TO_ROOT}})
+                     .floating = {
+                         .offset = {(float)(ox + HUD_BTN_INV_X * hud_z),
+                                    (float)(oy + HUD_BTN_Y * hud_z)},
+                         .zIndex = 12,
+                         .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                     CLAY_TEXT(
                         clay_str("ITEMS"),
@@ -230,8 +235,8 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                                  .width = (Clay_BorderWidth){hud_z, hud_z,
                                                              hud_z, hud_z, 0}},
                       .floating = {
-                          .offset = {(float)((1 + i * BTN_STEP) * hud_z),
-                                     (float)(BTN_Y * hud_z)},
+                          .offset = {(float)(ox + (1 + i * BTN_STEP) * hud_z),
+                                     (float)(oy + BTN_Y * hud_z)},
                           .zIndex = 11,
                           .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
@@ -274,10 +279,10 @@ void hud_build(dsun_hud *h, const engine_palette *pal, const ui *u, int mouse_x,
                       .border = {.color = accent,
                                  .width = (Clay_BorderWidth){hud_z, hud_z,
                                                              hud_z, hud_z, 0}},
-                      .floating = {
-                          .offset = {(float)(tx * hud_z), (float)(ty * hud_z)},
-                          .zIndex = 20,
-                          .attachTo = CLAY_ATTACH_TO_ROOT}})
+                      .floating = {.offset = {(float)(ox + tx * hud_z),
+                                              (float)(oy + ty * hud_z)},
+                                   .zIndex = 20,
+                                   .attachTo = CLAY_ATTACH_TO_ROOT}})
                 {
                     CLAY_TEXT(
                         clay_str(tip),

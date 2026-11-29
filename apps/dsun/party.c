@@ -12,15 +12,18 @@
 
 #include "engine/uicmd_clay.h"
 
+#include "ui_canvas.h"
+
 #include <stdio.h>
 #include <string.h>
 
-/* The screen frame (BMP 10003, 265x178). Its insets are the flood-filled
- * inner opening, so no corner ornament is ever cut by a slice. */
+/* The screen frame (BMP 10003, 265x178) covers the whole widescreen canvas;
+ * its tiled borders take the extra width and height. Its insets are the
+ * flood-filled inner opening, so no corner ornament is ever cut. */
 #define FRAME_X 2
 #define FRAME_Y 1
-#define FRAME_W 316
-#define FRAME_H 197
+#define FRAME_W (DSUN_UI_W - 4)
+#define FRAME_H (DSUN_UI_H - 2)
 
 /* Roster column: six rows of 22px + 1px between them. */
 #define LIST_X 44
@@ -34,7 +37,7 @@
  * plaque, so the name sits in the same place at any panel height. */
 #define PANEL_X 120
 #define PANEL_Y 33
-#define PANEL_W 156
+#define PANEL_W 192
 #define PANEL_H 145
 #define PANEL_L 26
 #define PANEL_T 22
@@ -47,8 +50,10 @@
  * the sheet: source 48x95 -> 39x93 (1/1.2 width), centred in a 48 px slot. */
 #define PORTRAIT_W 39
 #define PORTRAIT_H 93
-#define PORTRAIT_X (IN_X + 4)
-#define STATS_X (IN_X + PORTRAIT_W + 4)
+/* The wider canvas widens the sheet; keep the portrait/stat pair centred
+ * in its interior instead of hugging the left relief. */
+#define PORTRAIT_X (IN_X + 26)
+#define STATS_X (PORTRAIT_X + PORTRAIT_W + 4)
 #define STAT_LINE 9 /* game px between stat lines */
 #define STAT_GAP 2  /* extra gap after HP/AC/LV/PSP */
 #define PLATE_Y (PANEL_Y + PANEL_H - 20)
@@ -56,7 +61,7 @@
 /* Header line: SPARTY .. right-aligned selection/hint. */
 #define HEAD_X 44
 #define HEAD_Y 22
-#define HEAD_W 232
+#define HEAD_W 268
 #define HEAD_H 11
 
 #define C_BG 17
@@ -388,8 +393,7 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
     p->has_portrait = 0;
     if (sel && sel->figure_bm && sel->figure_bm->px) {
         const res_bitmap *bm = sel->figure_bm;
-        p->portrait =
-            (ui_nine_slice){bm, 0, 0, 0, 0, 0, 0, 0, bm->w, bm->h, 0};
+        p->portrait = (ui_nine_slice){bm, 0, 0, 0, 0, 0, 0, 0, bm->w, bm->h, 0};
         p->has_portrait = 1;
     }
     if (p->count > 0)
@@ -403,11 +407,11 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
           .backgroundColor = {0, 0, 0, 0}})
     {
         if (p->bg) {
-            custom_art(0, 0, 320, 200, &p->bg_art, 0, &id);
+            custom_art(0, 0, DSUN_UI_W, DSUN_UI_H, &p->bg_art, 0, &id);
         } else if (p->chrome.image) {
             custom_art(FRAME_X, FRAME_Y, FRAME_W, FRAME_H, &p->chrome, 0, &id);
         } else {
-            put_rect(0, 0, 320, 200, bg, border, 0, &id);
+            put_rect(0, 0, DSUN_UI_W, DSUN_UI_H, bg, border, 0, &id);
         }
         ui_skin_frame(&p->skin, FRAME_X, FRAME_Y, FRAME_W, FRAME_H, party_z, 1,
                       &id);

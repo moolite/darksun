@@ -41,7 +41,7 @@ void debug_console_build(const engine_debug *dbg, int zoom)
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
                      .padding = CLAY_PADDING_ALL(2 * z),
                      .layoutDirection = CLAY_TOP_TO_BOTTOM},
-          .backgroundColor = {0, 0, 0, 0}})
+          .backgroundColor = panel_bg})
     {
         CLAY(CLAY_ID("debug_panel"),
              {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},

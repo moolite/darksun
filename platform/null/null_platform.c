@@ -13,6 +13,7 @@ typedef struct null_state {
     uint32_t ticks; /* deterministic 16 ms per query */
     uint8_t *last;
     int last_size;
+    int out_w, out_h; /* PPM size (defaults to the game frame) */
     engine_palette pal;
     int have_pal;
     /* scripted input: each step holds a button mask for N polls */
@@ -123,23 +124,29 @@ static int null_video_init(engine_platform *p, int w, int h,
     p->priv = s;
     p->frame_w = w;
     p->frame_h = h;
+    s->out_w = w;
+    s->out_h = h;
     return 0;
 }
 
-static void null_present(engine_platform *p, const uint8_t *frame8, int pitch)
+static void null_present_size(engine_platform *p, const uint8_t *frame8,
+                              int pitch, int w, int h)
 {
     null_state *s = (null_state *)p->priv;
     int x, y;
     if (s->out && (s->frames % s->dump_nth) == 0) {
         /* keep an RGB copy of the frame for the final PPM */
-        if (!s->last) {
-            s->last_size = p->frame_w * p->frame_h * 3;
+        if (!s->last || s->out_w != w || s->out_h != h) {
+            free(s->last);
+            s->last_size = w * h * 3;
             s->last = (uint8_t *)malloc((size_t)s->last_size);
+            s->out_w = w;
+            s->out_h = h;
         }
-        for (y = 0; y < p->frame_h; y++)
-            for (x = 0; x < p->frame_w; x++) {
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++) {
                 uint8_t idx = frame8[y * pitch + x];
-                uint8_t *rgb = s->last + (y * p->frame_w + x) * 3;
+                uint8_t *rgb = s->last + (y * w + x) * 3;
                 if (s->have_pal) {
                     rgb[0] = s->pal.r[idx];
                     rgb[1] = s->pal.g[idx];
@@ -150,6 +157,17 @@ static void null_present(engine_platform *p, const uint8_t *frame8, int pitch)
             }
     }
     s->frames++;
+}
+
+static void null_present(engine_platform *p, const uint8_t *frame8, int pitch)
+{
+    null_present_size(p, frame8, pitch, p->frame_w, p->frame_h);
+}
+
+static void null_present_wide(engine_platform *p, const uint8_t *frame8,
+                              int pitch, int w, int h)
+{
+    null_present_size(p, frame8, pitch, w, h);
 }
 
 static void null_palette(engine_platform *p, const engine_palette *pal)
@@ -172,9 +190,15 @@ static void null_poll(engine_platform *p, engine_input *out)
         if (s->step < s->nsteps) {
             if (s->left <= 0)
                 s->left = s->steps[s->step].frames;
+            int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+            int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
             out->buttons = s->steps[s->step].buttons;
             out->mouse_x = s->steps[s->step].mouse_x;
             out->mouse_y = s->steps[s->step].mouse_y;
+            /* scripts stay in game-frame coordinates; the UI canvas is
+             * offset by the centered viewport */
+            out->mouse_ui_x = out->mouse_x + (cw - p->frame_w) / 2;
+            out->mouse_ui_y = out->mouse_y + (ch - p->frame_h) / 2;
             out->mouse_clicked = s->steps[s->step].mouse_clicked;
             out->mouse_right_clicked = s->steps[s->step].mouse_right_clicked;
             if (--s->left <= 0)
@@ -184,8 +208,12 @@ static void null_poll(engine_platform *p, engine_input *out)
              * frames drain, so a capture keeps the cursor where the
              * script left it */
             if (s->nsteps > 0) {
+                int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+                int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
                 out->mouse_x = s->steps[s->nsteps - 1].mouse_x;
                 out->mouse_y = s->steps[s->nsteps - 1].mouse_y;
+                out->mouse_ui_x = out->mouse_x + (cw - p->frame_w) / 2;
+                out->mouse_ui_y = out->mouse_y + (ch - p->frame_h) / 2;
             }
             s->grace++;
             if (s->grace > 5)
@@ -210,7 +238,9 @@ static void null_shutdown(engine_platform *p)
 {
     null_state *s = (null_state *)p->priv;
     if (s && s->out && s->last) {
-        fprintf(s->out, "P6\n%d %d\n255\n", p->frame_w, p->frame_h);
+        fprintf(s->out, "P6\n%d %d\n255\n",
+                s->out_w > 0 ? s->out_w : p->frame_w,
+                s->out_h > 0 ? s->out_h : p->frame_h);
         fwrite(s->last, 1, (size_t)s->last_size, s->out);
         fclose(s->out);
     }
@@ -229,6 +259,7 @@ engine_platform *engine_platform_null(void)
     p->name = "null";
     p->video_init = null_video_init;
     p->video_present = null_present;
+    p->video_present_wide = null_present_wide;
     p->palette_upload = null_palette;
     p->input_poll = null_poll;
     p->audio_init = NULL;

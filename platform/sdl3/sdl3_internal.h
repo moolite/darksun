@@ -29,6 +29,9 @@ typedef struct sdl3_state {
     SDL_Renderer *ren;
     SDL_Texture *tex; /* XRGB8888, palette-expanded each present */
     uint32_t *argb;
+    SDL_Texture *wide_tex; /* composed widescreen game+UI frame */
+    uint32_t *wide_argb;
+    int wide_w, wide_h;
 
     /* SDL_GPU path */
     SDL_GPUDevice *gpu;
@@ -41,12 +44,18 @@ typedef struct sdl3_state {
 int sdl3_video_init(engine_platform *p, int w, int h,
                     const engine_palette *pal);
 void sdl3_video_present(engine_platform *p, const uint8_t *frame8, int pitch);
+void sdl3_video_present_wide(engine_platform *p, const uint8_t *frame8,
+                             int pitch, int w, int h);
 void sdl3_palette_upload(engine_platform *p, const engine_palette *pal);
 void sdl3_poll(engine_platform *p, engine_input *out);
 uint32_t sdl3_ticks(engine_platform *p);
 void sdl3_shutdown(engine_platform *p);
 
-/* The integer-scaled, centred game rectangle for an output size. */
+/* The integer-scaled, centred widescreen UI canvas for an output size. */
+void sdl3_ui_rect(engine_platform *p, int out_w, int out_h, int *x, int *y,
+                  int *w, int *h, int *scale);
+
+/* The integer-scaled game viewport centered inside the UI canvas. */
 void sdl3_game_rect(engine_platform *p, int out_w, int out_h, int *x, int *y,
                     int *w, int *h);
 
@@ -64,6 +73,8 @@ int sdl3_screenshot_due(sdl3_state *s);
 int sdl3_renderer_init(engine_platform *p);
 void sdl3_renderer_present(engine_platform *p, const uint8_t *frame8,
                            int pitch);
+void sdl3_renderer_present_wide(engine_platform *p, const uint8_t *frame8,
+                                int pitch, int w, int h);
 void sdl3_renderer_shutdown(engine_platform *p);
 
 /* ---- GPU path (sdl3_gpu.c) ---- */

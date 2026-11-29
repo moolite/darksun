@@ -173,7 +173,8 @@ int main(void)
             chrome9++;
         if (c->kind == UI_CMD_IMAGE9 && c->image == &sprites[20000].bm &&
             c->w == 39 && c->h == 93) {
-            assert(c->x == 150 && c->y == 55);
+            /* portrait/stat pair centred in the widened sheet's interior */
+            assert(c->x == 172 && c->y == 55);
             assert(c->src_w == 48 && c->src_h == 95);
             portrait++;
         }

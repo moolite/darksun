@@ -29,9 +29,10 @@ enum {
 typedef struct engine_input {
     uint32_t buttons; /* ENGINE_BTN_* */
     uint32_t buttons_prev;
-    int mouse_x, mouse_y;    /* logical framebuffer coordinates */
-    int mouse_clicked;       /* primary button pressed this poll */
-    int mouse_right_clicked; /* secondary button pressed this poll */
+    int mouse_x, mouse_y;       /* game-frame coordinates (320x200) */
+    int mouse_ui_x, mouse_ui_y; /* widescreen UI canvas coordinates */
+    int mouse_clicked;          /* primary button pressed this poll */
+    int mouse_right_clicked;    /* secondary button pressed this poll */
 } engine_input;
 
 typedef struct engine_platform engine_platform;
@@ -63,6 +64,11 @@ struct engine_platform {
     int (*video_init)(engine_platform *p, int w, int h,
                       const engine_palette *pal);
     void (*video_present)(engine_platform *p, const uint8_t *frame8, int pitch);
+    /* Optional: present an already-composed widescreen indexed frame (the
+     * game viewport plus the shell side chrome). Used by the renderer/null
+     * paths; the GPU path takes video_present_ex instead. */
+    void (*video_present_wide)(engine_platform *p, const uint8_t *frame8,
+                               int pitch, int w, int h);
     /* Optional: compose the shell layer over the frame in one present.
      * Only called when supports_ui_layer is set. */
     int supports_ui_layer;
@@ -83,6 +89,9 @@ struct engine_platform {
     /* internal state of the backend */
     void *priv;
     int frame_w, frame_h;
+    /* widescreen UI canvas in game pixels; 0 = the game frame. The app sets
+     * these before video_init. The game frame is centered inside it. */
+    int canvas_w, canvas_h;
 };
 
 /* engine_palette from raw 6-bit DAC triplets (768 bytes, as stored in the

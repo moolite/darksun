@@ -12,18 +12,22 @@
 
 #include "engine/uicmd_clay.h"
 
+#include "ui_canvas.h"
+
 #include <stdio.h>
 #include <string.h>
 
+/* The screen frame covers the whole widescreen canvas (the game viewport is
+ * not visible under the inventory). Side margins are 2/1 px of backdrop. */
 #define FRAME_X 2
 #define FRAME_Y 1
-#define FRAME_W 316
-#define FRAME_H 197
+#define FRAME_W (DSUN_UI_W - 4)
+#define FRAME_H (DSUN_UI_H - 2)
 
 /* Header: screen title, member name, item count. */
 #define HEAD_X 44
 #define HEAD_Y 22
-#define HEAD_W 232
+#define HEAD_W 268
 #define HEAD_H 11
 
 /* 4x4 plaques of 24px + 2px between them. */
@@ -35,10 +39,12 @@
 #define ROWS 4
 #define HINT_Y 144
 
-/* Detail card (BMP 10000); its plaque holds the item name. */
+/* Detail card (BMP 10000); its plaque holds the item name. The card runs
+ * to the frame's inner right edge, so the wider canvas widens its interior
+ * (the corners and the plaque stay native). */
 #define DETAIL_X 148
 #define DETAIL_Y 33
-#define DETAIL_W 128
+#define DETAIL_W 164
 #define DETAIL_H 145
 #define DETAIL_L 26
 #define DETAIL_T 22
@@ -308,12 +314,12 @@ void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
           .backgroundColor = {0, 0, 0, 0}})
     {
         if (inv->bg) {
-            custom_art(0, 0, 320, 200, &inv->bg_art, 0, &id);
+            custom_art(0, 0, DSUN_UI_W, DSUN_UI_H, &inv->bg_art, 0, &id);
         } else if (inv->chrome.image) {
             custom_art(FRAME_X, FRAME_Y, FRAME_W, FRAME_H, &inv->chrome, 0,
                        &id);
         } else {
-            put_rect(0, 0, 320, 200, bg, border, 0, &id);
+            put_rect(0, 0, DSUN_UI_W, DSUN_UI_H, bg, border, 0, &id);
         }
         ui_skin_frame(&inv->skin, FRAME_X, FRAME_Y, FRAME_W, FRAME_H, z, 1,
                       &id);

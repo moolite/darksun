@@ -55,12 +55,17 @@ void sdl3_renderer_shutdown(engine_platform *p)
     if (!s)
         return;
     free(s->argb);
+    free(s->wide_argb);
     if (s->tex)
         SDL_DestroyTexture(s->tex);
+    if (s->wide_tex)
+        SDL_DestroyTexture(s->wide_tex);
     if (s->ren)
         SDL_DestroyRenderer(s->ren);
     s->argb = NULL;
+    s->wide_argb = NULL;
     s->tex = NULL;
+    s->wide_tex = NULL;
     s->ren = NULL;
 }
 
@@ -101,5 +106,56 @@ void sdl3_renderer_present(engine_platform *p, const uint8_t *frame8, int pitch)
         }
         s->shot_frame++;
     }
+    SDL_RenderPresent(s->ren);
+}
+
+void sdl3_renderer_present_wide(engine_platform *p, const uint8_t *frame8,
+                                int pitch, int w, int h)
+{
+    sdl3_state *s = (sdl3_state *)p->priv;
+    int x, y, out_w = 0, out_h = 0, ux, uy, uw, uh, sc;
+    SDL_FRect dst;
+
+    if (!s || !s->ren || w <= 0 || h <= 0)
+        return;
+    if (!s->wide_tex || s->wide_w != w || s->wide_h != h) {
+        if (s->wide_tex)
+            SDL_DestroyTexture(s->wide_tex);
+        s->wide_tex = SDL_CreateTexture(s->ren, SDL_PIXELFORMAT_XRGB8888,
+                                        SDL_TEXTUREACCESS_STREAMING, w, h);
+        free(s->wide_argb);
+        s->wide_argb = (uint32_t *)malloc((size_t)w * (size_t)h * 4);
+        s->wide_w = w;
+        s->wide_h = h;
+        if (!s->wide_tex || !s->wide_argb)
+            return;
+        SDL_SetTextureScaleMode(s->wide_tex, SDL_SCALEMODE_NEAREST);
+    }
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            uint8_t idx = frame8[y * pitch + x];
+            s->wide_argb[y * w + x] =
+                0xFF000000u | ((uint32_t)s->pal.r[idx] << 16) |
+                ((uint32_t)s->pal.g[idx] << 8) | (uint32_t)s->pal.b[idx];
+        }
+    SDL_UpdateTexture(s->wide_tex, NULL, s->wide_argb,
+                      (int)(sizeof(uint32_t) * (size_t)w));
+    sdl3_output_size(s, &out_w, &out_h);
+    sdl3_ui_rect(p, out_w, out_h, &ux, &uy, &uw, &uh, &sc);
+    dst.x = (float)ux;
+    dst.y = (float)uy;
+    dst.w = (float)uw;
+    dst.h = (float)uh;
+    SDL_SetRenderDrawColor(s->ren, 0, 0, 0, 255);
+    SDL_RenderClear(s->ren);
+    SDL_RenderTexture(s->ren, s->wide_tex, NULL, &dst);
+    if (sdl3_screenshot_due(s)) {
+        SDL_Surface *surf = SDL_RenderReadPixels(s->ren, NULL);
+        if (surf) {
+            SDL_SaveBMP(surf, getenv("ENGINE_SDL_SCREENSHOT"));
+            SDL_DestroySurface(surf);
+        }
+    }
+    s->shot_frame++;
     SDL_RenderPresent(s->ren);
 }

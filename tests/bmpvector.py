@@ -16,7 +16,7 @@ The canvas rects come from apps/dsun/inventory.c. Used by run_gpu_text.sh.
 import struct
 import sys
 
-CANVAS_W = 320
+CANVAS_W = 384  # the widescreen shell canvas (apps/dsun/ui_canvas.h)
 MEMBER = (271, 11, 35, 9)  # matching apps/dsun/inventory.c inv_title row
 DETAIL = (158, 37, 94, 9)  # inv_detail name line
 
