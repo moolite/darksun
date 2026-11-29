@@ -3,5 +3,5 @@
 # window's bottom edge now, so this is a window-canvas move.
 CONFIRM 700
 NONE 100
-UMOVE@67,207 30
+UMOVE@368,106 30
 NONE 10

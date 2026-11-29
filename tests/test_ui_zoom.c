@@ -138,15 +138,15 @@ int main(void)
     assert(lp->zoom == Z);
     assert(!lp->overflow);
 
-    /* party slot (2,16,36,38) and its portrait crop, doubled */
-    assert(border_at(lp, 4, 32, 72, 76));
-    assert(image_at(lp, &face, 8, 36, 64, 68, 32, 34));
-    /* action button (1,198,18,18) and icon (16x16) doubled */
-    assert(border_at(lp, 2, 396, 36, 36));
-    assert(image_at(lp, &icon, 4, 398, 32, 32, 0, 0));
-    /* screen buttons at the window's top right, doubled */
-    assert(border_at(lp, 616, 4, 72, 28));
-    assert(border_at(lp, 692, 4, 72, 28));
+    /* left-band slot (1,10,30,47) and its portrait crop, doubled */
+    assert(border_at(lp, 2, 20, 60, 94));
+    assert(image_at(lp, &face, 6, 24, 52, 60, 26, 30));
+    /* right-band action button (359,40,18,18) and icon, doubled */
+    assert(border_at(lp, 718, 80, 36, 36));
+    assert(image_at(lp, &icon, 720, 82, 32, 32, 0, 0));
+    /* screen buttons stacked at the window's top right, doubled */
+    assert(border_at(lp, 704, 8, 64, 28));
+    assert(border_at(lp, 704, 40, 64, 28));
 
     /* the 1x replay divides layout units back to game pixels */
     memset(frame, 0, sizeof(frame));

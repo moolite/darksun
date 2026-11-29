@@ -112,29 +112,30 @@ int main(void)
         s->hover = i == 3;
         s->figure = &face;
     }
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < 9; i++) {
         a = hud_add_action(&h);
         assert(a);
-        if (i == 14) {
+        if (i == 7) {
             a->name = "DETONATE";
             a->label = "DETONA";
             a->armed = 1;
             a->icon = &icon;
-        } else if (i == 15) {
+        } else if (i == 8) {
             a->name = "More";
             a->more = 1;
             a->icon = &icon;
-        } else if (i == 13) {
+        } else if (i == 6) {
             a->name = "NO ICON";
-            a->label = "NOICON";
+            a->label = "NO";
         } else {
             a->name = "ATTACK";
             a->label = "ATTACK";
             a->icon = &icon;
         }
     }
-    h.hover = 14; /* the hovered armed slot gets the tooltip */
-    tip_y = (H - 20) - (ui_line_height(&u) + 4) - 2;
+    h.hover = 7; /* the hovered armed slot gets the tooltip */
+    tip_y = HUD_ACTION_Y + 7 * HUD_ACTION_STEP +
+            (HUD_ACTION_H - (ui_line_height(&u) + 4)) / 2;
 
     arena = Clay_CreateArenaWithCapacityAndMemory(sizeof(clay_mem), clay_mem);
     assert(Clay_Initialize(arena, (Clay_Dimensions){W, H},
@@ -142,7 +143,7 @@ int main(void)
     Clay_SetMeasureTextFunction(ui_clay_measure, &u);
 
     Clay_BeginLayout();
-    hud_build(&h, &pal, &u, 320, 6);
+    hud_build(&h, &pal, &u, 360, 8);
     cmds = Clay_EndLayout(0.0f);
     assert(cmds.length > 0);
     ui_cmd_reset(lp);
@@ -153,25 +154,26 @@ int main(void)
         const ui_cmd *c = &lp->cmd[i];
         if (c->kind == UI_CMD_IMAGE9 && c->image == &face) {
             portraits++;
-            assert(c->src_w == 32 && c->src_h == 34);
-            assert(c->w == 32 && c->h == 34);
-            /* the strip column: x = 2 + 2, y = 16 + 40*i + 2 */
-            assert(c->x == 4);
-            assert(c->y == 18 + 40 * portraits - 40);
+            assert(c->src_w == 26 && c->src_h == 30);
+            assert(c->w == 26 && c->h == 30);
+            /* the left band: x = 1 + 2, y = 10 + 49*i + 2 */
+            assert(c->x == 3);
+            assert(c->y == 12 + 49 * portraits - 49);
         }
         if (c->kind == UI_CMD_IMAGE9 && c->image == &icon)
             icons++;
         if (c->kind == UI_CMD_BORDER && c->color == C_ACCENT &&
-            c->edge_l == 2 && c->w == 36 && c->h == 38)
+            c->edge_l == 2 && c->w == 30 && c->h == 47)
             leader++;
         if (c->kind == UI_CMD_BORDER && c->color == C_ACCENT &&
-            c->edge_l == 1 && c->y == 198)
+            c->edge_l == 1 && c->x == 359 && c->y == 173 && c->w == 18 &&
+            c->h == 18)
             hover++;
-        if (c->kind == UI_CMD_BORDER && c->x == 308 && c->y == 2 &&
-            c->w == 36 && c->h == 14 && c->color == C_ACCENT)
+        if (c->kind == UI_CMD_BORDER && c->x == 352 && c->y == 4 &&
+            c->w == 32 && c->h == 14 && c->color == C_ACCENT)
             party_btn++;
-        if (c->kind == UI_CMD_BORDER && c->x == 346 && c->y == 2 &&
-            c->w == 36 && c->h == 14 && c->color == C_BORDER)
+        if (c->kind == UI_CMD_BORDER && c->x == 352 && c->y == 20 &&
+            c->w == 32 && c->h == 14 && c->color == C_BORDER)
             inv_btn++;
         if (c->kind == UI_CMD_BORDER && c->color == C_ACCENT && c->y == tip_y &&
             c->x >= 1 && c->x + c->w <= W)
@@ -180,7 +182,7 @@ int main(void)
         assert(c->x + c->w <= W && c->y + c->h <= H);
     }
     assert(portraits == 4);
-    assert(icons == 15); /* 13 icons + More + the armed DETONATE */
+    assert(icons == 8); /* 6 command icons + More + the armed DETONATE */
     assert(leader >= 1);
     assert(hover >= 1);
     assert(party_btn == 1); /* hovered (mouse at 250,5) */
@@ -188,7 +190,7 @@ int main(void)
     assert(tooltip == 1);
     assert(has_text(lp, "PARTY"));
     assert(has_text(lp, "ITEMS"));
-    assert(has_text(lp, "NOICON"));
+    assert(has_text(lp, "NO"));
     assert(has_text(lp, "DETONATE"));
     assert(count_kind(lp, UI_CMD_TEXT) >= 2);
 

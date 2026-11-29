@@ -857,14 +857,15 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
 }
 
 /* --- modern party strip -------------------------------------------------
- * A Baldur's-Gate-like column of portrait slots on the left, shown only
+ * The left band: portrait slots with quick HP info, shown only
  * while exploration has no other chrome (no dialogue band, picture, menu,
  * request or combat card). Clicking a slot makes that member the leader;
  * the follow trail is reset so the party re-ranks around the choice. */
-#define PARTY_STRIP_X 2
-#define PARTY_STRIP_Y 16
-#define PARTY_SLOT_W 36
-#define PARTY_SLOT_H 40
+/* Left band (shared with hud.h). */
+#define PARTY_STRIP_X HUD_PARTY_X
+#define PARTY_STRIP_Y HUD_PARTY_Y
+#define PARTY_SLOT_W HUD_PARTY_W
+#define PARTY_SLOT_H HUD_PARTY_STEP
 #define PARTY_SLOT_MAX 4
 
 /* Retained party-UI state: the strip is driven by what the world (and thus
@@ -964,7 +965,7 @@ static int party_strip_click(gpl_world *w, int mx, int my)
     for (i = 0; i < APP_PARTY_N; i++) {
         int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
         if (mx < x || mx >= x + PARTY_SLOT_W || my < y ||
-            my >= y + PARTY_SLOT_H - 2)
+            my >= y + HUD_PARTY_H)
             continue;
         if (APP_PARTY[i].main || APP_PARTY[i].hp <= 0)
             return 1;
@@ -984,13 +985,13 @@ static int party_strip_click(gpl_world *w, int mx, int my)
 }
 
 /* --- modern action bar --------------------------------------------------
- * Bottom strip of square icon buttons: the pointer commands (walk/look/
+ * Vertical icon column in the right band: the pointer commands (walk/look/
  * attack, the original's 16x16 button plates), the turn control and the
  * selected character's known powers. Buttons are sized by the art (icons
  * are 16x16, so an 18x18 slot with a 1 px frame); the action name is a
- * hover tooltip instead of a printed label, so text never changes the
- * geometry. Casting effects are documented in OpenDS
- * docs/spell-catalogue-ds1.md and spell-effects.md. */
+ * hover tooltip to the left of the band instead of a printed label, so
+ * text never changes the geometry. Casting effects are documented in
+ * OpenDS docs/spell-catalogue-ds1.md and spell-effects.md. */
 typedef enum {
     APP_ACT_ACTION = 0, /* turn control (end turn) */
     APP_ACT_CMD,        /* one-shot pointer command (attack/move/look) */
@@ -1007,11 +1008,8 @@ typedef struct app_action {
 } app_action;
 
 #define APP_ACTION_MAX 64
-#define APP_ACTION_VISIBLE 16
-#define APP_ACTION_BAR_H 20
-#define APP_ACTION_BAR_Y (UI_H - APP_ACTION_BAR_H)
-#define APP_ACTION_BTN 18
-#define APP_ACTION_STEP 19 /* 1 px gap: 16 slots end at x=304 */
+/* The action column lives in the right band (hud.h owns the geometry). */
+#define APP_ACTION_VISIBLE HUD_ACTION_VISIBLE
 
 /* ICON art: the game-menu command plates (16x16, three states) and the
  * hourglass that replaces the pointer while the game processes a command.
@@ -1237,16 +1235,16 @@ static void action_bar_sync(const dsun_region_view *view, gpl_world *w,
     }
 }
 
-/* Bar geometry shared by the renderer, the hover test and the click router:
- * slot i occupies APP_ACTION_BTN pixels starting at x = 1 + i*19. */
+/* Vertical action column geometry shared by the hover test and the click
+ * router: slot i is at (HUD_ACTION_X, HUD_ACTION_Y + i*HUD_ACTION_STEP). */
 static int action_slot_at(int mx, int my)
 {
-    int i, y = APP_ACTION_BAR_Y + 2;
-    if (my < y || my >= y + APP_ACTION_BTN)
+    int i;
+    if (mx < HUD_ACTION_X || mx >= HUD_ACTION_X + HUD_ACTION_H)
         return -1;
     for (i = 0; i < APP_ACTION_VISIBLE; i++) {
-        int x = 1 + i * APP_ACTION_STEP;
-        if (mx >= x && mx < x + APP_ACTION_BTN)
+        int y = HUD_ACTION_Y + i * HUD_ACTION_STEP;
+        if (my >= y && my < y + HUD_ACTION_H)
             return i;
     }
     return -1;
@@ -1258,7 +1256,7 @@ static int party_slot_at(int mx, int my)
     for (i = 0; i < APP_PARTY_N; i++) {
         int x = PARTY_STRIP_X, y = PARTY_STRIP_Y + i * PARTY_SLOT_H;
         if (mx >= x && mx < x + PARTY_SLOT_W && my >= y &&
-            my < y + PARTY_SLOT_H - 2)
+            my < y + HUD_PARTY_H)
             return i;
     }
     return -1;
@@ -1290,7 +1288,11 @@ static void hud_fill(dsun_hud *h, int strip_on, int bar_on, int mx, int my)
             s->dead = p->hp <= 0;
             s->clickable = !p->main && !s->dead;
             s->hover = strip_hot == i && s->clickable;
+            s->selected = 0;
             s->figure = party_figure(p->figure);
+            snprintf(s->hp_text, sizeof(s->hp_text), "%d", p->hp);
+            snprintf(s->info, sizeof(s->info), "%s HP %d/%d", p->name,
+                     p->hp, p->max_hp);
         }
     }
     if (!bar_on || APP_ACTION_N <= 0)
@@ -1910,24 +1912,6 @@ static int app_move_target(gpl_world *w, int mx, int my)
 static const res_bitmap *APP_CURSOR_BASE, *APP_CURSOR_BAD;
 static int APP_CURSOR_MX, APP_CURSOR_MY;
 
-/* The window HUD covers part of the game viewport's edge (the action bar,
- * the strip's inner 6 px, the top-right buttons). Over those areas the
- * pointer is the plain walk arrow, not a contextual world cursor. */
-static int app_hud_pointer(int uix, int uiy)
-{
-    if (uix >= 1 && uix < 1 + APP_ACTION_VISIBLE * APP_ACTION_STEP &&
-        uiy >= APP_ACTION_BAR_Y && uiy < APP_ACTION_BAR_Y + APP_ACTION_BAR_H)
-        return 1;
-    if (uix >= HUD_BTN_PARTY_X && uix < HUD_BTN_INV_X + HUD_BTN_W &&
-        uiy >= HUD_BTN_Y && uiy < HUD_BTN_Y + HUD_BTN_H)
-        return 1;
-    if (uix >= PARTY_STRIP_X && uix < PARTY_STRIP_X + PARTY_SLOT_W &&
-        uiy >= PARTY_STRIP_Y &&
-        uiy < PARTY_STRIP_Y + DSUN_HUD_PARTY_MAX * PARTY_SLOT_H)
-        return 1;
-    return 0;
-}
-
 /* The VM overlays are drawn as 1:1 game cells inset at (VM_X, VM_Y); their
  * hit tests (engine menus, prompts) take the same cells, not the world's
  * 4:3/cropped pointer mapping. */
@@ -1953,8 +1937,7 @@ static void app_cursor_pick(const engine_input *in, dsun_region_view *view,
      * arrow: the clamped game cell must not turn it into an attack/look
      * cursor */
     if (in->mouse_ui_x < VIEW_X || in->mouse_ui_x >= VIEW_X + VIEW_W ||
-        in->mouse_ui_y < VIEW_Y || in->mouse_ui_y >= VIEW_Y + VIEW_H ||
-        app_hud_pointer(in->mouse_ui_x, in->mouse_ui_y)) {
+        in->mouse_ui_y < VIEW_Y || in->mouse_ui_y >= VIEW_Y + VIEW_H) {
         icon = uiart_get(&APP_ART, UIART_ICON, 6001);
         APP_CURSOR_X = mx;
         APP_CURSOR_Y = my;
@@ -4111,13 +4094,6 @@ int main(int argc, char **argv)
                 else if (action_bar_click(input.mouse_ui_x,
                                            input.mouse_ui_y))
                     ui_consumed = 1;
-                else if (bar_on && input.mouse_ui_x >= 1 &&
-                         input.mouse_ui_x <
-                             1 + APP_ACTION_VISIBLE * APP_ACTION_STEP &&
-                         input.mouse_ui_y >= APP_ACTION_BAR_Y &&
-                         input.mouse_ui_y <
-                             APP_ACTION_BAR_Y + APP_ACTION_BAR_H)
-                    ui_consumed = 1; /* the bar swallows empty slots too */
                 if (APP_ACTION_PICK)
                     app_action_apply(&ctx, world, &battle, &combat_panel,
                                      have_vm ? vm : NULL);

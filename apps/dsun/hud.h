@@ -1,14 +1,13 @@
-/* hud.h — the in-world HUD (party strip + action bar) as a Clay screen.
+/* hud.h — the persistent HUD in the two window side bands.
  *
  * The app fills the snapshot from the live world/party/combat models and the
- * retained action list, then hud_build() lays it out on the **window canvas**
- * (384x216), not the centered 320x200 game viewport: the party strip hugs the
- * window's left edge, the action bar its bottom edge and the screen buttons
- * its top-right corner, so the extra margins carry the UI instead of the
- * world. Colours are palette indices from the app's ui context, so widget
- * states (main, hover, armed, dead) are pure palette swaps. The resulting
- * display list is drawn natively by SDL_GPU or replayed into the canvas by
- * ui_cmd_render.
+ * retained action list, then hud_build() lays it out in the 32 px vertical
+ * bands on the window canvas (384x216): the party portraits and their quick
+ * HP info fill the left band, the screen buttons and the vertical action bar
+ * the right one. The world is unobstructed between them. Colours are palette
+ * indices from the app's ui context, so widget states (main, hover, armed,
+ * dead) are pure palette swaps. The resulting display list is drawn natively
+ * by SDL_GPU or replayed into the canvas by ui_cmd_render.
  */
 #ifndef DSUN_HUD_H
 #define DSUN_HUD_H
@@ -18,17 +17,29 @@
 #include "ui_canvas.h"
 
 #define DSUN_HUD_PARTY_MAX 4
-#define DSUN_HUD_SLOTS 16 /* visible action-bar slots */
+#define DSUN_HUD_SLOTS 16 /* action snapshot capacity */
 
-/* Persistent screen buttons (window top-right, visible with the party strip).
- * The app and the builder share the hit boxes; the coordinates are window
- * canvas cells, not game-frame cells. */
-#define HUD_BTN_W 36
+/* Left band: portrait/quick-info slots (window canvas cells). */
+#define HUD_PARTY_X 1
+#define HUD_PARTY_Y 10
+#define HUD_PARTY_W 30
+#define HUD_PARTY_H 47
+#define HUD_PARTY_STEP 49
+
+/* Right band: the stacked screen buttons at the top and the vertical action
+ * button column below them. The app and the builder share these hit boxes. */
+#define HUD_BTN_X 352
+#define HUD_BTN_W 32
 #define HUD_BTN_H 14
-#define HUD_BTN_Y 2
-#define HUD_BTN_GAP 2
-#define HUD_BTN_INV_X (DSUN_UI_W - 2 - HUD_BTN_W)
-#define HUD_BTN_PARTY_X (HUD_BTN_INV_X - HUD_BTN_GAP - HUD_BTN_W)
+#define HUD_BTN_Y 4
+#define HUD_BTN_INV_Y 20
+
+/* Vertical action buttons (right band). */
+#define HUD_ACTION_X 359
+#define HUD_ACTION_Y 40
+#define HUD_ACTION_H 18
+#define HUD_ACTION_STEP 19
+#define HUD_ACTION_VISIBLE 9 /* 8 + More */
 
 enum { HUD_BUTTON_NONE = 0, HUD_BUTTON_PARTY, HUD_BUTTON_INVENTORY };
 
@@ -41,11 +52,14 @@ typedef struct dsun_hud_slot {
     const char *name;
     int hp, max_hp;
     int main;
+    int selected; /* the overlay page's selected member */
     int dead;
     int clickable;
     int hover;
     const res_bitmap *figure;
     ui_nine_slice face; /* standing portrait cropped into the slot */
+    char hp_text[8];    /* quick-info HP number under the bar */
+    char info[48];      /* hover tooltip, e.g. "Gerakis HP 54/54" */
 } dsun_hud_slot;
 
 typedef struct dsun_hud_action {
