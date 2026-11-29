@@ -176,32 +176,50 @@ static int canvas_backdrop(const ui_nine_slice *ns, int cw, int ch, int cx,
                            int cy, int vw, int vh, int z)
 {
     int sx, sy, sw, sh, x0, x1, y0, y1;
-    ui_nine_slice *l, *r, *t, *b;
+    int have_l, have_r, have_t, have_b;
+    ui_nine_slice *a;
     if (!ns || !ns->image || !ns->image->px || vm_art_n + 4 > VM_ART_MAX)
         return -1;
     sx = ns->sx;
     sy = ns->sy;
     sw = ns->sw > 0 ? ns->sw : ns->image->w;
     sh = ns->sh > 0 ? ns->sh : ns->image->h;
-    if (sw <= 0 || sh <= 0 || cw <= 0 || ch <= 0)
+    if (sw <= 0 || sh <= 0 || cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0)
         return -1;
     x0 = sx + cx * sw / cw;
     x1 = sx + (cx + vw) * sw / cw;
     y0 = sy + cy * sh / ch;
     y1 = sy + (cy + vh) * sh / ch;
-    if (x0 <= sx || x1 <= x0 || x1 >= sx + sw || y0 <= sy || y1 <= y0 ||
-        y1 >= sy + sh)
+    if (x1 < x0 || y1 < y0)
         return -1;
-    l = add_art(ns->image, sx, sy, x0 - sx, sh, ns->opaque);
-    r = add_art(ns->image, x1, sy, sx + sw - x1, sh, ns->opaque);
-    t = add_art(ns->image, x0, sy, x1 - x0, y0 - sy, ns->opaque);
-    b = add_art(ns->image, x0, y1, x1 - x0, sy + sh - y1, ns->opaque);
-    if (!l || !r || !t || !b)
+    /* Only the margins that exist are drawn: a full-height world has no
+     * top/bottom chrome (the DOS 4:3 display is cropped by the canvas). */
+    have_l = cx > 0 && x0 > sx;
+    have_r = cx + vw < cw && x1 < sx + sw;
+    have_t = cy > 0 && y0 > sy;
+    have_b = cy + vh < ch && y1 < sy + sh;
+    if (!have_l && !have_r && !have_t && !have_b)
         return -1;
-    canvas_image(l, 0, 0, cx, ch, z);
-    canvas_image(r, cx + vw, 0, cw - cx - vw, ch, z);
-    canvas_image(t, cx, 0, vw, cy, z);
-    canvas_image(b, cx, cy + vh, vw, ch - cy - vh, z);
+    if (have_l) {
+        a = add_art(ns->image, sx, sy, x0 - sx, sh, ns->opaque);
+        if (a)
+            canvas_image(a, 0, 0, cx, ch, z);
+    }
+    if (have_r) {
+        a = add_art(ns->image, x1, sy, sx + sw - x1, sh, ns->opaque);
+        if (a)
+            canvas_image(a, cx + vw, 0, cw - cx - vw, ch, z);
+    }
+    if (have_t) {
+        a = add_art(ns->image, x0, sy, x1 - x0, y0 - sy, ns->opaque);
+        if (a)
+            canvas_image(a, cx, 0, vw, cy, z);
+    }
+    if (have_b) {
+        a = add_art(ns->image, x0, y1, x1 - x0, sy + sh - y1, ns->opaque);
+        if (a)
+            canvas_image(a, cx, cy + vh, vw, ch - cy - vh, z);
+    }
     return 0;
 }
 
@@ -531,12 +549,15 @@ void vmui_build(ui *u, const engine_palette *pal,
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)}},
           .backgroundColor = VM_CLEAR})
     {
-        /* Widescreen chrome: plate the margins around the centered game
-         * viewport and draw a hairline just outside its edge. The panels
-         * below stay in game-frame cells, so they anchor to the viewport. */
-        if (u->view_x > 0 || u->view_y > 0) {
-            int cx = u->view_x, cy = u->view_y;
-            int vw = u->w - 2 * cx, vh = u->h - 2 * cy;
+        /* Widescreen chrome: plate the margins around the visible world
+         * rect and draw a hairline just outside its edge. The world may be
+         * taller than the canvas (4:3 crop), in which case only the side
+         * margins exist. The panels below stay in 1:1 game-frame cells. */
+        if (u->view_x > 0 || u->view_y > 0 || u->world_w > 0) {
+            int cx = u->world_w > 0 ? u->world_x : u->view_x;
+            int cy = u->world_h > 0 ? u->world_y : u->view_y;
+            int vw = u->world_w > 0 ? u->world_w : u->w - 2 * cx;
+            int vh = u->world_h > 0 ? u->world_h : u->h - 2 * cy;
             if (vw > 0 && vh > 0) {
                 /* the flat card face is the fallback and the backing under
                  * the stone art, so a missing/failed backdrop still covers

@@ -351,6 +351,7 @@ static int write_bmp(const char *path, const uint8_t *px, int w, int h,
 }
 
 static void screenshot(engine_platform *p, const uint8_t *frame8, int pitch,
+                       int fw, int fh, int composed,
                        const engine_ui_layer *layer)
 {
     sdl3_state *s = (sdl3_state *)p->priv;
@@ -365,7 +366,7 @@ static void screenshot(engine_platform *p, const uint8_t *frame8, int pitch,
     SDL_GPUCopyPass *copy;
     void *px;
     const char *path = getenv("ENGINE_SDL_SCREENSHOT");
-    int out_w = 0, out_h = 0, gx, gy, gw, gh;
+    int out_w = 0, out_h = 0;
     size_t bytes;
 
     if (!path || !g || !dev)
@@ -396,20 +397,26 @@ static void screenshot(engine_platform *p, const uint8_t *frame8, int pitch,
         return;
     }
     {
-        int ux, uy, uw, uh, usc;
+        int ux, uy, uw, uh, usc, dx, dy, dw, dh;
         sdl3_ui_rect(p, out_w, out_h, &ux, &uy, &uw, &uh, &usc);
-        sdl3_game_rect(p, out_w, out_h, &gx, &gy, &gw, &gh);
+        if (composed && p->canvas_w > 0) {
+            dx = ux;
+            dy = uy;
+            dw = uw;
+            dh = uh;
+        } else {
+            sdl3_game_rect(p, out_w, out_h, &dx, &dy, &dw, &dh);
+        }
         {
             SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
-            upload_textures(g, s, dev, cp, frame8, pitch, p->frame_w,
-                            p->frame_h);
+            upload_textures(g, s, dev, cp, frame8, pitch, fw, fh);
             if (layer && g->ui &&
                 sdl3_ui_prepare(g->ui, dev, cp, layer, ux, uy, uw, uh, out_w,
                                 out_h) != 0)
                 layer = NULL;
             SDL_EndGPUCopyPass(cp);
         }
-        draw_frame(g, cmd, target, gx, gy, gw, gh, layer);
+        draw_frame(g, cmd, target, dx, dy, dw, dh, layer);
     }
 
     memset(&src, 0, sizeof(src));
@@ -573,9 +580,13 @@ int sdl3_gpu_init(engine_platform *p)
         return -1;
     }
 
-    g->frame_tex = make_texture(s->gpu, SDL_GPU_TEXTUREFORMAT_R8_UNORM,
-                                SDL_GPU_TEXTUREUSAGE_SAMPLER,
-                                (Uint32)p->frame_w, (Uint32)p->frame_h);
+    {
+        int fw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+        int fh = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
+        g->frame_tex =
+            make_texture(s->gpu, SDL_GPU_TEXTUREFORMAT_R8_UNORM,
+                         SDL_GPU_TEXTUREUSAGE_SAMPLER, (Uint32)fw, (Uint32)fh);
+    }
     g->pal_tex = make_texture(s->gpu, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
                               SDL_GPU_TEXTUREUSAGE_SAMPLER, 256, 1);
     if (!g->frame_tex || !g->pal_tex) {
@@ -593,7 +604,8 @@ int sdl3_gpu_init(engine_platform *p)
     }
     memset(&tbi, 0, sizeof(tbi));
     tbi.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    tbi.size = (Uint32)p->frame_w * (Uint32)p->frame_h;
+    tbi.size = (Uint32)(p->canvas_w > 0 ? p->canvas_w : p->frame_w) *
+               (Uint32)(p->canvas_h > 0 ? p->canvas_h : p->frame_h);
     g->frame_xfer = SDL_CreateGPUTransferBuffer(s->gpu, &tbi);
     tbi.size = 256 * 4;
     g->pal_xfer = SDL_CreateGPUTransferBuffer(s->gpu, &tbi);
@@ -620,7 +632,7 @@ int sdl3_gpu_init(engine_platform *p)
 }
 
 static void gpu_present(engine_platform *p, const uint8_t *frame8, int pitch,
-                        const engine_ui_layer *layer)
+                        const engine_ui_layer *layer, int composed)
 {
     sdl3_state *s = (sdl3_state *)p->priv;
     gpu_state *g = (gpu_state *)s->gpu_priv;
@@ -628,11 +640,13 @@ static void gpu_present(engine_platform *p, const uint8_t *frame8, int pitch,
     SDL_GPUTexture *swap = NULL;
     Uint32 sw = 0, sh = 0;
     int gx, gy, gw, gh;
+    int fw = composed && p->canvas_w > 0 ? p->canvas_w : p->frame_w;
+    int fh = composed && p->canvas_h > 0 ? p->canvas_h : p->frame_h;
 
     if (!g || !s->gpu)
         return;
     if (sdl3_screenshot_due(s)) {
-        screenshot(p, frame8, pitch, layer);
+        screenshot(p, frame8, pitch, fw, fh, composed, layer);
         s->shot_frame++;
         return;
     }
@@ -658,11 +672,17 @@ static void gpu_present(engine_platform *p, const uint8_t *frame8, int pitch,
     {
         int ux, uy, uw, uh, usc;
         sdl3_ui_rect(p, (int)sw, (int)sh, &ux, &uy, &uw, &uh, &usc);
-        sdl3_game_rect(p, (int)sw, (int)sh, &gx, &gy, &gw, &gh);
+        if (composed && p->canvas_w > 0) {
+            gx = ux;
+            gy = uy;
+            gw = uw;
+            gh = uh;
+        } else {
+            sdl3_game_rect(p, (int)sw, (int)sh, &gx, &gy, &gw, &gh);
+        }
         {
             SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
-            upload_textures(g, s, s->gpu, cp, frame8, pitch, p->frame_w,
-                            p->frame_h);
+            upload_textures(g, s, s->gpu, cp, frame8, pitch, fw, fh);
             if (layer && g->ui &&
                 sdl3_ui_prepare(g->ui, s->gpu, cp, layer, ux, uy, uw, uh,
                                 (int)sw, (int)sh) != 0)
@@ -677,13 +697,13 @@ static void gpu_present(engine_platform *p, const uint8_t *frame8, int pitch,
 
 void sdl3_gpu_present(engine_platform *p, const uint8_t *frame8, int pitch)
 {
-    gpu_present(p, frame8, pitch, NULL);
+    gpu_present(p, frame8, pitch, NULL, 0);
 }
 
 void sdl3_gpu_present_ex(engine_platform *p, const uint8_t *frame8, int pitch,
                          const engine_ui_layer *layer)
 {
-    gpu_present(p, frame8, pitch, layer);
+    gpu_present(p, frame8, pitch, layer, 1);
 }
 
 void sdl3_gpu_shutdown(engine_platform *p)

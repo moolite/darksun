@@ -310,15 +310,19 @@ int main(void)
 
     /* --- widescreen chrome -------------------------------------------- */
     {
-        /* A 320x200 "stone" bitmap stretched around the centered viewport.
-         * The four slices must reconstruct the whole source: 26+267+27 px
-         * across and 7+185+8 down (dest margins 32/320/32 and 8/200/8). */
+        /* The visible world is 320x216 (the 4:3 320x240 display cropped by
+         * the canvas), so only the side margins exist. The backdrop slices
+         * are 26+267+27 px across and full height (200 source rows). */
         ui_nine_slice bg = {&window, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
-        int left = 0, right = 0, top = 0, bottom = 0, i;
+        int left = 0, right = 0, top = 0, i;
         u.w = 384;
         u.h = 216;
         u.view_x = 32;
         u.view_y = 8;
+        u.world_x = 32;
+        u.world_y = 0;
+        u.world_w = 320;
+        u.world_h = 216;
         Clay_SetLayoutDimensions((Clay_Dimensions){384.0f, 216.0f});
         Clay_BeginLayout();
         vmui_build(&u, &pal, &bg);
@@ -339,36 +343,28 @@ int main(void)
                        cc->h == 216) {
                 right++;
                 assert(cc->src_x == 293 && cc->src_w == 27);
-            } else if (cc->x == 32 && cc->y == 0 && cc->w == 320 &&
-                       cc->h == 8) {
-                top++;
-                assert(cc->src_x == 26 && cc->src_w == 267 && cc->src_y == 0 &&
-                       cc->src_h == 7);
-            } else if (cc->x == 32 && cc->y == 208 && cc->w == 320 &&
-                       cc->h == 8) {
-                bottom++;
-                assert(cc->src_x == 26 && cc->src_w == 267 &&
-                       cc->src_y == 192 && cc->src_h == 8);
+            } else if (cc->x >= 32 && cc->x < 352 && cc->h == 8) {
+                top++; /* no top/bottom margin: a slice there is a bug */
             }
         }
-        assert(left == 1 && right == 1 && top == 1 && bottom == 1);
+        assert(left == 1 && right == 1 && top == 0);
         /* the flat plates back the art in both render paths */
-        assert(find_rect(lp, 0, 0, 384, 8, 17));
-        assert(find_rect(lp, 0, 208, 384, 8, 17));
-        assert(find_rect(lp, 0, 8, 32, 200, 17));
-        assert(find_rect(lp, 352, 8, 32, 200, 17));
-        /* grey hairline + amber frame just outside the viewport */
+        assert(find_rect(lp, 0, 0, 32, 216, 17));
+        assert(find_rect(lp, 352, 0, 32, 216, 17));
+        assert(!find_rect(lp, 0, 0, 384, 8, 17));
+        /* grey hairline + amber frame just outside the visible world */
         c = NULL;
         for (i = 0; i < lp->n; i++)
             if (lp->cmd[i].kind == UI_CMD_BORDER && lp->cmd[i].color == 45 &&
-                lp->cmd[i].x == 31 && lp->cmd[i].y == 7 &&
-                lp->cmd[i].w == 322 && lp->cmd[i].h == 202)
+                lp->cmd[i].x == 31 && lp->cmd[i].y == -1 &&
+                lp->cmd[i].w == 322 && lp->cmd[i].h == 218)
                 c = &lp->cmd[i];
         assert(c);
         u.w = W;
         u.h = H;
         u.view_x = 0;
         u.view_y = 0;
+        u.world_x = u.world_y = u.world_w = u.world_h = 0;
     }
 
     printf("test_vmui: ok (band, plaque, menu, prompt, combat, wait, "

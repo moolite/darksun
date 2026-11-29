@@ -290,7 +290,8 @@ static int sdl3_map_pointer(engine_platform *p, float x, float y, int *mx,
                             int *my, int *uix, int *uiy)
 {
     sdl3_state *s = (sdl3_state *)p->priv;
-    int out_w, out_h, ux, uy, uw, uh, sc, cw, ch, gx, gy;
+    int out_w, out_h, ux, uy, uw, uh, sc, cw, ch;
+    int vx, vy, vw, vh;
     sdl3_output_size(s, &out_w, &out_h);
     sdl3_ui_rect(p, out_w, out_h, &ux, &uy, &uw, &uh, &sc);
     if (x < ux || x >= ux + uw || y < uy || y >= uy + uh)
@@ -299,10 +300,13 @@ static int sdl3_map_pointer(engine_platform *p, float x, float y, int *mx,
     *uiy = (int)(y - uy) / sc;
     cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
     ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
-    gx = *uix - (cw - p->frame_w) / 2;
-    gy = *uiy - (ch - p->frame_h) / 2;
-    *mx = gx;
-    *my = gy;
+    /* the game display rect may be taller than the canvas (4:3 crop) */
+    vx = p->view_w > 0 ? p->view_x : (cw - p->frame_w) / 2;
+    vy = p->view_h > 0 ? p->view_y : (ch - p->frame_h) / 2;
+    vw = p->view_w > 0 ? p->view_w : p->frame_w;
+    vh = p->view_h > 0 ? p->view_h : p->frame_h;
+    *mx = (*uix - vx) * p->frame_w / vw;
+    *my = (*uiy - vy) * p->frame_h / vh;
     if (*mx < 0)
         *mx = 0;
     if (*my < 0)

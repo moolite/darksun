@@ -208,18 +208,22 @@ static void null_poll(engine_platform *p, engine_input *out)
                 s->left = s->steps[s->step].frames;
             int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
             int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
+            int vx = p->view_w > 0 ? p->view_x : (cw - p->frame_w) / 2;
+            int vy = p->view_h > 0 ? p->view_y : (ch - p->frame_h) / 2;
+            int vw = p->view_w > 0 ? p->view_w : p->frame_w;
+            int vh = p->view_h > 0 ? p->view_h : p->frame_h;
             out->buttons = s->steps[s->step].buttons;
             if (s->steps[s->step].mouse_ui_set) {
                 /* UCLICK/UMOVE speak window-canvas coordinates directly */
                 out->mouse_ui_x = s->steps[s->step].mouse_ui_x;
                 out->mouse_ui_y = s->steps[s->step].mouse_ui_y;
-                out->mouse_x = out->mouse_ui_x - (cw - p->frame_w) / 2;
-                out->mouse_y = out->mouse_ui_y - (ch - p->frame_h) / 2;
+                out->mouse_x = (out->mouse_ui_x - vx) * p->frame_w / vw;
+                out->mouse_y = (out->mouse_ui_y - vy) * p->frame_h / vh;
             } else {
                 out->mouse_x = s->steps[s->step].mouse_x;
                 out->mouse_y = s->steps[s->step].mouse_y;
-                out->mouse_ui_x = out->mouse_x + (cw - p->frame_w) / 2;
-                out->mouse_ui_y = out->mouse_y + (ch - p->frame_h) / 2;
+                out->mouse_ui_x = vx + out->mouse_x * vw / p->frame_w;
+                out->mouse_ui_y = vy + out->mouse_y * vh / p->frame_h;
             }
             if (out->mouse_x < 0)
                 out->mouse_x = 0;
@@ -240,11 +244,15 @@ static void null_poll(engine_platform *p, engine_input *out)
             if (s->nsteps > 0) {
                 int cw = p->canvas_w > 0 ? p->canvas_w : p->frame_w;
                 int ch = p->canvas_h > 0 ? p->canvas_h : p->frame_h;
+                int vx = p->view_w > 0 ? p->view_x : (cw - p->frame_w) / 2;
+                int vy = p->view_h > 0 ? p->view_y : (ch - p->frame_h) / 2;
+                int vw = p->view_w > 0 ? p->view_w : p->frame_w;
+                int vh = p->view_h > 0 ? p->view_h : p->frame_h;
                 if (s->steps[s->nsteps - 1].mouse_ui_set) {
                     out->mouse_ui_x = s->steps[s->nsteps - 1].mouse_ui_x;
                     out->mouse_ui_y = s->steps[s->nsteps - 1].mouse_ui_y;
-                    out->mouse_x = out->mouse_ui_x - (cw - p->frame_w) / 2;
-                    out->mouse_y = out->mouse_ui_y - (ch - p->frame_h) / 2;
+                    out->mouse_x = (out->mouse_ui_x - vx) * p->frame_w / vw;
+                    out->mouse_y = (out->mouse_ui_y - vy) * p->frame_h / vh;
                     if (out->mouse_x < 0)
                         out->mouse_x = 0;
                     if (out->mouse_y < 0)
@@ -256,8 +264,8 @@ static void null_poll(engine_platform *p, engine_input *out)
                 } else {
                     out->mouse_x = s->steps[s->nsteps - 1].mouse_x;
                     out->mouse_y = s->steps[s->nsteps - 1].mouse_y;
-                    out->mouse_ui_x = out->mouse_x + (cw - p->frame_w) / 2;
-                    out->mouse_ui_y = out->mouse_y + (ch - p->frame_h) / 2;
+                    out->mouse_ui_x = vx + out->mouse_x * vw / p->frame_w;
+                    out->mouse_ui_y = vy + out->mouse_y * vh / p->frame_h;
                 }
             }
             s->grace++;

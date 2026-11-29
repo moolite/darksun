@@ -96,6 +96,11 @@ struct engine_platform {
     /* widescreen UI canvas in game pixels; 0 = the game frame. The app sets
      * these before video_init. The game frame is centered inside it. */
     int canvas_w, canvas_h;
+    /* The game display rect inside the canvas, in canvas cells. It may
+     * extend past the canvas when the world is cropped (the DOS 4:3 aspect
+     * makes the 320x200 frame 320x240). Pointer mapping divides this rect by
+     * frame_w/frame_h; 0 size = the frame centered in the canvas. */
+    int view_x, view_y, view_w, view_h;
 };
 
 /* engine_palette from raw 6-bit DAC triplets (768 bytes, as stored in the

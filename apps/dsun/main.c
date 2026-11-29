@@ -53,8 +53,19 @@
  * centered; the side margins are UI chrome (see ui_canvas.h). */
 #define UI_W DSUN_UI_W
 #define UI_H DSUN_UI_H
+/* visible world rect (chrome margins hug it) */
 #define VIEW_X DSUN_VIEW_X
 #define VIEW_Y DSUN_VIEW_Y
+#define VIEW_W DSUN_VIEW_W
+#define VIEW_H DSUN_VIEW_H
+/* game display rect (DOS 4:3, cropped by the canvas) */
+#define WORLD_X DSUN_WORLD_X
+#define WORLD_Y DSUN_WORLD_Y
+#define WORLD_W DSUN_WORLD_W
+#define WORLD_H DSUN_WORLD_H
+/* VM overlays stay 1:1 in the visible world */
+#define VM_X DSUN_VM_X
+#define VM_Y DSUN_VM_Y
 #define SCROLL_STEP 2 /* tiles per key press */
 #define TICK_MS 100   /* fixed world step: 10 ticks per second */
 
@@ -1917,6 +1928,15 @@ static int app_hud_pointer(int uix, int uiy)
     return 0;
 }
 
+/* The VM overlays are drawn as 1:1 game cells inset at (VM_X, VM_Y); their
+ * hit tests (engine menus, prompts) take the same cells, not the world's
+ * 4:3/cropped pointer mapping. */
+static void app_vm_mouse(const engine_input *in, int *x, int *y)
+{
+    *x = in->mouse_ui_x - VM_X;
+    *y = in->mouse_ui_y - VM_Y;
+}
+
 /* Pick the pointer art. The Clay UI draws it in the same list as the panels
  * (otherwise the layer would cover it); the no-Clay fallback blits it into
  * the frame with app_cursor_draw(). */
@@ -1932,8 +1952,8 @@ static void app_cursor_pick(const engine_input *in, dsun_region_view *view,
     /* over the window chrome or the window HUD the pointer is a plain walk
      * arrow: the clamped game cell must not turn it into an attack/look
      * cursor */
-    if (in->mouse_ui_x < VIEW_X || in->mouse_ui_x >= VIEW_X + FRAME_W ||
-        in->mouse_ui_y < VIEW_Y || in->mouse_ui_y >= VIEW_Y + FRAME_H ||
+    if (in->mouse_ui_x < VIEW_X || in->mouse_ui_x >= VIEW_X + VIEW_W ||
+        in->mouse_ui_y < VIEW_Y || in->mouse_ui_y >= VIEW_Y + VIEW_H ||
         app_hud_pointer(in->mouse_ui_x, in->mouse_ui_y)) {
         icon = uiart_get(&APP_ART, UIART_ICON, 6001);
         APP_CURSOR_X = mx;
@@ -1989,6 +2009,23 @@ static void app_cursor_pick(const engine_input *in, dsun_region_view *view,
         no = uiart_get(&APP_ART, UIART_ICON, overlay);
         if (no && no->ok)
             APP_CURSOR_BAD = &no->bm;
+    }
+}
+
+/* Compose the 320x200 game frame into the window canvas at the DOS 4:3
+ * pixel aspect: 1:1 horizontally, 1.2x vertically, centered and cropped by
+ * the canvas height. The margins stay index 0; the UI chrome covers them. */
+static void app_compose_world(const uint8_t *frame)
+{
+    int x, y;
+    memset(APP_SHELL_FRAME, 0, sizeof(APP_SHELL_FRAME));
+    for (y = 0; y < UI_H; y++) {
+        int sy = (y - WORLD_Y) * FRAME_H / WORLD_H;
+        if (sy < 0 || sy >= FRAME_H)
+            continue;
+        for (x = 0; x < WORLD_W; x++)
+            APP_SHELL_FRAME[y * UI_W + WORLD_X + x] =
+                frame[sy * FRAME_W + x];
     }
 }
 
@@ -2106,7 +2143,8 @@ static void app_combat_menu_apply(gpl_combat *c, int choice)
  * action, LOOK inspects (the 0x66 trigger; the combat card in a fight) and
  * MOVE walks even when the tile holds an interactable object. */
 static int app_world_click(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
-                           gpl_combat *battle, int mx, int my)
+                           gpl_combat *battle, int mx, int my, int vmx,
+                           int vmy)
 {
     int wx, wy, cmd = APP_CMD;
     if (cmd && getenv("DSUN_CURSOR_DEBUG"))
@@ -2121,7 +2159,7 @@ static int app_world_click(dsun_context_stack *ctx, gpl_vm *vm, gpl_world *w,
         combatant *t = combatant_at_mouse(APP_VIEW, w, battle, mx, my);
         /* a click belongs to the stance popup while it is up */
         if (APP_COMBAT_MENU.open) {
-            if (bui && ui_menu_click(bui, &APP_COMBAT_MENU, mx, my))
+            if (bui && ui_menu_click(bui, &APP_COMBAT_MENU, vmx, vmy))
                 app_combat_menu_apply(battle, APP_COMBAT_MENU.result);
             return 1;
         }
@@ -3680,6 +3718,11 @@ int main(int argc, char **argv)
 
     plat->canvas_w = UI_W;
     plat->canvas_h = UI_H;
+    /* the world is shown at the DOS 4:3 aspect and cropped by the canvas */
+    plat->view_x = WORLD_X;
+    plat->view_y = WORLD_Y;
+    plat->view_w = WORLD_W;
+    plat->view_h = WORLD_H;
     if (plat->video_init(plat, FRAME_W, FRAME_H, have_region ? &pal : NULL) != 0) {
         fprintf(stderr, "video init failed\n");
         return 2;
@@ -3833,8 +3876,12 @@ int main(int argc, char **argv)
     shell_ui.w = UI_W;
     shell_ui.h = UI_H;
     shell_ui.pitch = UI_W;
-    shell_ui.view_x = VIEW_X;
-    shell_ui.view_y = VIEW_Y;
+    shell_ui.view_x = VM_X;
+    shell_ui.view_y = VM_Y;
+    shell_ui.world_x = VIEW_X;
+    shell_ui.world_y = VIEW_Y;
+    shell_ui.world_w = VIEW_W;
+    shell_ui.world_h = VIEW_H;
     memset(APP_SHELL_FRAME, 0, sizeof(APP_SHELL_FRAME));
     if (dsun_shell_init(&shell_ui) != 0) {
         fprintf(stderr, "dsun: Clay shell unavailable\n");
@@ -3950,7 +3997,9 @@ int main(int argc, char **argv)
 
     while (1) {
         engine_input input;
+        int vm_mx, vm_my;
         plat->input_poll(plat, &input);
+        app_vm_mouse(&input, &vm_mx, &vm_my);
         APP_NOW_MS = plat->ticks_ms(plat);
         APP_VIEW = view;
         palette_cycle_advance(plat, APP_NOW_MS);
@@ -4081,9 +4130,9 @@ int main(int argc, char **argv)
          * viewport-anchored VM panels at the clamped edge */
         if (input.mouse_clicked &&
             !(input.mouse_ui_x >= VIEW_X &&
-              input.mouse_ui_x < VIEW_X + FRAME_W &&
+              input.mouse_ui_x < VIEW_X + VIEW_W &&
               input.mouse_ui_y >= VIEW_Y &&
-              input.mouse_ui_y < VIEW_Y + FRAME_H))
+              input.mouse_ui_y < VIEW_Y + VIEW_H))
             input.mouse_clicked = 0;
         /* combat owns the frame while it runs: player input drives the
          * current party member; the console shows the combat log */
@@ -4160,7 +4209,7 @@ int main(int argc, char **argv)
             if (input.mouse_clicked && !app_events_busy(battle) &&
                 gpl_combat_is_party_turn(battle) &&
                 app_world_click(&ctx, have_vm ? vm : NULL, world, battle,
-                                input.mouse_x, input.mouse_y))
+                                input.mouse_x, input.mouse_y, vm_mx, vm_my))
                 input.mouse_clicked = 0;
             combat_input(&ctx, &battle, &ui_ctx, &combat_panel, &input,
                          &combat_log_seen);
@@ -4178,11 +4227,11 @@ int main(int argc, char **argv)
             int key = 0, consumed = 0;
             if (input.mouse_clicked && !consumed)
                 consumed = dsun_context_click(&ctx, have_vm ? &gui : NULL,
-                                              input.mouse_x, input.mouse_y);
+                                              vm_mx, vm_my);
             if (input.mouse_clicked && !consumed &&
                 dsun_context_kind_of(&ctx) == DSUN_CTX_EXPLORATION) {
                 app_world_click(&ctx, have_vm ? vm : NULL, world, NULL,
-                                input.mouse_x, input.mouse_y);
+                                input.mouse_x, input.mouse_y, vm_mx, vm_my);
                 consumed = 1;
             }
             if (!consumed) {
@@ -4580,37 +4629,37 @@ int main(int argc, char **argv)
                 }
                 shell = dsun_shell_end(shell_pal);
             }
-            if (shell && plat->supports_ui_layer && plat->video_present_ex &&
-                shell_ui.font && shell_ui.scale_n == shell_ui.scale_d) {
+            /* the world goes into the canvas at the DOS 4:3 aspect; the
+             * shell is either a native layer (GPU) or a software replay */
+            app_compose_world(frame);
+            if (plat->video_present_ex) {
                 engine_ui_layer layer;
+                int have_layer =
+                    shell && shell_ui.font &&
+                    shell_ui.scale_n == shell_ui.scale_d;
                 memset(&layer, 0, sizeof(layer));
-                layer.cmds = shell;
-                layer.body_font = shell_ui.font;
-                layer.title_font = shell_ui.title_font;
-                layer.text_scale_n = shell_ui.scale_n;
-                layer.text_scale_d = shell_ui.scale_d;
-                layer.canvas_w = UI_W * shell_ui.ui_zoom;
-                layer.canvas_h = UI_H * shell_ui.ui_zoom;
-                layer.zoom = shell_ui.ui_zoom;
-                layer.line_height = shell_ui.lh;
-                layer.text_shade = shell_ui.text_shade;
-                layer.text_outline = shell_ui.text_outline;
-                plat->video_present_ex(plat, frame, FRAME_W, &layer);
-            } else {
-                /* software replay: compose the game viewport into the
-                 * widescreen frame, then render the same shell list over it */
-                int y;
-                memset(APP_SHELL_FRAME, 0, sizeof(APP_SHELL_FRAME));
-                for (y = 0; y < FRAME_H; y++)
-                    memcpy(APP_SHELL_FRAME + (VIEW_Y + y) * UI_W + VIEW_X,
-                           frame + y * FRAME_W, FRAME_W);
+                if (have_layer) {
+                    layer.cmds = shell;
+                    layer.body_font = shell_ui.font;
+                    layer.title_font = shell_ui.title_font;
+                    layer.text_scale_n = shell_ui.scale_n;
+                    layer.text_scale_d = shell_ui.scale_d;
+                    layer.canvas_w = UI_W * shell_ui.ui_zoom;
+                    layer.canvas_h = UI_H * shell_ui.ui_zoom;
+                    layer.zoom = shell_ui.ui_zoom;
+                    layer.line_height = shell_ui.lh;
+                    layer.text_shade = shell_ui.text_shade;
+                    layer.text_outline = shell_ui.text_outline;
+                }
+                plat->video_present_ex(plat, APP_SHELL_FRAME, UI_W,
+                                       have_layer ? &layer : NULL);
+            } else if (plat->video_present_wide) {
                 if (shell)
                     ui_cmd_render(shell, &shell_ui);
-                if (plat->video_present_wide)
-                    plat->video_present_wide(plat, APP_SHELL_FRAME, UI_W, UI_W,
-                                             UI_H);
-                else
-                    plat->video_present(plat, frame, FRAME_W);
+                plat->video_present_wide(plat, APP_SHELL_FRAME, UI_W, UI_W,
+                                         UI_H);
+            } else {
+                plat->video_present(plat, frame, FRAME_W);
             }
         }
         frames_done++;
