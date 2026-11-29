@@ -163,12 +163,6 @@ int main(void)
         const ui_cmd *c = &lp->cmd[i];
         if (c->kind == UI_CMD_IMAGE9) {
             image9++;
-            if (c->image == &chrome && c->tile == 1 && c->src_h == 58)
-                panel++;
-            if (c->image == &sprites[10003].bm) {
-                frame9++;
-                frame_tiles += c->tile != 0;
-            }
             if (c->image == &sprites[10000].bm) {
                 panel9++;
                 panel_tiles += c->tile != 0;
@@ -194,13 +188,13 @@ int main(void)
     assert(has_text(lp, "SLOT HAND 0"));
     assert(has_text(lp, "ITEMS 1-3 OF 3"));
     assert(has_text(lp, "D DROP   ESC CLOSE"));
-    assert(panel == 1);
-    assert(frame9 == 12 && frame_tiles == 6);
+    /* the overlay window is a flat card; the detail is the 8-piece BMP
+     * 10000 panel (4 tiled runs) and the slots are 12000 plaques */
     assert(panel9 == 8 && panel_tiles == 4);
     assert(slot9 == 16);
     assert(icons == 3);
-    assert(image9 == 40);
-    assert(rects >= 16);
+    assert(image9 == 27);
+    assert(rects >= 2);
     assert(border1 >= 1);
 
     /* keyboard: right moves to the second item; the detail follows */
@@ -216,7 +210,7 @@ int main(void)
     assert(has_text(lp, "QTY 2"));
 
     /* mouse: the third slot is a 24x24 cell after two 2px gaps */
-    assert(inventory_click(&inv, 42 + 2 * (24 + 2) + 12, 36 + 12) == 1);
+    assert(inventory_click(&inv, 58 + 2 * (24 + 2) + 12, 42 + 12) == 1);
     assert(inv.selected == 2);
 
     /* demo drop removes the entry from the display */

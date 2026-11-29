@@ -1,10 +1,10 @@
-/* inventory.c — Clay inventory screen over the DS1 item model.
+/* inventory.c — Clay inventory page as an overlay window over the DS1 items.
  *
  * The grid cells are BMP 12000 stone plaques (transparent centre) with the
- * item icon over the middle. The screen frame and the detail panel come from
- * the hand-sliced skin kit (BMP 10003 corners + tiled edge strips, BMP 10000
- * relief + a flat card); the item name sits on the panel's original plaque.
- * The backdrop is BMP 13001.
+ * item icon over the middle. The detail panel comes from the hand-sliced skin
+ * kit (BMP 10000 relief + a flat card); the item name sits on the panel's
+ * original plaque. The window floats over the still-rendered world; the
+ * HUD's left band selects the member.
  */
 #include "inventory.h"
 
@@ -17,33 +17,32 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The screen frame covers the whole widescreen canvas (the game viewport is
- * not visible under the inventory). Side margins are 2/1 px of backdrop. */
-#define FRAME_X 2
-#define FRAME_Y 1
-#define FRAME_W (DSUN_UI_W - 4)
-#define FRAME_H (DSUN_UI_H - 2)
+/* The page is an overlay window over the world; the HUD's left band is its
+ * member selector. The window is a flat card; the item grid keeps the
+ * original BMP 12000 plaques and the detail keeps the BMP 10000 relief. */
+#define WINDOW_X 48
+#define WINDOW_Y 20
+#define WINDOW_W 288
+#define WINDOW_H 176
 
 /* Header: screen title, member name, item count. */
-#define HEAD_X 44
-#define HEAD_Y 22
-#define HEAD_W 268
+#define HEAD_X (WINDOW_X + 10)
+#define HEAD_Y (WINDOW_Y + 6)
+#define HEAD_W (WINDOW_W - 20)
 #define HEAD_H 11
 
 /* 4x4 plaques of 24px + 2px between them. */
-#define GRID_X 42
-#define GRID_Y 36
+#define GRID_X (WINDOW_X + 10)
+#define GRID_Y (WINDOW_Y + 22)
 #define CELL 24
 #define GAP 2
 #define COLS 4
 #define ROWS 4
-#define HINT_Y 144
+#define HINT_Y (GRID_Y + ROWS * CELL + (ROWS - 1) * GAP + 4)
 
-/* Detail card (BMP 10000); its plaque holds the item name. The card runs
- * to the frame's inner right edge, so the wider canvas widens its interior
- * (the corners and the plaque stay native). */
-#define DETAIL_X 148
-#define DETAIL_Y 33
+/* Detail card (BMP 10000); its plaque holds the item name. */
+#define DETAIL_X (WINDOW_X + 116)
+#define DETAIL_Y (WINDOW_Y + 18)
 #define DETAIL_W 164
 #define DETAIL_H 145
 #define DETAIL_L 26
@@ -65,6 +64,8 @@ static char g_lines[4][64];
 static char g_page[48];
 
 static int inv_z = 1;
+
+static const Clay_Color INV_CLEAR = {0, 0, 0, 0};
 
 static const res_bitmap *art_bmp(const uiart *a, int id)
 {
@@ -160,25 +161,36 @@ void inventory_close(inventory_ui *inv)
         inv->open = 0;
 }
 
-void inventory_open(inventory_ui *inv, const gpl_world *world,
-                    const ds1_items *items, const dsun_region_view *view)
+void inventory_open_member(inventory_ui *inv, const gpl_world *world,
+                           const ds1_items *items, const dsun_region_view *view,
+                           int member)
 {
     const gpl_party_member *m;
     ds1_item_chain chains[DS1_CHAIN_COUNT];
+    int idx = 0, i;
 
     if (!inv)
         return;
     inv->open = 1;
     inv->selected = 0;
     inv->count = 0;
+    inv->member_index = 0;
     inv->member[0] = '\0';
     if (!world || !items || world->nparty <= 0)
         return;
-    m = gpl_world_main((gpl_world *)world);
-    if (!m)
-        m = &world->party[0];
+    if (member >= 0 && member < world->nparty) {
+        idx = member;
+    } else {
+        for (i = 0; i < world->nparty; i++)
+            if (world->party[i].main) {
+                idx = i;
+                break;
+            }
+    }
+    m = &world->party[idx];
     if (!m)
         return;
+    inv->member_index = idx;
     snprintf(inv->member, sizeof(inv->member), "%s", m->name);
     if (ds1_party_inventory(items, m->combat, chains) > 0) {
         int c, k;
@@ -196,6 +208,12 @@ void inventory_open(inventory_ui *inv, const gpl_world *world,
             add_entry(inv, items, view, i, -1);
         }
     }
+}
+
+void inventory_open(inventory_ui *inv, const gpl_world *world,
+                    const ds1_items *items, const dsun_region_view *view)
+{
+    inventory_open_member(inv, world, items, view, -1);
 }
 
 static void format_detail(inventory_ui *inv)
@@ -313,16 +331,10 @@ void inventory_build(inventory_ui *inv, const engine_palette *pal, int mouse_x,
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)}},
           .backgroundColor = {0, 0, 0, 0}})
     {
-        if (inv->bg) {
-            custom_art(0, 0, DSUN_UI_W, DSUN_UI_H, &inv->bg_art, 0, &id);
-        } else if (inv->chrome.image) {
-            custom_art(FRAME_X, FRAME_Y, FRAME_W, FRAME_H, &inv->chrome, 0,
-                       &id);
-        } else {
-            put_rect(0, 0, DSUN_UI_W, DSUN_UI_H, bg, border, 0, &id);
-        }
-        ui_skin_frame(&inv->skin, FRAME_X, FRAME_Y, FRAME_W, FRAME_H, z, 1,
-                      &id);
+        /* the overlay window: a flat card over the still-rendered world */
+        put_rect(WINDOW_X, WINDOW_Y, WINDOW_W, WINDOW_H, bg, border, 0, &id);
+        put_rect(WINDOW_X + 1, WINDOW_Y + 1, WINDOW_W - 2, 2, accent, INV_CLEAR,
+                 1, &id);
 
         CLAY(CLAY_ID("inv_head"),
              {.layout = {.sizing = {CLAY_SIZING_FIXED(HEAD_W * inv_z),
@@ -576,9 +588,9 @@ int inventory_drop(inventory_ui *inv, gpl_world *world, ds1_items *items,
     }
     if (!world || !items || world->nparty <= 0)
         return 0;
-    m = gpl_world_main(world);
-    if (!m)
-        m = &world->party[0];
+    m = &world->party[inv->member_index];
+    if (!m || inv->member_index >= world->nparty)
+        m = gpl_world_main(world);
     if (!m || !ds1_items_unlink(items, m->combat, e->chain, e->index))
         return 0;
     inventory_open(inv, world, items, view);

@@ -5,11 +5,9 @@ Compares the inventory screenshot drawn with the vector font against the one
 drawn with the bitmap font (DSUN_GPU_BITMAP_TEXT=1):
 
   * the two renders differ (the vector path really is active),
-  * the member name (canvas 271,11 35x9) has dark ink in both runs. The game
-    font draws the name in its 0x14 shade tone; the vector path reproduces
-    the contrast as a ring outline in layer.text_shade, so its absence is a
-    visible regression on the light chrome,
-  * the detail line (canvas 158,37 94x9) has light ink in both runs.
+  * the header text (member/page, canvas 120,26 60x9) has light ink in both
+    runs on the dark overlay window card,
+  * the detail line (canvas 192,62 94x9) has light ink in both runs.
 
 The canvas rects come from apps/dsun/inventory.c. Used by run_gpu_text.sh.
 """
@@ -17,8 +15,8 @@ import struct
 import sys
 
 CANVAS_W = 384  # the widescreen shell canvas (apps/dsun/ui_canvas.h)
-MEMBER = (271, 11, 35, 9)  # matching apps/dsun/inventory.c inv_title row
-DETAIL = (158, 37, 94, 9)  # inv_detail name line
+MEMBER = (120, 26, 60, 9)  # overlay header after "INVENTORY"
+DETAIL = (192, 62, 94, 9)  # inv_detail first line
 
 
 def load(path):
@@ -110,11 +108,11 @@ def main(argv):
               "pixels, expected >= %d)" % (diff, min_diff))
         return 1
 
-    v_member = region(vpx, scale, MEMBER, hi=80)
-    b_member = region(bpx, scale, MEMBER, hi=80)
+    v_member = region(vpx, scale, MEMBER, lo=80, hi=220)
+    b_member = region(bpx, scale, MEMBER, lo=80, hi=220)
     if b_member < 20 or v_member < 20:
-        print("bmpvector: FAIL (member name ink: vector %d, bitmap %d, "
-              "expected >= 20; missing outline or text)" %
+        print("bmpvector: FAIL (header ink: vector %d, bitmap %d, "
+              "expected >= 20; missing text)" %
               (v_member, b_member))
         return 1
 

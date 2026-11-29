@@ -83,8 +83,8 @@ int main(void)
     party_ui p;
     Clay_Arena arena;
     Clay_RenderCommandArray cmds;
-    int i, frame9 = 0, panel9 = 0, chrome9 = 0;
-    int frame_tiles = 0, panel_tiles = 0, portrait = 0;
+    int i, panel9 = 0, portrait = 0;
+    int panel_tiles = 0;
     const ui_cmd *c;
 
     make_palette(&pal);
@@ -181,33 +181,24 @@ int main(void)
     assert(lp->n > 0 && !lp->overflow);
     for (i = 0; i < lp->n; i++) {
         c = &lp->cmd[i];
-        if (c->kind == UI_CMD_IMAGE9 && c->image == &sprites[10003].bm) {
-            frame9++;
-            frame_tiles += c->tile != 0;
-        }
         if (c->kind == UI_CMD_IMAGE9 && c->image == &sprites[10000].bm) {
             panel9++;
             panel_tiles += c->tile != 0;
         }
-        if (c->kind == UI_CMD_IMAGE9 && c->image == &chrome)
-            chrome9++;
         if (c->kind == UI_CMD_IMAGE9 && c->image == &sprites[20000].bm &&
             c->w == 39 && c->h == 93) {
-            /* portrait/stat pair centred in the widened sheet's interior */
-            assert(c->x == 172 && c->y == 55);
+            /* portrait/stat pair centred in the overlay window's interior */
+            assert(c->x == 148 && c->y == 57);
             assert(c->src_w == 48 && c->src_h == 95);
             portrait++;
         }
     }
-    /* 12 guide-cut frame pieces + 8 panel pieces (4 tiled panel runs) */
-    assert(chrome9 == 1 && frame9 == 12 && panel9 == 8);
-    assert(frame_tiles == 6 && panel_tiles == 4);
+    /* the overlay window is the 8-piece BMP 10000 panel (4 tiled runs) */
+    assert(panel9 == 8 && panel_tiles == 4);
     /* 4:3 sprite aspect: 48x95 source -> 39x93 in the sheet */
     assert(portrait == 1);
 
-    assert(has_text(lp, "PARTY"));
     assert(has_text(lp, "Hero 0"));
-    assert(has_text(lp, "Hero 3"));
     assert(has_text(lp, "1/4  S SPELLS  C CLOSE"));
     assert(has_text(lp, "HP 20/20"));
     assert(has_text(lp, "AC 5"));
@@ -217,37 +208,39 @@ int main(void)
     assert(has_text(lp, "CHA 9"));
     /* fixed 9 px stat lines: the last line stays inside the sheet */
     c = find_text(lp, "HP 20/20");
-    assert(c && c->y == 55);
+    assert(c && c->y == 57);
     c = find_text(lp, "CHA 9");
-    assert(c && c->y == 129 && c->y + c->h <= 148);
+    assert(c && c->y == 131 && c->y + c->h <= 150);
     /* the dead member's sheet data is ready for selection */
     assert(p.member[2].dead && strcmp(p.member[2].head[0], "HP 0/20") == 0);
-    /* selected member's name is accent; the row border is selected */
+    /* selected member's name is accent on the plaque */
     c = find_text(lp, "Hero 0");
     assert(c && c->color == C_ACCENT);
-    assert(border_at(lp, 44, 36, 72, 22, C_ACCENT));
-    /* the cursor square is in the list */
+    /* the cursor square is in the window */
     assert(border_at(lp, 99, 99, 3, 3, C_ACCENT));
 
-    /* Down moves the selection; Down again; Up goes back */
+    /* Up/Down move the page member (the band click does the same) */
     assert(party_ui_input(&p, ENGINE_BTN_DOWN, 0) == 0 && p.selected == 1);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(lp);
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
-    assert(border_at(lp, 44, 59, 72, 22, C_ACCENT));
-    assert(!border_at(lp, 44, 36, 72, 22, C_ACCENT));
+    assert(has_text(lp, "Hero 1") && has_text(lp, "HP 19/20"));
+    assert(!has_text(lp, "Hero 0"));
     assert(party_ui_input(&p, ENGINE_BTN_UP, 0) == 0 && p.selected == 0);
 
-    /* clicking a row selects it; clicks inside the panel are consumed */
-    assert(party_ui_click(&p, 100, 70) == 1 && p.selected == 1);
+    /* the window swallows its clicks; the band click selects */
+    assert(party_ui_click(&p, 100, 70) == 1);
     assert(party_ui_click(&p, 1, 1) == 0);
-    assert(party_ui_click(&p, 10, 10) == 1);
+    assert(party_ui_click(&p, 10, 10) == 0);
+    party_ui_select(&p, 1);
+    assert(p.selected == 1);
 
     /* --- spell page ---------------------------------------------------- */
     assert(!p.spell_view);
-    assert(party_ui_click(&p, 100, 40) == 1 && p.selected == 0);
+    party_ui_select(&p, 0);
+    assert(p.selected == 0);
     assert(party_ui_input(&p, ENGINE_BTN_SPELLS, 0) == 0 && p.spell_view);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
@@ -261,12 +254,12 @@ int main(void)
     assert(has_text(lp, "BLESS") && has_text(lp, "MAGICAL STONE"));
     assert(!has_text(lp, "PROTECTION FROM EVIL")); /* line 9, below the fold */
     assert(!has_text(lp, "PSIONICS"));
-    assert(!has_text(lp, "AID")); /* level 2 is below the fold too */
-    assert(!has_text(lp, "STR 20"));  /* the sheet is replaced */
+    assert(!has_text(lp, "AID"));    /* level 2 is below the fold too */
+    assert(!has_text(lp, "STR 20")); /* the sheet is replaced */
     assert(find_text(lp, "CLERIC")->y < find_text(lp, "LEVEL 1")->y);
     assert(find_text(lp, "LEVEL 1")->y < find_text(lp, "BLESS")->y);
     /* the rows live in the sheet interior */
-    assert(find_text(lp, "BLESS")->x >= 146 && find_text(lp, "BLESS")->y >= 55);
+    assert(find_text(lp, "BLESS")->x >= 122 && find_text(lp, "BLESS")->y >= 57);
 
     /* page down twice reaches the bottom */
     assert(party_ui_input(&p, ENGINE_BTN_PAGE_DOWN, 0) == 0);
@@ -299,11 +292,11 @@ int main(void)
     assert(p.spell_scroll == 0);
 
     /* the scrollbar gutter pages towards the click */
-    assert(party_ui_click(&p, 284, 147) == 1 && p.spell_scroll == 5);
-    assert(party_ui_click(&p, 284, 58) == 1 && p.spell_scroll == 0);
+    assert(party_ui_click(&p, 260, 147) == 1 && p.spell_scroll == 5);
+    assert(party_ui_click(&p, 260, 60) == 1 && p.spell_scroll == 0);
 
     /* tabs switch the sheet back and forth */
-    assert(party_ui_click(&p, 100 + 2, 21 + 2) == 1 && !p.spell_view);
+    assert(party_ui_click(&p, 104 + 2, 21 + 2) == 1 && !p.spell_view);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
@@ -321,7 +314,7 @@ int main(void)
                 portraits++;
         assert(portraits == 1);
     }
-    assert(party_ui_click(&p, 138 + 2, 21 + 2) == 1 && p.spell_view);
+    assert(party_ui_click(&p, 142 + 2, 21 + 2) == 1 && p.spell_view);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
@@ -330,7 +323,8 @@ int main(void)
     assert(has_text(lp, "CLERIC"));
 
     /* a preserver shows his own school; selection resets the scroll */
-    assert(party_ui_click(&p, 100, 70) == 1 && p.selected == 1);
+    party_ui_select(&p, 1);
+    assert(p.selected == 1);
     assert(p.spell_scroll == 0 && p.spell_view);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
@@ -342,7 +336,8 @@ int main(void)
     assert(has_text(lp, "2/4  S STATS  C CLOSE"));
 
     /* a druid's priest page is labelled DRUID */
-    assert(party_ui_click(&p, 100, 90) == 1 && p.selected == 2);
+    party_ui_select(&p, 2);
+    assert(p.selected == 2);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
@@ -352,7 +347,8 @@ int main(void)
     assert(!has_text(lp, "CLERIC") && !has_text(lp, "LEVEL 2"));
 
     /* a member with no known powers gets the empty page */
-    assert(party_ui_click(&p, 100, 113) == 1 && p.selected == 3);
+    party_ui_select(&p, 3);
+    assert(p.selected == 3);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
@@ -370,7 +366,7 @@ int main(void)
     party_ui_close(&p);
     assert(!p.open);
 
-    printf("test_party_ui: ok (sliced frame/panel kit, 4 rows, stats, "
-           "selection, cursor)\n");
+    printf("test_party_ui: ok (overlay window, portrait/stats, tabs, spell "
+           "page, band selection, cursor)\n");
     return 0;
 }

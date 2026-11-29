@@ -1,12 +1,13 @@
-/* inventory.h — the Clay inventory screen.
+/* inventory.h — the Clay inventory page.
  *
- * The screen is a model plus a layout pass: inventory_open() fills entries
- * from a party member's three item chains (or, when the fixture party has
- * no chains, from the live item pool as demo equipment); arrows/mouse move
- * the selection; D unlinks the selected real item from its chain. The skin
- * is the original interface art drawn through 9-slice descriptors: BMP
- * 13001 backdrop, BMP 10003 screen frame, BMP 12000 item plaques and BMP
- * 10000 detail panel. Item icons come from the OJFF/BMP object tables.
+ * The page is a model plus a layout pass: inventory_open() fills entries from
+ * a party member's three item chains (or, when the fixture party has no
+ * chains, from the live item pool as demo equipment); arrows/mouse move the
+ * selection; D unlinks the selected real item from its chain. It is an
+ * overlay window over the still-rendered world; the HUD's left band selects
+ * the member. The skin is the original interface art drawn through 9-slice
+ * descriptors: BMP 12000 item plaques and the BMP 10000 detail panel. Item
+ * icons come from the OJFF/BMP object tables.
  */
 #ifndef DSUN_INVENTORY_H
 #define DSUN_INVENTORY_H
@@ -37,6 +38,7 @@ typedef struct inventory_ui {
     int open;
     int selected;
     int count;
+    int member_index; /* world party index the page is showing */
     int mouse_x, mouse_y;
     inventory_entry entry[INV_ENTRY_MAX];
     char member[32];
@@ -58,6 +60,12 @@ void inventory_init(inventory_ui *inv, const res_bitmap *chrome,
  * (empty screen). `view` supplies item icons and may be NULL. */
 void inventory_open(inventory_ui *inv, const gpl_world *world,
                     const ds1_items *items, const dsun_region_view *view);
+
+/* Open for a specific world party member (the HUD left band's selector);
+ * -1 keeps the main member. */
+void inventory_open_member(inventory_ui *inv, const gpl_world *world,
+                           const ds1_items *items, const dsun_region_view *view,
+                           int member);
 
 void inventory_close(inventory_ui *inv);
 

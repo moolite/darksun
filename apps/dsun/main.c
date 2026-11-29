@@ -3985,6 +3985,9 @@ int main(int argc, char **argv)
         app_vm_mouse(&input, &vm_mx, &vm_my);
         APP_NOW_MS = plat->ticks_ms(plat);
         APP_VIEW = view;
+        /* the retained party strip model feeds the band hit tests in this
+         * same poll (the page branches run before the render section) */
+        party_ui_sync(world);
         palette_cycle_advance(plat, APP_NOW_MS);
         /* the scripted fight holds the headless loop until it completes
          * (the null backend quits after a few frames otherwise) */
@@ -4040,8 +4043,27 @@ int main(int argc, char **argv)
                 inventory_close(&inv);
                 fprintf(stderr, "dsun: inventory close\n");
             }
-            if (inv.open && input.mouse_clicked)
-                inventory_click(&inv, input.mouse_ui_x, input.mouse_ui_y);
+            if (inv.open && input.mouse_clicked) {
+                int btn = hud_button_at(input.mouse_ui_x, input.mouse_ui_y);
+                int slot = party_slot_at(input.mouse_ui_x, input.mouse_ui_y);
+                if (btn == HUD_BUTTON_INVENTORY) {
+                    inventory_close(&inv);
+                    fprintf(stderr, "dsun: inventory close\n");
+                } else if (btn == HUD_BUTTON_PARTY) {
+                    if (world) {
+                        int sel = inv.member_index;
+                        inventory_close(&inv);
+                        party_ui_open(&APP_PARTY_VIEW, world);
+                        party_ui_select(&APP_PARTY_VIEW, sel);
+                    }
+                } else if (slot >= 0) {
+                    if (world && APP_ITEMS)
+                        inventory_open_member(&inv, world, APP_ITEMS, view,
+                                              slot);
+                } else {
+                    inventory_click(&inv, input.mouse_ui_x, input.mouse_ui_y);
+                }
+            }
             if (inv.open && (pressed & ENGINE_BTN_DROP)) {
                 if (inventory_drop(&inv, world, APP_ITEMS, view))
                     fprintf(stderr, "dsun: inventory drop (%d left)\n",
@@ -4055,9 +4077,29 @@ int main(int argc, char **argv)
                 party_ui_close(&APP_PARTY_VIEW);
                 fprintf(stderr, "dsun: party view close\n");
             }
-            if (APP_PARTY_VIEW.open && input.mouse_clicked)
-                party_ui_click(&APP_PARTY_VIEW, input.mouse_ui_x,
-                               input.mouse_ui_y);
+            if (APP_PARTY_VIEW.open && input.mouse_clicked) {
+                int btn = hud_button_at(input.mouse_ui_x, input.mouse_ui_y);
+                int slot = party_slot_at(input.mouse_ui_x, input.mouse_ui_y);
+                if (btn == HUD_BUTTON_PARTY) {
+                    party_ui_close(&APP_PARTY_VIEW);
+                    fprintf(stderr, "dsun: party view close\n");
+                } else if (btn == HUD_BUTTON_INVENTORY) {
+                    if (world && APP_ITEMS) {
+                        int sel = APP_PARTY_VIEW.selected;
+                        party_ui_close(&APP_PARTY_VIEW);
+                        inventory_open_member(&inv, world, APP_ITEMS, view,
+                                              sel);
+                        fprintf(stderr,
+                                "dsun: inventory open (%d items, %s)\n",
+                                inv.count, inv.member);
+                    }
+                } else if (slot >= 0) {
+                    party_ui_select(&APP_PARTY_VIEW, slot);
+                } else {
+                    party_ui_click(&APP_PARTY_VIEW, input.mouse_ui_x,
+                                   input.mouse_ui_y);
+                }
+            }
             goto render;
         }
         /* UI chrome clicks are routed before world clicks in every mode */
@@ -4516,7 +4558,6 @@ int main(int argc, char **argv)
         }
         if (have_vm && !APP_SHELL_READY) /* panels overlay the region */
             ui_render(&ui_ctx);
-        party_ui_sync(world);
         {
             static int strip_last = -1;
             int bar_on;
@@ -4585,10 +4626,40 @@ int main(int argc, char **argv)
                 dsun_shell_begin();
                 if (debug_open)
                     debug_console_build(&dbg, shell_ui.ui_zoom);
-                else if (inv.open)
+                else if (inv.open) {
+                    /* overlay page: the world, the side chrome and the HUD
+                     * bands stay visible around the window */
+                    int k, hover = party_slot_at(input.mouse_ui_x,
+                                                 input.mouse_ui_y);
+                    vmui_chrome_build(&shell_ui, shell_pal,
+                                      APP_SHELL_BG_OK ? &APP_SHELL_BG : NULL);
+                    hud_fill(&APP_HUD, 1, 0, input.mouse_ui_x,
+                             input.mouse_ui_y);
+                    for (k = 0; k < APP_HUD.nparty; k++) {
+                        APP_HUD.party[k].hover = k == hover;
+                        APP_HUD.party[k].selected = k == inv.member_index;
+                    }
+                    hud_build(&APP_HUD, shell_pal, &shell_ui,
+                              input.mouse_ui_x, input.mouse_ui_y);
                     inventory_build(&inv, shell_pal, input.mouse_ui_x,
                                     input.mouse_ui_y, shell_ui.ui_zoom);
+                }
                 else if (APP_PARTY_VIEW.open) {
+                    /* overlay page: the world stays visible, the side chrome
+                     * and the HUD bands stay around the window */
+                    int k, hover = party_slot_at(input.mouse_ui_x,
+                                                 input.mouse_ui_y);
+                    vmui_chrome_build(&shell_ui, shell_pal,
+                                      APP_SHELL_BG_OK ? &APP_SHELL_BG : NULL);
+                    hud_fill(&APP_HUD, 1, 0, input.mouse_ui_x,
+                             input.mouse_ui_y);
+                    for (k = 0; k < APP_HUD.nparty; k++) {
+                        APP_HUD.party[k].hover = k == hover;
+                        APP_HUD.party[k].selected =
+                            k == APP_PARTY_VIEW.selected;
+                    }
+                    hud_build(&APP_HUD, shell_pal, &shell_ui,
+                              input.mouse_ui_x, input.mouse_ui_y);
                     party_ui_refresh(&APP_PARTY_VIEW, world);
                     party_ui_build(&APP_PARTY_VIEW, shell_pal,
                                    input.mouse_ui_x, input.mouse_ui_y,

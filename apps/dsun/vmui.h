@@ -20,6 +20,11 @@
 void vmui_build(ui *u, const engine_palette *pal,
                 const ui_nine_slice *canvas_bg);
 
+/* Only the side chrome, for overlay pages (the world and the page own the
+ * rest of the canvas). */
+void vmui_chrome_build(const ui *u, const engine_palette *pal,
+                       const ui_nine_slice *canvas_bg);
+
 /* Draw the pointer as the topmost canvas-space layer (window cells, not
  * viewport cells), so it also shows over the window-based HUD and the side
  * chrome. Call after the screen builders; either art may be NULL. */

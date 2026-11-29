@@ -1,10 +1,10 @@
-/* party.c — Clay party roster and character sheet over the live party.
+/* party.c — Clay party page as an overlay window over the live party.
  *
- * The composition is ours (a master-detail page), the skin is the original
- * interface art: BMP 13001 is the stone backdrop, the ui_skin kit rebuilds
- * the BMP 10003 frame and BMP 10000 character sheet from native corners and
- * tiled edge strips over a flat card (its bottom plaque carries the name),
- * and BMP 20000+figure are the faces.
+ * The composition is ours, the skin is the original interface art: the ui_skin
+ * kit rebuilds the BMP 10000 character sheet from native corners and tiled
+ * edge strips over a flat card (its bottom plaque carries the name), and BMP
+ * 20000+figure are the faces. The window floats over the still-rendered
+ * world; the HUD's left band is its member selector.
  */
 #include "party.h"
 
@@ -19,28 +19,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The screen frame (BMP 10003, 265x178) covers the whole widescreen canvas;
- * its tiled borders take the extra width and height. Its insets are the
- * flood-filled inner opening, so no corner ornament is ever cut. */
-#define FRAME_X 2
-#define FRAME_Y 1
-#define FRAME_W (DSUN_UI_W - 4)
-#define FRAME_H (DSUN_UI_H - 2)
-
-/* Roster column: six rows of 22px + 1px between them. */
-#define LIST_X 44
-#define LIST_Y 36
-#define LIST_W 72
-#define ROW_H 22
-#define ROW_GAP 1
-#define VIS_ROWS 6
+/* The page is an overlay window over the world; the HUD's left band is its
+ * roster/selector. The BMP 10000 sheet is centered in the visible world
+ * (32..352) with the STATS/SPELLS tabs above and the hint below. */
+#define WINDOW_X 96
+#define WINDOW_Y 35
+#define WINDOW_W 192
+#define WINDOW_H 145
+#define WINDOW_B (WINDOW_Y + WINDOW_H)
 
 /* Character sheet (BMP 10000, 210x116). The bottom 30 source rows hold the
  * plaque, so the name sits in the same place at any panel height. */
-#define PANEL_X 120
-#define PANEL_Y 33
-#define PANEL_W 192
-#define PANEL_H 145
+#define PANEL_X WINDOW_X
+#define PANEL_Y WINDOW_Y
+#define PANEL_W WINDOW_W
+#define PANEL_H WINDOW_H
 #define PANEL_L 26
 #define PANEL_T 22
 #define PANEL_R 26
@@ -62,23 +55,17 @@
 #define STAT_GAP 2  /* extra gap after HP/AC/LV/PSP */
 #define PLATE_Y (PANEL_Y + PANEL_H - 20)
 
-/* Header line: PARTY .. right-aligned selection/hint. */
-#define HEAD_X 44
-#define HEAD_Y 22
-#define HEAD_W 268
-#define HEAD_H 11
-
-/* Detail page switch (header tabs) and the spell list's geometry. The spell
- * page scrolls by whole rows inside the sheet interior; the scrollbar sits in
- * the right gutter and the rows are clipped horizontally too (long names). */
+/* Detail page switch (tabs above the window) and the spell list's geometry.
+ * The spell page scrolls by whole rows inside the sheet interior; the
+ * scrollbar sits in the right gutter and the rows are clipped horizontally
+ * too (long names). */
 #define TAB_Y 21
 #define TAB_H 13
-/* Clears the widest title ("PARTY" in the bitmap heading face ends at 89;
- * the vector face is narrower). */
-#define TAB_STATS_X 100
+#define TAB_STATS_X (WINDOW_X + 8)
 #define TAB_STATS_W 34
-#define TAB_SPELLS_X 138
+#define TAB_SPELLS_X (TAB_STATS_X + 38)
 #define TAB_SPELLS_W 42
+#define HINT_Y (WINDOW_B + 4)
 #define SPELL_HEAD_H 11 /* school heading row */
 #define SPELL_LINE_H 10 /* level label / spell row */
 #define SPELL_TOP 2     /* top inset (vector heading ink clears the clip) */
@@ -143,39 +130,6 @@ static Clay_String clay_str(const char *s)
     out.length = s ? (int32_t)strlen(s) : 0;
     out.chars = s ? s : "";
     return out;
-}
-
-static int first_visible(const party_ui *p)
-{
-    int vis = p->count < VIS_ROWS ? p->count : VIS_ROWS;
-    int first = p->first;
-    if (vis <= 0)
-        return 0;
-    if (p->selected < first)
-        first = p->selected;
-    if (p->selected >= first + vis)
-        first = p->selected - vis + 1;
-    if (first > p->count - vis)
-        first = p->count - vis;
-    if (first < 0)
-        first = 0;
-    return first;
-}
-
-/* The member index under a point, or -1. */
-static int row_at(const party_ui *p, int mx, int my)
-{
-    int i;
-    if (mx < LIST_X || mx >= LIST_X + LIST_W)
-        return -1;
-    for (i = 0; i < VIS_ROWS; i++) {
-        int y = LIST_Y + i * (ROW_H + ROW_GAP);
-        if (my >= y && my < y + ROW_H) {
-            int idx = p->first + i;
-            return idx < p->count ? idx : -1;
-        }
-    }
-    return -1;
 }
 
 /* --- spell page model -------------------------------------------------
@@ -379,14 +333,6 @@ static int spell_thumb_y(const party_member_view *v, int scroll)
     return IN_Y + SPELL_TOP + off;
 }
 
-static void party_select(party_ui *p, int idx)
-{
-    if (!p || idx < 0 || idx >= p->count || idx == p->selected)
-        return;
-    p->selected = idx;
-    p->spell_scroll = 0;
-}
-
 void party_ui_init(party_ui *p, const res_bitmap *chrome, const uiart *art)
 {
     if (!p)
@@ -458,7 +404,6 @@ void party_ui_refresh(party_ui *p, const gpl_world *w)
     }
     if (p->selected >= p->count)
         p->selected = p->count > 0 ? p->count - 1 : 0;
-    p->first = first_visible(p);
     spell_clamp(p);
 }
 
@@ -469,7 +414,14 @@ void party_ui_open(party_ui *p, const gpl_world *w)
         return;
     p->open = 1;
     p->selected = 0;
-    p->first = 0;
+    if (w) {
+        int i;
+        for (i = 0; i < w->nparty && i < PARTY_UI_MAX; i++)
+            if (w->party[i].main) {
+                p->selected = i;
+                break;
+            }
+    }
     /* the shots/parity harness can open straight on the spell page and at a
      * scrolled offset; interactive use starts on the sheet */
     p->spell_view = getenv("DSUN_PARTY_SPELLS") != NULL;
@@ -480,6 +432,19 @@ void party_ui_open(party_ui *p, const gpl_world *w)
         p->spell_scroll = atoi(scroll);
     spell_clamp(p);
     fprintf(stderr, "dsun: party view open (%d members)\n", p->count);
+}
+
+static void party_select(party_ui *p, int idx)
+{
+    if (!p || idx < 0 || idx >= p->count || idx == p->selected)
+        return;
+    p->selected = idx;
+    p->spell_scroll = 0;
+}
+
+void party_ui_select(party_ui *p, int idx)
+{
+    party_select(p, idx);
 }
 
 int party_ui_input(party_ui *p, uint32_t pressed, int wheel)
@@ -509,11 +474,9 @@ int party_ui_input(party_ui *p, uint32_t pressed, int wheel)
 
 int party_ui_click(party_ui *p, int mx, int my)
 {
-    int row;
     if (!p || !p->open)
         return 0;
-    p->first = first_visible(p);
-    /* page tabs on the header line */
+    /* page tabs above the window */
     if (my >= TAB_Y && my < TAB_Y + TAB_H) {
         if (mx >= TAB_STATS_X && mx < TAB_STATS_X + TAB_STATS_W) {
             p->spell_view = 0;
@@ -524,11 +487,6 @@ int party_ui_click(party_ui *p, int mx, int my)
             spell_clamp(p);
             return 1;
         }
-    }
-    row = row_at(p, mx, my);
-    if (row >= 0) {
-        party_select(p, row);
-        return 1;
     }
     /* the scrollbar gutter: page towards the click, away from the thumb */
     if (p->spell_view && mx >= IN_X + IN_W - 4 && mx < IN_X + IN_W &&
@@ -545,8 +503,8 @@ int party_ui_click(party_ui *p, int mx, int my)
         }
         return 1;
     }
-    if (mx >= FRAME_X && mx < FRAME_X + FRAME_W && my >= FRAME_Y &&
-        my < FRAME_Y + FRAME_H)
+    if (mx >= WINDOW_X && mx < WINDOW_X + WINDOW_W && my >= WINDOW_Y &&
+        my < WINDOW_Y + WINDOW_H)
         return 1;
     return 0;
 }
@@ -583,75 +541,6 @@ static void custom_art(int x, int y, int w, int h, const ui_nine_slice *ns,
                        .zIndex = (int16_t)z,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
-    }
-}
-
-static void build_row(party_ui *p, party_member_view *m, int idx, Clay_Color bg,
-                      Clay_Color border, Clay_Color text, Clay_Color accent)
-{
-    int sel = idx == p->selected;
-    Clay_Color edge = sel ? accent : border;
-    Clay_Color name = m->dead ? border : (sel ? accent : text);
-    float pct = 0.0f;
-
-    if (m->max_hp > 0) {
-        pct = (float)m->hp / (float)m->max_hp;
-        if (pct < 0.0f)
-            pct = 0.0f;
-        if (pct > 1.0f)
-            pct = 1.0f;
-    }
-    CLAY(CLAY_IDI("party_row", idx),
-         {.layout = {.sizing = {CLAY_SIZING_FIXED(LIST_W * party_z),
-                                CLAY_SIZING_FIXED(ROW_H * party_z)},
-                     .padding = {2 * party_z, 2 * party_z, 2 * party_z,
-                                 2 * party_z},
-                     .childGap = 2 * party_z,
-                     .childAlignment = {.y = CLAY_ALIGN_Y_CENTER},
-                     .layoutDirection = CLAY_LEFT_TO_RIGHT},
-          .backgroundColor = bg,
-          .border = {.color = edge,
-                     .width = (Clay_BorderWidth){party_z, party_z, party_z,
-                                                 party_z, 0}},
-          .clip = {.horizontal = true, .vertical = true}})
-    {
-        CLAY(CLAY_IDI("party_face", idx),
-             {.layout = {.sizing = {CLAY_SIZING_FIXED(16 * party_z),
-                                    CLAY_SIZING_FIXED(16 * party_z)}},
-              .backgroundColor = bg})
-        {
-            if (m->face.image)
-                CLAY(CLAY_IDI("party_face_art", idx),
-                     {.layout = {.sizing = {CLAY_SIZING_FIXED(16 * party_z),
-                                            CLAY_SIZING_FIXED(16 * party_z)}},
-                      .custom = {.customData = &m->face}})
-                {
-                }
-        }
-        CLAY(CLAY_IDI("party_col", idx),
-             {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_FIT(0)},
-                         .childGap = party_z,
-                         .layoutDirection = CLAY_TOP_TO_BOTTOM},
-              .clip = {.horizontal = true, .vertical = true}})
-        {
-            CLAY_TEXT(clay_str(m->name ? m->name : ""),
-                      CLAY_TEXT_CONFIG({.textColor = name,
-                                        .fontId = UI_CMD_FONT_BODY,
-                                        .fontSize = 9,
-                                        .wrapMode = CLAY_TEXT_WRAP_NONE}));
-            CLAY(CLAY_IDI("party_bar", idx),
-                 {.layout = {.sizing = {CLAY_SIZING_GROW(0),
-                                        CLAY_SIZING_FIXED(2 * party_z)}},
-                  .backgroundColor = border})
-            {
-                CLAY(CLAY_IDI("party_fill", idx),
-                     {.layout = {.sizing = {CLAY_SIZING_PERCENT(pct),
-                                            CLAY_SIZING_FIXED(2 * party_z)}},
-                      .backgroundColor = sel ? accent : text})
-                {
-                }
-            }
-        }
     }
 }
 
@@ -738,7 +627,6 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
     text = ui_clay_color(pal, C_TEXT);
     accent = ui_clay_color(pal, C_ACCENT);
     skin_load(p);
-    p->first = first_visible(p);
     sel = p->selected >= 0 && p->selected < p->count ? &p->member[p->selected]
                                                      : NULL;
     p->has_portrait = 0;
@@ -757,43 +645,14 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)}},
           .backgroundColor = {0, 0, 0, 0}})
     {
-        if (p->bg) {
-            custom_art(0, 0, DSUN_UI_W, DSUN_UI_H, &p->bg_art, 0, &id);
-        } else if (p->chrome.image) {
-            custom_art(FRAME_X, FRAME_Y, FRAME_W, FRAME_H, &p->chrome, 0, &id);
-        } else {
-            put_rect(0, 0, DSUN_UI_W, DSUN_UI_H, bg, border, 0, &id);
-        }
-        ui_skin_frame(&p->skin, FRAME_X, FRAME_Y, FRAME_W, FRAME_H, party_z, 1,
-                      &id);
+        /* the overlay window: the original BMP 10000 sheet centered in the
+         * visible world, over the still-rendered world view */
+        if (!ui_skin_panel(&p->skin, WINDOW_X, WINDOW_Y, WINDOW_W, WINDOW_H, bg,
+                           party_z, 1, &id))
+            put_rect(WINDOW_X, WINDOW_Y, WINDOW_W, WINDOW_H, bg, border, 1,
+                     &id);
 
-        CLAY(CLAY_ID("party_head"),
-             {.layout = {.sizing = {CLAY_SIZING_FIXED(HEAD_W * party_z),
-                                    CLAY_SIZING_FIXED(HEAD_H * party_z)},
-                         .childAlignment = {.y = CLAY_ALIGN_Y_CENTER},
-                         .layoutDirection = CLAY_LEFT_TO_RIGHT},
-              .floating = {.offset = {(float)(HEAD_X * party_z),
-                                      (float)(HEAD_Y * party_z)},
-                           .zIndex = 3,
-                           .attachTo = CLAY_ATTACH_TO_ROOT}})
-        {
-            CLAY_TEXT(clay_str("PARTY"),
-                      CLAY_TEXT_CONFIG({.textColor = accent,
-                                        .fontId = UI_CMD_FONT_TITLE,
-                                        .fontSize = 8,
-                                        .wrapMode = CLAY_TEXT_WRAP_NONE}));
-            CLAY(CLAY_ID("party_head_gap"),
-                 {.layout = {.sizing = {CLAY_SIZING_GROW(0),
-                                        CLAY_SIZING_FIXED(1 * party_z)}}})
-            {
-            }
-            CLAY_TEXT(clay_str(p->hint),
-                      CLAY_TEXT_CONFIG({.textColor = text,
-                                        .fontId = UI_CMD_FONT_BODY,
-                                        .fontSize = 9,
-                                        .wrapMode = CLAY_TEXT_WRAP_NONE}));
-        }
-        /* page tabs: accent = the visible page, with a thin underline */
+        /* page tabs above the window */
         put_line("STATS", TAB_STATS_X, TAB_Y + 1, p->spell_view ? text : accent,
                  4, &id);
         put_line("SPELLS", TAB_SPELLS_X, TAB_Y + 1,
@@ -805,30 +664,9 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
             put_rect(TAB_STATS_X, TAB_Y + 11, TAB_STATS_W, 1, accent,
                      PARTY_CLEAR, 4, &id);
 
-        CLAY(CLAY_ID("party_list"),
-             {.layout = {.sizing = {CLAY_SIZING_FIXED(LIST_W * party_z),
-                                    CLAY_SIZING_FIXED(
-                                        (VIS_ROWS * ROW_H +
-                                         (VIS_ROWS - 1) * ROW_GAP) *
-                                        party_z)},
-                         .childGap = ROW_GAP * party_z,
-                         .layoutDirection = CLAY_TOP_TO_BOTTOM},
-              .floating = {.offset = {(float)(LIST_X * party_z),
-                                      (float)(LIST_Y * party_z)},
-                           .zIndex = 2,
-                           .attachTo = CLAY_ATTACH_TO_ROOT}})
-        {
-            for (i = 0; i < VIS_ROWS; i++) {
-                int idx = p->first + i;
-                if (idx >= p->count)
-                    break;
-                build_row(p, &p->member[idx], idx, bg, border, text, accent);
-            }
-        }
+        /* hint below the window */
+        put_line(p->hint, WINDOW_X + 8, HINT_Y, text, 3, &id);
 
-        if (!ui_skin_panel(&p->skin, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, bg,
-                           party_z, 1, &id))
-            put_rect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, bg, border, 1, &id);
         if (p->spell_view) {
             build_spell_panel(p, sel, border, text, accent, &id);
         } else {

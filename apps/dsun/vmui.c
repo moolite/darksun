@@ -530,6 +530,34 @@ static void top_panel(const ui *u, ui_panel *p)
     }
 }
 
+/* The side chrome elements: plate the margins around the visible world rect
+ * and draw a hairline just outside its edge. The world may be taller than
+ * the canvas (4:3 crop), in which case only the side margins exist. Called
+ * inside a full-canvas root by the world screen and by the overlay pages. */
+static void chrome_elements(const ui *u, const ui_nine_slice *canvas_bg)
+{
+    int cx, cy, vw, vh;
+    if (!(u->view_x > 0 || u->view_y > 0 || u->world_w > 0))
+        return;
+    cx = u->world_w > 0 ? u->world_x : u->view_x;
+    cy = u->world_h > 0 ? u->world_y : u->view_y;
+    vw = u->world_w > 0 ? u->world_w : u->w - 2 * cx;
+    vh = u->world_h > 0 ? u->world_h : u->h - 2 * cy;
+    if (vw <= 0 || vh <= 0)
+        return;
+    /* the flat card face is the fallback and the backing under the stone
+     * art, so a missing/failed backdrop still covers the canvas in both
+     * render paths */
+    rect_at(0, 0, u->w, cy, VM_BG, -1, 0);
+    rect_at(0, cy + vh, u->w, u->h - cy - vh, VM_BG, -1, 0);
+    rect_at(0, cy, cx, vh, VM_BG, -1, 0);
+    rect_at(cx + vw, cy, u->w - cx - vw, vh, VM_BG, -1, 0);
+    if (canvas_bg)
+        canvas_backdrop(canvas_bg, u->w, u->h, cx, cy, vw, vh, 1);
+    rect_at(cx - 2, cy - 2, vw + 4, vh + 4, -1, VM_BORDER, 2);
+    rect_at(cx - 1, cy - 1, vw + 2, vh + 2, -1, VM_ACCENT, 3);
+}
+
 void vmui_build(ui *u, const engine_palette *pal,
                 const ui_nine_slice *canvas_bg)
 {
@@ -549,29 +577,7 @@ void vmui_build(ui *u, const engine_palette *pal,
          {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)}},
           .backgroundColor = VM_CLEAR})
     {
-        /* Widescreen chrome: plate the margins around the visible world
-         * rect and draw a hairline just outside its edge. The world may be
-         * taller than the canvas (4:3 crop), in which case only the side
-         * margins exist. The panels below stay in 1:1 game-frame cells. */
-        if (u->view_x > 0 || u->view_y > 0 || u->world_w > 0) {
-            int cx = u->world_w > 0 ? u->world_x : u->view_x;
-            int cy = u->world_h > 0 ? u->world_y : u->view_y;
-            int vw = u->world_w > 0 ? u->world_w : u->w - 2 * cx;
-            int vh = u->world_h > 0 ? u->world_h : u->h - 2 * cy;
-            if (vw > 0 && vh > 0) {
-                /* the flat card face is the fallback and the backing under
-                 * the stone art, so a missing/failed backdrop still covers
-                 * the canvas in both render paths */
-                rect_at(0, 0, u->w, cy, VM_BG, -1, 0);
-                rect_at(0, cy + vh, u->w, u->h - cy - vh, VM_BG, -1, 0);
-                rect_at(0, cy, cx, vh, VM_BG, -1, 0);
-                rect_at(cx + vw, cy, u->w - cx - vw, vh, VM_BG, -1, 0);
-                if (canvas_bg)
-                    canvas_backdrop(canvas_bg, u->w, u->h, cx, cy, vw, vh, 1);
-                rect_at(cx - 2, cy - 2, vw + 4, vh + 4, -1, VM_BORDER, 2);
-                rect_at(cx - 1, cy - 1, vw + 2, vh + 2, -1, VM_ACCENT, 3);
-            }
-        }
+        chrome_elements(u, canvas_bg);
         for (i = 0; i < u->depth; i++)
             if (u->panels[i].kind == UI_PANEL_CONSOLE)
                 console_panel(u, &u->panels[i]);
@@ -579,6 +585,26 @@ void vmui_build(ui *u, const engine_palette *pal,
         if (top && top->kind != UI_PANEL_CONSOLE &&
             top->kind != UI_PANEL_SIGNAL)
             top_panel(u, top);
+    }
+}
+
+/* The chrome alone, for the overlay pages: the world stays visible behind. */
+void vmui_chrome_build(const ui *u, const engine_palette *pal,
+                       const ui_nine_slice *canvas_bg)
+{
+    if (!u || !pal)
+        return;
+    vm_pal = pal;
+    vm_z = u->ui_zoom > 0 ? u->ui_zoom : 1;
+    vm_ox = u->view_x;
+    vm_oy = u->view_y;
+    vm_art_n = 0;
+    vm_id = 0;
+    CLAY(CLAY_ID("vm_chrome_root"),
+         {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)}},
+          .backgroundColor = VM_CLEAR})
+    {
+        chrome_elements(u, canvas_bg);
     }
 }
 
