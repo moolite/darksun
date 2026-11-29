@@ -60,6 +60,8 @@ static unsigned button_mask(const char *name)
         return ENGINE_BTN_DROP;
     if (strcmp(name, "S") == 0 || strcmp(name, "SPELLS") == 0)
         return ENGINE_BTN_SPELLS;
+    if (strcmp(name, "K") == 0 || strcmp(name, "SKILLS") == 0)
+        return ENGINE_BTN_SKILLS;
     if (strcmp(name, "PAGEUP") == 0 || strcmp(name, "PGUP") == 0)
         return ENGINE_BTN_PAGE_UP;
     if (strcmp(name, "PAGEDOWN") == 0 || strcmp(name, "PGDN") == 0)

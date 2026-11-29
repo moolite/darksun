@@ -396,6 +396,8 @@ void sdl3_poll(engine_platform *p, engine_input *out)
                 b |= ENGINE_BTN_PARTY;
             else if (ev.key.key == SDLK_S)
                 b |= ENGINE_BTN_SPELLS;
+            else if (ev.key.key == SDLK_K)
+                b |= ENGINE_BTN_SKILLS;
             else if (ev.key.key == SDLK_PAGEUP)
                 b |= ENGINE_BTN_PAGE_UP;
             else if (ev.key.key == SDLK_PAGEDOWN)

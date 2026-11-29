@@ -3,10 +3,11 @@
 # identical pixels for the same frames. Runs both hidden with fixed ticks and
 # a screenshot after palette cycling (frame 40), then compares every pixel.
 # The optional second argument "ui" opens the debug console, "inventory" the
-# 9-slice inventory screen, "party" the party roster, "party_spells" its spell
-# page (grouped school/level list) and "fight" the combat HUD (party strip +
-# action bar), so the GPU display-list layer is compared against the software
-# replay in each state. DSUN_GPU_BITMAP_TEXT
+# 9-slice inventory screen, "party" the party page, "party_spells" its spell
+# page (grouped school/level list), "party_skills" its derived skills list and
+# "fight" the combat HUD (party strip + action bar), so the GPU display-list
+# layer is compared against the software replay in each state.
+# DSUN_GPU_BITMAP_TEXT
 # forces the bitmap glyph path: vector text is native-resolution and would
 # never match the software replay, so it has its own test (run_gpu_text.sh).
 # "resize" runs the party screen in a 1152x648 window (an odd 3x canvas
@@ -41,6 +42,10 @@ elif [ "$mode" = "party_spells" ]; then
     extra="--party"
     label="gpu_party_spells_parity"
     spell_env="DSUN_PARTY_SPELLS=1"
+elif [ "$mode" = "party_skills" ]; then
+    extra="--party"
+    label="gpu_party_skills_parity"
+    spell_env="DSUN_PARTY_SKILLS=1"
 elif [ "$mode" = "resize" ]; then
     extra="--party"
     label="gpu_resize_parity"
@@ -69,7 +74,7 @@ fi
 rm -f "$gpu" "$ren" "$glog" "$rlog"
 # The renderer replays the UI list at game-pixel resolution; force the
 # integer UI grid so sub-game-pixel shell layouts cannot differ.  The resize
-# case leaves DSUN_UI_ZOOM unset: the 5x game scale forces the shell's own
+# case leaves DSUN_UI_ZOOM unset: the odd canvas scale forces the shell's own
 # fallback to 1.
 env $ui_env $size_env $spell_env \
 ENGINE_SDL_HIDDEN=1 ENGINE_SDL_FIXED_TICKS=1 DSUN_GPU_BITMAP_TEXT=1 \

@@ -27,6 +27,7 @@ enum {
     ENGINE_BTN_PAGE_UP = 1 << 13,   /* PageUp: scroll the active detail page */
     ENGINE_BTN_PAGE_DOWN = 1 << 14, /* PageDown */
     ENGINE_BTN_SPELLS = 1 << 15,    /* S: party sheet/stats page switch */
+    ENGINE_BTN_SKILLS = 1 << 16,    /* K: party skills/stats page switch */
 };
 
 typedef struct engine_input {

@@ -146,7 +146,14 @@ int main(void)
      * cleric spells plus two level-2 spells overflow the sheet, so the
      * scroll path is exercised. */
     world.party[0].classes[0] = 1;
+    world.party[0].levels[0] = 3;
     world.party[0].nclasses = 1;
+    world.party[0].xp = 3000;
+    world.party[0].attacks_num = 3;
+    world.party[0].attacks_den = 2;
+    world.party[0].psi_spheres[0] = 1; /* Kinetics */
+    world.party[0].psi_spheres[2] = 1; /* Metabolic */
+    world.party[0].psi_spheres[4] = 1; /* Telepath */
     for (i = 0; i < 11; i++)
         world.party[0].spell_known[69 + i] = 0x08; /* BLESS .. SHILLELAGH */
     world.party[0].spell_known[80] = 0x08;         /* AID (level 2) */
@@ -199,7 +206,7 @@ int main(void)
     assert(portrait == 1);
 
     assert(has_text(lp, "Hero 0"));
-    assert(has_text(lp, "1/4  S SPELLS  C CLOSE"));
+    assert(has_text(lp, "1/4  S SPELLS  K SKILLS  C CLOSE"));
     assert(has_text(lp, "HP 20/20"));
     assert(has_text(lp, "AC 5"));
     assert(has_text(lp, "LV 3"));
@@ -238,17 +245,18 @@ int main(void)
     assert(p.selected == 1);
 
     /* --- spell page ---------------------------------------------------- */
-    assert(!p.spell_view);
+    assert(p.page == PARTY_PAGE_STATS);
     party_ui_select(&p, 0);
     assert(p.selected == 0);
-    assert(party_ui_input(&p, ENGINE_BTN_SPELLS, 0) == 0 && p.spell_view);
+    assert(party_ui_input(&p, ENGINE_BTN_SPELLS, 0) == 0 &&
+           p.page == PARTY_PAGE_SPELLS);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
     ui_cmd_reset(lp);
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(has_text(lp, "STATS") && has_text(lp, "SPELLS"));
-    assert(has_text(lp, "1/4  S STATS  C CLOSE"));
+    assert(has_text(lp, "1/4  S STATS  K SKILLS  C CLOSE"));
     assert(has_text(lp, "CLERIC"));
     assert(has_text(lp, "LEVEL 1"));
     assert(has_text(lp, "BLESS") && has_text(lp, "MAGICAL STONE"));
@@ -264,7 +272,7 @@ int main(void)
     /* page down twice reaches the bottom */
     assert(party_ui_input(&p, ENGINE_BTN_PAGE_DOWN, 0) == 0);
     assert(party_ui_input(&p, ENGINE_BTN_PAGE_DOWN, 0) == 0);
-    assert(p.spell_scroll == 10 && p.spell_view);
+    assert(p.spell_scroll == 10 && p.page == PARTY_PAGE_SPELLS);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
@@ -296,7 +304,8 @@ int main(void)
     assert(party_ui_click(&p, 260, 60) == 1 && p.spell_scroll == 0);
 
     /* tabs switch the sheet back and forth */
-    assert(party_ui_click(&p, 104 + 2, 21 + 2) == 1 && !p.spell_view);
+    assert(party_ui_click(&p, 104 + 2, 21 + 2) == 1 &&
+           p.page == PARTY_PAGE_STATS);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
@@ -304,7 +313,7 @@ int main(void)
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(has_text(lp, "HP 20/20") && has_text(lp, "STR 20"));
     assert(!has_text(lp, "LEVEL 1"));
-    assert(has_text(lp, "1/4  S SPELLS  C CLOSE"));
+    assert(has_text(lp, "1/4  S SPELLS  K SKILLS  C CLOSE"));
     {
         int portraits = 0;
         for (i = 0; i < lp->n; i++)
@@ -314,7 +323,8 @@ int main(void)
                 portraits++;
         assert(portraits == 1);
     }
-    assert(party_ui_click(&p, 142 + 2, 21 + 2) == 1 && p.spell_view);
+    assert(party_ui_click(&p, 142 + 2, 21 + 2) == 1 &&
+           p.page == PARTY_PAGE_SPELLS);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
@@ -325,7 +335,7 @@ int main(void)
     /* a preserver shows his own school; selection resets the scroll */
     party_ui_select(&p, 1);
     assert(p.selected == 1);
-    assert(p.spell_scroll == 0 && p.spell_view);
+    assert(p.spell_scroll == 0 && p.page == PARTY_PAGE_SPELLS);
     Clay_BeginLayout();
     party_ui_build(&p, &pal, 0, 0, 1);
     cmds = Clay_EndLayout(0.0f);
@@ -333,7 +343,7 @@ int main(void)
     ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
     assert(has_text(lp, "PRESERVER") && has_text(lp, "MAGIC MISSILE"));
     assert(!has_text(lp, "CLERIC") && !has_text(lp, "PSIONICS"));
-    assert(has_text(lp, "2/4  S STATS  C CLOSE"));
+    assert(has_text(lp, "2/4  S STATS  K SKILLS  C CLOSE"));
 
     /* a druid's priest page is labelled DRUID */
     party_ui_select(&p, 2);
@@ -357,6 +367,67 @@ int main(void)
     assert(has_text(lp, "NO SPELLS"));
     assert(!has_text(lp, "CLERIC") && !has_text(lp, "PSIONICS"));
 
+    /* --- skills page --------------------------------------------------- */
+    party_ui_select(&p, 0);
+    assert(p.selected == 0 && p.page == PARTY_PAGE_SPELLS);
+    assert(party_ui_input(&p, ENGINE_BTN_SKILLS, 0) == 0 &&
+           p.page == PARTY_PAGE_SKILLS);
+    Clay_BeginLayout();
+    party_ui_build(&p, &pal, 0, 0, 1);
+    cmds = Clay_EndLayout(0.0f);
+    ui_cmd_reset(lp);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
+    assert(has_text(lp, "SKILLS"));
+    assert(has_text(lp, "1/4  S SPELLS  K STATS  C CLOSE"));
+    assert(has_text(lp, "COMBAT") && has_text(lp, "THAC0 20"));
+    assert(has_text(lp, "ATTACKS 3/2") && has_text(lp, "STR DAMAGE +8"));
+    assert(has_text(lp, "DEX MISSILE +0") && has_text(lp, "SAVING THROWS"));
+    assert(has_text(lp, "PARALYSIS 10") && has_text(lp, "ROD/STAFF 14"));
+    /* the rest of the list is below the fold */
+    assert(!has_text(lp, "PETRIFY 13") && !has_text(lp, "CLASSES"));
+    assert(!has_text(lp, "DISCIPLINES") && !has_text(lp, "XP 3000"));
+
+    /* the list scrolls by whole rows to the bottom */
+    assert(party_ui_input(&p, ENGINE_BTN_PAGE_DOWN, 0) == 0);
+    assert(party_ui_input(&p, ENGINE_BTN_PAGE_DOWN, 0) == 0);
+    assert(p.skill_scroll == 10);
+    Clay_BeginLayout();
+    party_ui_build(&p, &pal, 0, 0, 1);
+    cmds = Clay_EndLayout(0.0f);
+    ui_cmd_reset(lp);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
+    assert(!has_text(lp, "COMBAT") && has_text(lp, "SPELL 15"));
+    assert(has_text(lp, "CLASSES") && has_text(lp, "Cleric 3"));
+    assert(has_text(lp, "XP 3000") && has_text(lp, "DISCIPLINES"));
+    assert(has_text(lp, "Kinetics") && has_text(lp, "Metabolic") &&
+           has_text(lp, "Telepath"));
+    assert(find_text(lp, "CLASSES")->y < find_text(lp, "Cleric 3")->y);
+    assert(find_text(lp, "DISCIPLINES")->y > find_text(lp, "XP 3000")->y);
+
+    /* K returns to the sheet; the tab opens skills again */
+    assert(party_ui_input(&p, ENGINE_BTN_SKILLS, 0) == 0 &&
+           p.page == PARTY_PAGE_STATS);
+    assert(party_ui_click(&p, 188 + 2, 21 + 2) == 1 &&
+           p.page == PARTY_PAGE_SKILLS);
+    assert(party_ui_input(&p, ENGINE_BTN_SPELLS, 0) == 0 &&
+           p.page == PARTY_PAGE_SPELLS);
+
+    /* a member without classes still gets the derived rows and NO CLASS */
+    party_ui_select(&p, 3);
+    assert(p.selected == 3);
+    assert(p.skill_scroll == 0 && p.spell_scroll == 0);
+    assert(party_ui_input(&p, ENGINE_BTN_SKILLS, 0) == 0 &&
+           p.page == PARTY_PAGE_SKILLS);
+    assert(party_ui_input(&p, ENGINE_BTN_PAGE_DOWN, 0) == 0);
+    assert(party_ui_input(&p, ENGINE_BTN_PAGE_DOWN, 0) == 0);
+    Clay_BeginLayout();
+    party_ui_build(&p, &pal, 0, 0, 1);
+    cmds = Clay_EndLayout(0.0f);
+    ui_cmd_reset(lp);
+    ui_clay_commands(lp, &cmds, &pal, W, H, u.ui_zoom);
+    assert(has_text(lp, "NO CLASS"));
+    assert(!has_text(lp, "DISCIPLINES"));
+
     /* live refresh: a dead member comes back with HP */
     world.party[2].hp = 7;
     party_ui_refresh(&p, &world);
@@ -367,6 +438,6 @@ int main(void)
     assert(!p.open);
 
     printf("test_party_ui: ok (overlay window, portrait/stats, tabs, spell "
-           "page, band selection, cursor)\n");
+           "page, skills page, band selection, cursor)\n");
     return 0;
 }

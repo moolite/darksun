@@ -10,6 +10,7 @@
 
 #include "clay.h"
 
+#include "engine/rules.h"
 #include "engine/spell.h"
 #include "engine/uicmd_clay.h"
 
@@ -21,7 +22,7 @@
 
 /* The page is an overlay window over the world; the HUD's left band is its
  * roster/selector. The BMP 10000 sheet is centered in the visible world
- * (32..352) with the STATS/SPELLS tabs above and the hint below. */
+ * (32..352) with the STATS/SPELLS/SKILLS tabs above and the hint below. */
 #define WINDOW_X 96
 #define WINDOW_Y 35
 #define WINDOW_W 192
@@ -55,8 +56,8 @@
 #define STAT_GAP 2  /* extra gap after HP/AC/LV/PSP */
 #define PLATE_Y (PANEL_Y + PANEL_H - 20)
 
-/* Detail page switch (tabs above the window) and the spell list's geometry.
- * The spell page scrolls by whole rows inside the sheet interior; the
+/* Detail page switch (tabs above the window) and the list page geometry.
+ * A list page scrolls by whole rows inside the sheet interior; the
  * scrollbar sits in the right gutter and the rows are clipped horizontally
  * too (long names). */
 #define TAB_Y 21
@@ -65,15 +66,17 @@
 #define TAB_STATS_W 34
 #define TAB_SPELLS_X (TAB_STATS_X + 38)
 #define TAB_SPELLS_W 42
+#define TAB_SKILLS_X (TAB_SPELLS_X + 46)
+#define TAB_SKILLS_W 42
 #define HINT_Y (WINDOW_B + 4)
-#define SPELL_HEAD_H 11 /* school heading row */
-#define SPELL_LINE_H 10 /* level label / spell row */
-#define SPELL_TOP 2     /* top inset (vector heading ink clears the clip) */
-#define SPELL_LEFT 2    /* left inset inside the sheet interior */
-#define SPELL_GAP 5     /* right gutter (scrollbar) */
-#define SPELL_PAGE 5    /* PageUp/PageDown rows */
-#define SPELL_VIEW_H (IN_H - SPELL_TOP)
-#define SPELL_LIST_W (IN_W - SPELL_LEFT - SPELL_GAP)
+#define LIST_HEAD_H 11 /* group heading row */
+#define LIST_LINE_H 10 /* label / item row */
+#define LIST_TOP 2     /* top inset (vector heading ink clears the clip) */
+#define LIST_LEFT 2    /* left inset inside the sheet interior */
+#define LIST_GAP 5     /* right gutter (scrollbar) */
+#define LIST_PAGE 5    /* PageUp/PageDown rows */
+#define LIST_VIEW_H (IN_H - LIST_TOP)
+#define LIST_W (IN_W - LIST_LEFT - LIST_GAP)
 
 #define C_BG 17
 #define C_BORDER 25
@@ -132,28 +135,32 @@ static Clay_String clay_str(const char *s)
     return out;
 }
 
-/* --- spell page model -------------------------------------------------
- * The known lists are CHARSAVE's SPST (spell ids 1..138, slot = id - 1) and
- * PSST (power ids 139..172, slot = id - 139). The page is grouped by school
- * and then by spell level: the school heading, a label per level that has
- * known spells, then the spells in catalogue/id order. Psionic powers have
- * no spell level, so they sit directly under the PSIONICS heading. */
+/* --- list page model --------------------------------------------------
+ * A list page is a flat array of heading/label/item rows. The spell page
+ * groups CHARSAVE's SPST (spell ids 1..138, slot = id - 1) and PSST (power
+ * ids 139..172, slot = id - 139) by school and level; the skills page lists
+ * derived combat values, saving throws, classes and psionic disciplines. */
 
-static int spell_line_h(int kind)
+static int line_h(const party_list_line *l)
 {
-    return kind == PARTY_SPELL_SCHOOL ? SPELL_HEAD_H : SPELL_LINE_H;
+    return l->kind == PARTY_LINE_HEADING ? LIST_HEAD_H : LIST_LINE_H;
 }
 
-static void spell_push(party_member_view *v, int kind, int level,
-                       const char *text)
+static void line_push(party_list_line *lines, int *n, int kind,
+                      const char *text)
 {
-    party_spell_line *l;
-    if (!v || v->nspell >= PARTY_SPELL_LINES)
+    party_list_line *l;
+    if (!lines || !n || *n >= PARTY_LIST_LINES)
         return;
-    l = &v->spell[v->nspell++];
+    l = &lines[(*n)++];
     l->kind = (uint8_t)kind;
-    l->level = (uint8_t)level;
     snprintf(l->text, sizeof(l->text), "%s", text ? text : "?");
+}
+
+static void spell_push(party_member_view *v, int kind, const char *text)
+{
+    if (v)
+        line_push(v->spell, &v->nspell, kind, text);
 }
 
 /* The priest label follows the member's casting class; a druid's spells are
@@ -197,7 +204,7 @@ static void build_spell_school(party_member_view *v, const gpl_party_member *m,
             break;
     if (i >= last_slot)
         return;
-    spell_push(v, PARTY_SPELL_SCHOOL, 0, school);
+    spell_push(v, PARTY_LINE_HEADING, school);
     for (level = 1; level <= 9; level++) {
         any = 0;
         for (i = first_slot; i < last_slot; i++)
@@ -210,14 +217,14 @@ static void build_spell_school(party_member_view *v, const gpl_party_member *m,
         {
             char label[16];
             snprintf(label, sizeof(label), "LEVEL %d", level);
-            spell_push(v, PARTY_SPELL_LEVEL, level, label);
+            spell_push(v, PARTY_LINE_LABEL, label);
         }
         for (i = first_slot; i < last_slot; i++) {
             ds_spell_info si;
             if (!m->spell_known[i] || spell_level_of(i) != level ||
                 !ds_spell_at(i, &si))
                 continue;
-            spell_push(v, PARTY_SPELL_ITEM, level, si.name);
+            spell_push(v, PARTY_LINE_ITEM, si.name);
         }
     }
 }
@@ -232,12 +239,12 @@ static void build_psi_school(party_member_view *v, const gpl_party_member *m)
         }
     if (!any)
         return;
-    spell_push(v, PARTY_SPELL_SCHOOL, 0, "PSIONICS");
+    spell_push(v, PARTY_LINE_HEADING, "PSIONICS");
     for (i = 0; i < GPL_PSI_SLOTS; i++) {
         ds_spell_info si;
         if (!m->psi_known[i] || !ds_spell_at(138 + i, &si))
             continue;
-        spell_push(v, PARTY_SPELL_ITEM, 0, si.name);
+        spell_push(v, PARTY_LINE_ITEM, si.name);
     }
 }
 
@@ -250,7 +257,122 @@ static void build_spell_lines(party_member_view *v, const gpl_party_member *m)
     build_psi_school(v, m);
 }
 
-/* --- spell page scrolling -------------------------------------------- */
+/* --- skills page model ------------------------------------------------
+ * The game stores no skill values; the page derives them from the combat
+ * and character records through the ruleset (THAC0/attacks/saves by class
+ * group and level, the ability bonuses from the stats). The class rows and
+ * the psionic disciplines come straight from the saved records. */
+
+static int member_group(const gpl_party_member *m)
+{
+    if (m->nclasses > 0 && m->classes[0] > 0)
+        return (int)ds_rules_class_group(m->classes[0]);
+    return m->group;
+}
+
+static int member_level(const gpl_party_member *m)
+{
+    int i, best = m->level;
+    for (i = 0; i < 3; i++)
+        if (m->classes[i] > 0) {
+            int lv = m->levels[i] > 0
+                         ? m->levels[i]
+                         : ds_rules_class_level(m->classes[i], (long)m->xp);
+            if (lv > best)
+                best = lv;
+        }
+    return best > 0 ? best : 1;
+}
+
+/* Half-attacks to the sheet's notation: 2 -> "1", 3 -> "3/2", 4 -> "2". */
+static void format_attacks(char *buf, size_t n, int halves)
+{
+    if (halves <= 0)
+        halves = 1;
+    if (halves % 2 == 0)
+        snprintf(buf, n, "%d", halves / 2);
+    else
+        snprintf(buf, n, "%d/2", halves);
+}
+
+static void skill_push(party_member_view *v, int kind, const char *text)
+{
+    if (v)
+        line_push(v->skill, &v->nskill, kind, text);
+}
+
+static void build_skill_lines(party_member_view *v, const gpl_party_member *m)
+{
+    static const char *save_label[DS_SAVE_CATEGORIES] = {
+        "PARALYSIS", "ROD/STAFF", "PETRIFY", "BREATH", "SPELL",
+    };
+    static const char *discipline[3] = {"Kinetics", "Metabolic", "Telepath"};
+    char t[44], a[32];
+    int i, any, group = member_group(m), level = member_level(m);
+    int halves = m->attacks_num;
+
+    v->nskill = 0;
+    skill_push(v, PARTY_LINE_HEADING, "COMBAT");
+    i = (int8_t)m->combat[31];
+    if (i <= 0 || i > 25)
+        i = ds_rules_thac0((ds_rules_group)group, level);
+    snprintf(t, sizeof(t), "THAC0 %d", i);
+    skill_push(v, PARTY_LINE_ITEM, t);
+    if (halves <= 0)
+        halves =
+            ds_rules_attacks((ds_rules_group)group, level, m->specialized != 0);
+    format_attacks(a, sizeof(a), halves);
+    snprintf(t, sizeof(t), "ATTACKS %s", a);
+    skill_push(v, PARTY_LINE_ITEM, t);
+    snprintf(t, sizeof(t), "STR DAMAGE %+d",
+             ds_rules_str_damage(m->stats[0], 0));
+    skill_push(v, PARTY_LINE_ITEM, t);
+    snprintf(t, sizeof(t), "DEX MISSILE %+d",
+             ds_rules_dex_missile(m->stats[1]));
+    skill_push(v, PARTY_LINE_ITEM, t);
+    if (m->specialized)
+        skill_push(v, PARTY_LINE_ITEM, "SPECIALIZED");
+
+    skill_push(v, PARTY_LINE_HEADING, "SAVING THROWS");
+    for (i = 0; i < DS_SAVE_CATEGORIES; i++) {
+        snprintf(t, sizeof(t), "%s %d", save_label[i],
+                 ds_rules_saving_throw((ds_rules_group)group, level, i));
+        skill_push(v, PARTY_LINE_ITEM, t);
+    }
+
+    skill_push(v, PARTY_LINE_HEADING, "CLASSES");
+    for (i = 0, any = 0; i < 3; i++) {
+        int id = m->classes[i], row, lv;
+        if (id <= 0)
+            continue;
+        row = ds_rules_class_xp_row(id);
+        if (row < 0)
+            continue;
+        lv = m->levels[i] > 0 ? m->levels[i]
+                              : ds_rules_class_level(id, (long)m->xp);
+        snprintf(t, sizeof(t), "%s %d", ds_rules_row_name((ds_xp_row)row), lv);
+        skill_push(v, PARTY_LINE_ITEM, t);
+        any = 1;
+    }
+    if (!any)
+        skill_push(v, PARTY_LINE_ITEM, "NO CLASS");
+    if (m->xp > 0) {
+        snprintf(t, sizeof(t), "XP %ld", m->xp);
+        skill_push(v, PARTY_LINE_ITEM, t);
+    }
+
+    for (i = 0, any = 0; i < 3; i++)
+        if (m->psi_spheres[i * 2] || m->psi_spheres[i * 2 + 1])
+            any = 1;
+    if (any) {
+        skill_push(v, PARTY_LINE_HEADING, "DISCIPLINES");
+        for (i = 0; i < 3; i++)
+            if (m->psi_spheres[i * 2] || m->psi_spheres[i * 2 + 1])
+                skill_push(v, PARTY_LINE_ITEM, discipline[i]);
+    }
+}
+
+/* --- list page scrolling --------------------------------------------- */
 
 static const party_member_view *selected_view(const party_ui *p)
 {
@@ -259,78 +381,110 @@ static const party_member_view *selected_view(const party_ui *p)
     return &p->member[p->selected];
 }
 
-static int spell_total_h(const party_member_view *v)
+static const party_list_line *page_lines(const party_member_view *v, int page,
+                                         int *n)
+{
+    if (!v) {
+        if (n)
+            *n = 0;
+        return NULL;
+    }
+    if (page == PARTY_PAGE_SKILLS) {
+        if (n)
+            *n = v->nskill;
+        return v->skill;
+    }
+    if (n)
+        *n = v->nspell;
+    return v->spell;
+}
+
+static int list_total_h(const party_list_line *lines, int n)
 {
     int i, h = 0;
-    if (!v)
-        return 0;
-    for (i = 0; i < v->nspell; i++)
-        h += spell_line_h(v->spell[i].kind);
+    for (i = 0; i < n; i++)
+        h += line_h(&lines[i]);
     return h;
 }
 
-static int spell_before_h(const party_member_view *v, int line)
+static int list_before_h(const party_list_line *lines, int line)
 {
     int i, h = 0;
-    if (!v)
-        return 0;
-    for (i = 0; i < line && i < v->nspell; i++)
-        h += spell_line_h(v->spell[i].kind);
+    for (i = 0; i < line; i++)
+        h += line_h(&lines[i]);
     return h;
 }
 
 /* The first row that still fits the last page: the largest useful scroll. */
-static int spell_max_scroll(const party_member_view *v)
+static int list_max_scroll(const party_list_line *lines, int n)
 {
-    int total = spell_total_h(v), used = 0, i;
-    if (total <= SPELL_VIEW_H)
+    int total = list_total_h(lines, n), used = 0, i;
+    if (total <= LIST_VIEW_H)
         return 0;
-    for (i = v->nspell - 1; i >= 0; i--) {
-        used += spell_line_h(v->spell[i].kind);
-        if (used > SPELL_VIEW_H)
+    for (i = n - 1; i >= 0; i--) {
+        used += line_h(&lines[i]);
+        if (used > LIST_VIEW_H)
             return i + 1;
     }
     return 0;
 }
 
-static void spell_clamp(party_ui *p)
+static int scroll_clamp(int scroll, const party_list_line *lines, int n)
+{
+    int max = list_max_scroll(lines, n);
+    if (scroll > max)
+        scroll = max;
+    if (scroll < 0)
+        scroll = 0;
+    return scroll;
+}
+
+static void page_clamp(party_ui *p)
 {
     const party_member_view *v = selected_view(p);
-    int max = v ? spell_max_scroll(v) : 0;
-    if (p->spell_scroll > max)
-        p->spell_scroll = max;
-    if (p->spell_scroll < 0)
-        p->spell_scroll = 0;
+    const party_list_line *lines;
+    int n;
+
+    lines = page_lines(v, PARTY_PAGE_SPELLS, &n);
+    p->spell_scroll = scroll_clamp(p->spell_scroll, lines, n);
+    lines = page_lines(v, PARTY_PAGE_SKILLS, &n);
+    p->skill_scroll = scroll_clamp(p->skill_scroll, lines, n);
 }
 
-static void spell_scroll_by(party_ui *p, int delta)
+static int *page_scroll(party_ui *p)
 {
-    p->spell_scroll += delta;
-    spell_clamp(p);
+    return p->page == PARTY_PAGE_SKILLS ? &p->skill_scroll : &p->spell_scroll;
 }
 
-static int spell_thumb_h(int total)
+static void page_scroll_by(party_ui *p, int delta)
 {
-    int th = total > 0 ? SPELL_VIEW_H * SPELL_VIEW_H / total : SPELL_VIEW_H;
+    int *scroll = page_scroll(p);
+    *scroll += delta;
+    page_clamp(p);
+}
+
+static int list_thumb_h(int total)
+{
+    int th = total > 0 ? LIST_VIEW_H * LIST_VIEW_H / total : LIST_VIEW_H;
     if (th < 6)
         th = 6;
-    if (th > SPELL_VIEW_H)
-        th = SPELL_VIEW_H;
+    if (th > LIST_VIEW_H)
+        th = LIST_VIEW_H;
     return th;
 }
 
-static int spell_thumb_y(const party_member_view *v, int scroll)
+static int list_thumb_y(const party_list_line *lines, int n, int scroll)
 {
-    int total = spell_total_h(v), th, before, denom, off;
-    if (total <= SPELL_VIEW_H)
-        return IN_Y + SPELL_TOP;
-    th = spell_thumb_h(total);
-    before = spell_before_h(v, scroll);
-    denom = total - SPELL_VIEW_H;
-    off = denom > 0 ? before * (SPELL_VIEW_H - th) / denom : 0;
-    if (off > SPELL_VIEW_H - th)
-        off = SPELL_VIEW_H - th;
-    return IN_Y + SPELL_TOP + off;
+    int total = list_total_h(lines, n), th, before, denom, off;
+    if (total <= LIST_VIEW_H)
+        return IN_Y + LIST_TOP;
+    th = list_thumb_h(total);
+    before = list_before_h(lines, scroll);
+    denom = total - LIST_VIEW_H;
+    off = denom > 0 ? before * (LIST_VIEW_H - th) / denom : 0;
+    if (off > LIST_VIEW_H - th)
+        off = LIST_VIEW_H - th;
+    return IN_Y + LIST_TOP + off;
 }
 
 void party_ui_init(party_ui *p, const res_bitmap *chrome, const uiart *art)
@@ -385,6 +539,7 @@ void party_ui_refresh(party_ui *p, const gpl_world *w)
             snprintf(v->head[v->nhead++], sizeof(v->head[0]), "PSP %d/%d",
                      v->psp, v->max_psp);
         build_spell_lines(v, m);
+        build_skill_lines(v, m);
         for (k = 0; k < 6; k++)
             snprintf(v->stat[k], sizeof(v->stat[k]), "%s %d", labels[k],
                      v->stats[k]);
@@ -404,7 +559,7 @@ void party_ui_refresh(party_ui *p, const gpl_world *w)
     }
     if (p->selected >= p->count)
         p->selected = p->count > 0 ? p->count - 1 : 0;
-    spell_clamp(p);
+    page_clamp(p);
 }
 
 void party_ui_open(party_ui *p, const gpl_world *w)
@@ -422,15 +577,21 @@ void party_ui_open(party_ui *p, const gpl_world *w)
                 break;
             }
     }
-    /* the shots/parity harness can open straight on the spell page and at a
+    /* the shots/parity harness can open straight on a detail page and at a
      * scrolled offset; interactive use starts on the sheet */
-    p->spell_view = getenv("DSUN_PARTY_SPELLS") != NULL;
+    p->page = getenv("DSUN_PARTY_SKILLS")   ? PARTY_PAGE_SKILLS
+              : getenv("DSUN_PARTY_SPELLS") ? PARTY_PAGE_SPELLS
+                                            : PARTY_PAGE_STATS;
     p->spell_scroll = 0;
+    p->skill_scroll = 0;
     party_ui_refresh(p, w);
     scroll = getenv("DSUN_PARTY_SPELL_SCROLL");
     if (scroll)
         p->spell_scroll = atoi(scroll);
-    spell_clamp(p);
+    scroll = getenv("DSUN_PARTY_SKILL_SCROLL");
+    if (scroll)
+        p->skill_scroll = atoi(scroll);
+    page_clamp(p);
     fprintf(stderr, "dsun: party view open (%d members)\n", p->count);
 }
 
@@ -440,6 +601,7 @@ static void party_select(party_ui *p, int idx)
         return;
     p->selected = idx;
     p->spell_scroll = 0;
+    p->skill_scroll = 0;
 }
 
 void party_ui_select(party_ui *p, int idx)
@@ -454,20 +616,26 @@ int party_ui_input(party_ui *p, uint32_t pressed, int wheel)
     if (pressed & ENGINE_BTN_CANCEL)
         return 1;
     if (pressed & ENGINE_BTN_SPELLS) {
-        p->spell_view = !p->spell_view;
-        spell_clamp(p);
+        p->page =
+            p->page == PARTY_PAGE_SPELLS ? PARTY_PAGE_STATS : PARTY_PAGE_SPELLS;
+        page_clamp(p);
+    }
+    if (pressed & ENGINE_BTN_SKILLS) {
+        p->page =
+            p->page == PARTY_PAGE_SKILLS ? PARTY_PAGE_STATS : PARTY_PAGE_SKILLS;
+        page_clamp(p);
     }
     if (pressed & ENGINE_BTN_UP)
         party_select(p, p->selected - 1);
     if (pressed & ENGINE_BTN_DOWN)
         party_select(p, p->selected + 1);
-    if (p->spell_view) {
+    if (p->page != PARTY_PAGE_STATS) {
         if (pressed & ENGINE_BTN_PAGE_UP)
-            spell_scroll_by(p, -SPELL_PAGE);
+            page_scroll_by(p, -LIST_PAGE);
         if (pressed & ENGINE_BTN_PAGE_DOWN)
-            spell_scroll_by(p, SPELL_PAGE);
+            page_scroll_by(p, LIST_PAGE);
         if (wheel)
-            spell_scroll_by(p, -wheel * 3);
+            page_scroll_by(p, -wheel * 3);
     }
     return 0;
 }
@@ -479,27 +647,37 @@ int party_ui_click(party_ui *p, int mx, int my)
     /* page tabs above the window */
     if (my >= TAB_Y && my < TAB_Y + TAB_H) {
         if (mx >= TAB_STATS_X && mx < TAB_STATS_X + TAB_STATS_W) {
-            p->spell_view = 0;
+            p->page = PARTY_PAGE_STATS;
+            page_clamp(p);
             return 1;
         }
         if (mx >= TAB_SPELLS_X && mx < TAB_SPELLS_X + TAB_SPELLS_W) {
-            p->spell_view = 1;
-            spell_clamp(p);
+            p->page = PARTY_PAGE_SPELLS;
+            page_clamp(p);
+            return 1;
+        }
+        if (mx >= TAB_SKILLS_X && mx < TAB_SKILLS_X + TAB_SKILLS_W) {
+            p->page = PARTY_PAGE_SKILLS;
+            page_clamp(p);
             return 1;
         }
     }
     /* the scrollbar gutter: page towards the click, away from the thumb */
-    if (p->spell_view && mx >= IN_X + IN_W - 4 && mx < IN_X + IN_W &&
-        my >= IN_Y + SPELL_TOP && my < IN_Y + SPELL_TOP + SPELL_VIEW_H) {
+    if (p->page != PARTY_PAGE_STATS && mx >= IN_X + IN_W - 4 &&
+        mx < IN_X + IN_W && my >= IN_Y + LIST_TOP &&
+        my < IN_Y + LIST_TOP + LIST_VIEW_H) {
         const party_member_view *v = selected_view(p);
-        int total = spell_total_h(v);
-        if (v && total > SPELL_VIEW_H) {
-            int th = spell_thumb_h(total);
-            int ty = spell_thumb_y(v, p->spell_scroll);
+        int n;
+        const party_list_line *lines = page_lines(v, p->page, &n);
+        int total = list_total_h(lines, n);
+        int scroll = *page_scroll(p);
+        if (total > LIST_VIEW_H) {
+            int th = list_thumb_h(total);
+            int ty = list_thumb_y(lines, n, scroll);
             if (my < ty)
-                spell_scroll_by(p, -SPELL_PAGE);
+                page_scroll_by(p, -LIST_PAGE);
             else if (my >= ty + th)
-                spell_scroll_by(p, SPELL_PAGE);
+                page_scroll_by(p, LIST_PAGE);
         }
         return 1;
     }
@@ -544,69 +722,66 @@ static void custom_art(int x, int y, int w, int h, const ui_nine_slice *ns,
     }
 }
 
-static void spell_row(const party_spell_line *l, Clay_Color border,
-                      Clay_Color text, Clay_Color accent, int *id)
+static void list_row(const party_list_line *l, Clay_Color border,
+                     Clay_Color text, Clay_Color accent, int *id)
 {
-    int h = spell_line_h(l->kind);
-    int title = l->kind == PARTY_SPELL_SCHOOL;
-    int level = l->kind == PARTY_SPELL_LEVEL;
-    CLAY(CLAY_IDI("party_spell_row", (*id)++),
+    int h = line_h(l);
+    int heading = l->kind == PARTY_LINE_HEADING;
+    int label = l->kind == PARTY_LINE_LABEL;
+    CLAY(CLAY_IDI("party_list_row", (*id)++),
          {.layout = {.sizing = {CLAY_SIZING_GROW(0),
                                 CLAY_SIZING_FIXED((float)(h * party_z))},
-                     .padding = {.left = (l->kind == PARTY_SPELL_ITEM ? 8 : 0) *
+                     .padding = {.left = (l->kind == PARTY_LINE_ITEM ? 8 : 0) *
                                          party_z},
                      .childAlignment = {.y = CLAY_ALIGN_Y_CENTER}},
           .border = {.color = border,
                      .width =
-                         (Clay_BorderWidth){0, 0, 0, level ? party_z : 0, 0}}})
+                         (Clay_BorderWidth){0, 0, 0, label ? party_z : 0, 0}}})
     {
         CLAY_TEXT(clay_str(l->text),
                   CLAY_TEXT_CONFIG(
-                      {.textColor = title ? accent : text,
-                       .fontId = title ? UI_CMD_FONT_TITLE : UI_CMD_FONT_BODY,
-                       .fontSize = title ? 8 : 9,
+                      {.textColor = heading ? accent : text,
+                       .fontId = heading ? UI_CMD_FONT_TITLE : UI_CMD_FONT_BODY,
+                       .fontSize = heading ? 8 : 9,
                        .wrapMode = CLAY_TEXT_WRAP_NONE}));
     }
 }
 
-/* The spell page: a whole-row scroll panel clipped to the sheet interior.
- * Only the rows that fit are emitted, so the page never overflows the panel;
- * the clip still cuts long spell names at the interior edge. */
-static void build_spell_panel(party_ui *p, const party_member_view *v,
-                              Clay_Color border, Clay_Color text,
-                              Clay_Color accent, int *id)
+/* A list page: a whole-row scroll panel clipped to the sheet interior. Only
+ * the rows that fit are emitted, so the page never overflows the panel; the
+ * clip still cuts long names and values at the interior edge. */
+static void build_list_panel(const party_list_line *lines, int n, int scroll,
+                             const char *empty, Clay_Color border,
+                             Clay_Color text, Clay_Color accent, int *id)
 {
     int i, used = 0, total;
-    if (!v)
-        return;
-    if (v->nspell == 0) {
-        put_line("NO SPELLS", IN_X + 10, IN_Y + 40, text, 4, id);
+    if (!lines || n == 0) {
+        put_line(empty, IN_X + 10, IN_Y + 40, text, 4, id);
         return;
     }
-    CLAY(CLAY_ID("party_spell_list"),
-         {.layout = {.sizing = {CLAY_SIZING_FIXED(SPELL_LIST_W * party_z),
-                                CLAY_SIZING_FIXED(SPELL_VIEW_H * party_z)},
+    CLAY(CLAY_ID("party_list"),
+         {.layout = {.sizing = {CLAY_SIZING_FIXED(LIST_W * party_z),
+                                CLAY_SIZING_FIXED(LIST_VIEW_H * party_z)},
                      .layoutDirection = CLAY_TOP_TO_BOTTOM},
           .clip = {.horizontal = true, .vertical = true},
-          .floating = {.offset = {(float)((IN_X + SPELL_LEFT) * party_z),
-                                  (float)((IN_Y + SPELL_TOP) * party_z)},
+          .floating = {.offset = {(float)((IN_X + LIST_LEFT) * party_z),
+                                  (float)((IN_Y + LIST_TOP) * party_z)},
                        .zIndex = 4,
                        .attachTo = CLAY_ATTACH_TO_ROOT}})
     {
-        for (i = p->spell_scroll; i < v->nspell; i++) {
-            const party_spell_line *l = &v->spell[i];
-            int h = spell_line_h(l->kind);
-            if (used + h > SPELL_VIEW_H)
+        for (i = scroll; i < n; i++) {
+            int h = line_h(&lines[i]);
+            if (used + h > LIST_VIEW_H)
                 break;
-            spell_row(l, border, text, accent, id);
+            list_row(&lines[i], border, text, accent, id);
             used += h;
         }
     }
-    total = spell_total_h(v);
-    if (total > SPELL_VIEW_H) {
-        int th = spell_thumb_h(total);
-        int ty = spell_thumb_y(v, p->spell_scroll);
-        put_rect(IN_X + IN_W - 2, IN_Y + SPELL_TOP, 1, SPELL_VIEW_H, border,
+    total = list_total_h(lines, n);
+    if (total > LIST_VIEW_H) {
+        int th = list_thumb_h(total);
+        int ty = list_thumb_y(lines, n, scroll);
+        put_rect(IN_X + IN_W - 2, IN_Y + LIST_TOP, 1, LIST_VIEW_H, border,
                  PARTY_CLEAR, 5, id);
         put_rect(IN_X + IN_W - 3, ty, 3, th, accent, PARTY_CLEAR, 5, id);
     }
@@ -636,8 +811,10 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
         p->has_portrait = 1;
     }
     if (p->count > 0)
-        snprintf(p->hint, sizeof(p->hint), "%d/%d  S %s  C CLOSE",
-                 p->selected + 1, p->count, p->spell_view ? "STATS" : "SPELLS");
+        snprintf(p->hint, sizeof(p->hint), "%d/%d  S %s  K %s  C CLOSE",
+                 p->selected + 1, p->count,
+                 p->page == PARTY_PAGE_SPELLS ? "STATS" : "SPELLS",
+                 p->page == PARTY_PAGE_SKILLS ? "STATS" : "SKILLS");
     else
         snprintf(p->hint, sizeof(p->hint), "C CLOSE");
 
@@ -653,12 +830,17 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
                      &id);
 
         /* page tabs above the window */
-        put_line("STATS", TAB_STATS_X, TAB_Y + 1, p->spell_view ? text : accent,
-                 4, &id);
+        put_line("STATS", TAB_STATS_X, TAB_Y + 1,
+                 p->page == PARTY_PAGE_STATS ? accent : text, 4, &id);
         put_line("SPELLS", TAB_SPELLS_X, TAB_Y + 1,
-                 p->spell_view ? accent : text, 4, &id);
-        if (p->spell_view)
+                 p->page == PARTY_PAGE_SPELLS ? accent : text, 4, &id);
+        put_line("SKILLS", TAB_SKILLS_X, TAB_Y + 1,
+                 p->page == PARTY_PAGE_SKILLS ? accent : text, 4, &id);
+        if (p->page == PARTY_PAGE_SPELLS)
             put_rect(TAB_SPELLS_X, TAB_Y + 11, TAB_SPELLS_W, 1, accent,
+                     PARTY_CLEAR, 4, &id);
+        else if (p->page == PARTY_PAGE_SKILLS)
+            put_rect(TAB_SKILLS_X, TAB_Y + 11, TAB_SKILLS_W, 1, accent,
                      PARTY_CLEAR, 4, &id);
         else
             put_rect(TAB_STATS_X, TAB_Y + 11, TAB_STATS_W, 1, accent,
@@ -667,8 +849,14 @@ void party_ui_build(party_ui *p, const engine_palette *pal, int mouse_x,
         /* hint below the window */
         put_line(p->hint, WINDOW_X + 8, HINT_Y, text, 3, &id);
 
-        if (p->spell_view) {
-            build_spell_panel(p, sel, border, text, accent, &id);
+        if (p->page == PARTY_PAGE_SPELLS) {
+            if (sel)
+                build_list_panel(sel->spell, sel->nspell, p->spell_scroll,
+                                 "NO SPELLS", border, text, accent, &id);
+        } else if (p->page == PARTY_PAGE_SKILLS) {
+            if (sel)
+                build_list_panel(sel->skill, sel->nskill, p->skill_scroll,
+                                 "NO SKILLS", border, text, accent, &id);
         } else {
             if (p->has_portrait)
                 custom_art(PORTRAIT_X, IN_Y, PORTRAIT_W, PORTRAIT_H,
