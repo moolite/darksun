@@ -509,7 +509,8 @@ void vmui_build(ui *u, const engine_palette *pal, const res_bitmap *cursor,
                 rect_at(0, cy + vh, u->w, u->h - cy - vh, VM_BG, -1, 0);
                 rect_at(0, cy, cx, vh, VM_BG, -1, 0);
                 rect_at(cx + vw, cy, u->w - cx - vw, vh, VM_BG, -1, 0);
-                rect_at(cx - 1, cy - 1, vw + 2, vh + 2, -1, VM_BORDER, 1);
+                rect_at(cx - 2, cy - 2, vw + 4, vh + 4, -1, VM_BORDER, 1);
+                rect_at(cx - 1, cy - 1, vw + 2, vh + 2, -1, VM_ACCENT, 2);
             }
         }
         for (i = 0; i < u->depth; i++)
