@@ -18,6 +18,11 @@ let
 in
 pkgs.dosbox-x.overrideAttrs (a: {
   configureFlags = (a.configureFlags or [ ]) ++ [ "--enable-debug=heavy" ];
-  buildInputs = (a.buildInputs or [ ]) ++ [ pkgs.ncurses ];
+  # SDL2_net is not optional: configure only defines C_SDL2_NET when the
+  # library is found, and src/debug/debug_mcp.cpp (plus the MCP verbs in
+  # tools/debug/dosbox-patches/) are compiled only under that guard. Without
+  # it the binary has no `mcp_server` option at all and tools/debug/mcpc.py
+  # times out waiting for a connection.
+  buildInputs = (a.buildInputs or [ ]) ++ [ pkgs.ncurses pkgs.SDL2_net ];
   patches = (a.patches or [ ]) ++ localPatches;
 })
