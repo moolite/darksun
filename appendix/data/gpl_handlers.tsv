@@ -1,0 +1,21 @@
+code	handler_off	handler_file	unit	frame	callees	callee_frames	dispatches
+1	0x0025	0x7ff55	fn_7ff30	asm			fn_7ff5f,fn_80016,fn_8002f,fn_80055,fn_8007c,fn_80089
+2	0x0035	0x7ff65	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+3	0x0040	0x7ff70	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+4	0x0052	0x7ff82	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+5	0x0059	0x7ff89	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+6	0x0060	0x7ff90	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+7	0x006b	0x7ff9b	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+8	0x008b	0x7ffbb	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+9	0x009c	0x7ffcc	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+10	0x00e4	0x80014	fn_7ff5f	mixed	fn_19325,fn_1a793	fn_19325:mixed,fn_1a793:mixed	
+11	0x00f3	0x80023	fn_80016	asm	fn_14342	fn_14342:mixed	
+12	0x00f7	0x80027	fn_80016	asm	fn_14342	fn_14342:mixed	
+13	0x00fc	0x8002c	fn_80016	asm	fn_14342	fn_14342:mixed	
+14	0x010c	0x8003c	fn_8002f	asm	fn_14373,fn_17ea1,fn_62fd9	fn_14373:mixed,fn_17ea1:mixed,fn_62fd9:mixed	
+15	0x0113	0x80043	fn_8002f	asm	fn_14373,fn_17ea1,fn_62fd9	fn_14373:mixed,fn_17ea1:mixed,fn_62fd9:mixed	
+16	0x011c	0x8004c	fn_8002f	asm	fn_14373,fn_17ea1,fn_62fd9	fn_14373:mixed,fn_17ea1:mixed,fn_62fd9:mixed	
+17	0x0128	0x80058	fn_80055	asm	fn_82abe	fn_82abe:mixed	
+18	0x0151	0x80081	fn_8007c	asm			
+19	0x015e	0x8008e	fn_80089	mixed			
+20	0x0166	0x80096	fn_80089	mixed			

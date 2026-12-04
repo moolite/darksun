@@ -46,6 +46,8 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 6. [Static engine map](exe/static-engine-map.md) — chunk census, executable anchors, and the missing-information register.
 7. [Map cross-links](exe/crosslink.md) — generated: request handlers, resource anchors and dispatch edges joined to the byte-exact DSUN unit map.
 
+Appendix: [Address index](appendix/address-index.md) — every executable address this wiki cites, resolved to its unit (generated).
+
 ## Appendix
 
 - [Game data inventory](appendix/inventory.md) — full listing of both installs with observations.
