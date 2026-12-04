@@ -42,6 +42,7 @@ Sources: `~/Games/DOS/DarkSun/SL` (Shattered Lands) and `~/Games/DOS/DarkSun/DSW
 4. [GPL field resolver](exe/gpl-field-resolver.md) — the complex-operand field numbering: engine-side per-type tables, decoded.
 5. [SL vs WoTR deltas](exe/deltas.md) — how the second game's binary diverges.
 6. [Static engine map](exe/static-engine-map.md) — chunk census, executable anchors, and the missing-information register.
+7. [Map cross-links](exe/crosslink.md) — generated: request handlers, resource anchors and dispatch edges joined to the byte-exact DSUN unit map.
 
 ## Appendix
 
