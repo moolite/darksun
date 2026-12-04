@@ -8,16 +8,52 @@ title: GPL Field Resolver
 pinned the anchors. The `obj[name].field` numbering is **not** in the game
 data: it is an engine-side, per-entity-type table built at runtime.
 
+## Address verification (2026-12-04)
+
+Every function address on this page was re-checked against the byte-exact
+unit map of `SL/data/DSUN.EXE` (`drive/project/map.tsv`, 4,500 units,
+whole-image proof green). **The decoded algorithm below is unaffected** — its
+semantics came from live dumps of the running VM, which remain valid. What
+needed correcting are the *file offsets*, and the original values are kept
+so the history stays legible.
+
+| role | this page | verified unit | file offset | evidence |
+|---|---|---|---|---|
+| field offset lookup | file `0x1f6d4` | **`fn_1a2d4`** | `0x1a2d4` | code is `imul 0xc6; shl 1; mov ax,[bx+0x4cb4]; retf` — the documented lookup. `0x1f6d4 − 0x5400 = 0x1a2d4`: the MZ header size (`0x5400`) was added to an address that was already a file offset. |
+| `get_field` | file `0xd669` | **`fn_838a`** | `0x838a` | touches all four globals the pseudo-code names — `[es:bx+0xc36]` (type, ×3), `[es:bx+0x53f5]` (record size), `0x53dd` (pool), `0x42d0` (return) — in that order. No constant maps `0x838a` to `0xd669`; the older value is a different, earlier guess. |
+| bytecode fetch (`fetch_byte`/`pop_byte`/`pop_u16`) | `0xc619`/`0xc5f8`/`0xc5d7` | **`fn_c544`** | `0xc544..0xc63a` | all three sites fall inside `fn_c544` and carry the BCC stack-check prologue; the page's offsets are real, only the enclosing function was unnamed. |
+| complex-operand evaluator | `0xc7a0` | `fn_c63a` (**not** an evaluator) | `0xc63a` | `fn_c63a` is coordinate/camera arithmetic (`[0x1072]`, `[0x1076]`, `cs:0xe1a`); the evaluator that compares ids against `0x8000` is **not yet located**. |
+| entity slot scan | `0x1fdc2` | unresolved | — | `0x1fdc2` falls inside `fn_1f8c9` (2,503 B, sprite-table family); no scan fingerprint. |
+| type convert | `0xda28` | unresolved | — | `0xda28` falls inside `fn_da01` (218 B, `0x1090`/`0x1098` camera accumulators); the converter called for `tcode < 0x10` is **not yet located**. |
+
+Correction of the correction: an earlier pass in `drive` proposed `file + 0x5400`
+as a general rule. It holds for the offset lookup only; `get_field` refutes it,
+so no single relocation model explains the page's values.
+
+### What this does **not** invalidate
+
+The field type codes (`0x537A`), the size classes (`0x1C2`), the per-type
+offset rows and the entity-type table (`ctx:0xC36`) were read from a live
+DOSBox save state — a snapshot of VM memory, i.e. runtime addresses, not file
+offsets. The mistakes above are transcription errors in the *file* column,
+not evidence that the dumps were misread. `fieldmap.c` therefore stands.
+
+### Cross-links
+
+The generated [Map cross-links](crosslink.md) and
+[Address index](../appendix/address-index.md) resolve both the original and
+the corrected values to their units.
+
 ## The call chain
 
 | step | address (linked / file) | role |
 |---|---|---|
 | complex-operand evaluator | `0xC7A0`-ish fn, file `0xc7a0..0xc876` | id < `0x8000` → record path; id ≥ `0x8000` → 6-entry special-id table (reads VM globals at `0x3781:0x35F..0x369`) |
 | id → entity slot scan | `0x1A0A:0234`+ callers, file `0x1fdc2` | scans up to `0x140` slots, matching each entity's **field `0x48`** against the object id |
-| **field getter** | `0x826:0009`, file `0xd669` | `get_field(slot, field_id)` — everything below |
-| offset lookup | `0x1A0A:0234`, file `0x1f6d4` | `offset = word[0x4CB4 + type*0xC6 + field_id*2]` (`0xFFFF` = invalid) |
+| **field getter** | `0x826:0009`, file `0xd669` (**verified `fn_838a`, file `0x838a`**) | `get_field(slot, field_id)` — everything below |
+| offset lookup | `0x1A0A:0234`, file `0x1f6d4` (**verified `fn_1a2d4`, file `0x1a2d4`**) | `offset = word[0x4CB4 + type*0xC6 + field_id*2]` (`0xFFFF` = invalid) |
 
-## `get_field(slot, field_id)` (file `0xd669`)
+## `get_field(slot, field_id)` (file `0xd669` — verified `fn_838a` at `0x838a`, see above)
 
 ```
 type    = byte [ctx:0xC36 + slot*3]        ; ctx = linked 0x3972 (runtime 0x4196)
@@ -78,7 +114,7 @@ the engine numbering and the save schema are the same record.
   `1010..1652`/`2000..2646` pages, confirming the schema *is* the source the
   runtime table is built from.
 
-## The bytecode fetch (found statically — file `0xc5d7..0xc656`)
+## The bytecode fetch (file `0xc5d7..0xc656`, inside `fn_c544`)
 
 The interpreter's operand readers, in the evaluator's own module:
 
