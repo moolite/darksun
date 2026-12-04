@@ -23,9 +23,9 @@ so the history stays legible.
 | `get_field` | file `0xd669` | **`fn_838a`** | `0x838a` | touches all four globals the pseudo-code names — `[es:bx+0xc36]` (type, ×3), `[es:bx+0x53f5]` (record size), `0x53dd` (pool), `0x42d0` (return) — in that order. No constant maps `0x838a` to `0xd669`; the older value is a different, earlier guess. |
 | bytecode fetch (`fetch_byte`/`pop_byte`/`pop_u16`) | `0xc619`/`0xc5f8`/`0xc5d7` | **`fn_c544`** | `0xc544..0xc63a` | all three sites fall inside `fn_c544` and carry the BCC stack-check prologue; the page's offsets are real, only the enclosing function was unnamed. |
 | complex-operand evaluator | `0xc7a0` | `fn_c63a` (**not** an evaluator) | `0xc63a` | `fn_c63a` is coordinate/camera arithmetic (`[0x1072]`, `[0x1076]`, `cs:0xe1a`); the evaluator that compares ids against `0x8000` is **not yet located**. |
-| entity slot scan | `0x1fdc2` | unresolved | — | `0x1fdc2` falls inside `fn_1f8c9` (2,503 B, sprite-table family); no scan fingerprint. |
-| type convert | `0xda28` | unresolved | — | `0xda28` falls inside `fn_da01` (218 B, `0x1090`/`0x1098` camera accumulators); the converter called for `tcode < 0x10` is **not yet located**. |
-
+| entity slot scan | `0x1fdc2` | **`fn_1a793`** | `0x1a793` | the scan loop: `push 0x48; push di; call 0x826:9; cmp ax,[bp+8]`, `inc di` up to `0x140`. It is a `0x1a0a:`-relative sibling of the offset lookup (`0x1a0a:0x6f3`). |
+| value extractor | (called "type convert", `0xda28`) | **`fn_36d1`** via far `0:0x36d1` | `0x36d1` | not a type converter: `fn_838a` computes `class = byte[0x1c2+tcode]` and calls `0:0x36d1` — the far `les/lds` + `rep movsw` copier, sized by class. `0xda28` is unrelated camera code. |
+| field getter entry | `0x826:0009` | **overlay 36 `fn_8269e`** | `0x8269e` | `0x826:9` is **not** `get_field`: it lands in overlay 36's code, which far-calls `fn_182ca` and `fn_24aa4`. The real body has a second entry, `0x826:0x12a` = `fn_838a`. |
 Correction of the correction: an earlier pass in `drive` proposed `file + 0x5400`
 as a general rule. It holds for the offset lookup only; `get_field` refutes it,
 so no single relocation model explains the page's values.
