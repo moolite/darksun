@@ -1,0 +1,1451 @@
+{
+ "generated_by": "drive/tools/wikilinks.py",
+ "units_source": "drive/project/build/semmap.tsv",
+ "addresses": {
+  "0x2b075": {
+   "page": "overview/open-items.md",
+   "unit": "fn_2afb3",
+   "is_c": "mixed"
+  },
+  "0x0a9a5": {
+   "page": "exe/debugging.md",
+   "unit": "fn_a901",
+   "is_c": "asm"
+  },
+  "0x05400": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_5303",
+   "is_c": "mixed"
+  },
+  "0x582a0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_58226",
+   "is_c": "mixed"
+  },
+  "0x3bbc4": {
+   "page": "exe/debugging.md",
+   "unit": "fn_3ba70",
+   "is_c": "asm"
+  },
+  "0x3bd3d": {
+   "page": "exe/debugging.md",
+   "unit": "fn_3ba70",
+   "is_c": "asm"
+  },
+  "0x35897": {
+   "page": "exe/debugging.md",
+   "unit": "fn_3577b",
+   "is_c": "mixed"
+  },
+  "0x52ea0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_52ea0",
+   "is_c": "asm"
+  },
+  "0x52eb0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_52eb0",
+   "is_c": "mixed"
+  },
+  "0x60bc0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_60bc0",
+   "is_c": "asm"
+  },
+  "0x62030": {
+   "page": "overview/open-items.md",
+   "unit": "fn_62030",
+   "is_c": "asm"
+  },
+  "0x62fd9": {
+   "page": "overview/open-items.md",
+   "unit": "fn_62fd9",
+   "is_c": "mixed"
+  },
+  "0x94700": {
+   "page": "exe/debugging.md",
+   "unit": "fn_946d1",
+   "is_c": "mixed"
+  },
+  "0x97200": {
+   "page": "exe/debugging.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x98300": {
+   "page": "exe/debugging.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x00814": {
+   "page": "overview/open-items.md",
+   "unit": "fn_814",
+   "is_c": "mixed"
+  },
+  "0x00813": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7f3",
+   "is_c": "asm"
+  },
+  "0x09994": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_994a",
+   "is_c": "asm"
+  },
+  "0x00701": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_6eb",
+   "is_c": "asm"
+  },
+  "0x00824": {
+   "page": "exe/debugging.md",
+   "unit": "fn_822",
+   "is_c": "mixed"
+  },
+  "0x04356": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_4347",
+   "is_c": "asm"
+  },
+  "0x04b7a": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_4b57",
+   "is_c": "asm"
+  },
+  "0x0ffff": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_ffac",
+   "is_c": "mixed"
+  },
+  "0x011fa": {
+   "page": "exe/debugging.md",
+   "unit": "fn_11db",
+   "is_c": "asm"
+  },
+  "0x05b7c": {
+   "page": "exe/debugging.md",
+   "unit": "fn_5b4c",
+   "is_c": "asm"
+  },
+  "0x062c3": {
+   "page": "overview/open-items.md",
+   "unit": "fn_612c",
+   "is_c": "mixed"
+  },
+  "0x05c8e": {
+   "page": "exe/debugging.md",
+   "unit": "fn_5c75",
+   "is_c": "mixed"
+  },
+  "0x05d65": {
+   "page": "exe/debugging.md",
+   "unit": "fn_5c97",
+   "is_c": "mixed"
+  },
+  "0x05d73": {
+   "page": "exe/debugging.md",
+   "unit": "fn_5c97",
+   "is_c": "mixed"
+  },
+  "0x05d9d": {
+   "page": "exe/debugging.md",
+   "unit": "fn_5c97",
+   "is_c": "mixed"
+  },
+  "0x7ff30": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_7ff30",
+   "is_c": "asm"
+  },
+  "0x06276": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_612c",
+   "is_c": "mixed"
+  },
+  "0x01162": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1157",
+   "is_c": "asm"
+  },
+  "0x0c7a0": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c63a",
+   "is_c": "mixed"
+  },
+  "0x1fdc2": {
+   "page": "formats/objects.md",
+   "unit": "fn_1f8c9",
+   "is_c": "mixed"
+  },
+  "0x0d669": {
+   "page": "overview/open-items.md",
+   "unit": "fn_d610",
+   "is_c": "mixed"
+  },
+  "0x1f6d4": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_1f51a",
+   "is_c": "mixed"
+  },
+  "0x0da28": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_da01",
+   "is_c": "mixed"
+  },
+  "0x0c5d7": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c544",
+   "is_c": "mixed"
+  },
+  "0x08000": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_7fef",
+   "is_c": "asm"
+  },
+  "0x04cb4": {
+   "page": "overview/open-items.md",
+   "unit": "fn_4c84",
+   "is_c": "asm"
+  },
+  "0x0537a": {
+   "page": "overview/open-items.md",
+   "unit": "fn_5303",
+   "is_c": "mixed"
+  },
+  "0x0270f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_26ef",
+   "is_c": "asm"
+  },
+  "0x0ff89": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_ff17",
+   "is_c": "mixed"
+  },
+  "0x0c619": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c544",
+   "is_c": "mixed"
+  },
+  "0x0c5f8": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c544",
+   "is_c": "mixed"
+  },
+  "0x0be38": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_be1b",
+   "is_c": "asm"
+  },
+  "0x03781": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_3777",
+   "is_c": "mixed"
+  },
+  "0x03fa5": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_3f9c",
+   "is_c": "asm"
+  },
+  "0x78e74": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_78e32",
+   "is_c": "asm"
+  },
+  "0x030a6": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_2fe9",
+   "is_c": "mixed"
+  },
+  "0x05378": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_5303",
+   "is_c": "mixed"
+  },
+  "0x02e40": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_2e2a",
+   "is_c": "mixed"
+  },
+  "0x0ac00": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_abaf",
+   "is_c": "asm"
+  },
+  "0x0a978": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_a901",
+   "is_c": "asm"
+  },
+  "0x48200": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_481a8",
+   "is_c": "asm"
+  },
+  "0x800a7": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_800a1",
+   "is_c": "asm"
+  },
+  "0x0d444": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_d406",
+   "is_c": "mixed"
+  },
+  "0x4ca70": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4ca27",
+   "is_c": "asm"
+  },
+  "0x8bdc0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_8bcd0",
+   "is_c": "mixed"
+  },
+  "0x8c487": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_8c461",
+   "is_c": "asm"
+  },
+  "0x80be4": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_80be4",
+   "is_c": "mixed"
+  },
+  "0x48960": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_482d0",
+   "is_c": "asm"
+  },
+  "0x21929": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_21917",
+   "is_c": "mixed"
+  },
+  "0x042e0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_42b9",
+   "is_c": "asm"
+  },
+  "0x0140b": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_1408",
+   "is_c": "mixed"
+  },
+  "0x00000": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_0",
+   "is_c": "mixed"
+  },
+  "0x7ff45": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff30",
+   "is_c": "asm"
+  },
+  "0x00177": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_176",
+   "is_c": "asm"
+  },
+  "0x0d46b": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_d406",
+   "is_c": "mixed"
+  },
+  "0x04787": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4754",
+   "is_c": "mixed"
+  },
+  "0x57580": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_5744c",
+   "is_c": "mixed"
+  },
+  "0x028a0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_287d",
+   "is_c": "asm"
+  },
+  "0x00169": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_11c",
+   "is_c": "mixed"
+  },
+  "0x8bf3f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_8bf3d",
+   "is_c": "mixed"
+  },
+  "0x006c7": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_6ba",
+   "is_c": "asm"
+  },
+  "0x00025": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ff55": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff30",
+   "is_c": "asm"
+  },
+  "0x00035": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ff65": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x00040": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ff70": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x00052": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ff82": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x00059": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ff89": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x00060": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ff90": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x0006b": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ff9b": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x0008b": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ffbb": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x0009c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x7ffcc": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x000e4": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x80014": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_7ff5f",
+   "is_c": "mixed"
+  },
+  "0x000f3": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x80023": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_80016",
+   "is_c": "asm"
+  },
+  "0x000f7": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x80027": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_80016",
+   "is_c": "asm"
+  },
+  "0x000fc": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x8002c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_80016",
+   "is_c": "asm"
+  },
+  "0x0010c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_10b",
+   "is_c": "asm"
+  },
+  "0x8003c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_8002f",
+   "is_c": "asm"
+  },
+  "0x00113": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_10b",
+   "is_c": "asm"
+  },
+  "0x80043": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_8002f",
+   "is_c": "asm"
+  },
+  "0x0011c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_11c",
+   "is_c": "mixed"
+  },
+  "0x8004c": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_8002f",
+   "is_c": "asm"
+  },
+  "0x00128": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_11c",
+   "is_c": "mixed"
+  },
+  "0x80058": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_80055",
+   "is_c": "asm"
+  },
+  "0x00151": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_11c",
+   "is_c": "mixed"
+  },
+  "0x80081": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_8007c",
+   "is_c": "asm"
+  },
+  "0x0120c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_11fd",
+   "is_c": "asm"
+  },
+  "0x0015e": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_11c",
+   "is_c": "mixed"
+  },
+  "0x8008e": {
+   "page": "overview/open-items.md",
+   "unit": "fn_80089",
+   "is_c": "mixed"
+  },
+  "0x00166": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_11c",
+   "is_c": "mixed"
+  },
+  "0x80096": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_80089",
+   "is_c": "mixed"
+  },
+  "0x012e9": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_12e8",
+   "is_c": "asm"
+  },
+  "0x002b1": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_290",
+   "is_c": "mixed"
+  },
+  "0x002bf": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_290",
+   "is_c": "mixed"
+  },
+  "0x002cc": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2c1",
+   "is_c": "asm"
+  },
+  "0x002e0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2d2",
+   "is_c": "mixed"
+  },
+  "0x002e8": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2d2",
+   "is_c": "mixed"
+  },
+  "0x002f9": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2d2",
+   "is_c": "mixed"
+  },
+  "0x00312": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_30b",
+   "is_c": "mixed"
+  },
+  "0x00326": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_323",
+   "is_c": "mixed"
+  },
+  "0x00339": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_323",
+   "is_c": "mixed"
+  },
+  "0x003bc": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3a8",
+   "is_c": "mixed"
+  },
+  "0x003c1": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3a8",
+   "is_c": "mixed"
+  },
+  "0x003c6": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3a8",
+   "is_c": "mixed"
+  },
+  "0x003cc": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3cc",
+   "is_c": "mixed"
+  },
+  "0x003d2": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3cc",
+   "is_c": "mixed"
+  },
+  "0x003f3": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3ee",
+   "is_c": "asm"
+  },
+  "0x006c1": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_6ba",
+   "is_c": "asm"
+  },
+  "0x003fd": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3ee",
+   "is_c": "asm"
+  },
+  "0x00427": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_41a",
+   "is_c": "asm"
+  },
+  "0x00438": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_433",
+   "is_c": "asm"
+  },
+  "0x0045a": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_452",
+   "is_c": "asm"
+  },
+  "0x00466": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_462",
+   "is_c": "asm"
+  },
+  "0x0046d": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_462",
+   "is_c": "asm"
+  },
+  "0x0047e": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_462",
+   "is_c": "asm"
+  },
+  "0x0048f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_462",
+   "is_c": "asm"
+  },
+  "0x004c4": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4c3",
+   "is_c": "asm"
+  },
+  "0x004e0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4d8",
+   "is_c": "asm"
+  },
+  "0x004ef": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4d8",
+   "is_c": "asm"
+  },
+  "0x00502": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4f1",
+   "is_c": "asm"
+  },
+  "0x0051f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_514",
+   "is_c": "asm"
+  },
+  "0x00527": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_525",
+   "is_c": "asm"
+  },
+  "0x0052f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_525",
+   "is_c": "asm"
+  },
+  "0x0053f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_525",
+   "is_c": "asm"
+  },
+  "0x00562": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_525",
+   "is_c": "asm"
+  },
+  "0x00623": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_60b",
+   "is_c": "asm"
+  },
+  "0x0062c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_60b",
+   "is_c": "asm"
+  },
+  "0x00635": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_60b",
+   "is_c": "asm"
+  },
+  "0x0262c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_261e",
+   "is_c": "asm"
+  },
+  "0x021ba": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_213a",
+   "is_c": "mixed"
+  },
+  "0x00657": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_651",
+   "is_c": "asm"
+  },
+  "0x0063d": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_60b",
+   "is_c": "asm"
+  },
+  "0x003e3": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3de",
+   "is_c": "asm"
+  },
+  "0x004a0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_462",
+   "is_c": "asm"
+  },
+  "0x0054f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_525",
+   "is_c": "asm"
+  },
+  "0x004d4": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4c3",
+   "is_c": "asm"
+  },
+  "0x004b1": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4a4",
+   "is_c": "asm"
+  },
+  "0x0025e": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_256",
+   "is_c": "asm"
+  },
+  "0x018cd": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_18be",
+   "is_c": "mixed"
+  },
+  "0x0020b": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1b0",
+   "is_c": "mixed"
+  },
+  "0x001da": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1b0",
+   "is_c": "mixed"
+  },
+  "0x001fb": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1b0",
+   "is_c": "mixed"
+  },
+  "0x006a0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_699",
+   "is_c": "asm"
+  },
+  "0x001ac": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1a0",
+   "is_c": "asm"
+  },
+  "0x003da": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3cc",
+   "is_c": "mixed"
+  },
+  "0x0018e": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_186",
+   "is_c": "asm"
+  },
+  "0x19742": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1956e",
+   "is_c": "mixed"
+  },
+  "0x19773": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1956e",
+   "is_c": "mixed"
+  },
+  "0x1f785": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1f51a",
+   "is_c": "mixed"
+  },
+  "0x1e72f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1e373",
+   "is_c": "mixed"
+  },
+  "0x1d597": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1d532",
+   "is_c": "mixed"
+  },
+  "0x1d584": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1d532",
+   "is_c": "mixed"
+  },
+  "0x20ecd": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_20aff",
+   "is_c": "mixed"
+  },
+  "0x05c22": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_5b4c",
+   "is_c": "asm"
+  },
+  "0x568be": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_568be",
+   "is_c": "mixed"
+  },
+  "0x62d43": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_62d43",
+   "is_c": "mixed"
+  },
+  "0x82abe": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_82abe",
+   "is_c": "mixed"
+  },
+  "0x73725": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_73725",
+   "is_c": "mixed"
+  },
+  "0x02524": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2515",
+   "is_c": "mixed"
+  },
+  "0x0253d": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2529",
+   "is_c": "asm"
+  },
+  "0x3b5a0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3b20a",
+   "is_c": "asm"
+  },
+  "0x01675": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1635",
+   "is_c": "mixed"
+  },
+  "0x00661": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_651",
+   "is_c": "asm"
+  },
+  "0x0116a": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1157",
+   "is_c": "asm"
+  },
+  "0x1a6ac": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1a5de",
+   "is_c": "mixed"
+  },
+  "0x59d27": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_59d20",
+   "is_c": "mixed"
+  },
+  "0x59e02": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_59df9",
+   "is_c": "mixed"
+  },
+  "0x6185e": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_61851",
+   "is_c": "mixed"
+  },
+  "0x013b9": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_139f",
+   "is_c": "mixed"
+  },
+  "0x01a68": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1a56",
+   "is_c": "asm"
+  },
+  "0x01856": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_17a3",
+   "is_c": "asm"
+  },
+  "0x02546": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2529",
+   "is_c": "asm"
+  },
+  "0x019f8": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_19ed",
+   "is_c": "mixed"
+  },
+  "0x01322": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1313",
+   "is_c": "asm"
+  },
+  "0x01547": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_14db",
+   "is_c": "mixed"
+  },
+  "0x017b1": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_17a3",
+   "is_c": "asm"
+  },
+  "0x23394": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_23307",
+   "is_c": "mixed"
+  },
+  "0x1ad47": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1abaf",
+   "is_c": "mixed"
+  },
+  "0x1ad78": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1abaf",
+   "is_c": "mixed"
+  },
+  "0x01073": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1056",
+   "is_c": "mixed"
+  },
+  "0x0284d": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2841",
+   "is_c": "mixed"
+  },
+  "0x1611b": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_160c2",
+   "is_c": "mixed"
+  },
+  "0x01d2e": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1cea",
+   "is_c": "mixed"
+  },
+  "0x01bba": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1b6a",
+   "is_c": "mixed"
+  },
+  "0x024c7": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2492",
+   "is_c": "mixed"
+  },
+  "0x01e81": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1e51",
+   "is_c": "mixed"
+  },
+  "0x0187c": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1857",
+   "is_c": "asm"
+  },
+  "0x01a15": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_19ed",
+   "is_c": "mixed"
+  },
+  "0x0143a": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_142f",
+   "is_c": "mixed"
+  },
+  "0x01b9f": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1b6a",
+   "is_c": "mixed"
+  },
+  "0x01f06": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1f03",
+   "is_c": "mixed"
+  },
+  "0x01f45": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1f42",
+   "is_c": "mixed"
+  },
+  "0x01fb7": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_1fb5",
+   "is_c": "mixed"
+  },
+  "0x04459": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4454",
+   "is_c": "asm"
+  },
+  "0x04458": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_4454",
+   "is_c": "asm"
+  },
+  "0x219e3": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_219a7",
+   "is_c": "mixed"
+  },
+  "0x022e0": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2290",
+   "is_c": "mixed"
+  },
+  "0x013f7": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_13f2",
+   "is_c": "asm"
+  },
+  "0x222ea": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_21f4d",
+   "is_c": "mixed"
+  },
+  "0x022fa": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_2290",
+   "is_c": "mixed"
+  },
+  "0x067bb": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_6796",
+   "is_c": "mixed"
+  },
+  "0x02327": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_231d",
+   "is_c": "asm"
+  },
+  "0x014e4": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_14db",
+   "is_c": "mixed"
+  },
+  "0x014e3": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_14db",
+   "is_c": "mixed"
+  },
+  "0x014e7": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_14db",
+   "is_c": "mixed"
+  },
+  "0x2a0243": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x2a0282": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x49264": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x4daf1": {
+   "page": "exe/static-engine-map.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x49350": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x4d5ad": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_4ce3e",
+   "is_c": "asm"
+  },
+  "0x48e9c": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x49056": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x4d74b": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_4ce3e",
+   "is_c": "asm"
+  },
+  "0x49046": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x4d73b": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_4ce3e",
+   "is_c": "asm"
+  },
+  "0x49a56": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_49566",
+   "is_c": "asm"
+  },
+  "0x4e388": {
+   "page": "exe/static-engine-map.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x492e7": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x496fb": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_49566",
+   "is_c": "asm"
+  },
+  "0x4dfe7": {
+   "page": "exe/static-engine-map.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x4931a": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x4931d": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x4db66": {
+   "page": "exe/static-engine-map.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x4db7d": {
+   "page": "exe/static-engine-map.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x4db5b": {
+   "page": "exe/static-engine-map.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x4dff1": {
+   "page": "exe/static-engine-map.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x491f7": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x4d9ea": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_4ce3e",
+   "is_c": "asm"
+  },
+  "0x296e4": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_2964d",
+   "is_c": "mixed"
+  },
+  "0x09d4c": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_9c30",
+   "is_c": "asm"
+  },
+  "0x49fa2": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_49e18",
+   "is_c": "asm"
+  },
+  "0x09d71": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_9c30",
+   "is_c": "asm"
+  },
+  "0x26f71": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_26c65",
+   "is_c": "mixed"
+  },
+  "0x62268": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_6224c",
+   "is_c": "mixed"
+  },
+  "0x917f3": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_9178d",
+   "is_c": "mixed"
+  },
+  "0x4904a": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x492ba": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x494e9": {
+   "page": "exe/static-engine-map.md",
+   "unit": "fn_48e0e",
+   "is_c": "asm"
+  },
+  "0x0b7d5": {
+   "page": "exe/subsystems.md",
+   "unit": "fn_b27b",
+   "is_c": "asm"
+  },
+  "0x1d758": {
+   "page": "formats/gff.md",
+   "unit": "fn_1d532",
+   "is_c": "mixed"
+  },
+  "0x1c5e8": {
+   "page": "formats/gff.md",
+   "unit": "fn_1c070",
+   "is_c": "mixed"
+  },
+  "0x01170": {
+   "page": "formats/gff.md",
+   "unit": "fn_1157",
+   "is_c": "asm"
+  },
+  "0x194e8": {
+   "page": "formats/gff.md",
+   "unit": "fn_194e4",
+   "is_c": "mixed"
+  },
+  "0x03100": {
+   "page": "formats/gff.md",
+   "unit": "fn_30fd",
+   "is_c": "mixed"
+  },
+  "0x163e8": {
+   "page": "formats/gff.md",
+   "unit": "fn_160c2",
+   "is_c": "mixed"
+  },
+  "0x163cc": {
+   "page": "formats/gff.md",
+   "unit": "fn_160c2",
+   "is_c": "mixed"
+  },
+  "0x477c5": {
+   "page": "formats/graphics.md",
+   "unit": "fn_477b0",
+   "is_c": "asm"
+  },
+  "0x94f60": {
+   "page": "formats/graphics.md",
+   "unit": "fn_94ea0",
+   "is_c": "asm"
+  },
+  "0x4ca20": {
+   "page": "formats/palettes.md",
+   "unit": "fn_4ca04",
+   "is_c": "asm"
+  },
+  "0x3408ec": {
+   "page": "formats/palettes.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x199f05": {
+   "page": "formats/palettes.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x299114": {
+   "page": "formats/palettes.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x1229b7": {
+   "page": "formats/palettes.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x0dcd8": {
+   "page": "formats/rgn.md",
+   "unit": "fn_dbae",
+   "is_c": "mixed"
+  },
+  "0x0111b": {
+   "page": "formats/saves.md",
+   "unit": "fn_10f0",
+   "is_c": "mixed"
+  },
+  "0x02599": {
+   "page": "overview/mvp.md",
+   "unit": "fn_2529",
+   "is_c": "asm"
+  },
+  "0x6a3b0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_6a3b0",
+   "is_c": "mixed"
+  },
+  "0x750e0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_750e0",
+   "is_c": "asm"
+  },
+  "0x5d990": {
+   "page": "overview/open-items.md",
+   "unit": "fn_5d990",
+   "is_c": "asm"
+  },
+  "0x5c8b0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_5c8b0",
+   "is_c": "asm"
+  },
+  "0x5fec0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_5fec0",
+   "is_c": "mixed"
+  },
+  "0x6fdd0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_6fdd0",
+   "is_c": "mixed"
+  }
+ }
+}

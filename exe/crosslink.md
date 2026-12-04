@@ -49,6 +49,9 @@ map splits at call boundaries, not at dispatch targets.
 
 - No caller of the dispatcher is modelled as a call edge: the resident code reaches overlay 34 through its stub, which the map records as a far call, not as a callee.
 
+Address citations are resolved per page in the
+[address index](../appendix/address-index.md).
+
 ## Resource anchors
 
 Where the resource-handle and file-name strings live, and the unit that
