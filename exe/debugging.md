@@ -513,3 +513,67 @@ Notes from this run:
   captured window, so the trace stops at the overlay-load phase. Reaching
   the main menu needs the audio/timing side working (or a longer real-time
   run); the `WIND_MAINMENU` load and `CHARSAVE.GFF` open are past this point.
+
+### Startup reached the title (2026-12-06): CPU-calibrated timing
+
+The lock-up at `5C8E:0AB9` is **not** a hang — it is the game's own
+**CPU-speed calibration / busy-wait** (no timer IRQ; it burns cycles to
+pace animation and audio). Under the default `cycles=fixed 7000` it takes
+minutes of wall-clock to get through; at **`cycles=fixed 20000`** it
+proceeds promptly. Confirmed path with the debug harness:
+
+- boot → data loads (above) → overlay sound/init code in `5C8E`
+  (`5C8E:0AB9` counter loop, then `5C8E:D01`, `9D2`, ...) →
+- leaves the overlay (`1D36`, `0824`, `222E:32B2..` party-screen code) →
+- the title text **"SHATTERED LANDS"** is loaded into DGROUP (found at
+  `0x04DBC2`) and the WIND/UI banners are drawn (a `shot` of the planarent
+  Mode-X buffer shows the window frames; the de-interleave is still wrong
+  in `mcpc.py shot`, so the picture is striped) →
+- `KEY Enter` advances the screen (`CS:IP` moves from the `2D55:0837`
+  runtime-return loop to `222E:32CC`), so input is live at the title.
+
+The speed matters because the game paces itself off CPU throughput, not
+the PIT. So the harness config (`tools/debug/sl-debug-gog.conf`) should use
+a higher fixed cycle count for capture; `7000` is the GOG play setting but
+makes the trace crawl headless.
+
+### DARKSUN.BAT: the real launch shell
+
+The game is launched by `DARKSUN.BAT`, which picks the sound path by
+hardware detection before running `DSUN.EXE`:
+
+1. `GRAVIS` (Gravis detect) → if found and `%ULTRADIR%` set → require
+   `SSI1.INI` (the GUS MIDI patch-library table, *not* a prefs file) →
+   `lh ultramid -nssi1.ini -q` TSR → `dsun`.
+2. else if `%ARIA%` set → `lh miditsr gm2.bnk` (falls back to `gm1.bnk` on
+   low memory) → `dsun` (uninstalled with `miditsr /U /I` after).
+3. else (`RUN_GAME`) → run `dsun` directly, relying on the card DOSBox
+   emulates (no TSR).
+
+Under DOSBox-X neither GRAVIS nor ARIA is set, so it runs `DSUN.EXE`
+directly and the game drives the emulated MPU-401 (330h) + SB (220h).
+The `.ADV` driver names in `sound.cfg` are the driver modules the game
+*would* load on such cards; they are absent here and unused.
+
+### SOUND.CFG (the game's sound preferences, 59 bytes, little-endian u16)
+
+```
+off  bytes        value   meaning
+0x00 30 03       0x0330  MPU-401 base port
+0x02 ff ff ff ff ff ff      MIDI IRQ/DMA/DMA16 = -1 (polled, unused)
+0x08 69 00       105     (MIDI device id / IRQ slot; unused here)
+0x0A 20 02       0x0220  Sound Blaster base port
+0x0C 05 00       5       SB IRQ
+0x0E 01 00       1       SB low DMA
+0x10 01 00       1       SB high DMA
+0x12 7b 00       123     (SB DSP/mixer selector)
+0x14 01 00       1
+0x16 "mt32mpu.adv\0"    MIDI driver module name
+0x23 "sbpdig.adv\0"     digital-audio driver module name
+0x32 03 00 03 00 08 00 02 00 00   driver option blob
+```
+
+The values match the stock SB16 setup exactly (MPU 330h; SB 220h / IRQ 5 /
+DMA 1), so DOSBox's `[sblaster]` + `[midi] mpu401=intelligent` satisfy it.
+The GOG `sound` settings program writes this file; it is read at boot (the
+9th open in the file trace).
