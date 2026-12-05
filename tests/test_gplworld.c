@@ -488,6 +488,44 @@ int main(void)
         assert(air->level == 4 && earth->level == 4);
     }
 
+    /* --- gpl_world_party_award: the direct API and its guards --- */
+    {
+        /* A fresh world so the party size and XP are known. Party member i
+         * resolves by the save handle -32000-i (or arena slot 37+i). */
+        gpl_world *wa = gpl_world_create(a, 16, 16);
+        gpl_party_member *m0, *m1;
+        assert(wa);
+        m0 = gpl_world_add_party(wa, -32000, 2, 0, 10);
+        m1 = gpl_world_add_party(wa, -32001, 2, 0, 10);
+        assert(m0 && m1);
+        m0->classes[0] = 9; /* fighter */
+        m0->nclasses = 1;
+        m1->classes[0] = 9;
+        m1->nclasses = 1;
+
+        /* guard: a non-positive award changes nothing and returns 0 */
+        assert(gpl_world_party_award(wa, 32766, 0) == 0);
+        assert(gpl_world_party_award(wa, 32766, -5) == 0);
+        assert(m0->xp == 0 && m1->xp == 0);
+
+        /* 32766 = every member; the total is amount * members */
+        assert(gpl_world_party_award(wa, 32766, 2000) == 4000);
+        assert(m0->xp == 2000 && m1->xp == 2000);
+        /* 2000 is the fighter 2nd-level threshold */
+        assert(m0->levels[0] == 2 && m0->level == 2);
+        assert(m1->levels[0] == 2 && m1->level == 2);
+
+        /* a single member, by its save handle: only it is credited */
+        assert(gpl_world_party_award(wa, -32001, 6000) == 6000);
+        assert(m0->xp == 2000);          /* untouched */
+        assert(m1->xp == 8000);          /* 8000 is the fighter 4th level */
+        assert(m1->levels[0] == 4 && m1->level == 4);
+
+        /* an object that is not a party member: no-op, returns 0 */
+        assert(gpl_world_party_award(wa, 1234, 500) == 0);
+        assert(m0->xp == 2000 && m1->xp == 8000);
+    }
+
     engine_arena_destroy(a);
     printf("test_gplworld: OK\n");
     return 0;
