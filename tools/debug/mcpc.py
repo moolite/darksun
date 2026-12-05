@@ -115,7 +115,13 @@ def serve(conn, fifo, confifo, logf, stop, master):
             if line.strip().upper() == "SHUTDOWN":
                 stop[0] = True
                 break
-            rid, cmd = line.split(" ", 1)
+            # Requests are "<id> <command>". A line without the id/cmd split
+            # (a bare token, blank, or a truncated write) must not take the
+            # whole daemon down; skip it.
+            parts = line.split(" ", 1)
+            if len(parts) != 2 or not parts[1].strip():
+                continue
+            rid, cmd = parts
             conn.sendall(f"REQ {rid} {cmd}\n".encode())
             out = [f"BEGIN {rid}"]
             try:
@@ -248,8 +254,13 @@ def cmd_start(a):
                 break
             log_write(logf, f"# connected from {addr}\n")
             if one_shot:
-                for c in one_shot:
-                    os.write(fd, (c + "\n").encode())
+                for n, c in enumerate(one_shot):
+                    # Match the client request format the serve loop parses:
+                    # "<id> <command>"; wrap non-control verbs in EXEC like
+                    # read_block does so "RUN"/"BPINT ..." reach DOSBox-X.
+                    verb = c.split()[0].upper() if c.split() else ""
+                    req = c if verb in CONTROL_VERBS else "EXEC " + c
+                    os.write(fd, f"oneshot{n} {req}\n".encode())
                 one_shot = []
             # SaveState::load() drops the control socket (the emulator's MCP
             # thread reconnects), so keep the listener open for a new client.
