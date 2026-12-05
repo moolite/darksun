@@ -455,6 +455,11 @@ static int ranged_attack(gpl_combat *c, combatant *a, combatant *b)
     int hit, damage, count, k;
     event_push(c, COMBAT_EV_RANGED, a->object, b->object, 0, 0, 0, 0);
     hit = roll_ranged_attack(c, a, b);
+    /* Spend the shot: a finite ammo/thrown supply counts down, 0 = no
+     * more shots (the caller already refused to fire, so this is the
+     * last real shot). -1 = unlimited. */
+    if (a->missile_ammo_left > 0)
+        a->missile_ammo_left--;
     if (!hit) {
         logf(c, "%s's shot misses %s.", a->name, b->name);
         event_push(c, COMBAT_EV_MISS, a->object, b->object, 0, 0, 0, 0);
@@ -486,6 +491,13 @@ int gpl_combat_attack(gpl_combat *c, int32_t target)
         int dist = combat_distance(c, a, b);
         if (a->missile_range <= 0 || dist > a->missile_range)
             return 0;
+        /* A missile weapon needs ammunition (a matching ammo stack, or a
+         * thrown weapon's own count). At 0 it cannot fire; the actor must
+         * close to melee. Unlimited (-1) is only for scripted weapons. */
+        if (a->missile_ammo_left == 0) {
+            logf(c, "%s has no ammunition.", a->name);
+            return 0;
+        }
         a->attacks_left--;
         a->attacked = a->attacks_left <= 0;
         return ranged_attack(c, a, b);
@@ -1556,7 +1568,18 @@ static void ai_actor(gpl_combat *c)
     }
     if (!is_adjacent(c, a, target) && a->missile_range > 0 &&
         combat_distance(c, a, target) <= a->missile_range) {
-        if (gpl_combat_attack(c, target->object))
+        /* spend every attack this turn (the missile rate column may be
+         * >1), re-targeting if one falls; out of ammo breaks out and falls
+         * through to closing on the target */
+        while (a->attacks_left > 0) {
+            target = nearest_opponent(c, a);
+            if (!target || is_adjacent(c, a, target) ||
+                c->result != COMBAT_ONGOING)
+                break;
+            if (!gpl_combat_attack(c, target->object))
+                break;
+        }
+        if (a->attacks_left == 0 || a->missile_ammo_left == 0)
             return;
     }
     if (is_adjacent(c, a, target)) {
@@ -1675,10 +1698,46 @@ static void init_weapon(gpl_combat *c, combatant *a,
                 a->missile_bonus = bonus;
                 a->missile_hit = bonus;
                 a->missile_range = st->range;
+                a->missile_attacks = st->attacks; /* 2e missile rate column */
+                a->missile_item = chains[DS1_CHAIN_WEAPONS].index[i];
                 have_missile = 1;
             }
             if (have_melee && have_missile)
                 break;
+        }
+        /* Ammunition and thrown weapons. A missile weapon fires until it
+         * runs out: a matching ammo stack (class bit 8) supplies its
+         * quantity, or the weapon itself is thrown (class bit 0x10) and is
+         * consumed from its own stack. -1 (unlimited) is the default: when
+         * no ammo item is present the engine has nothing to count, so it
+         * keeps firing (scripted or ammo-less fixtures). */
+        if (have_missile) {
+            const ds1_item *mw = &c->items->item[a->missile_item];
+            const ds1_item1r *mst = ds1_items_stats(c->items, mw);
+            a->missile_ammo_left = -1;
+            if (mst && (mst->class_bits & 0x10)) {
+                a->missile_thrown = 1;
+                a->missile_ammo_left =
+                    mw->quantity > 0 ? mw->quantity : 1;
+            } else {
+                ds1_item_chain *cc;
+                int ci;
+                for (cc = chains, ci = 0; ci < DS1_CHAIN_COUNT; ci++) {
+                    int k;
+                    for (k = 0; k < cc[ci].count; k++) {
+                        const ds1_item *it =
+                            &c->items->item[cc[ci].index[k]];
+                        const ds1_item1r *s =
+                            ds1_items_stats(c->items, it);
+                        if (s && (s->class_bits & 8) && it->quantity > 0) {
+                            a->missile_ammo_left = it->quantity;
+                            break;
+                        }
+                    }
+                    if (a->missile_ammo_left >= 0)
+                        break;
+                }
+            }
         }
     }
 }
@@ -1705,6 +1764,7 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
             return 0;
         a = &c->actors[c->nactors++];
         memset(a, 0, sizeof(*a));
+        a->missile_ammo_left = -1; /* unlimited unless init_weapon finds ammo */
         a->object = party[i];
         a->side = 0;
         a->hp = m->hp;
@@ -1726,6 +1786,12 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
         init_weapon(c, a, m);
         if (m->attacks_num && m->attacks_den)
             gpl_combat_set_attacks(a, m->attacks_num, m->attacks_den);
+        else if (a->missile_attacks > 0 && !a->weapon_sides)
+            /* The readied weapon is missile-only (no melee): use its own
+             * 2e missile rate column (IT1R attacks, e.g. a bow's 2/round).
+             * A weapon usable both ways keeps the class melee rate, which
+             * already covers the specialist melee column. */
+            gpl_combat_set_attacks(a, a->missile_attacks, 1);
         else
             gpl_combat_set_attacks(
                 a, ds_rules_attacks((ds_rules_group)a->group, a->level,
@@ -1795,6 +1861,7 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
             return 0;
         a = &c->actors[c->nactors++];
         memset(a, 0, sizeof(*a));
+        a->missile_ammo_left = -1;
         a->object = foes[i];
         a->side = 1;
         a->hp = a->max_hp = ENEMY_HP;

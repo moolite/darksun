@@ -112,9 +112,19 @@ typedef struct combatant {
     int initiative;
     /* Readied melee weapon from the item tables (0/0 = unarmed 1d6). */
     int weapon_dice, weapon_sides, weapon_bonus, weapon_hit;
-    /* Readied missile weapon; range is in 10-ft map tiles. */
+    /* Readied missile weapon; range is in 10-ft map tiles. `missile_attacks`
+     * is the weapon's own attacks-per-round column (IT1R `attacks`, 2e
+     * missile rate); 0 = use the class rate. `missile_ammo_left` is the
+     * remaining shots: -1 = unlimited (no ammo item present, e.g. a
+     * scripted bow); otherwise a matching ammo stack's quantity (class bit
+     * 8) or a thrown weapon's own quantity (class bit 0x10), counted down
+     * per shot and blocking fire at 0. */
     int missile_dice, missile_sides, missile_bonus, missile_hit;
     int missile_range;
+    int missile_attacks;
+    int missile_ammo_left;
+    int missile_thrown;      /* the weapon itself is thrown and is consumed */
+    int missile_item;        /* pool index of the readied missile weapon */
     int saves[DS_SAVE_CATEGORIES]; /* saving throws by category */
     int spells[GPL_COMBAT_SPELLS]; /* spell/psionic ids the actor can cast */
     int nspells;

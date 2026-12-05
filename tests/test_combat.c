@@ -1354,6 +1354,130 @@ int main(void)
         assert(attacks);
     }
 
+    /* Missile ammo, thrown weapons and the per-weapon rate column */
+    {
+        gpl_world *w = gpl_world_create(a, 16, 32);
+        gpl_combat *c;
+        gpl_party_member *archer;
+        ds1_items *items;
+        int32_t p1[1], f1[1];
+        combatant *ca, *foe;
+        assert(w);
+        items = (ds1_items *)engine_arena_alloc(a, sizeof(*items), 8);
+        assert(items);
+        memset(items, 0, sizeof(*items));
+        /* handle 0 = weapon chain (bow); handle 1 = pack (arrows x2) */
+        items->nhandles = 2;
+        items->handle[0].type = DS1_OBJ_ITEM;
+        items->handle[0].index = 0;
+        items->handle[1].type = DS1_OBJ_ITEM;
+        items->handle[1].index = 2;
+        items->nitems = 3;
+        items->item[0].id = -1;           /* bow */
+        items->item[0].item_index = 0;
+        items->item[0].next = DS1_HANDLE_NONE;
+        items->item[2].id = -3;           /* arrows, a stack of 2 */
+        items->item[2].item_index = 2;
+        items->item[2].quantity = 2;
+        items->item[2].next = DS1_HANDLE_NONE;
+        items->nit1r = 3;
+        items->it1r[0].class_bits = 2;    /* bow: missile only */
+        items->it1r[0].dice = 1;
+        items->it1r[0].sides = 6;
+        items->it1r[0].range = 15;
+        items->it1r[0].attacks = 2;       /* two shots per round */
+        items->it1r[1].class_bits = 1;    /* (unused) */
+        items->it1r[1].sides = 4;
+        items->it1r[2].class_bits = 8;    /* ammo */
+        items->it1r[2].sides = 1;
+        archer = member(w, -32660, 30, 10, 12, 14);
+        archer->level = 1;
+        archer->combat[DS1_COMBAT_WEAPONS] = 0;
+        archer->combat[DS1_COMBAT_PACK] = 1;
+        assert(gpl_world_add_object(w, -32660, 1, 1, 0));
+        assert(gpl_world_add_object(w, -2070, 10, 1, 0));
+        p1[0] = -32660;
+        f1[0] = -2070;
+        c = gpl_combat_create(a, w);
+        assert(c);
+        gpl_combat_set_items(c, items);
+        assert(gpl_combat_begin(c, p1, 1, f1, 1) == 1);
+        ca = actor_by_object(c, -32660);
+        foe = actor_by_object(c, -2070);
+        assert(ca && foe);
+        /* bow: no melee, missile-only -> its own 2/round column arms */
+        assert(ca->weapon_sides == 0);
+        assert(ca->missile_sides == 6 && ca->missile_range == 15);
+        assert(ca->missile_attacks == 2);
+        assert(ca->missile_ammo_left == 2);          /* arrows in the pack */
+        assert(ca->attacks_num == 2 && ca->attacks_den == 1);
+        foe->ac = 20;                                 /* always hit */
+        foe->hp = foe->max_hp = 100;
+        set_current(c, -32660);
+        ca->attacks_left = 2;
+        assert(gpl_combat_attack(c, -2070) == 1);
+        assert(ca->missile_ammo_left == 1);
+        assert(gpl_combat_attack(c, -2070) == 1);
+        assert(ca->missile_ammo_left == 0);
+        /* out of arrows: cannot fire, though a turn attack remains */
+        ca->attacks_left = 1;
+        assert(gpl_combat_attack(c, -2070) == 0);
+        assert(ca->missile_ammo_left == 0);
+    }
+
+    /* Thrown weapon: a javelin consumes its own stack */
+    {
+        gpl_world *w = gpl_world_create(a, 16, 32);
+        gpl_combat *c;
+        gpl_party_member *thrower;
+        ds1_items *items;
+        int32_t p1[1], f1[1];
+        combatant *ca, *foe;
+        assert(w);
+        items = (ds1_items *)engine_arena_alloc(a, sizeof(*items), 8);
+        assert(items);
+        memset(items, 0, sizeof(*items));
+        items->nhandles = 1;
+        items->handle[0].type = DS1_OBJ_ITEM;
+        items->handle[0].index = 0;
+        items->nitems = 1;
+        items->item[0].id = -1;
+        items->item[0].item_index = 0;
+        items->item[0].quantity = 2;      /* two javelins */
+        items->item[0].next = DS1_HANDLE_NONE;
+        items->nit1r = 1;
+        items->it1r[0].class_bits = 2 | 0x10; /* missile + thrown */
+        items->it1r[0].dice = 1;
+        items->it1r[0].sides = 6;
+        items->it1r[0].range = 6;
+        thrower = member(w, -32661, 30, 10, 14, 12);
+        thrower->combat[DS1_COMBAT_WEAPONS] = 0;
+        assert(gpl_world_add_object(w, -32661, 1, 1, 0));
+        assert(gpl_world_add_object(w, -2071, 5, 1, 0));
+        p1[0] = -32661;
+        f1[0] = -2071;
+        c = gpl_combat_create(a, w);
+        assert(c);
+        gpl_combat_set_items(c, items);
+        assert(gpl_combat_begin(c, p1, 1, f1, 1) == 1);
+        ca = actor_by_object(c, -32661);
+        foe = actor_by_object(c, -2071);
+        assert(ca && foe);
+        assert(ca->missile_thrown == 1);
+        assert(ca->missile_ammo_left == 2);
+        foe->ac = 20;
+        foe->hp = foe->max_hp = 100;
+        set_current(c, -32661);
+        ca->attacks_left = 1;
+        assert(gpl_combat_attack(c, -2071) == 1);
+        assert(ca->missile_ammo_left == 1);
+        ca->attacks_left = 1;
+        assert(gpl_combat_attack(c, -2071) == 1);
+        assert(ca->missile_ammo_left == 0);
+        ca->attacks_left = 1;
+        assert(gpl_combat_attack(c, -2071) == 0); /* no javelins left */
+    }
+
 
     /* Deflection: small projectiles miss the protected target */
     {
