@@ -44,6 +44,57 @@ The generated [Map cross-links](crosslink.md) and
 [Address index](../appendix/address-index.md) resolve both the original and
 the corrected values to their units.
 
+## Complex accesses in the shipped corpus (0xB1..0xBF)
+
+Static census over every `GPL ` chunk of the SL `GPLDATA.GFF` (217 chunks,
+`gplast dump`), with the encoding read from `engine/src/gpl/gplvm.c:460`:
+
+    dispatch (0xB1..0xBF) | u16 object | u8 depth | depth x u8 field id
+
+**1,006 access sites in 170 of the 217 chunks** — the field resolver is not
+an edge case, it is the main way scripts touch entities.
+
+### Depth (number of chained field ids)
+
+| depth | sites | | depth | sites |
+|---:|---:|---|---:|---:|
+| 37 | 318 | | 40 | 86 |
+| 39 | 193 | | 44 | 49 |
+| 1 | 192 | | 38 | 142 |
+
+Depth 37–44 are **not** field chains: they are the complex *write* form's
+datatype byte plus block. Depth 1 (192 sites) is the simple
+`obj[name].field` read the resolver page describes.
+
+### Field ids (most frequent)
+
+`1` (719), `72` (354), `19` (149), `75` (127), `73` (85), `71` (80),
+`2` (78), `74` (54), `95` (48), `86` (37), `21` (35), `0` (17).
+
+`0x48` (72) — the object-id field the entity scan matches on — is the
+second most common, behind `1`. `0x4b` (75), `0x49` (73) and `0x47` (71)
+form a cluster with it, consistent with the party combat record fields the
+page already maps.
+
+### Object words confirm the 0x8000 split
+
+| word | count | meaning |
+|---|---:|---|
+| `0xb180` | 794 | `>= 0x8000` → the **special-id** path (table of 6), not an entity slot |
+| `0x8026`/`0x8027`/`0x802c` | 77 | `>= 0x8000`, low byte 0x26–0x2c — the same special-id family |
+| `0x00d6`, `0x0093`, `0x003f`, `0x0028`, `0x0033` | <20 | `< 0x8000` → entity **slot** index, resolved by the slot scan |
+
+So 871 of 1,006 sites (87%) take the special-id branch and only the small
+`< 0x8000` minority reach `get_field` through the scan. That is why the slot
+scan breakpoint never fired from menus: the common case is the six special
+ids, handled before any per-type lookup.
+
+**Consequence for the open question:** the `0x8000` evaluator is the hot
+path, and it is what a breakpoint on the *slot scan* would never catch.
+Break on the **special-id table read** (the far entry into `fn_1a793`'s
+neighbour region) instead, or on `fn_838a`'s second entry `0x826:12a` only
+for the slot-indexed minority.
+
 ## The call chain
 
 | step | address (linked / file) | role |
