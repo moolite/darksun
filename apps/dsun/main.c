@@ -2916,8 +2916,17 @@ static gpl_combat *start_arena_combat(engine_arena *game, gpl_world *world,
     return c;
 }
 
-/* The arena encounter starts when the leader steps onto the floor (y<=12)
- * after the opening. Shared by keyboard movement and the click queue. */
+/* The arena encounter starts when the leader steps onto the arena floor
+ * after the opening. Shared by keyboard movement and the click queue.
+ *
+ * The floor is the dark central platform at (ARENA_FIGHT_X, ARENA_FIGHT_Y)
+ * = (31,29); the party enters at (31,20), nine rows north of it, and the
+ * exit corridor (the box trigger at (28..32,11) that tports to the next
+ * region) lies further north again. The old MVP gate fired on y <= 12,
+ * i.e. in that exit corridor - so reaching the exit door started a fight
+ * with foes staged in front of the party (the "gargoyles" shooting). Gate
+ * on the platform instead: the party must be on the south floor near the
+ * platform centre, not up at the exit. */
 static gpl_combat *app_arena_battle(engine_arena *game, gpl_world *world,
                                     dsun_context_stack *ctx, const char *scene,
                                     int intro_done, gpl_combat *battle,
@@ -2931,7 +2940,10 @@ static gpl_combat *app_arena_battle(engine_arena *game, gpl_world *world,
         return battle;
     mainp = gpl_world_main(world);
     o = mainp ? gpl_world_find_object(world, mainp->object) : NULL;
-    if (!o || o->y > 12)
+    /* on the platform floor: at or south of a few rows above its centre,
+     * and within the platform's width. */
+    if (!o || o->y < ARENA_FIGHT_Y - 5 ||
+        o->x < ARENA_FIGHT_X - 6 || o->x > ARENA_FIGHT_X + 6)
         return battle;
     battle = start_arena_combat(game, world, ctx);
     if (!battle)

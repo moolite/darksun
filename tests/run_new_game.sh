@@ -21,7 +21,7 @@ for text in \
     "master 42: rc=0 steps=115" \
     "triggers: 45" \
     "idle trigger -> chunk 2 entry 1" \
-    "arena bout: 1 party vs 3 foes, focus=-296" \
+    "arena bout: 5 party vs 3 foes, focus=-296" \
     "camera pan (" \
     "camera pan complete" \
     "script resumed and finished"; do
