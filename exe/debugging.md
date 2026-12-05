@@ -474,3 +474,42 @@ The DGROUP far-pointer variables the sheet renderer loads (`0x165d` IT1R,
 overlay sets those variables per call, or its `DS` is not DGROUP when it
 reads them. That is now a runtime question with a working tool rather than
 a static-analysis dead end - break on the read and look at `DS`.
+
+### Re-trace 2026-12-06 (mcpc `--break-start` + `BPINT 21 AH=3D`)
+
+The debug DOSBox-X now drives cleanly headless via `tools/debug/sl-dbg.sh`
+(see [README](../../tools/debug/README.md)). With `--break-start -c "BPINT
+21 3D" -c RUN`, each `INT 21 AH=3D` stops with the filename at `DS:DX`;
+resuming steps to the next. The first opens, in order:
+
+```text
+ 0  3e77:028b  C:\DSUN.EXE        overlay runtime, first open
+ 1  3e77:018e  C:\DSUN.EXE        second open
+ 2  3e77:0dbd  EMMXXXX0           EMS presence check
+ 3  3860:00d9  C:\GPLDATA.GFF     <- all game data via the C wrapper 3860:00d9
+ 4  3860:00d9  c:\darksave.gff
+ 5  3860:00d9  c:\darkrun.gff
+ 6  3860:00d9  C:\RGNFF.GFF
+ 7  3860:00d9  C:\SEGOBJEX.GFF
+ 8  3860:00d9  C:\RESOURCE.GFF
+ 9  3860:00d9  sound.cfg
+10+ overlay loads (5c8e/5de8/7059/37e6/11a4) and DOS handle reads
+```
+
+Notes from this run:
+
+- The wrapper site is **`3860:00D9`** here (the earlier table said `3860:0009`
+  — that is the resume point after the INT 21h call; `00D9` is where the far
+  return lands in this build).
+- **`CINE.GFF` is not opened in the first ~60 stops.** Boot opens the nine
+  files above, then spends many stops in overlay code (`5c8e`, `5de8`) doing
+  header reads and Borland-banner reads (`5c8e:0ab9`) — CINE is loaded later,
+  when the intro actually starts playing, not at the data-load phase.
+- After the overlay loads the guest parks in a tight loop at
+  **`5C8E:0AB9`**: `sub ax,es:[0008] / mov si,ax / or ax,ax / je 0AAB /
+  add es:[0008],si / dec bx / ja 0AAB` — a counter/paging busy-wait, not an
+  input wait. Under the headless build (MIDI `Opened device:none` — no
+  soundfont/MT32 ROM) it does not advance past this to the title within the
+  captured window, so the trace stops at the overlay-load phase. Reaching
+  the main menu needs the audio/timing side working (or a longer real-time
+  run); the `WIND_MAINMENU` load and `CHARSAVE.GFF` open are past this point.
