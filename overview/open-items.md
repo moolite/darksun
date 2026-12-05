@@ -112,8 +112,12 @@ with the `specialized` flag. The save record's `+0x3f..+0x41` are
 readied weapon's IT1R dice when the item tables are loaded (the unarmed
 fallback is 1d6), with the Strength damage column on top; the readied
 missile weapon fires at the IT1R range (10-ft tiles) with the Dexterity
-missile adjustment. Ammo, thrown weapons and the missile rate column are
-not wired yet. Spell damage comes
+missile adjustment. Missile ammo, thrown weapons and the per-weapon missile
+rate column are wired (2026-12-05): a matching ammo stack (class bit 8) is
+counted down per shot and blocks fire at 0, a thrown weapon (bit 0x10)
+consumes its own stack, and a missile-only weapon arms its IT1R `attacks`
+rate (e.g. a bow's 2/round). Unlimited when no ammo item is present
+(scripted/fixture weapons); pinned by `test_combat`. Spell damage comes
 from the game's power table. Still open: the arena bout uses Celgor as
 a temporary allied combatant rather than the full original party-record
 model. The award amounts are **not** computed from monster stats: every

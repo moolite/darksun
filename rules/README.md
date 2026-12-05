@@ -171,10 +171,11 @@ row is 12, so the game uses 1200. No capture needed.
 
 ## Not yet wired
 
-- weapon dice and rate of fire (IT1R `+11..+14`): damage is 1d6 + STR
-- XP tables and level-up gains
 - spell/psionic effects and their saves
 - encumbrance and movement rates beyond the record's base move
+
+(Weapon dice, rate of fire, XP tables/level-up and missile ammo/thrown/
+rate are wired; see [open items](../overview/open-items.md).)
 
 ## Classes: ids, experience tables and levels
 
