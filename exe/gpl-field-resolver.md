@@ -22,7 +22,7 @@ so the history stays legible.
 | field offset lookup | file `0x1f6d4` | **`fn_1a2d4`** | `0x1a2d4` | code is `imul 0xc6; shl 1; mov ax,[bx+0x4cb4]; retf` — the documented lookup. `0x1f6d4 − 0x5400 = 0x1a2d4`: the MZ header size (`0x5400`) was added to an address that was already a file offset. |
 | `get_field` | file `0xd669` | **`fn_838a`** | `0x838a` | touches all four globals the pseudo-code names — `[es:bx+0xc36]` (type, ×3), `[es:bx+0x53f5]` (record size), `0x53dd` (pool), `0x42d0` (return) — in that order. No constant maps `0x838a` to `0xd669`; the older value is a different, earlier guess. |
 | bytecode fetch (`fetch_byte`/`pop_byte`/`pop_u16`) | `0xc619`/`0xc5f8`/`0xc5d7` | **`fn_c544`** | `0xc544..0xc63a` | all three sites fall inside `fn_c544` and carry the BCC stack-check prologue; the page's offsets are real, only the enclosing function was unnamed. |
-| complex-operand evaluator | `0xc7a0` | `fn_c63a` (**not** an evaluator) | `0xc63a` | `fn_c63a` is coordinate/camera arithmetic (`[0x1072]`, `[0x1076]`, `cs:0xe1a`); the evaluator that compares ids against `0x8000` is **not yet located**. |
+| complex-operand evaluator | `0xc7a0` | `fn_c63a` (**not** an evaluator) | `0xc63a` | `fn_c63a` is coordinate/camera arithmetic (`[0x1072]`, `[0x1076]`, `cs:0xe1a`); the `0x8000` selector gate is in **`fn_5b10`/`fn_5b4c`** (`VM:0x321`, file `0xb341`) — see below. |
 | entity slot scan | `0x1fdc2` | **`fn_1a793`** | `0x1a793` | the scan loop: `push 0x48; push di; call 0x826:9; cmp ax,[bp+8]`, `inc di` up to `0x140`. It is a `0x1a0a:`-relative sibling of the offset lookup (`0x1a0a:0x6f3`). |
 | value extractor | (called "type convert", `0xda28`) | **`fn_36d1`** via far `0:0x36d1` | `0x36d1` | not a type converter: `fn_838a` computes `class = byte[0x1c2+tcode]` and calls `0:0x36d1` — the far `les/lds` + `rep movsw` copier, sized by class. `0xda28` is unrelated camera code. |
 | field getter entry | `0x826:0009` | **overlay 36 `fn_8269e`** | `0x8269e` | `0x826:9` is **not** `get_field`: it lands in overlay 36's code, which far-calls `fn_182ca` and `fn_24aa4`. The real body has a second entry, `0x826:0x12a` = `fn_838a`. |
@@ -97,11 +97,11 @@ for the slot-indexed minority.
 
 ### A second, distinct `0x8000` gate — the game-object layer (found)
 
-The `>= 0x8000` split above is the **GPL VM's** special-id table
-(`0x3781:0x35F..`) and is still the open question. Do not conflate it with
-a *different* `0x8000` compare found in the game-logic overlays, which is
-now decoded in full (oracle `fn_62b86`, file `0x62b86`, Ghidra `a000:f416`;
-overlay 15):
+The `>= 0x8000` split above is the **GPL VM's** special-id handling; its
+gate is now located too (`fn_5b10`/`fn_5b4c`, selector `VM:0x321`) — see
+below. First, a *different* `0x8000` compare lives in the game-logic
+overlays, and is decoded in full (oracle `fn_62b86`, file `0x62b86`,
+Ghidra `a000:f416`; overlay 15):
 
     fn_62b86(obj, code, flag):
       si = ds:0x6694 + obj*0x20          ; 0x20-stride object table
@@ -120,8 +120,16 @@ former is keyboard handling (`cmp ax,0x4/0x10/0x40`) that calls
 
 So the *game object's* `0x8000` is ordinary per-object field dispatch — it
 is neither behind an indirect call nor a hidden evaluator function, which
-is why neither pattern hunting nor the breakpoints found it. The GPL VM
-`0x8000` (special-id table) remains separate and still open.
+is why neither pattern hunting nor the breakpoints found it.
+
+### The VM-side gate (`0x321`) — also found
+
+The **GPL VM's** own `0x8000` compare is `fn_5b10`/`fn_5b4c` on the
+**selector word `VM:0x321`** (not the `+0x35F` globals — those are inputs
+to the individual special-id cases). See the "Open" list: `<= 0x8000`
+iterates entities via `1a0a:0x2e5`, `> 0x8000` negates to a count and
+iterates via `1a0a:0x34d`. Only the 6-id BSS jump table (`0x30A6`) that
+feeds `0x321` remains open.
 
 ## The call chain
 
@@ -275,12 +283,26 @@ by the table dump, not an engine bug.
       fight (2026-11-17): runtime trigger-registration statements,
       `fight` opcode callback, inlos dispatch, award entries; field reads
       (`0x49` psp, `0x48` targets, `0x13` names) execute live.
-- [ ] The special-id table (CS-relative `0x30A6` in the evaluator's module,
-      6 ids + 6-word jump table) is **BSS with relocated jump offsets** —
-      not in the file, and the runtime segment base of the evaluator's
-      module is still unknown (Ghidra force-created `173a:0000`; its real
-      segment boundary is elsewhere). Find via a runtime search for the
-      six ascending jump words near the module, or by walking callers.
+- [x] **The VM-side `0x8000` gate is located** (2026-12-05, static decompile).
+      The word compared against `0x8000` is `VM:0x321` (VM seg linked
+      `0x3781`), not the globals at `+0x35F`. The routine is
+      `fn_5b10`/`fn_5b4c` (resident key `0x5b10`, file `0xaf10`; the tiler
+      splits it at the jump target `0x5b4c`):
+
+          mov dx,0x3781; mov es,dx
+          mov [es:0x321],ax            ; selector = actor[0x4979]
+          cmp word [es:0x321],0x8000   ; 0x5b41 / file 0xb341
+          jna 0x5b8b                   ; <= 0x8000: index mode
+          ...                          ; >  0x8000: imul ax,-1, group mode
+        `<= 0x8000` iterates via `1a0a:0x2e5` (next entity, `270f`
+        terminator); `> 0x8000` negates the id to a count and iterates via
+        `1a0a:0x34d`. So `0x321` is the VM's `who`/target **selector** and
+        `0x8000` is the "entity-index vs group/special selector" boundary.
+        Callers: `fn_160c2` (`0x1677c`, pushes actor `[0x4979]`),
+        `fn_2595c` (`0x259cc`). Verified against bytes
+        `26813e21030080`. What remains open is only the *6-id BSS jump
+        table* (`0x30A6`) and how it maps each id to `0x321`; the game-object
+        `0x8000` (see the section above) is a separate, fully decoded layer.
 - [ ] The `.13` (name) path for special ids / party records (inline name at
       type-2 +0x28; separate handler suspected).
 - [ ] The builder that fills `0x4CB4`/`0x537A` from the GFF struct table.
