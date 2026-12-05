@@ -153,7 +153,7 @@
    "is_c": "mixed"
   },
   "0x7ff30": {
-   "page": "exe/static-engine-map.md",
+   "page": "overview/open-items.md",
    "unit": "fn_7ff30",
    "is_c": "asm"
   },
@@ -263,7 +263,7 @@
    "is_c": "mixed"
   },
   "0x02e40": {
-   "page": "exe/gpl-field-resolver.md",
+   "page": "rules/spells.md",
    "unit": "fn_2e2a",
    "is_c": "mixed"
   },
@@ -283,7 +283,7 @@
    "is_c": "asm"
   },
   "0x800a7": {
-   "page": "exe/gpl-host-api.md",
+   "page": "overview/open-items.md",
    "unit": "fn_800a1",
    "is_c": "asm"
   },
@@ -328,7 +328,7 @@
    "is_c": "asm"
   },
   "0x0140b": {
-   "page": "exe/static-engine-map.md",
+   "page": "overview/open-items.md",
    "unit": "fn_1408",
    "is_c": "mixed"
   },
@@ -403,7 +403,7 @@
    "is_c": "mixed"
   },
   "0x00040": {
-   "page": "exe/gpl-host-api.md",
+   "page": "rules/character-creation.md",
    "unit": "fn_12",
    "is_c": "mixed"
   },
@@ -943,7 +943,7 @@
    "is_c": "mixed"
   },
   "0x00661": {
-   "page": "exe/gpl-host-api.md",
+   "page": "overview/open-items.md",
    "unit": "fn_651",
    "is_c": "asm"
   },
@@ -1446,6 +1446,541 @@
    "page": "overview/open-items.md",
    "unit": "fn_6fdd0",
    "is_c": "mixed"
+  },
+  "0x4a6a6": {
+   "page": "exe/debugging.md",
+   "unit": "fn_4a004",
+   "is_c": "asm"
+  },
+  "0x72ab1": {
+   "page": "exe/debugging.md",
+   "unit": "fn_72ab1",
+   "is_c": "asm"
+  },
+  "0x01d46": {
+   "page": "exe/debugging.md",
+   "unit": "fn_1d46",
+   "is_c": "mixed"
+  },
+  "0x72a05": {
+   "page": "exe/debugging.md",
+   "unit": "fn_72976",
+   "is_c": "mixed"
+  },
+  "0x727c6": {
+   "page": "exe/debugging.md",
+   "unit": "fn_7279d",
+   "is_c": "mixed"
+  },
+  "0x01669": {
+   "page": "formats/objects.md",
+   "unit": "fn_1635",
+   "is_c": "mixed"
+  },
+  "0x0165d": {
+   "page": "formats/objects.md",
+   "unit": "fn_1635",
+   "is_c": "mixed"
+  },
+  "0x01661": {
+   "page": "overview/open-items.md",
+   "unit": "fn_1635",
+   "is_c": "mixed"
+  },
+  "0x07742": {
+   "page": "exe/debugging.md",
+   "unit": "fn_772f",
+   "is_c": "mixed"
+  },
+  "0x07950": {
+   "page": "exe/debugging.md",
+   "unit": "fn_7925",
+   "is_c": "mixed"
+  },
+  "0x07a35": {
+   "page": "exe/debugging.md",
+   "unit": "fn_79d5",
+   "is_c": "mixed"
+  },
+  "0x0b341": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_b27b",
+   "is_c": "asm"
+  },
+  "0x62b86": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_62b86",
+   "is_c": "mixed"
+  },
+  "0x0c79c": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c63a",
+   "is_c": "mixed"
+  },
+  "0x0838a": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_838a",
+   "is_c": "mixed"
+  },
+  "0x1a2d4": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_1a2d4",
+   "is_c": "mixed"
+  },
+  "0x1f6eb": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_1f51a",
+   "is_c": "mixed"
+  },
+  "0x0af10": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_abaf",
+   "is_c": "asm"
+  },
+  "0x053dd": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_5303",
+   "is_c": "mixed"
+  },
+  "0x042d0": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_42b9",
+   "is_c": "asm"
+  },
+  "0x0c63a": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c63a",
+   "is_c": "mixed"
+  },
+  "0x1a793": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_1a793",
+   "is_c": "mixed"
+  },
+  "0x036d1": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_36d1",
+   "is_c": "asm"
+  },
+  "0x8269e": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_8269e",
+   "is_c": "mixed"
+  },
+  "0x0b180": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_abaf",
+   "is_c": "asm"
+  },
+  "0x08026": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_7fef",
+   "is_c": "asm"
+  },
+  "0x08027": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_7fef",
+   "is_c": "asm"
+  },
+  "0x0802c": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_7fef",
+   "is_c": "asm"
+  },
+  "0x000d6": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x00093": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x0003f": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x00028": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x00033": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x77bd4": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_77a21",
+   "is_c": "asm"
+  },
+  "0x02a83": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_2a7a",
+   "is_c": "mixed"
+  },
+  "0x0c849": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c7de",
+   "is_c": "mixed"
+  },
+  "0x0af56": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_abaf",
+   "is_c": "asm"
+  },
+  "0x0afa4": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_abaf",
+   "is_c": "asm"
+  },
+  "0x0b005": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_abaf",
+   "is_c": "asm"
+  },
+  "0x0c68f": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c63a",
+   "is_c": "mixed"
+  },
+  "0x0c72f": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_c63a",
+   "is_c": "mixed"
+  },
+  "0x02a6b": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_2a61",
+   "is_c": "asm"
+  },
+  "0x0f5dc": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_f4de",
+   "is_c": "mixed"
+  },
+  "0x053f5": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_5303",
+   "is_c": "mixed"
+  },
+  "0x05b10": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_5b10",
+   "is_c": "mixed"
+  },
+  "0x05b4c": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_5b4c",
+   "is_c": "asm"
+  },
+  "0x1677c": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_160c2",
+   "is_c": "mixed"
+  },
+  "0x259cc": {
+   "page": "exe/gpl-field-resolver.md",
+   "unit": "fn_2595c",
+   "is_c": "mixed"
+  },
+  "0x02b5f": {
+   "page": "formats/graphics.md",
+   "unit": "fn_2b5c",
+   "is_c": "asm"
+  },
+  "0x73176": {
+   "page": "formats/objects.md",
+   "unit": "fn_73176",
+   "is_c": "mixed"
+  },
+  "0x72904": {
+   "page": "formats/objects.md",
+   "unit": "fn_728b3",
+   "is_c": "mixed"
+  },
+  "0x59f3c": {
+   "page": "formats/objects.md",
+   "unit": "fn_59e96",
+   "is_c": "mixed"
+  },
+  "0x59380": {
+   "page": "formats/objects.md",
+   "unit": "fn_59357",
+   "is_c": "mixed"
+  },
+  "0x6a8bf": {
+   "page": "formats/objects.md",
+   "unit": "fn_6a894",
+   "is_c": "mixed"
+  },
+  "0x066bc": {
+   "page": "formats/objects.md",
+   "unit": "fn_6673",
+   "is_c": "mixed"
+  },
+  "0x01d3e": {
+   "page": "formats/objects.md",
+   "unit": "fn_1d34",
+   "is_c": "mixed"
+  },
+  "0x593ba": {
+   "page": "formats/objects.md",
+   "unit": "fn_59357",
+   "is_c": "mixed"
+  },
+  "0x01665": {
+   "page": "formats/objects.md",
+   "unit": "fn_1635",
+   "is_c": "mixed"
+  },
+  "0x0166d": {
+   "page": "formats/objects.md",
+   "unit": "fn_1635",
+   "is_c": "mixed"
+  },
+  "0x0166f": {
+   "page": "formats/objects.md",
+   "unit": "fn_1635",
+   "is_c": "mixed"
+  },
+  "0x04d76": {
+   "page": "formats/objects.md",
+   "unit": "fn_4d71",
+   "is_c": "mixed"
+  },
+  "0x7286f": {
+   "page": "formats/objects.md",
+   "unit": "fn_7286f",
+   "is_c": "mixed"
+  },
+  "0x41c10": {
+   "page": "rules/spells.md",
+   "unit": "fn_41be0",
+   "is_c": "asm"
+  },
+  "0x67e29": {
+   "page": "overview/open-items.md",
+   "unit": "fn_67e29",
+   "is_c": "mixed"
+  },
+  "0x67e65": {
+   "page": "overview/open-items.md",
+   "unit": "fn_67e65",
+   "is_c": "mixed"
+  },
+  "0x49595": {
+   "page": "overview/open-items.md",
+   "unit": "fn_49566",
+   "is_c": "asm"
+  },
+  "0x1dbb4": {
+   "page": "overview/open-items.md",
+   "unit": "fn_1d532",
+   "is_c": "mixed"
+  },
+  "0x44a50": {
+   "page": "rules/spells.md",
+   "unit": "fn_44831",
+   "is_c": "asm"
+  },
+  "0x72a77": {
+   "page": "overview/open-items.md",
+   "unit": "fn_72976",
+   "is_c": "mixed"
+  },
+  "0x149e0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_14936",
+   "is_c": "asm"
+  },
+  "0x011c2": {
+   "page": "overview/open-items.md",
+   "unit": "fn_11b4",
+   "is_c": "asm"
+  },
+  "0x4959b": {
+   "page": "overview/open-items.md",
+   "unit": "fn_49566",
+   "is_c": "asm"
+  },
+  "0x495a0": {
+   "page": "overview/open-items.md",
+   "unit": "fn_49566",
+   "is_c": "asm"
+  },
+  "0x3e5a4": {
+   "page": "rules/README.md",
+   "unit": "fn_3e450",
+   "is_c": "asm"
+  },
+  "0x3e6dc": {
+   "page": "rules/README.md",
+   "unit": "fn_3e600",
+   "is_c": "asm"
+  },
+  "0x3e5cc": {
+   "page": "rules/README.md",
+   "unit": "fn_3e450",
+   "is_c": "asm"
+  },
+  "0x3e5f4": {
+   "page": "rules/README.md",
+   "unit": "fn_3e5f0",
+   "is_c": "asm"
+  },
+  "0x3e61c": {
+   "page": "rules/README.md",
+   "unit": "fn_3e600",
+   "is_c": "asm"
+  },
+  "0x3e644": {
+   "page": "rules/README.md",
+   "unit": "fn_3e600",
+   "is_c": "asm"
+  },
+  "0x3e6bc": {
+   "page": "rules/README.md",
+   "unit": "fn_3e600",
+   "is_c": "asm"
+  },
+  "0x45f69": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_45a5b",
+   "is_c": "asm"
+  },
+  "0x3e188": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_3e0c7",
+   "is_c": "asm"
+  },
+  "0x3e20b": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_3e0c7",
+   "is_c": "asm"
+  },
+  "0x49bed": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_49566",
+   "is_c": "asm"
+  },
+  "0x08300": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_82ee",
+   "is_c": "asm"
+  },
+  "0x3e1cf": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_3e0c7",
+   "is_c": "asm"
+  },
+  "0x02ec8": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_2ec5",
+   "is_c": "asm"
+  },
+  "0x501aa": {
+   "page": "rules/character-creation.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x501d4": {
+   "page": "rules/character-creation.md",
+   "unit": "",
+   "is_c": ""
+  },
+  "0x00080": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x00020": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x00010": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_0",
+   "is_c": "mixed"
+  },
+  "0x08012": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_7fef",
+   "is_c": "asm"
+  },
+  "0x00008": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_0",
+   "is_c": "mixed"
+  },
+  "0x00100": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_12",
+   "is_c": "mixed"
+  },
+  "0x00200": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_1b0",
+   "is_c": "mixed"
+  },
+  "0x00400": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_3ee",
+   "is_c": "asm"
+  },
+  "0x00680": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_663",
+   "is_c": "asm"
+  },
+  "0x00304": {
+   "page": "rules/character-creation.md",
+   "unit": "fn_2d2",
+   "is_c": "mixed"
+  },
+  "0x56cc0": {
+   "page": "rules/spells.md",
+   "unit": "fn_56cc0",
+   "is_c": "mixed"
+  },
+  "0x41f70": {
+   "page": "rules/spells.md",
+   "unit": "fn_41f35",
+   "is_c": "asm"
+  },
+  "0x4512c": {
+   "page": "rules/spells.md",
+   "unit": "fn_45123",
+   "is_c": "asm"
+  },
+  "0x02010": {
+   "page": "rules/spells.md",
+   "unit": "fn_1fb5",
+   "is_c": "mixed"
+  },
+  "0x020e5": {
+   "page": "rules/spells.md",
+   "unit": "fn_1fb5",
+   "is_c": "mixed"
+  },
+  "0x00b2b": {
+   "page": "rules/spells.md",
+   "unit": "fn_b0f",
+   "is_c": "asm"
+  },
+  "0x009c6": {
+   "page": "rules/spells.md",
+   "unit": "fn_9c5",
+   "is_c": "asm"
+  },
+  "0x00c82": {
+   "page": "rules/spells.md",
+   "unit": "fn_c76",
+   "is_c": "asm"
   }
  }
 }
