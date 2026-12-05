@@ -476,3 +476,17 @@ if(WITH_SDL3)
                      $<TARGET_FILE:dsun> resize)
     set_tests_properties(gpu_resize_parity PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+# Tests use assert() as their checking mechanism, and several also rely on
+# side effects of calls made inside assert() (e.g. Clay_Initialize(),
+# gpl_font_bind()). A Release build defines NDEBUG, which strips assert()
+# entirely: the checks vanish and the side-effectful calls are optimised
+# away, so the tests crash or pass vacuously. Keep asserts live for every
+# test_* target regardless of build type; the library and apps stay
+# optimised. This gives them the same semantics as a Debug build.
+get_property(_all_tgts DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(tgt ${_all_tgts})
+    if(tgt MATCHES "^test_")
+        target_compile_options(${tgt} PRIVATE -UNDEBUG)
+    endif()
+endforeach()

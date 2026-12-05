@@ -147,8 +147,9 @@ int main(void)
         &item[2], &stats[2], "Rations", &icon, DS1_SLOT_PACK0, -1, 2};
 
     arena = Clay_CreateArenaWithCapacityAndMemory(sizeof(clay_mem), clay_mem);
-    assert(Clay_Initialize(arena, (Clay_Dimensions){W, H},
-                           (Clay_ErrorHandler){ui_clay_error, NULL}) != NULL);
+    Clay_Context *ctx = Clay_Initialize(arena, (Clay_Dimensions){W, H},
+                           (Clay_ErrorHandler){ui_clay_error, NULL});
+    assert(ctx != NULL);
     Clay_SetMeasureTextFunction(ui_clay_measure, &u);
 
     Clay_BeginLayout();

@@ -125,8 +125,9 @@ int main(void)
     a->icon = &icon;
 
     arena = Clay_CreateArenaWithCapacityAndMemory(sizeof(clay_mem), clay_mem);
-    assert(Clay_Initialize(arena, (Clay_Dimensions){CW, CH},
-                           (Clay_ErrorHandler){ui_clay_error, NULL}) != NULL);
+    Clay_Context *ctx = Clay_Initialize(arena, (Clay_Dimensions){CW, CH},
+                           (Clay_ErrorHandler){ui_clay_error, NULL});
+    assert(ctx != NULL);
     Clay_SetMeasureTextFunction(ui_clay_measure, &u);
 
     Clay_BeginLayout();

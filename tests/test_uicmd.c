@@ -198,8 +198,9 @@ int main(void)
     ui_set_text_outline(&u, C_BORDER, C_PANEL);
 
     arena = Clay_CreateArenaWithCapacityAndMemory(sizeof(clay_mem), clay_mem);
-    assert(Clay_Initialize(arena, (Clay_Dimensions){W, H},
-                           (Clay_ErrorHandler){ui_clay_error, NULL}) != NULL);
+    Clay_Context *ctx = Clay_Initialize(arena, (Clay_Dimensions){W, H},
+                           (Clay_ErrorHandler){ui_clay_error, NULL});
+    assert(ctx != NULL);
     Clay_SetMeasureTextFunction(ui_clay_measure, &u);
 
     /* geometry: three rows of four 20x20 slots, two with items */
