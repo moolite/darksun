@@ -216,3 +216,47 @@ The defaults are F-key chords (`F12`+`L` load state, `Alt+Pause` debugger,
 
 Once the DOSBox patch lands (`tools/debug/dosbox-patches/`), these chords
 can be default binds instead of a separate file.
+
+## Building the debug DOSBox-X (gotcha)
+
+The debug build is the patch-carrying `dosbox-x` of the devShell:
+
+```sh
+nix develop -c which dosbox-x     # -> .../4g32qxi...-dosbox-x-2026.10.01/bin/dosbox-x
+```
+
+`nix build .#dosbox-x-debug` can return a path **without rebuilding** (the
+flake eval resolves to a cached derivation); if the binary ever lacks MCP,
+force it from the explicit derivation:
+
+```sh
+nix-store --realise "$(nix eval --raw .#dosbox-x-debug.drvPath)"
+```
+
+Verify the feature is really in the binary (note: `bin/dosbox-x` is a 400-B
+`wrapProgram` shell wrapper — grep the **real** binary):
+
+```sh
+strings -a "$(dirname "$(readlink -f "$(nix develop -c which dosbox-x)")")/.dosbox-x-wrapped" \
+  | grep -E 'mcp_server|LOADSTATE|BPMR'
+```
+
+`mcp_server`, `LOADSTATE`/`SAVESTATE`, `BPMR`/`BPMRLIST`/`BPMRCLEAR` present
+means the patches + `--enable-debug=heavy` + `C_SDL2_NET` all took. A build
+that only shows the plain DOSBox-X strings means SDL2_net was not found at
+configure (the `C_SDL2_NET` guard in `src/debug/debug_mcp.cpp`); check the
+build log for `checking for SDLNet_Init in -lSDL2_net ... yes` and
+`Using SDL2_net (SDL2): internal modem and IPX enabled`.
+
+## Quick start (headless): sl-dbg.sh
+
+    tools/debug/sl-dbg.sh start      # boots the game in the debug build, daemon stays up
+    tools/debug/sl-dbg.sh exec BREAK # pause into the debugger prompt
+    tools/debug/sl-dbg.sh regs
+    tools/debug/sl-dbg.sh run        # resume
+    tools/debug/sl-dbg.sh stop
+
+It enters `nix develop` (so `which dosbox-x` is the debug build), starts
+Xvfb on :99 if there is no display, mounts the GOG data and runs
+`DARKSUN.BAT`. The game is Mode X, so `mcpc.py shot` cannot decode it
+(chain-4 only) — take screenshots with an X capture instead.
