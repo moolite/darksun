@@ -95,6 +95,34 @@ Break on the **special-id table read** (the far entry into `fn_1a793`'s
 neighbour region) instead, or on `fn_838a`'s second entry `0x826:12a` only
 for the slot-indexed minority.
 
+### A second, distinct `0x8000` gate — the game-object layer (found)
+
+The `>= 0x8000` split above is the **GPL VM's** special-id table
+(`0x3781:0x35F..`) and is still the open question. Do not conflate it with
+a *different* `0x8000` compare found in the game-logic overlays, which is
+now decoded in full (oracle `fn_62b86`, file `0x62b86`, Ghidra `a000:f416`;
+overlay 15):
+
+    fn_62b86(obj, code, flag):
+      si = ds:0x6694 + obj*0x20          ; 0x20-stride object table
+      id = [si+0x1a]
+      if word [si+0x15] == 0x8000:  jmp 0x2c8c   ; special object
+      else:                         ...          ; normal path -> fn_1f8c9
+
+The field `[obj+0x15]` is also used as an **index** into a `0x48`-stride
+table at `ds:0x57cc` (`fn_62c60`: `les bx,[0x57cc]; imul ax,0x48`), so
+`0x8000` is a sentinel meaning "not a normal table index". The special
+path (`fn_62c8c`) calls the classifier `fn_62b63(id)`, which returns 1 for
+`id ∈ [0x46a,0x49c] ∪ [0x803,0x898]`, and then far-calls `0x8:0x319`.
+Callers are the input dispatchers `fn_5eefb`/`fn_5f74e` (overlay 11); the
+former is keyboard handling (`cmp ax,0x4/0x10/0x40`) that calls
+`fn_62b86(obj=[si], code=[0x4979], 0)` on key `0x10`.
+
+So the *game object's* `0x8000` is ordinary per-object field dispatch — it
+is neither behind an indirect call nor a hidden evaluator function, which
+is why neither pattern hunting nor the breakpoints found it. The GPL VM
+`0x8000` (special-id table) remains separate and still open.
+
 ## The call chain
 
 | step | address (linked / file) | role |
