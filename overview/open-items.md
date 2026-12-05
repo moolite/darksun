@@ -118,9 +118,11 @@ counted down per shot and blocks fire at 0, a thrown weapon (bit 0x10)
 consumes its own stack, and a missile-only weapon arms its IT1R `attacks`
 rate (e.g. a bow's 2/round). Unlimited when no ammo item is present
 (scripted/fixture weapons); pinned by `test_combat`. Spell damage comes
-from the game's power table. Still open: the arena bout uses Celgor as
-a temporary allied combatant rather than the full original party-record
-model. The award amounts are **not** computed from monster stats: every
+from the game's power table. The arena bout now fights the **real party**
+plus Celgor as an allied defiler (5 vs 3 with a four-member party): the
+chunk-74 `fight` opcode resolves the encounter from world state, and
+request 14's allegiance-4 confirms the party joins, so the MVP no longer
+substitutes Celgor alone. The award amounts are **not** computed from monster stats: every
 fight chunk sets `GNUM[16]` to a literal constant and calls the shared
 chunk 74 entry (135 = all members, 171 = one), which prints
 "… receives N experience points!" before clearing the slot (chunk 74
@@ -267,8 +269,12 @@ registration statements arm real triggers (see
   occupancy). Zones of control and opportunity attacks are still MVP
   placeholders.
 - **Arena bout composition**: request 14 sets the party's allegiance to 4,
-  which implies the party joins the bout; the MVP still stages Celgor alone
-  (1 vs 3). Verify with a live capture before changing the bout flow.
+  and the chunk-74 `fight` opcode resolves the bout from world state, so
+  the party joins. Done (2026-12-05): `start_arena_bout` now stages the
+  real party (their character-record stats/class/level/spells) plus Celgor
+  as an allied defiler, `--new-game` gives 5 vs 3 and still resolves to a
+  victory with the award intact. A live capture of the original bout is
+  still desirable to confirm Celgor's side and exact lineup.
 - **Combat control details**: the MVP uses strict initiative turns and the
   current actor's keys. The original has **no** guard/wait hotkeys: a
   failed interaction - a plain click that neither moves nor attacks, or an
