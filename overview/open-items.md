@@ -116,9 +116,16 @@ missile adjustment. Ammo, thrown weapons and the missile rate column are
 not wired yet. Spell damage comes
 from the game's power table. Still open: the arena bout uses Celgor as
 a temporary allied combatant rather than the full original party-record
-model; the award amounts the fight scripts print are `0` (the xp
-computation's runtime semantics are unresolved, see
-[Objects](../formats/objects.md)). Generic request/status panels remain
+model. The award amounts are **not** computed from monster stats: every
+fight chunk sets `GNUM[16]` to a literal constant and calls the shared
+chunk 74 entry (135 = all members, 171 = one), which prints
+"… receives N experience points!" before clearing the slot (chunk 74
+`0x87`/`0xab`; callers e.g. chunk 5 `750`, chunk 8 `10`/`200`, chunk 10
+`2000`, chunk 12 `1000`/`500`). The engine does the same: `--scriptfight`
+prints "Each party member receives 750 experience points!" and applies it,
+level-up included (verified 2026-12-05; `gpl_world_party_award` and the
+all/single/guard paths are pinned by `test_gplworld`). Generic
+request/status panels remain
 primitives; the dialogue band and response window use their recorded art.
 The full campaign additionally needs NPC cross-region transfers, region
 revisit caching, save/load and the original New Game menu/cinematic. The
