@@ -90,3 +90,41 @@ emits them — the xref table `static-engine-map.md` lists as probe 2.
 ---
 
 Generated 2026-12-04 from 20 request codes, 27 anchor strings.
+
+---
+
+## Matching opends to units (`drive/tools/fnmap.py`, 2026-12-06)
+
+The reimplementation (`opends`) is semantic — it does not carry original
+addresses — but it can be tied back to the byte-exact unit map with graded
+evidence. `drive/tools/fnmap.py` emits `build/fnmap/{map.tsv,summary.txt,
+unmatched.txt}` and `--check` verifies the hard anchors still resolve.
+
+Three tiers, strongest first:
+
+- **anchor** — an opends transcribed data table cites a DSUN file offset in
+  its comment; the offset lands in a unit. Byte-verified, e.g.
+  `ds1_xp_rows` cites `file 0x3e5a4` → `fn_390d1` (the first bytes there are
+  `0, 1500, 3000, 6000` = the cleric row); `creator_choices` `0x3e20b` →
+  `fn_38d40`; `ds1_save_growth_*` / `ds1_class_xp_row` `0x45f7c`/`0x45f69`
+  → `fn_40b10`; `ds1_spell_levels` `0x4512c` → `fn_3fb90`; `base_class_names`
+  `0x49bed` → `fn_447e8`. (6 tables.)
+- **symbol** — public functions the wiki pinned to an address:
+  `dsun_field_resolve` → `fn_838a`, `dsun_field_lookup` → `fn_1a2d4`.
+- **request** — the strongest *code* link: `gpl_request_ds1`'s `case N` arms
+  are the same request codes the original dispatcher routes; joined through
+  `gpl_handlers.tsv`, codes 1–20 map to `fn_7ff30`, `fn_7ff5f`, `fn_80016`,
+  `fn_8002f`, `fn_80055`, `fn_8007c`, `fn_80089`.
+
+Current coverage: **28 symbol↔unit rows over 4 logic units** matched. Of the
+**2,116 C/mixed ("logic") units**, **1,951 are non-trivial and unmatched**
+(framed or calling) — the to-match/to-implement backlog, written to
+`unmatched.txt` sorted by size. The largest are `fn_160c2` (4936 B, 57
+calls — the actor-selector caller found from the `VM:0x321` gate),
+`fn_11874` (4939 B, camera loop), `fn_ffac` (3862 B), `fn_20aff` (2785 B),
+`fn_2da48` (2760 B).
+
+Data offsets cited in the **headers** (e.g. `rules.h`, `creator.h`) and
+multi-line `*`-block citations inside functions are not yet scraped — a
+follow-up widens the anchor tier. The big gap is *code*: matching semantic
+functions needs call-graph/behaviour signatures, not comment anchors.
