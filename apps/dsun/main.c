@@ -770,7 +770,7 @@ static int camera_pan_update(uint32_t now)
 static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
                                     dsun_context_stack *ctx)
 {
-    int32_t party[1], foes[3];
+    int32_t party[GPL_WORLD_MAX_PARTY], foes[3];
     int nparty = 0, nfoes = 0, saved_nparty;
     gpl_party_member *ally;
     gpl_object *mage;
@@ -813,6 +813,11 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
             ARENA_FIGHT_X - 3, ARENA_FIGHT_Y, ARENA_FIGHT_X + 3,
             ARENA_FIGHT_Y, ARENA_FIGHT_X + 3, ARENA_FIGHT_Y - 2,
             ARENA_FIGHT_X + 3, ARENA_FIGHT_Y + 2);
+    /* The real party fights the bout (request 14 sets its allegiance to 4,
+     * so it joins); Celgor the defiler fights alongside as an extra ally.
+     * The party members carry their character-record stats, class, level and
+     * spells, which gpl_combat_begin turns into combatants. */
+    nparty = place_party_around(world, party);
     saved_nparty = world->nparty;
     ally = gpl_world_add_party(world, mage->id, 0, 0, 180);
     if (ally) {
@@ -820,12 +825,15 @@ static gpl_combat *start_arena_bout(engine_arena *game, gpl_world *world,
         ally->ac = 2;
         ally->stats[0] = 20;
         ally->stats[1] = 18;
-        /* The arena intro is a very powerful defiler: the first casting
-         * slice gives him fireball/lightning/magic missile at level 9, so
-         * the auto bout is spell-driven instead of melee. The native
-         * engine picks spells from the defiler class list; a full power-
-         * table AI comes later. */
+        ally->stats[2] = 18;
+        ally->stats[3] = 18;
+        ally->stats[4] = 18;
+        ally->stats[5] = 18;
+        /* The arena intro is a very powerful defiler: level 9 with
+         * fireball/lightning/magic missile, so the auto bout is
+         * spell-driven as well as melee. */
         ally->level = 9;
+        ally->group = 3; /* wizard (casting class); defiler melee is minor */
         ally->spells[0] = 28; /* FIREBALL */
         ally->spells[1] = 33; /* LIGHTNING BOLT */
         ally->spells[2] = 9;  /* MAGIC MISSILE */
