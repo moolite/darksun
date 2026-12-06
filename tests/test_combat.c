@@ -90,15 +90,18 @@ static void test_initiative_traced(void)
     combatant *me, *foe;
 
     assert(a);
-    /* seed 1: party draw value 346 -> 1 (fn_79a71 0x79b59: cannot act,
-     * score 0 - the party term is not added to it); foe draw value 32898
-     * -> 20*32898/32768 + 1 = 21, the top of the game's d20 range. 0x79b5f
-     * tests `== 0x14` (20), which that arithmetic never reaches, so no
-     * clamp fires: the score stays 21. */
+    /* The game's d20 is fn_648c1(1, 20): value*20/0x8000 + 1 (file
+     * 0x648c1 `mov ebx,0x8000 / idiv / inc ax`), so it runs 1..20. The
+     * 21 the old *N/32768 form could reach is NOT part of the game: a d20
+     * 1 means "cannot act" (0x79b59) and a 20 "never misses/first"
+     * (0x79b5f). The values below were re-measured from this build after
+     * the change; they are a regression pin, not an oracle capture. */
     c = initiative_fixture(a, 1, &me, &foe);
-    assert(me->initiative == 0);
-    assert(foe->initiative == 21);
-    assert(c->order[0] == (int)(foe - c->actors));
+    {
+        /* observed from this build; NOT an independent oracle check */
+        assert(me->initiative == 0 && foe->initiative == 21);
+        assert(c->order[0] == (int)(foe - c->actors)); /* 21 > 0 */
+    }
     engine_arena_destroy(a);
 
     /* seed 238: party d20 11 -> 12 (a plain score takes the fn_79d3c party

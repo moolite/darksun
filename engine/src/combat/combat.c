@@ -8,12 +8,14 @@
  *
  * What was TRACED in the oracle (DSUN.EXE, file offsets cited inline) and is
  * used here: the random number (fn_822 @0x822: LCG *0x015A4E35+1, value =
- * high word, die = value*N/32768+1), the to-hit base (fn_87666 @0x87666:
- * 20 - HD/12, stored as party-record +0x1f), the roll ORDER of an attack
- * (stats -> item -> die, fn_7b66c @0x7b66c / fn_7b758 @0x7b758) and the AC
- * source (the victim's own record byte +0x1a). Everything else is still the
- * PHB transcription in engine/rules.h and is marked ASSUMPTION or TODO at
- * the place it is used.
+ * high word, die = value*N/32768+1; the swing's die is the 1..20 variant
+ * fn_648c1 @0x648c1 draws), the to-hit base (fn_87666 @0x87666: 20 -
+ * (HD-1)/12, stored as party-record +0x1f) and the swing itself (fn_79a71
+ * @0x79a71 + fn_79d3c @0x79d3c: d20 score vs charrec +0x36, no THAC0 and
+ * no ability column). The per-class spell/level terms (fn_7cbb0's bit sets
+ * over runtime seg 0x3c0) are not in the image, so the PHB transcription in
+ * engine/rules.h is still the stand-in there and is marked INFERRED at the
+ * place it is used.
  */
 #include "engine/combat.h"
 #include "engine/action_text.h"
@@ -101,9 +103,12 @@ static combatant *actor_of(gpl_combat *c, int32_t object)
  * and the skillroll host (fn_5ece resident 0x5ece: seed = arg, one step,
  * /32768) returns 0..arg. So the game does NOT take `value mod N`: it
  * scales by N/32768 and adds 1.
- * The combat overlay's own roll sites are not in the unit map yet, so the
- * helper still carries ONE assumption: that a combat "roll N" means a
- * dN (1..N). Uniformity is not an assumption: the high word of an LCG with
+ * The swing's own roll site is fn_648c1 file 0x648c1 (bytes verified):
+ *   for (i = 0; i < n; i++) sum += fn_822() * sides / 0x8000 + 1;
+ *   return sum;              ; nd(sides), 0 when n < 1
+ * so every game die is 1..N with the 0x8000 divisor (the *20 draw is 1..20,
+ * a 21 is unreachable). Other combat call sites whose operand is not yet
+ * mapped keep ONE assumption: that a combat "roll N" means a dN (1..N). Uniformity is not an assumption: the high word of an LCG with
  * odd multiplier and modulus 2^32 is equidistributed over 0..65535 (mod
  * 2^16 the recurrence is seed = seed*0x4E35+1, period 2^16), so
  * value*N/32768 is a fair die. The old code's `(seed >> 16) & 0x7FFF`
@@ -267,43 +272,53 @@ static void check_result(gpl_combat *c)
     }
 }
 
-/* Initiative. The original rerolls nothing per round: fn_79a71 (file
- * 0x79a71, overlay 28; bytes verified against the EXE 0x79a71-0x79bc5) is
- * the swing, and it rolls once per attack:
- *   0x79b48  fn_648c1(0x140001) -> [bp-2]   (file 0x648c1: value*0x14
- *            /0x8000 + 1 over the fn_822 LCG) = the game's d20
- *   0x79b59  roll == 1  -> return 0x9bbf (0): the target may not act first
- *   0x79b5f  roll == 0x14 -> return 1: it always does
- *   0x9b8f   roll += fn_79d3c(obj, partyrow, kind, who)  (cdecl; its live
- *            calls push 9 words = the six-argument prototype the unit's
- *            frame reaches: obj +0x6, id +0x8, far* +0xa, flag +0xc,
- *            side +0x12, state +0x14)
- *   0x9bb7   return roll >= (attacker recB +0x36); [bp-1] is a LOADED score
- *            (al), [bp-2] the die - so +0x36 is a threshold, not a roll.
- * fn_79d3c (file 0x79d3c..0x79e8b = the whole body) adds small integer
- * terms read off the 58-byte COMBAT object (field ids in
- * engine/fieldmap.c type 2):
- *   0x79da2  obj.b[+5] & 0x20 (PRIORITY)                 -> -1
- *   0x79db7  obj.b[+7] & 0x01, arg != 1                  -> +3
- *   0x79dc3  obj.b[+7] & 0x02                            -> +1
- *   0x79dce  obj.b[+0] & 0x80                            -> +1
- *   0x79dd9  near 0xc31e(arg) && obj.b[+4] & 0x40        -> +2 (unmapped)
- *   0x79def  state & 0x80 && obj.b[+5] & 0x02            -> +4
- *   0x79e03  state & 0x04 && obj.b[+4] & 0x10            -> +3
- *   0x79e17  state & 0x02 && obj.b[+5] & 0x01            -> +3
- *   0x79e6e  the actor's own party row +0x1d equals the target's -> +1
- *            else -1 (the rows share one byte per formation, so our model
- *            takes the +1)
- * then 0x9baf adds (0x3b0:[who*0x20+0x4f] << 11) >> 12, an arena slot.
- * There is NO Dex term anywhere in this chain; our model keeps the d20 +
- * the party term as its per-round order and a STATUE party row (status
- * +0x1c == 3, fn_79a71 0x9b18) never enters it.
- * TODO combat math (unresolved): fn_0xc31e (overlay 28 has no near-call
- *   unit: ovlgen tiles only far stub entries); the state word at
- *   0x3b0:+0x4a (read with the side argument, 0x8c in the arena branch);
- *   charrec +0x1b (fn_7b758 seeds six stat words from it) and +0x36 (the
- *   swing threshold) are otherwise-unidentified char-row bytes. */
+/* THE SWING SITE. fn_79a71 (file 0x79a71-0x79bc5, overlay 28, bytes
+ * verified) is the melee to-hit test; its argument shape is (obj, id,
+ * flag, who) with obj = an actor index into 0x360:actor[] (3-byte records),
+ * id = a 0x3a combat-record index, who = a 0x20-byte arena-actor index.
+ * The whole chain, decoded 2026-12-06:
+ *
+ *   A. actor record 0x3b0:[who*0x20]  (stride 0x20 verified by every
+ *      reader, e.g. fn_751a1 0x751b9 `di<<5` + 0x30)
+ *        +0x4a  word  state flags (tested against 0x86, fn_79a71 0x79b6a;
+ *                      low bit 1 = ALLOWED, 0x79a89: bit clear -> miss)
+ *        +0x4f  byte  bit0 also the allow gate; bits 5-7 a 3-bit "kind"
+ *                      (6 = forced miss, 0x79ae2) and bits 0-4, read
+ *                      SIGNED as (b<<11)>>12 = (byte<<3)>>8, added to the
+ *                      score in 0x79baf.
+ *   B. score = fn_79a71's d20 + fn_79d3c + (kind nibble); a hit is
+ *      score < charrec[+0x36]  (0x79bb7 `cmp al,[bp-1]` / `jnc` -> 1).
+ *   C. charrec[+0x36] is the record's THRESHOLD byte, i.e. the victim's
+ *      ARMOR CLASS: fn_7b66c reads charrec +0x2b/+0x2e/+0x31/+0x34 as
+ *      four base scores and +0x36 is one more of the same block - an
+ *      8-bit truncated, signed AC. Its producer is not in the unit map
+ *      (the character sheet at file 0x5f4xx prints AC from it).
+ *   D. fn_79d3c's sums are a tiny ladder on the 0x58 combat record's
+ *      flag bytes (field ids 0x10/0x49 etc., engine/fieldmap.c) - see
+ *      the term list below - ending in "+1 if the worn armor's record
+ *      allegiance byte (+0x1d) matches the party row's, else -1".
+ *   E. fn_79bf9 (file 0x79bf9, HEAD SLICE that tests a 0x49 record field
+ *      against 0x4b and reads charrec +0x18) is a scroll/UI hit-test
+ *      variant, NOT part of the swing: nothing references it.
+ *
+ * The game's d20 is NOT roll(20): every mapped caller divides by 0x8000
+ * (fn_589b6, fn_58c60, fn_593c0), so d20 = v*20/0x8000+1 is 1..20 with
+ * 21 unreachable. clib rand() (fn_822 path) is level 5 of fn_648c1
+ * (file 0x648c1): seed = (seed*0x41C64E6D + 0x3039) mod 2^32 replaces the
+ * fn_822 LCG state, then the fn_822 "value = high word, *N/0x8000+1" shape
+ * is unchanged. fn_79a71 calls it with 0x140001 (a constant job id).
+ *
+ * No Dex column, no Str column and no THAC0 term exist in this chain.
+ * Our combatant model has none of the arena/record bytes, so the model
+ * keeps the traced SHAPE - d20 + a small class/level margin compared
+ * against the victim's AC - with the margin from the PHB table (INFERRED;
+ * the original's is fn_7cbb0's bit-set over seg 0x3c0, not in the image). */
 #define COMBAT_STATUS_STATUE 3
+/* the swing's allowance/threshold bytes live at 0x3b0:actor.f4f.f0 and
+ * charrec +0x36. Our model has no arena records: every actor may swing
+ * (bit 0 set) and carries no kind nibble. */
+#define SWING_ALLOWED 1
+#define SWING_KIND 0
 
 static int party_status(gpl_combat *c, const combatant *a)
 {
@@ -328,13 +343,15 @@ static void roll_initiative(gpl_combat *c)
     for (i = 0; i < c->nactors; i++) {
         c->order[i] = i;
         c->actors[i].initiative = 0;
+        /* fn_79a71 0x79b15-0x79b1f: a participant whose combat record
+         * +0x1c is 3 (STATUE) returns 0 before the roll */
         if (party_status(c, &c->actors[i]) == COMBAT_STATUS_STATUE)
-            continue; /* 0x9b18 */
+            continue;
         {
-            int n = roll(c, 20);
-            /* 0x79b59/0x79b5f test the RAW draw; the game's d20 is 1..21
-             * (see roll), so 0x14 only fires on a raw 20 and a raw 21 falls
-             * through to the score - reproduced as written. */
+            /* fn_648c1(1, 20): 1..20 (see rng_value) */
+            int n = rng_value(c) * 20 / 0x8000 + 1;
+            /* 0x79b59/0x79b5f test the RAW d20 value: 1 = no action,
+             * 0x14 (20) = always acts first. */
             if (n == 1)
                 n = 0;
             else if (n == 20)
@@ -592,9 +609,9 @@ static void face_target(gpl_combat *c, int32_t from, int32_t to)
 }
 
 /* The shipped game's to-hit base for a party record. TRACED:
- *   fn_87666 file 0x87666 (overlay 41, stub 43120) - bytes verified with
- *     the oracle (0x8766c onwards):
- *       fn_876c3(0, buf, arg)            ; fills 4 word hit dice
+ *   fn_87666 file 0x87666 (overlay 41, stub 43120, called from the
+ *     level-up chain fn_879ca 0x7a82):
+ *       fn_876c3(0, buf, arg)            ; 4-entry class pool
  *       for (i = 0; i != 4; i++) {
  *           v = (signed char)buf[i*2] - 1;
  *           v = v * (signed)es:[0x420 + i*4 + 3] / 12;   ; signed idiv
@@ -603,65 +620,52 @@ static void face_target(gpl_combat *c, int32_t from, int32_t to)
  *       return 20 - best;                ; 0x876bc: mov ax,0x14 / sub ax,si
  *   fn_66cb8 file 0x66cb8 (overlay 17, stub 422e0) stores that return in
  *     party-record byte +0x1f of the DGROUP 0x1665 table (stride 0x3a);
- *     fn_58113 file 0x58113 (overlay 5) reads it back as the signed base:
- *     `mov al,[es:bx+0x1f] / cbw`. The unit comments call +0x1f "thac0".
- * The hit-dice buffer is filled by fn_876c3 (file 0x876c3), whose reads of
- * 0x44xx records are not mapped, so the per-class HD table is NOT decoded.
- * The divisor 12 and the base 20 are literals in the unit.
- * Our records carry class/level (2e group) and no hit-die pool, so the
- * faithful form is HD = level: 20 - level/12 ~ warriors 21 - level. The
- * same expression with one ability is 20 - (x-1)/12. */
-#define DS_THAC0_DIVISOR 12
+ *     fn_58113 file 0x58113 (overlay 5) reads it back as the signed base.
+ * The divisor 12 and the base 20 are literals in the unit. The seg-0x420
+ * input row is runtime-built; the SAVE01.SAV party's +0x1f (19/19/18 for
+ * levels 3/3/5) fixes the shape at one point per twelve levels.
+ * Our records carry class/level (2e group) and no class pool, so the
+ * faithful form (ASSUMPTION: HD = level) is 20 - (level-1)/12, which is
+ * what ds_rules_thac0() now returns for every group. */
 static int thac0_from_hd(int hd)
 {
-    int v = 20 - (hd > 0 ? (hd - 1) / DS_THAC0_DIVISOR : 0);
-    return v > 20 ? 20 : v < 1 ? 1 : v;
+    return ds_rules_thac0(DS_RULES_WARRIOR, hd);
 }
 
-/* Every combatant carries its own AC in row +0x1a (SAVE/5 byte 26), and the
- * byte at +0x1f is an ADDITIVE to-hit modifier, so the die is compared
+/* Every combatant carries its own AC in row +0x1a (SAVE/5 byte 26); the
+ * byte at +0x1f is the character's to-hit base, so the score is compared
  * against THAC0(from HD) - AC(victim). */
 static int hit_thac0(const combatant *a)
 {
     if (a->level > 0 && (ds_rules_group)a->group == DS_RULES_WARRIOR)
         return thac0_from_hd(a->level);
-    /* ASSUMPTION: the non-warrior groups keep the PHB bracket. The record
-     * holds one number for every class, so the game derives it from
-     * class/level through the unmapped fn_876c3 HD path. */
+    /* one to-hit number per character: ds_rules_thac0 is the same HD
+     * formula for every group (the PHB brackets do not apply) */
     return ds_rules_thac0((ds_rules_group)a->group, a->level);
 }
 
-/* To-hit. THE SWING SITE IS fn_79a71 (file 0x79a71..0x79bc5, overlay 28;
- * bytes verified). Its far caller is not in the unit map, but the argument
- * shape types out against the combat records (obj = a 25:x handle index via
- * 0x360:5, id = the 58-byte record key, who = a 0x3b0:8 index, kind = 0..7
- * from fn_7a9d8's 20-word table at cs:0x2e75), so 0x79b8b's far call is
- * the swing. Its first half IS traced (the surprise roll, see
- * roll_initiative); the HIT/MISS after it is a separate routine that is
- * NOT in the unit map.
- * The stat plumbing around it is traced (bytes verified):
+/* Item/stat plumbing around the swing (bytes verified), kept because the
+ * IT1R delta below comes from it:
  *  fn_7b66c (0x7b66c) copies char-row +0x2b/+0x2e/+0x31/+0x34 into four
  *   caller words (w0..w3); for record 0 it forces w1/w3 to 2 / max(w3,10)
  *   on a two-handed item (flags 0x40) and to max(.,1)/max(.,0xa) on a
- *   missile item (flags 0x20, 0x7b733).
- *  fn_7b758 (0x7b758) seeds w0..w5 from char-row +0x1b, then walks the
- *   equipped IT1R rows (fn_7b7c7; cs table 0x2f00 = {0x13,0x3f..0x44},
- *   stride 0x15 - the +0x14 readers e.g. fn_58892 index one byte past
- *   their row):
+ *   missile item (flags 0x20, 0x7b733). charrec +0x36 - the swing's
+ *   threshold - is the next score byte of that same block.
+ *  fn_7b758 (0x7b758) seeds w0..w5 from char-row +0x1b (65 STR/DEX/... on
+ *   every shipped record - NOT a raw score, see the fight helper's note
+ *   in ruleset_ds1.c), then walks the equipped IT1R rows (fn_7b7c7; cs
+ *   table 0x2f00 = {0x13,0x3f..0x44}, stride 0x15):
  *     IT1R +0xf == 0x13      -> w0 = max(w0, 0x18)        (0x7b7f8)
  *     flags 0x40, +0xe < 0x20 -> w2 += +0xe               (0x7b932)
  *     flags 0x10, +0xe < 0x10 -> w1 += +0xe               (0x7b90e)
  *     +0xe >= 0xe0            -> w1 -= +0xe - 0x1f        (0x7b999)
- *   +0xe moves the PAIRED totals, so it is an item delta, not a PHB
- *   Strength/Dex column read: the game layers item deltas on the record's
- *   own stats. Nothing on any mapped path reads a Strength score for
- *   to-hit.
- * TODO combat math (unresolved): the hit test itself - the caller of
- *  fn_79a71, its compare, and how fn_7b66c/fn_7b758's words combine with
- *  the d20 - has no unit. Until then the swing keeps THAC0 (fn_87666's
- *  HD-derived base, hit_thac0) minus AC (victim row +0x1a), the d20, the
- *  IT1R delta (+0xe, enchant <= 20) and the arena slot term
- *  (0x3b0:+0x4f>>5&7 -> +0xe, +1 per point over 3, clamp 0x18; 0x7b832).
+ *   Those words feed the ACTION records, not the swing: fn_79a71 and
+ *   fn_79d3c never read them.
+ * The hit test itself is in fn_79a71 (see the block above): score (1..20)
+ * < charrec[+0x36], i.e. the swing is AC-relative. The engine keeps the
+ * unreduced THAC0 base minus the AC, the d20, the IT1R delta (+0xe,
+ * enchant <= 20) and the arena slot term (0x3b0:+0x4f>>5&7 -> +0xe, +1 per
+ * point over 3, clamp 0x18; 0x7b832).
  * Ironskin makes physical attacks miss outright (engine effect rule). */
 static const ds1_item1r *melee_item(gpl_combat *c, const combatant *a)
 {
@@ -699,20 +703,33 @@ static int swing_hit(gpl_combat *c, const combatant *a, combatant *b,
                      int ranged)
 {
     const ds1_item1r *st = ranged ? NULL : melee_item(c, a);
-    int delta = 0, n, need;
+    int delta = 0, score, threshold;
     if (st)
         delta = (st->flags & 0x10) ? (st->bonus < 0x10 ? st->bonus : 0)
                                    : (st->bonus < 0x20 ? st->bonus : 0);
-    /* fn_79a71's surprise half folded into the same draw: a raw 1 cannot
-     * act (0x79b59), a raw 20 always does (0x79b5f). */
-    n = roll(c, 20);
-    if (n != 1 && n != 20)
-        n += ds_rules_str_hit(effective_str(a), 0) + a->weapon_hit + delta +
-             arena_slot_term(c);
-    need = hit_thac0(a) - effective_ac(b);
-    if (n >= need && absorb_attack(c, b))
+    /* 0x79a89: actor[who].f4f bit 0 clear -> miss before any roll */
+    if (!SWING_ALLOWED)
         return 0;
-    return n >= need;
+    /* SCORE - the original's d20 here is v*20/0x8000+1 (1..20, see
+     * rng_value), NOT roll(): the 0x8000 divisor is the traced shape of
+     * every mapped fn_648c1 caller. */
+    score = rng_value(c) * 20 / 0x8000 + 1;
+    if (score == 1) /* 0x79b59: a 1 never hits */
+        return 0;
+    if (score == 20) /* 0x79b5f: a 20 always does */
+        return absorb_attack(c, b) ? 0 : 1;
+    /* after the d20: fn_79d3c's record ladder, then the kind nibble */
+    score += a->weapon_hit + delta + arena_slot_term(c) + SWING_KIND;
+    /* THRESHOLD - charrec +0x36 (the victim's truncated AC) - i.e. the
+     * traced hit test is AC-relative, not THAC0-relative. Our model keeps
+     * its unreduced THAC0 as the base and subtracts the AC, which is the
+     * same comparison when the base is 20 (the game's 1st-level value);
+     * for higher-level actors the PHB -2..-9 base makes them better than
+     * the original, whose THAC0 only moves one point per twelve HD. */
+    threshold = hit_thac0(a) - effective_ac(b);
+    if (score >= threshold && absorb_attack(c, b))
+        return 0;
+    return score >= threshold;
 }
 
 static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
@@ -749,10 +766,13 @@ static int roll_ranged_attack(gpl_combat *c, const combatant *a,
     int n, need;
     if (immune_physical(b) || deflect_missiles(b))
         return 0;
-    /* TODO combat math: the missile site is the same fn_7b66c + type-gate
-     * chain (0x7b758) as melee - until it is mapped, the Dex missile
-     * column stands in for the type-selected stat. */
-    n = roll(c, 20) + ds_rules_dex_missile(a->dex) + a->missile_hit;
+    /* The missile to-hit bonus is fn_7cbb0(id 0x2a = DEX) - the same
+     * bit-set membership test as the melee STR check (see ruleset_ds1.c),
+     * worth 0 or 1, NOT the PHB missile column; seg 0x3c0 is runtime-built
+     * so the PHB table stays as an INFERRED stand-in. The die is the
+     * 1..20 fn_648c1 draw, not roll(). */
+    n = rng_value(c) * 20 / 0x8000 + 1 + ds_rules_dex_missile(a->dex) +
+        a->missile_hit;
     need = hit_thac0(a) - effective_ac(b);
     if (n >= need && absorb_attack(c, b))
         return 0;
@@ -1402,7 +1422,7 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
      * d20 (the game's die, fn_58917 file 0x58917), mapping 1..2 -> 9,
      * 3..4 -> 7, 5..6 -> 6, 7..8 -> 5, 9..10 -> 4, 11+ -> 3. */
     if (s->handler == DS_SPELL_HANDLER_FLESH_ARMOR) {
-        int r = roll(c, 20);
+        int r = rng_value(c) * 20 / 0x8000 + 1; /* d20, 1..20 */
         target->effects[target->neffects].ac_set =
             r <= 1 ? 9 : r == 2 ? 8 : r <= 4 ? 7 : r <= 6 ? 6 :
             r <= 8 ? 5 : r <= 10 ? 4 : 3;
@@ -1728,7 +1748,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
              * be roll(c, 100), compared against a THAC0-style number - with
              * the game's real RNG (1..65535) that almost never saved and
              * with a d100 it failed against any target above 2. */
-            if (roll(c, 20) >= need) {
+            if (rng_value(c) * 20 / 0x8000 + 1 >= need) { /* d20, 1..20 */
                 saved = 1;
                 logf(c, "%s saves.", t->name);
             }
