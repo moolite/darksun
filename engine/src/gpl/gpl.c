@@ -398,22 +398,46 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
                 pos += used;
                 snprintf(tok, sizeof(tok), "\"%s\"", sbuf);
             } else if (cop == HI_OPEN_PAREN) {
-                /* `e2 <opcode+args> e1` is a function call whose value lands
-                 * in the accumulator (the sibling of `8c` RETVAL; the AST
-                 * keeps it as GPL_X_CALL). Its operands are consumed, not
-                 * re-entered; anything else after `e2` stays a plain
-                 * opening paren. A call nested as an argument is balanced by
-                 * the pre-scan because its own `e2`/`e1` pair is counted. */
-                {
-                    size_t end = call_expr_end(b, len, pos);
-                    if (end != (size_t)-1) {
-                        snprintf(tok, sizeof(tok), "(call(%02x))", b[pos]);
-                        pos = end; /* the call's value is the accumulator */
-                    } else {
-                        paren++;
-                        snprintf(tok, sizeof(tok), "(");
-                        do_next = 1;
+                /* `e2 <opcode operands> e1`: an inline call in value position
+                 * (the sibling of `8c` RETVAL; the AST keeps it as
+                 * GPL_X_CALL). Whether it is a call is decided by LENGTH
+                 * alone: the balanced scan below yields the next `e1` and
+                 * the operand walk must land exactly on it. Lengths must be
+                 * identical whether or not the pack happens to be a table
+                 * opcode, so the walk always continues from the closing
+                 * paren; only the rendered text depends on that. */
+                size_t scan, close_at = 0;
+                int depth = 0;
+                for (scan = pos; scan < len; scan++) {
+                    if (b[scan] == HI_OPEN_PAREN) {
+                        depth++;
+                    } else if (b[scan] == HI_CLOSE_PAREN) {
+                        if (depth == 0) {
+                            close_at = scan;
+                            break;
+                        }
+                        depth--;
                     }
+                }
+                if (close_at > pos && call_expr_end(b, len, pos) == close_at + 1) {
+                    size_t op_at = pos;
+                    int is_table = 0;
+                    if (b[op_at] >= 0x80 && gpl_param_kind(b[op_at]) >= 0)
+                        is_table = 1;
+                    else if (b[op_at] == 0x8C && op_at + 2 < close_at &&
+                             gpl_param_kind(b[op_at + 1]) >= 0)
+                        op_at++, is_table = 1;
+                    if (is_table)
+                        snprintf(tok, sizeof(tok), "(call(%02x))", b[op_at]);
+                    else if (b[pos] == 0x8C)
+                        snprintf(tok, sizeof(tok), "(retval(%02x))", b[pos + 1]);
+                    else
+                        snprintf(tok, sizeof(tok), "(?)");
+                    pos = close_at + 1;
+                } else {
+                    paren++;
+                    snprintf(tok, sizeof(tok), "(");
+                    do_next = 1;
                 }
             } else if (cop == HI_CLOSE_PAREN) {
                 paren--;
