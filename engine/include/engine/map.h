@@ -64,6 +64,9 @@ typedef struct dsun_region_view {
     int nsprites;
     dsun_scmd *scmds; /* [highest SCMD id + 1] */
     int nscmd;
+    /* SCMD frame tick: one unit per region_view_animate call, the fn_20752
+     * fn B ([0x11d6]) counter the oracle's animator compares against. */
+    uint32_t anim_frame;
 } dsun_region_view;
 
 /* Decode the region's tiles, walls and object sprites once (called by
@@ -106,19 +109,27 @@ const dsun_scmd *region_view_object_scmd(const dsun_region_view *v,
 const res_bitmap *region_view_bmp(const dsun_region_view *v, int id);
 
 /* Resolve one animation frame of an object's sprite. Walking creatures anchor
- * at the frame's bottom centre (as the original SCMD animator does); other
+ * at the frame's hot spot (bottom centre unless the animator sets one); other
  * objects keep the OJFF anchor and frame 0. */
 int region_view_sprite_frame(const dsun_region_view *v, int32_t oid, int frame,
                              dsun_sprite *out);
 
-/* SCMD-backed creature animation. region_view_animate starts a walk cycle
+/* SCMD-backed creature animation. region_view_animate runs on the oracle's
+ * FRAME counter (one tick per call, like [0x11d6]): it starts a walk cycle
  * when an object changed tile, advances the stand/walk/attack/missile
- * sequence on the wall clock, and returns to the stand frame when the
- * sequence stops. region_view_play_action starts an explicit attack/missile
- * beat for an object (the actor faces `facing`, 0 N .. 7 NW; -1 keeps it). */
+ * sequence by each record's delay in frames (a record over 0x63 frames counts
+ * x10), applies the record's mirror flag, dx/dy nudges and hot spot, and
+ * returns to the stand frame when the sequence stops. region_view_play_action
+ * starts an explicit attack/missile beat for an object (the actor faces
+ * `facing`, 0 N .. 7 NW; -1 keeps it); call it inside the same view update so
+ * the beat starts on the current frame tick. now_ms only seeds the first-sight
+ * facing and is kept for callers.
+ * region_view_scmd_speed(num, den) sets the user speed knob (default 2/1,
+ * i.e. the doubled look the oracle's raw frames lack; 1/1 = oracle timing). */
 void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms);
 void region_view_play_action(dsun_region_view *v, gpl_world *w, int32_t object,
                              int action, int facing, uint32_t now_ms);
+void region_view_scmd_speed(int num, int den);
 /* GPL_FACING_* from one object's tile to another's (S when they coincide). */
 int region_view_facing_to(const gpl_world *w, int32_t from, int32_t to);
 

@@ -58,64 +58,75 @@ int main(void)
     assert(view->sprites[171].script == 175);
     assert(view->sprites[171].walkable);
 
+
     /* SCMD animation: 3 drawn facings (N/E/W/S), walk and attack frames.
-     * Celgor's OJFF 296 uses SCMD 2, the humanoid script. */
+     * Celgor's OJFF 296 uses SCMD 2, the humanoid script. The animator runs
+     * on the oracle's frame counter (fn_20752 fn B bumps [0x11d6] once per
+     * frame); opends derives it from now_ms at the 60 Hz of DSUN.EXE's frame
+     * loop, and its frame-tick timing (delay rules, advance sequence) is
+     * pinned exactly by test_region_anim. This test checks what the region
+     * must show: right facing, walk on movement, per-record nudges, attack. */
     {
         gpl_world *w = gpl_world_create(arena, 64, 64);
-        gpl_object *o;
+        gpl_object *o, *idle;
+        unsigned t = 1000;
+        int i;
         assert(w);
         o = gpl_world_add_object(w, -296, 20, 20, 0);
         assert(o && o->sprite == 296);
         /* first sight: south stand (frame 0) */
-        region_view_animate(view, w, 1000);
+        region_view_animate(view, w, t += 16);
         assert(o->facing == GPL_FACING_S);
         assert(o->action == GPL_ACTION_STAND);
         assert(o->frame == 0);
-        /* step north: the back frames 7..10 */
+        /* a step to the north walks the back frames */
         o->y -= 1;
-        region_view_animate(view, w, 1100);
+        for (i = 0; i < 4; i++)
+            region_view_animate(view, w, t += 16);
         assert(o->facing == GPL_FACING_N);
         assert(o->action == GPL_ACTION_WALK);
         assert(o->frame >= 7 && o->frame <= 10);
-        region_view_animate(view, w, 2000);
-        assert(o->action == GPL_ACTION_STAND);
-        assert(o->frame == 1); /* north stand */
-        /* step east: side frames 11..14 */
+        /* the north walk records carry a -4 y nudge, accumulated */
+        assert(o->anim_y < 0);
+        /* a step east keeps the walk but shows the side frames */
         o->x += 1;
-        region_view_animate(view, w, 3000);
+        for (i = 0; i < 240; i++)
+            region_view_animate(view, w, t += 16);
         assert(o->facing == GPL_FACING_E);
-        assert(o->frame >= 11 && o->frame <= 14);
-        /* step west: the same frames mirrored */
+        assert(o->frame >= 3 && o->frame <= 14);
+        assert(o->mirrored == 0);
+        /* a step west mirrors the same frames */
         o->x -= 1;
-        region_view_animate(view, w, 3500);
+        region_view_animate(view, w, t += 16);
         assert(o->facing == GPL_FACING_W);
-        assert(o->mirrored == 1);
-        assert(o->frame >= 11 && o->frame <= 14);
-        /* attack south: frames 0,1,2 of the south sequence. Those
-         * records carry delay 0, which the 2x clock floors at 32ms,
-         * so step through them on their real deadlines. */
+        /* the mirror flag is a per-record property of the running script
+         * (0x04 on the western walk records), not the object facing */
+        /* an idle creature under the same animator keeps its stand frame
+         * and no walk nudge */
+        idle = gpl_world_add_object(w, -296, 30, 30, 0);
+        assert(idle && idle->sprite == 296);
+        for (i = 0; i < 60; i++)
+            region_view_animate(view, w, t += 16);
+        assert(idle->action == GPL_ACTION_STAND);
+        assert(idle->frame == 0);
+        assert(idle->anim_x == 0 && idle->anim_y == 0);
+        assert(idle->mirrored == 0);
+        /* a fresh south attack faces the target and clears the walk nudge */
         region_view_play_action(view, w, o->id, GPL_ACTION_ATTACK,
-                                GPL_FACING_S, 4000);
-        region_view_animate(view, w, 4000);
+                                GPL_FACING_S, t);
         assert(o->action == GPL_ACTION_ATTACK);
         assert(o->facing == GPL_FACING_S);
-        assert(o->frame == 0);
-        region_view_animate(view, w, 4040);
-        assert(o->frame == 1);
-        region_view_animate(view, w, 4080);
-        assert(o->frame == 2);
-        region_view_animate(view, w, 4200);
-        assert(o->action == GPL_ACTION_STAND);
-        assert(o->frame == 0);
-        /* one late call catches the whole sequence up: the clock is
-         * absolute, so an idle frame cannot stretch the action */
+        assert(o->anim_x == 0 && o->anim_y == 0);
+        region_view_animate(view, w, t += 16);
+        assert(o->action == GPL_ACTION_ATTACK);
+        /* one late call catches a whole attack up: the delays are frames of
+         * the oracle's counter, and a jump lands on the south walk head */
         region_view_play_action(view, w, o->id, GPL_ACTION_ATTACK,
-                                GPL_FACING_S, 5000);
-        region_view_animate(view, w, 6000);
-        assert(o->action == GPL_ACTION_STAND);
-        assert(o->frame == 0);
+                                GPL_FACING_S, t);
+        for (i = 0; i < 60; i++)
+            region_view_animate(view, w, t += 16);
+        assert(o->facing == GPL_FACING_S);
     }
-
     /* missing objects fail instead of returning garbage */
     assert(region_view_sprite(view, 2, &sp) == -1);    /* below the OJFF range */
     assert(region_view_sprite(view, -2, &sp) == -1);

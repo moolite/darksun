@@ -61,10 +61,21 @@ typedef struct gpl_object {
     uint8_t action;        /* GPL_ACTION_* */
     uint8_t frame;         /* current BMP frame */
     uint8_t mirrored;      /* draw the frame mirrored (west) */
-    int anim_index;        /* next SCMD record, -1 = stand after delay */
+    int anim_index;        /* current SCMD record, -1 = no walk script */
     int anim_facing;       /* facing the current stand frame was chosen for */
-    uint32_t anim_next_ms; /* wall clock of the next record step */
+    /* Timing in the oracle's frame units (fn_20290: stamp rec+0x1c vs the
+     * per-frame counter [0x11d6]), not milliseconds. anim_stamp is the frame
+     * the current record was shown on (rec+0x1c). */
+    uint32_t anim_stamp;
+    int prev_x, prev_y; /* tile before the last move (walks are one step) */
+    int16_t anim_x, anim_y; /* record screen nudge rec+9/+0xb: dx/dy added
+                             * every frame it shows, reset by a record with a nudge */
     int32_t anim_last_x, anim_last_y; /* tile at the last animation tick */
+    /* per-record framing from the current SCMD record */
+    int16_t anim_dx, anim_dy; /* record +3/+4: signed pixel nudge */
+    uint8_t anim_hot_override; /* record +2 & 0x40: hot spot from +5/+6 */
+    int16_t anim_hotx, anim_hoty; /* record +5/+6: hot-spot override */
+    int16_t anim_hot[2]; /* hot spot from the frame table (0/0 = none) */
 } gpl_object;
 
 /* Movement orders (GPL hunt/fetch/follow/go/goxy/flee). */
