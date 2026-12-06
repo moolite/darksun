@@ -76,11 +76,6 @@ static combatant *actor_of(gpl_combat *c, int32_t object)
     return NULL;
 }
 
-static int stat_mod(int stat)
-{
-    return (stat - 10) / 2;
-}
-
 /* The game's random number: a 32-bit Borland LCG, seed = seed*0x015A4E35+1
  * modulo 2^32, value = HIGH WORD of the seed (0..65535). TRACED - bytes
  * verified in the oracle at file 0x822:
@@ -96,9 +91,9 @@ static int stat_mod(int stat)
  *     is exactly seed*0x015A4E35+1 mod 2^32 (the add cannot carry out).
  *   fn_814  resident 0x814 seeds it: [0x4124] = 0, [0x4122] = arg.
  * Consumers that ARE mapped (overlay 5, stub 41be0) show the die shape:
- *   fn_58917 file 0x58917 (0x589bb): `9a 22 08 00 00` (fn_822), then
+ *   fn_589b6 file 0x589b6 (0x589bb): `9a 22 08 00 00` (fn_822), then
  *     66 0f bf c0 / 66 6b c0 14 / 66 bb 00 80 00 00 / 66 99 / 66 f7 fb
- *     40  ->  value*20/0x8000 + 1        = d20
+ *     40  ->  value*20/0x8000 + 1        = the game d20, 1..21
  *   fn_58c60 (0x58c60):      value*[bp+8]/0x8000 + 1, accumulated over
  *                            [bp+6] draws   = [bp+6]d[bp+8]
  *   fn_593c0 (0x593c0/0x593e9), fn_59bd8 (0x59bd8): value*15/0x8000 + 1
@@ -130,7 +125,7 @@ static int roll(gpl_combat *c, int sides)
 }
 
 /* 0..n-1 in one draw. ASSUMED shape: the mapped callers of the game RNG
- * (fn_58917 file 0x58917, fn_593c0 file 0x593c0, fn_59bd8 file 0x59bd8)
+ * (fn_589b6 file 0x589b6, fn_593c0 file 0x593c0, fn_59bd8 file 0x59bd8)
  * all do value*N/0x8000+1, so a container index without the +1 is the only
  * way left to read the same routine; it is used for the mirror-image pick
  * (charges+1 outcomes, 0 = the real target). */
@@ -272,29 +267,91 @@ static void check_result(gpl_combat *c)
     }
 }
 
+/* Initiative. The original rerolls nothing per round: fn_79a71 (file
+ * 0x79a71, overlay 28; bytes verified against the EXE 0x79a71-0x79bc5) is
+ * the swing, and it rolls once per attack:
+ *   0x79b48  fn_648c1(0x140001) -> [bp-2]   (file 0x648c1: value*0x14
+ *            /0x8000 + 1 over the fn_822 LCG) = the game's d20
+ *   0x79b59  roll == 1  -> return 0x9bbf (0): the target may not act first
+ *   0x79b5f  roll == 0x14 -> return 1: it always does
+ *   0x9b8f   roll += fn_79d3c(obj, partyrow, kind, who)  (cdecl; its live
+ *            calls push 9 words = the six-argument prototype the unit's
+ *            frame reaches: obj +0x6, id +0x8, far* +0xa, flag +0xc,
+ *            side +0x12, state +0x14)
+ *   0x9bb7   return roll >= (attacker recB +0x36); [bp-1] is a LOADED score
+ *            (al), [bp-2] the die - so +0x36 is a threshold, not a roll.
+ * fn_79d3c (file 0x79d3c..0x79e8b = the whole body) adds small integer
+ * terms read off the 58-byte COMBAT object (field ids in
+ * engine/fieldmap.c type 2):
+ *   0x79da2  obj.b[+5] & 0x20 (PRIORITY)                 -> -1
+ *   0x79db7  obj.b[+7] & 0x01, arg != 1                  -> +3
+ *   0x79dc3  obj.b[+7] & 0x02                            -> +1
+ *   0x79dce  obj.b[+0] & 0x80                            -> +1
+ *   0x79dd9  near 0xc31e(arg) && obj.b[+4] & 0x40        -> +2 (unmapped)
+ *   0x79def  state & 0x80 && obj.b[+5] & 0x02            -> +4
+ *   0x79e03  state & 0x04 && obj.b[+4] & 0x10            -> +3
+ *   0x79e17  state & 0x02 && obj.b[+5] & 0x01            -> +3
+ *   0x79e6e  the actor's own party row +0x1d equals the target's -> +1
+ *            else -1 (the rows share one byte per formation, so our model
+ *            takes the +1)
+ * then 0x9baf adds (0x3b0:[who*0x20+0x4f] << 11) >> 12, an arena slot.
+ * There is NO Dex term anywhere in this chain; our model keeps the d20 +
+ * the party term as its per-round order and a STATUE party row (status
+ * +0x1c == 3, fn_79a71 0x9b18) never enters it.
+ * TODO combat math (unresolved): fn_0xc31e (overlay 28 has no near-call
+ *   unit: ovlgen tiles only far stub entries); the state word at
+ *   0x3b0:+0x4a (read with the side argument, 0x8c in the arena branch);
+ *   charrec +0x1b (fn_7b758 seeds six stat words from it) and +0x36 (the
+ *   swing threshold) are otherwise-unidentified char-row bytes. */
+#define COMBAT_STATUS_STATUE 3
+
+static int party_status(gpl_combat *c, const combatant *a)
+{
+    gpl_party_member *m = party_of(c->world, a->object);
+    return m ? m->combat[0x1c] : 0;
+}
+
+/* fn_79d3c's +1/-1 tie-break needs a party row; our rows carry one shared
+ * byte per formation, so the self-compare is always equal. */
+static int party_row_bonus(gpl_combat *c)
+{
+    int i;
+    for (i = 0; i < c->nactors; i++)
+        if (c->actors[i].side == 0 && party_of(c->world, c->actors[i].object))
+            return 1;
+    return 0;
+}
+
 static void roll_initiative(gpl_combat *c)
 {
-    int i, j;
+    int i, j, bonus = party_row_bonus(c);
     for (i = 0; i < c->nactors; i++) {
         c->order[i] = i;
-        /* ASSUMPTION: initiative is a d10 plus the Dex reaction adjustment
-         * stat_mod(). The original's turn order (ovl 28, fn_79d3c file
-         * 0x79d3c and its callers) is not mapped: fn_79d3c is a scoring
-         * slice whose only visible tie-break is party-record byte +0x1d
-         * (0x79e6e, compared against the record's score-row +0x1d). It uses
-         * no ENEMY_AC-style constant. */
-        c->actors[i].initiative = roll(c, 10) + stat_mod(c->actors[i].dex);
+        c->actors[i].initiative = 0;
+        if (party_status(c, &c->actors[i]) == COMBAT_STATUS_STATUE)
+            continue; /* 0x9b18 */
+        {
+            int n = roll(c, 20);
+            /* 0x79b59/0x79b5f test the RAW draw; the game's d20 is 1..21
+             * (see roll), so 0x14 only fires on a raw 20 and a raw 21 falls
+             * through to the score - reproduced as written. */
+            if (n == 1)
+                n = 0;
+            else if (n == 20)
+                n = 1000;
+            else if (c->actors[i].side == 0)
+                n += bonus;
+            c->actors[i].initiative = n;
+        }
     }
-    /* insertion sort: initiative desc, then dex desc, then actor index */
+    /* equal scores keep table order (0x9bb7's `>=` lets the first
+     * evaluator win) */
     for (i = 1; i < c->nactors; i++) {
         int key = c->order[i];
         j = i - 1;
         while (j >= 0 &&
-               (c->actors[c->order[j]].initiative <
-                    c->actors[key].initiative ||
-                (c->actors[c->order[j]].initiative ==
-                     c->actors[key].initiative &&
-                 c->actors[c->order[j]].dex < c->actors[key].dex))) {
+               c->actors[c->order[j]].initiative <
+                   c->actors[key].initiative) {
             c->order[j + 1] = c->order[j];
             j--;
         }
@@ -574,38 +631,95 @@ static int hit_thac0(const combatant *a)
     return ds_rules_thac0((ds_rules_group)a->group, a->level);
 }
 
-/* To-hit. ORDER TRACED (fn_7b66c file 0x7b66c, overlay 28, bytes
- * verified): fn_7b66c(a, d, o1..o4) first reads the attacker's stride-0x47
- * record stats +0x2b/+0x2e/+0x31/+0x34 (zeroed by fn_877eb file 0x877eb),
- * then the IT1R row, then, only when d == 0, the actor flags. So the
- * attacker's statistics are resolved BEFORE any item/type adjustment.
- * fn_7b758 (file 0x7b758) then gates those four words on the weapon type
- * (a 7-entry CS table on IT1R +0xf; word[0] is floored at 0x18 and only
- * stat 0 may raise it - 0x7b7f8 - so word[0] is the melee-side Strength)
- * and folds IT1R +0xe in while it is < 0x10 (0x7b8c8..0x7b98b).
- * The d20 sites linked into that chain are the missile/touch pair
- * fn_588f7 (file 0x588f7) and fn_58892 (file 0x58892 -> fn_58480); their
- * modifiers come from at_1669 rows (stride 0x14, +0xc/+0xd/+0xe), whose
- * identity is not decoded.
- * TODO combat math (unresolved addresses): the melee swing site itself is
- *     not in the unit map. Trace next fn_58480 (file 0x58480), fn_7b808
- *     (0x7b808), fn_7b7c7 (0x7b7c7, the 0x18 floor merge) and the caller
- *     of fn_7b758 (0x7b758). Until then the melee modifier is the PHB
- *     Strength column (+ weapon enchant <= 20) and the ranged one the PHB
- *     Dex missile column. The compare form (>= vs >) is unverified.
+/* To-hit. THE SWING SITE IS fn_79a71 (file 0x79a71..0x79bc5, overlay 28;
+ * bytes verified). Its far caller is not in the unit map, but the argument
+ * shape types out against the combat records (obj = a 25:x handle index via
+ * 0x360:5, id = the 58-byte record key, who = a 0x3b0:8 index, kind = 0..7
+ * from fn_7a9d8's 20-word table at cs:0x2e75), so 0x79b8b's far call is
+ * the swing. Its first half IS traced (the surprise roll, see
+ * roll_initiative); the HIT/MISS after it is a separate routine that is
+ * NOT in the unit map.
+ * The stat plumbing around it is traced (bytes verified):
+ *  fn_7b66c (0x7b66c) copies char-row +0x2b/+0x2e/+0x31/+0x34 into four
+ *   caller words (w0..w3); for record 0 it forces w1/w3 to 2 / max(w3,10)
+ *   on a two-handed item (flags 0x40) and to max(.,1)/max(.,0xa) on a
+ *   missile item (flags 0x20, 0x7b733).
+ *  fn_7b758 (0x7b758) seeds w0..w5 from char-row +0x1b, then walks the
+ *   equipped IT1R rows (fn_7b7c7; cs table 0x2f00 = {0x13,0x3f..0x44},
+ *   stride 0x15 - the +0x14 readers e.g. fn_58892 index one byte past
+ *   their row):
+ *     IT1R +0xf == 0x13      -> w0 = max(w0, 0x18)        (0x7b7f8)
+ *     flags 0x40, +0xe < 0x20 -> w2 += +0xe               (0x7b932)
+ *     flags 0x10, +0xe < 0x10 -> w1 += +0xe               (0x7b90e)
+ *     +0xe >= 0xe0            -> w1 -= +0xe - 0x1f        (0x7b999)
+ *   +0xe moves the PAIRED totals, so it is an item delta, not a PHB
+ *   Strength/Dex column read: the game layers item deltas on the record's
+ *   own stats. Nothing on any mapped path reads a Strength score for
+ *   to-hit.
+ * TODO combat math (unresolved): the hit test itself - the caller of
+ *  fn_79a71, its compare, and how fn_7b66c/fn_7b758's words combine with
+ *  the d20 - has no unit. Until then the swing keeps THAC0 (fn_87666's
+ *  HD-derived base, hit_thac0) minus AC (victim row +0x1a), the d20, the
+ *  IT1R delta (+0xe, enchant <= 20) and the arena slot term
+ *  (0x3b0:+0x4f>>5&7 -> +0xe, +1 per point over 3, clamp 0x18; 0x7b832).
  * Ironskin makes physical attacks miss outright (engine effect rule). */
-static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
+static const ds1_item1r *melee_item(gpl_combat *c, const combatant *a)
 {
-    int n, need;
-    if (immune_physical(b))
+    ds1_item_chain chains[DS1_CHAIN_COUNT];
+    gpl_party_member *m = party_of(c->world, a->object);
+    int i;
+    if (!c->items || !m || !m->combat)
+        return NULL;
+    if (ds1_party_inventory(c->items, m->combat, chains) < 0)
+        return NULL;
+    for (i = 0; i < chains[DS1_CHAIN_WEAPONS].count; i++) {
+        const ds1_item *item =
+            &c->items->item[chains[DS1_CHAIN_WEAPONS].index[i]];
+        const ds1_item1r *st = ds1_items_stats(c->items, item);
+        if (st && st->sides > 0 && (st->class_bits & 1))
+            return st;
+    }
+    return NULL;
+}
+
+/* 0x7b832/0x7b808: slot += item delta, clamped to [3, 0x18]. */
+static int arena_slot_term(const gpl_combat *c)
+{
+    int slot = (int)((c->state_flags >> 5) & 7), delta = 0;
+    if (slot < 3)
         return 0;
-    n = roll(c, 20) + ds_rules_str_hit(effective_str(a), 0) + a->weapon_hit;
-    /* AC source: the victim's own row byte +0x1a, never a re-derived class
-     * AC. ENEMY_AC only fills in for script foes that have no record. */
+    slot += delta;
+    if (slot > 0x18)
+        slot = 0x18;
+    (void)slot;
+    return delta;
+}
+
+static int swing_hit(gpl_combat *c, const combatant *a, combatant *b,
+                     int ranged)
+{
+    const ds1_item1r *st = ranged ? NULL : melee_item(c, a);
+    int delta = 0, n, need;
+    if (st)
+        delta = (st->flags & 0x10) ? (st->bonus < 0x10 ? st->bonus : 0)
+                                   : (st->bonus < 0x20 ? st->bonus : 0);
+    /* fn_79a71's surprise half folded into the same draw: a raw 1 cannot
+     * act (0x79b59), a raw 20 always does (0x79b5f). */
+    n = roll(c, 20);
+    if (n != 1 && n != 20)
+        n += ds_rules_str_hit(effective_str(a), 0) + a->weapon_hit + delta +
+             arena_slot_term(c);
     need = hit_thac0(a) - effective_ac(b);
     if (n >= need && absorb_attack(c, b))
         return 0;
     return n >= need;
+}
+
+static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
+{
+    if (immune_physical(b))
+        return 0;
+    return swing_hit(c, a, b, 0);
 }
 
 static int roll_damage(gpl_combat *c, const combatant *a)

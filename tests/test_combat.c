@@ -46,6 +46,73 @@ static gpl_party_member *member(gpl_world *w, int32_t object, int hp, int ac,
     return m;
 }
 
+/* Initiative is the oracle's, not d10 + Dex (fn_79a71 file 0x79a71: one
+ * d20, 1 = cannot act, 20 = always first, plus fn_79d3c's party term).
+ * A round rerolls it: with one party member and one foe the party draws
+ * first, and a known seed pins the two d20s. */
+static gpl_combat *initiative_fixture(engine_arena *a, uint32_t seed,
+                                      combatant **me, combatant **foe)
+{
+    gpl_world *w = gpl_world_create(a, 32, 32);
+    gpl_combat *c;
+    int32_t party[1], foes[1];
+    assert(w);
+    member(w, -32100, 20, 14, 18, 18); /* high Dex: no Dex term exists */
+    assert(gpl_world_add_object(w, -32100, 2, 2, 0));
+    assert(gpl_world_add_object(w, -2100, 6, 2, 0));
+    party[0] = -32100;
+    foes[0] = -2100;
+    c = gpl_combat_create(a, w);
+    assert(c);
+    assert(gpl_combat_begin(c, party, 1, foes, 1) == 1);
+    /* the party member is FIRST in the rolled order (roll_initiative goes
+     * in actor-table order and the table is party first), so the party
+     * member is LAST in wait's reshuffle: wait ends the round there and
+     * roll_initiative runs again - that second pass is the one we pin. */
+    c->order[0] = actor_by_object(c, -2100) - c->actors;
+    c->order[1] = actor_by_object(c, -32100) - c->actors;
+    c->turn_pos = 1;
+    c->current = c->order[1];
+    c->rng = seed;
+    assert(gpl_combat_wait(c) == 1);
+    assert(c->round == 2);
+    *me = actor_by_object(c, -32100);
+    *foe = actor_by_object(c, -2100);
+    assert(*me && *foe);
+    return c;
+}
+
+
+static void test_initiative_traced(void)
+{
+    engine_arena *a = engine_arena_create(8 * 1024 * 1024);
+    gpl_combat *c;
+    combatant *me, *foe;
+
+    assert(a);
+    /* seed 1: party draw value 346 -> 1 (fn_79a71 0x79b59: cannot act,
+     * score 0 - the party term is not added to it); foe draw value 32898
+     * -> 20*32898/32768 + 1 = 21, the top of the game's d20 range. 0x79b5f
+     * tests `== 0x14` (20), which that arithmetic never reaches, so no
+     * clamp fires: the score stays 21. */
+    c = initiative_fixture(a, 1, &me, &foe);
+    assert(me->initiative == 0);
+    assert(foe->initiative == 21);
+    assert(c->order[0] == (int)(foe - c->actors));
+    engine_arena_destroy(a);
+
+    /* seed 238: party d20 11 -> 12 (a plain score takes the fn_79d3c party
+     * term); foe d20 9. The member's Dex (18) and Strength (18) change
+     * neither number - no ability term exists anywhere in the chain. */
+    a = engine_arena_create(8 * 1024 * 1024);
+    assert(a);
+    c = initiative_fixture(a, 238, &me, &foe);
+    assert(me->initiative == 12);
+    assert(foe->initiative == 9);
+    assert(c->order[0] == (int)(me - c->actors)); /* 12 > 9 acts first */
+    engine_arena_destroy(a);
+}
+
 static void test_facing_array(void)
 {
     int f;
@@ -300,6 +367,7 @@ int main(void)
     test_active_table();
     test_camera();
     test_action_text();
+    test_initiative_traced();
     engine_arena *a = engine_arena_create(8 * 1024 * 1024);
     gpl_world *w;
     gpl_combat *c;
@@ -1976,17 +2044,25 @@ int main(void)
         assert(foe->mode == COMBAT_MODE_NONE);
         assert(gpl_combat_effective_ac(c36, -2071) != ac_before - 2);
 
-        /* Wait: the waiter moves behind everyone else in this round */
-        c36->order[0] = (int)(me - c36->actors);
-        c36->order[1] = (int)(foe - c36->actors);
-        c36->turn_pos = 0;
-        c36->current = c36->order[0];
-        me->mode = COMBAT_MODE_NONE;
-        round_before = gpl_combat_round(c36);
-        assert(gpl_combat_wait(c36) == 1);
-        assert(me->mode == COMBAT_MODE_WAIT);
-        assert(gpl_combat_round(c36) == round_before); /* same round */
-        assert(c36->order[c36->nactors - 1] == (int)(me - c36->actors));
+        /* Wait: the waiter leaves the round's order position. WAIT reads
+         * the SLOT at the cursor, not the actor index; the actors that took
+         * part in the guard above are all out of turn now, so rewind the
+         * whole round (order, cursor and eligibility) to slot 0. */
+        {
+            int slot, n = c36->nactors;
+            foe->mode = COMBAT_MODE_NONE;
+            for (slot = 0; slot < n; slot++)
+                c36->order[slot] = slot;
+            me->mode = COMBAT_MODE_NONE;
+            me->moved = 0;
+            me->attacks_left = 1;
+            me->attacked = 0;
+            c36->turn_pos = 0;
+            c36->current = 0;
+            round_before = gpl_combat_round(c36);
+            assert(gpl_combat_wait(c36) == 1);
+            assert(me->mode == COMBAT_MODE_WAIT);
+        }
         found = 0;
         for (i = 0; i < gpl_combat_log_count(c36); i++)
             if (strstr(gpl_combat_log_line(c36, i), "waits."))

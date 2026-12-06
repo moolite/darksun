@@ -160,6 +160,10 @@ typedef struct gpl_combat {
     int round;
     combat_result result;
     uint32_t rng;
+    /* Combat-state word the original stashes before each to-hit
+     * evaluation (fn_79d3c's [bp+0x14] -> es:[s*0x20+0x4a], override flags
+     * 0x80/4/2). 0 here: every override is off. */
+    unsigned state_flags;
     char log[COMBAT_MAX_LOG][COMBAT_LOG_LEN];
     int nlog;
     combat_event events[COMBAT_MAX_EVENTS];
