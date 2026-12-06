@@ -340,6 +340,12 @@ add_executable(test_mas tests/test_mas.c)
 target_link_libraries(test_mas PRIVATE darksun)
 add_test(NAME mas COMMAND test_mas)
 
+# Declare the SDL3 option BEFORE anything that conditionally uses it (spritex
+# and dsexplore below). A fresh configure that hits the use before this
+# option() sees WITH_SDL3 undefined -> OFF, silently dropping the SDL3 backend
+# for those tools (explore_tool then fails "built without WITH_SDL3").
+option(WITH_SDL3 "Build the SDL3 platform backend" ON)
+
 add_executable(spritex tools/spritex.c)
 target_link_libraries(spritex PRIVATE darksun platform_null)
 if(WITH_SDL3)
