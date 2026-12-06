@@ -28,28 +28,82 @@ static const ds_ruleset_bracket ds1_attacks_specialist[] = {
     {13, 5}, /* 5/2 at 13th */
 };
 
-/* --- THAC0 ------------------------------------------------------------ */
+/* --- THAC0 ------------------------------------------------------------
+ *
+ * The game does NOT use the PHB Table 53 brackets. DSUN.EXE computes every
+ * character's to-hit base from its HIT DICE through one formula, and
+ * ds_rules_thac0() is the same formula (byte-verified 2026-12-06):
+ *
+ *   THAC0 = max(1, 20 - (HD - 1) / 12)
+ *
+ *   fn_87666 overlay-41 file 0x87666 (called from the level-up chain
+ *     fn_879ca 0x7a82 at stub 0x628:0x4d, then stored in combat-record
+ *     +0x1f by fn_66cb8 0x66ce0):
+ *       8766c  lea ax,[bp-0xa] / push 0 / push ax / push [bp+6]
+ *              call near 0x76c3            ; HD pool -> 4 words at [bp-0xa]
+ *       87682  xor cx,cx                   ; i = 0
+ *       87682  loop over i = 0..3:
+ *       8768e    dec ax                    ; (signed)buf[2i] - 1
+ *       8768f    mov bx,cx / shl bx,2
+ *       87694    mov dx,0x420 / mov es,dx
+ *       8769a    mov al,[es:bx+0x3]        ; 0x420:[4i+3]
+ *       876a3    imul dx                   ; (byte-1) * [0x420:4i+3]
+ *       876a5    mov bx,0xc / cwd / idiv bx; / 12, signed
+ *       876ae    cmp ax,si / jng / mov si,ax; best = max(best, v)
+ *       876bc    mov ax,0x14 / sub ax,si   ; return 20 - best
+ *     fn_876c3 0x876c3 fills the pool: it zeroes [bp-6] and calls
+ *     fn_3719(handle, arg, 0x80000) for four entries (byte, word, byte,
+ *     byte - the save's hit-die columns at charrec +0x14..+0x17), and
+ *     returns [bp-6] - the record's class index (its slots before the
+ *     helper leave it clear). The class index a caller passes is the CLASS
+ *     ID (fn_879ca reads charrec +0x21 + slot, fn_87944 compares the same
+ *     byte against 0x11 = thief), so the "hit dice" are really the per-class
+ *     THAC0 base of the 0x420 row keyed by class id.
+ *
+ *     The input row seg 0x420 is RUNTIME-BUILT (no static copy anywhere in
+ *     the image - the only `mov ax,0x420` hits are segment-constant loads
+ *     whose words read as text), so its per-class numbers need a live
+ *     MEMDUMP (4b7a:4020 or the equivalent); only the division is fixed:
+ *     every class lands at 19-20 for HD 1..6 and gains ONE POINT every
+ *     twelve levels, so the PHB brackets (a 7th-level rogue at 17, a
+ *     13th-level warrior at 8) are 4-8 points better than the game.
+ *     The shipped saves already read that way: SAVE01.SAV party combat
+ *     records byte +0x1f = 19 for Shandra (half-giant 3/3) and Mistra
+ *     (human preserver 3), 18 for Deestan (thri-kreen gladiator 5) -
+ *     the PHB would say 18/19/16.           [19/19/18: live save, verified]
+ *
+ *     ASSUMPTION (not byte-traced): HD for the formula is the character
+ *     level. fn_876c3's helper (fn_3719) was not decoded; in the shipped
+ *     saves every character's best buffered column equals its level, and
+ *     the level-up walker fn_879ca passes the new level as the second
+ *     helper argument.
+ * The brackets below encode the formula for levels 1..20. */
+#define DS1_THAC0_BASE 20
+#define DS1_THAC0_DIVISOR 12
+#define DS1_THAC0_HD(cls) \
+    (DS1_THAC0_BASE - ((cls) > 0 ? ((cls) - 1) / DS1_THAC0_DIVISOR : 0))
 
-/* Warriors improve one point per level (PHB Table 53). */
-static const ds_ruleset_bracket ds1_thac0_warrior[] = {
-    {1, 20},  {2, 19},  {3, 18},  {4, 17},  {5, 16},
-    {6, 15},  {7, 14},  {8, 13},  {9, 12},  {10, 11},
-    {11, 10}, {12, 9},  {13, 8},  {14, 7},  {15, 6},
-    {16, 5},  {17, 4},  {18, 3},  {19, 2},  {20, 1},
-};
+/* One row for every group: the game keeps one to-hit number per character,
+ * not one per class (combat record +0x1f), so all four groups walk the same
+ * HD formula. */
+#define DS1_THAC0_TABLE(name)                                                 \
+    static const ds_ruleset_bracket name[] = {                                \
+        {1, DS1_THAC0_HD(1)},   {2, DS1_THAC0_HD(2)},                         \
+        {3, DS1_THAC0_HD(3)},   {4, DS1_THAC0_HD(4)},                         \
+        {5, DS1_THAC0_HD(5)},   {6, DS1_THAC0_HD(6)},                         \
+        {7, DS1_THAC0_HD(7)},   {8, DS1_THAC0_HD(8)},                         \
+        {9, DS1_THAC0_HD(9)},   {10, DS1_THAC0_HD(10)},                       \
+        {11, DS1_THAC0_HD(11)}, {12, DS1_THAC0_HD(12)},                       \
+        {13, DS1_THAC0_HD(13)}, {14, DS1_THAC0_HD(14)},                       \
+        {15, DS1_THAC0_HD(15)}, {16, DS1_THAC0_HD(16)},                       \
+        {17, DS1_THAC0_HD(17)}, {18, DS1_THAC0_HD(18)},                       \
+        {19, DS1_THAC0_HD(19)}, {20, DS1_THAC0_HD(20)},                       \
+    }
 
-static const ds_ruleset_bracket ds1_thac0_priest[] = {
-    {1, 20}, {4, 18}, {7, 16}, {10, 14}, {13, 12}, {16, 10}, {19, 8},
-};
-
-static const ds_ruleset_bracket ds1_thac0_rogue[] = {
-    {1, 20},  {3, 19},  {5, 18},  {7, 17},  {9, 16},
-    {11, 15}, {13, 14}, {15, 13}, {17, 12}, {19, 11},
-};
-
-static const ds_ruleset_bracket ds1_thac0_wizard[] = {
-    {1, 20}, {4, 19}, {7, 18}, {10, 17}, {13, 16}, {16, 15}, {19, 14},
-};
+DS1_THAC0_TABLE(ds1_thac0_warrior);
+DS1_THAC0_TABLE(ds1_thac0_priest);
+DS1_THAC0_TABLE(ds1_thac0_rogue);
+DS1_THAC0_TABLE(ds1_thac0_wizard);
 
 /* --- saving throws ----------------------------------------------------
  *
@@ -116,7 +170,14 @@ static const ds_ruleset_save ds1_saves_wizard[] = {
     {21, {8, 3, 5, 7, 4}},
 };
 
-/* --- ability tables (index 0 unused, scores 1..25) -------------------- */
+/* --- ability tables (index 0 unused, scores 1..25) --------------------
+ *
+ * PHB tables 1/2/3 as printed. DSUN.EXE does NOT read these columns for
+ * the to-hit or AC numbers: the swing site (fn_79a71/79d3c/79bf9) takes
+ * its Str/Dex bonus from the bit-set test of fn_7cbb0 (seg 0x3c0, runtime
+ * -built - see the block below) and its AC straight from the victim's
+ * record. These arrays survive as the only usable stand-in (the bit-set
+ * contents are not in the image) and every consumer is marked INFERRED. */
 
 static const int8_t ds1_str_hit[] = {
     0, -5, -3, -3, -2, -2, -1, -1, 0, 0, 0, 0, 0, 0,
@@ -170,6 +231,43 @@ static const int8_t ds1_con_poison[] = {
     0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4,
 };
 
+/* --- the game's ACTUAL combat modifiers (not the PHB columns) --------
+ *
+ * DSUN.EXE never reads a PHB ability column for a combat number. It reads
+ * the ability SCORE off the character record and indexes one flat table
+ * per consumer, and the two tables it does use are:
+ *
+ * 1. TO-HIT bonus (melee AND missile) - fn_7cbb0 overlay-29 file 0x7cbb0
+ *    (called twice by the swing helper fn_79bf9, file 0x79c0b and 0x79c44,
+ *    with id 0x2a = Dex and id 0x35 = Str):
+ *     7cbb6  al = arg2 (the SCORE, 0..32) / cmp ax,0x20 / jnc -> 0
+ *     7cbc0  fn_1d38f(x, &idx, &row): the record probe
+ *     7cbd9  mask = 1L << score (32-bit)
+ *     7cbe9  ax = [0x1665 + row*0x3a].w[+0x16]    ; the record's row field
+ *     7cbf9  bx = word << 2
+ *     7cbfc  es = 0x3c0
+ *     7cc01  eax = 0x3c0:[bx]                     ; a dword bit set
+ *     7cc07  and eax, mask / cmp 0 / setne       ; -> 0 or 1
+ *    i.e. the bonus is a MEMBERSHIP TEST: one bit per score, read from a
+ *    4-byte dword selected by the character record's own +0x16 field. The
+ *    table seg 0x3c0 is runtime-built (no static copy), so WHICH scores
+ *    earn the bit - and how many points it is worth - is not in the image:
+ *    it needs a live MEMDUMP of 4b7a:3c00. The SHAPE is verified. Until
+ *    then the engine keeps the PHB column as an INFERRED stand-in.
+ *
+ * 2. DEXTERITY AC - fn_79d3c file 0x79d3c, the swing helper's ladder:
+ *      7d85  fn_5e85f(obj) -> [bp-6]        ; (class/level/armor probe)
+ *      7d9a  [bp-4] = 0x3b0:actor[who].f4a  ; the actor's state flags
+ *      7e36  dx = fn_769fb(0x49, obj)       ; 0x49 = AC, first match wins
+ *      7e4f  idx2 = 0x390:item[dx].f108
+ *      7e6e  recB = charrec(0x1661)[0x47*recB4 + [bp-6]]
+ *            recA = partyrow(0x1665)[0x3a*idx2]
+ *            if (recB.b[0x1d] == recA.b[0x1d]) si++ else si--;
+ *    +0x1d of BOTH 58-byte records is the same field (the allegiance byte,
+ *    wiki/formats/saves.md), so the last rung is "+1 if the armor item's
+ *    allegiance matches its wearer's, else -1". There is no PHB Dex/Str
+ *    column in the swing chain - the only place a score is read is (1).  */
+
 /* --- racial ability adjustments (Manual p. 89) ------------------------ */
 
 static const int8_t ds1_race_adj[][DS_RULESET_STATS] = {
@@ -198,9 +296,8 @@ static const int8_t ds1_race_adj[][DS_RULESET_STATS] = {
 /* Doc-only: per-level THAC0/HP/attacks brackets at DSUN.EXE file 0x44750
  * (4 x 11-byte rows, key 0x441bc) - also absent from the shipped EXE (both
  * offsets zero-filled, no copy in the image).  NOT a ruleset table: THAC0
- * uses the PHB rows above and HP per level uses hit_die below.  Row guess
- * (unverified): {bucket, 0, thac0 w/p/r/z, 0, hp fighter+cleric,
- * hp preserver+thief, 100}. */
+ * is the HD formula above (fn_87666) and HP per level uses hit_die below.
+ * Row guess (unverified): {bucket, 0, thac0 w/p/r/z, 0, hp fighter+cleric,
 
 /* Character class id (the record's real_class[]) to experience table.
  * Confirmed ids: 1 cleric, 8 druid, 9 fighter, 10 gladiator, 11 preserver,

@@ -30,19 +30,24 @@ int main(void)
     assert(ds_rules_attacks(DS_RULES_ROGUE, 12, 1) == 2);
     assert(ds_rules_attacks(DS_RULES_WIZARD, 20, 0) == 2);
 
-    /* THAC0: warriors one point per level, the others bracketed */
+    /* THAC0 is the GAME's HD formula, not PHB Table 53 (fn_87666 file
+     * 0x87666: 20 - (HD-1)/12 over the 0x420 row; SAVE01.SAV party combat
+     * records +0x1f read 19/19/18 for levels 3/3/5). Every group walks one
+     * point per twelve levels, so the PHB brackets never apply. */
     assert(ds_rules_thac0(DS_RULES_WARRIOR, 1) == 20);
-    assert(ds_rules_thac0(DS_RULES_WARRIOR, 7) == 14);
-    assert(ds_rules_thac0(DS_RULES_WARRIOR, 13) == 8);
-    assert(ds_rules_thac0(DS_RULES_WARRIOR, 25) == 1);
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 7) == 20);
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 12) == 20);
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 13) == 19);
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 25) == 19); /* clamp at 20 */
+    assert(ds_rules_thac0(DS_RULES_WARRIOR, 20) == 19);
+    /* one to-hit number per character: the class group changes nothing */
     assert(ds_rules_thac0(DS_RULES_PRIEST, 1) == 20);
-    assert(ds_rules_thac0(DS_RULES_PRIEST, 4) == 18);
-    assert(ds_rules_thac0(DS_RULES_ROGUE, 7) == 17);  /* Table 53 */
-    assert(ds_rules_thac0(DS_RULES_ROGUE, 3) == 19);
-    assert(ds_rules_thac0(DS_RULES_WIZARD, 4) == 19);
-    assert(ds_rules_thac0(DS_RULES_WIZARD, 6) == 19); /* 4-6 in Table 53 */
-    assert(ds_rules_thac0(DS_RULES_WIZARD, 7) == 18);
-    assert(ds_rules_thac0(DS_RULES_WIZARD, 10) == 17);
+    assert(ds_rules_thac0(DS_RULES_PRIEST, 4) == 20);
+    assert(ds_rules_thac0(DS_RULES_ROGUE, 3) == 20);   /* Deestan's 5 -> 18 */
+    assert(ds_rules_thac0(DS_RULES_ROGUE, 13) == 19);
+    assert(ds_rules_thac0(DS_RULES_WIZARD, 4) == 20);
+    assert(ds_rules_thac0(DS_RULES_WIZARD, 10) == 20);
+    assert(ds_rules_thac0(DS_RULES_WIZARD, 13) == 19);
 
     /* Saving throws use the game's per-level growth table (DSUN.EXE
      * 0x45F7C): save = base - min(rate*(level-1)/100, cap).  Warrior at
@@ -239,12 +244,14 @@ int main(void)
         ds_rules_use(&variant);
         assert(ds_rules_active() == &variant);
         assert(ds_rules_thac0(DS_RULES_WARRIOR, 1) == 15);  /* clamped down */
-        assert(ds_rules_thac0(DS_RULES_WARRIOR, 20) == 3);  /* clamped up */
+        /* 20th is 19 (one point per twelve levels): inside [3, 15] only
+         * after the 15 clamp, so the variant floor shows at level 1 */
+        assert(ds_rules_thac0(DS_RULES_WARRIOR, 20) == 15);
         assert(ds_rules_attacks(DS_RULES_ROGUE, 1, 1) == 4);
         ds_rules_use(NULL);
         assert(ds_rules_active() == &ds_ruleset_ds1);
         assert(ds_rules_thac0(DS_RULES_WARRIOR, 1) == 20);
-        assert(ds_rules_thac0(DS_RULES_WARRIOR, 20) == 1);
+        assert(ds_rules_thac0(DS_RULES_WARRIOR, 20) == 19);
         assert(ds_rules_attacks(DS_RULES_ROGUE, 1, 1) == 2);
     }
 
