@@ -21,9 +21,9 @@
 enum {
     GPL_REQ_REST = 1,             /* DS1 1/4: rest; string-only, no screen */
     GPL_REQ_REST_QUIET = 4,       /* DS1: rest variant (0 argument) */
-    GPL_REQ_ACTIVATE = 5,         /* DS1: toggle record bit 0x40 + group */
+    GPL_REQ_ACTIVATE = 5,         /* DS1: toggle record bit 0x40, rest(0) */
     GPL_REQ_RANDOM_ENCOUNTER = 8, /* DS1: MONR encounter selection */
-    GPL_REQ_SET_STATE = 9,        /* DS1: group apply / object reset byte */
+    GPL_REQ_SET_STATE = 9,        /* DS1: property write when object > 0 */
     GPL_REQ_PLACE = 17,           /* coordinate-place (coords << 4) */
     GPL_REQ_EFFECT = 6,           /* DS1: play effect P2 (0x3e8 when muted) */
     GPL_REQ_SPAWN = 7,            /* DS1: group object spawn */
@@ -101,14 +101,18 @@ typedef struct gpl_host {
                          int applied);
     long (*count_matching)(void *ud, long mask);               /* DS2 20 */
     long (*check)(void *ud, int32_t object, long a2, long a3); /* DS2 3/15 */
-    /* DS1 20: `applied` = the scene passes helper 0x800cf; it XORs 0x40
-     * into the record bits of group entry [object] unless the object's
-     * sprite slot is 0x8000, and returns 0 unless a sprite was attached. */
+    /* DS1 5: helper 0x800cf - toggle record bit 0x40 of `object` (helper
+     * 0x800cf) unless its sprite slot is the 0x8000 "unused" marker; the
+     * arm discards the result and continues with the rest call. */
     long (*byte_rmw)(void *ud, int32_t object, int applied);
-    /* DS1 3: walk the group ([object] head, enumerator 0xa0:0x922, 0x270f
-     * ends it) and count the members whose slot flag byte `mask` is set;
-     * `applied` = helper 0x80167 fired a FAR call instead (P2 <= 0). */
-    long (*count_party)(void *ud, int32_t object, long mask, int applied);
+    /* DS1 3: helper 0x801bd - OR `a3` into every member of the group
+     * [object] and return the largest (member counter + a2), i.e. a2 + the
+     * largest member counter (0x270f/largest on an empty group). */
+    long (*group_sum)(void *ud, int32_t object, long a2, long a3);
+    /* DS1 20: helper 0x812e9 - count the party members of the group [object]
+     * whose type byte is 2 and whose condition dword shares a bit with
+     * `mask`. Mask 0 asks for the whole party of the group. */
+    long (*count_members)(void *ud, int32_t object, long mask);
     /* DS1 14: return non-zero when the scene accepts the request (scene
      * mode word 0x3931:0x2b4 not 3/5 and the in-world marker at [bx+8]
      * not 0x71; fn_17ea1 (A) clears the mode-dispatch state). */
@@ -117,7 +121,8 @@ typedef struct gpl_host {
     long (*get_global)(void *ud);                              /* DS2 21 */
     long (*get_state)(void *ud);                               /* DS2 50 */
     long (*query_record)(void *ud, int32_t object);            /* DS2 45 */
-    long (*combat)(void *ud, int32_t object, long a2, long a3); /* DS2 6 */
+    long (*combat)(void *ud, int32_t object, long a2, long a3); /* DS2 6;
+                                        * DS1 19: set word [0x116a] = 1 */
     long (*arm_unknown)(void *ud, int code, int32_t object, long a2,
                         long a3);
 } gpl_host;
@@ -136,7 +141,7 @@ const char *gpl_request_name(int code);
  * offsets, code 1 first, bytes verified at DSUN.EXE file 0x800a7. */
 #define GPL_DS1_REQUEST_CODES 20
 extern const uint16_t gpl_ds1_request_table[GPL_DS1_REQUEST_CODES];
-extern const uint8_t gpl_ds1_request_epilogue[6];     /* file 0x800a1 */
+extern const uint8_t gpl_ds1_request_epilogue[6];     /* file 0x800ae */
 extern const uint8_t gpl_ds1_gmap_mask[4];            /* codes 10..13 */
 /* Effect played instead of P2 while audio is off (file 0x80a06). */
 #define GPL_DS1_EFFECT_MUTED 0x3e8
@@ -146,8 +151,7 @@ extern const uint8_t gpl_ds1_gmap_mask[4];            /* codes 10..13 */
 #define GPL_DS1_MONR_REGION_FIELD 2
 #define GPL_DS1_MONR_WEIGHT_FIELD 4
 #define GPL_DS1_ENCOUNTER_MAX 6
-/* Group walk: cursor bound 0x140, end-of-group sentinel (fn_7ff5f). */
-#define GPL_DS1_GROUP_SCAN_LIMIT 0x140
+/* End-of-group sentinel stored in the group tables. */
 #define GPL_DS1_GROUP_END 0x270f
 /* Place window (fn_82abe): 320x200 around the origin at DGROUP 0x1178. */
 #define GPL_DS1_PLACE_WINDOW_W 0x140

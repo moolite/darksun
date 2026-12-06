@@ -919,20 +919,35 @@ static long w_byte_rmw(void *ud, int32_t object, int applied)
     return 1;
 }
 
-/* DS1 3: count the group members whose flags meet the P2 bits; P2 <= 0
- * instead fires the helper-0x80167 far call for the head and members. */
-static long w_count_party(void *ud, int32_t object, long mask, int applied)
+/* DS1 3: helper 0x801bd - OR `a3` into every member's record and return
+ * the largest (member counter + a2). The world has no member counters, so
+ * an empty group reports the 0x270f sentinel, as the helper's local does
+ * (0x801bd+0x04 `mov si,0x270f`). */
+static long w_group_sum(void *ud, int32_t object, long a2, long a3)
 {
     gpl_world *w = world_of(ud);
-    long n = 0;
+    long best = GPL_DS1_GROUP_END;
     int i;
     (void)object;
-    if (!applied)
+    for (i = 0; i < w->nparty; i++) {
+        w->party[i].flags |= (uint8_t)a3;
+        if (a2 > best)
+            best = a2;
+    }
+    return best;
+}
+
+/* DS1 20: helper 0x812e9 - count the party members of the group [object]
+ * whose condition dword at record +0x1c shares a bit with `mask`; mask 0
+ * counts every member. The world keeps no condition dwords, so only the
+ * mask-0 (whole party) form is answerable. */
+static long w_count_members(void *ud, int32_t object, long mask)
+{
+    gpl_world *w = world_of(ud);
+    (void)object;
+    if (mask)
         return 0;
-    for (i = 0; i < w->nparty; i++)
-        if (((long)w->party[i].type | (long)w->party[i].flags) & mask)
-            n++;
-    return n;
+    return w->nparty;
 }
 
 /* DS1 14: the scene accepts requests outside scene modes 3 and 5 */
@@ -1476,7 +1491,8 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->spawn = w_spawn;
     host->party_update = w_party_update;
     host->count_matching = w_count_matching;
-    host->count_party = w_count_party;
+    host->group_sum = w_group_sum;
+    host->count_members = w_count_members;
     host->byte_rmw = w_byte_rmw;
     host->gate = w_gate;
     host->mode = w_mode;

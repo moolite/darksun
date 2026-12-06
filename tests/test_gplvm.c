@@ -236,12 +236,18 @@ static long t_byte_rmw(void *ud, int32_t obj, int applied)
     t_mask = applied;
     return 1;
 }
-static long t_count_party_fn(void *ud, int32_t obj, long mask, int applied)
+static long t_group_sum_fn(void *ud, int32_t obj, long a2, long a3)
 {
     (void)ud;
     (void)obj;
-    (void)mask;
-    (void)applied;
+    (void)a3;
+    return a2 + 3; /* oracle: a2 + the largest member counter */
+}
+static long t_count_members_fn(void *ud, int32_t obj, long mask)
+{
+    (void)ud;
+    (void)obj;
+    (void)mask; /* mask 0 asks for the whole party of the group */
     return 3;
 }
 static long t_party_update_fn(void *ud, int32_t obj, long a2, long a3,
@@ -1157,7 +1163,8 @@ int main(void)
         h.query_record = t_query_record;
         h.mode = t_mode_fn;
         h.byte_rmw = t_byte_rmw;
-        h.count_party = t_count_party_fn;
+        h.group_sum = t_group_sum_fn;
+        h.count_members = t_count_members_fn;
         h.gate = t_gate_fn;
         h.request = t_fallback_fn;
 
@@ -1174,8 +1181,8 @@ int main(void)
         /* 2/9 write property 0; 3 counts the group (DI result) */
         assert(gpl_request_ds1(&h, 2, 9, 4, 1) == 1 && t_apply == 2 &&
                t_obj == 9 && t_x == 0 && t_y == 4 && t_mask == 0);
-        (void)gpl_request_ds1(&h, 9, 3, 4, 5);
-        assert(gpl_request_ds1(&h, 3, 7, 2, 0) == 3);
+        (void)gpl_request_ds1(&h, 9, 3, 4, 5); /* object > 0: property write */
+        assert(gpl_request_ds1(&h, 3, 7, 2, 0) == 5);
         /* 14 is the scene gate */
         assert(gpl_request_ds1(&h, 14, 0, 0, 0) == 1);
         /* 17 needs a negative handle */
@@ -1189,7 +1196,7 @@ int main(void)
         (void)gpl_request_ds1(&h, 16, 0, 0x111, 0);
         (void)gpl_request_ds1(&h, 19, 7, 4, 5);
         (void)gpl_request_ds1(&h, 7, -2, 5, 6);
-        (void)gpl_request_ds1(&h, 20, 0, 0x7f, 0);
+        assert(gpl_request_ds1(&h, 20, 0, 0x7f, 0) == 3); /* count in AX */
         assert(gpl_request_ds1(&h, 99, 0, 0, 0) == 88);
 
         assert(gpl_request_ds2(&h, 5, 2, 3, 4) == 1 && t_apply == 5);

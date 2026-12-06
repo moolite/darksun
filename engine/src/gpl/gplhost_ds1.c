@@ -9,9 +9,17 @@
  * Sources: oracle units fn_7ff30 (file 0x7ff30), fn_7ff5f (0x7ff5f),
  * fn_80016 (0x80016), fn_8002f (0x8002f), fn_80055 (0x80055), fn_8007c
  * (0x8007c), fn_80089 (0x80089) and the overlay-34 locals they call
- * (0x8009f7 effect, 0x800a11 spawn, 0x800cf record bits, 0x800e4c/0x800eac
- * property write, 0x800be4 MONR encounter, 0x80f19 gate) plus fn_14342 /
- * fn_14373 (GMAP bits), fn_62fd9 (music) and fn_361aa (music branch gate).
+ * (0x8009f7 effect, 0x80a13 spawn, 0x800cf record bits, 0x801bd group OR,
+ * 0x80e4c property write, 0x80be4 MONR encounter, 0x80f19 gate) plus
+ * fn_14342 / fn_14373 (GMAP bits) and fn_62fd9 (music).
+ *
+ * NOTE on the oracle units: every fn_*.asm under drive/project/units is
+ * shifted relative to the image - the listed call targets and the `file
+ * 0xNNNN` in the unit header are systematically 8 bytes low (the head of
+ * fn_7ff5f even drops the first `push word [bp+0xa]` of arm 2). Every
+ * offset cited below is the offset of the byte actually read from
+ * DSUN.EXE, cross-checked against the verified dispatcher table at
+ * 0x800a7 (tools/gplreq.py).
  */
 #include "engine/gplhost.h"
 
@@ -22,37 +30,77 @@
  * code), dec bx, cmp bx,0x13, jna -> table (verified 0x7ff42: `8b 5e 06 4b
  * 83 fb 13 76 03`), else jmp 0x800a1; shl bx,1; jmp word cs:[bx+0x177]
  * (verified 0x7ff4e: `d1 e3 2e ff a7 77 01`). Every arm returns through
- * 0x800a1 = `mov ax,di; pop di; pop si; leave; retf` (verified `8b c7 5f 5e
- * c9 cb`), so AX carries DI, and DI is written only by the code-3 group
- * count (0x800a1 file `<mov di,ax>`): every other code returns 0.
+ * 0x800ae = `mov ax,di; pop di; pop si; leave; retf` (verified `8b c7 5f 5e
+ * c9 cb`), so AX carries DI (initialised to 0 at 0x7ff3b and set to AX only
+ * by code 7 at 0x7ffb1 and code 20 at 0x800b1), so codes 7 and 20 return a
+ * value and every other code returns 0.
  *
  * The table holds overlay-module offsets, not file addresses: byte-verified
  * at file 0x800a7..0x800ce (`25 00 35 00 40 00 52 00 ...`), 20 words, code
  * 1 first, relative to the overlay code start (file 0x7ff30). */
 const uint16_t gpl_ds1_request_table[GPL_DS1_REQUEST_CODES] = {
-    0x0025, /* 1  rest(1)                       fn_7ff30+0x25 -> 0x7ff55 */
-    0x0035, /* 2  property 0 write, P2          fn_7ff5f+0x06 -> 0x7ff65 */
-    0x0040, /* 3  group count, P2               fn_7ff5f+0x11 -> 0x7ff70 */
-    0x0052, /* 4  rest(0)                       fn_7ff5f+0x22 -> 0x7ff82 */
-    0x0059, /* 5  0x800cf then flags-8, P2      fn_7ff5f+0x2a -> 0x7ff89 */
-    0x0060, /* 6  effect                        fn_7ff5f+0x31 -> 0x7ff90 */
-    0x006b, /* 7  spawn                         fn_7ff5f+0x3c -> 0x7ff9b */
-    0x008b, /* 8  random encounter              fn_7ff5f+0x5c -> 0x7ffbb */
-    0x009c, /* 9  property 0 = 0 when P2 > 0    fn_7ff5f+0x6d -> 0x7ffcc */
-    0x00e4, /* 10 GMAP OR 0x40                  fn_7ff5f+0xb5 -> 0x80014 */
-    0x00f3, /* 11 GMAP AND-NOT 0x40             fn_80016+0x00 -> 0x80023 */
-    0x00f7, /* 12 GMAP OR 0x80                  fn_80016+0x04 -> 0x80027 */
-    0x00fc, /* 13 GMAP AND-NOT 0x80             fn_80016+0x09 -> 0x8002c */
-    0x010c, /* 14 scene gate (0x80f19)          fn_8002f+0x00 -> 0x8003c */
-    0x0113, /* 15 interaction mode := 1         fn_8002f+0x07 -> 0x80043 */
-    0x011c, /* 16 music branch (AL = P2)        fn_8002f+0x10 -> 0x8004c */
-    0x0128, /* 17 place (object < 0, coords<<4) fn_80055+0x00 -> 0x80058 */
-    0x0151, /* 18 party apply                    fn_8007c+0x00 -> 0x80081 */
-    0x015e, /* 19 combat flag                    fn_80089+0x00 -> 0x8008e */
-    0x0166, /* 20 record bits via 0x800cf        fn_80089+0x0d -> 0x80096 */
+    0x0025, /* 1  rest(1)                       0x7ff55 */
+    0x0035, /* 2  property 0 write, P2          0x7ff65 */
+    0x0040, /* 3  group OR helper, P2           0x7ff70 */
+    0x0052, /* 4  rest(0)                       0x7ff82 */
+    0x0059, /* 5  0x800cf, then rest(0)         0x7ff89 */
+    0x0060, /* 6  effect                        0x7ff90 */
+    0x006b, /* 7  spawn, returns AX             0x7ff9b */
+    0x008b, /* 8  random encounter              0x7ffbb */
+    0x009c, /* 9  record reset when object > 0  0x7ffcc */
+    0x00e4, /* 10 GMAP OR 0x40                  0x80014 */
+    0x00f3, /* 11 GMAP AND-NOT 0x40             0x80023 */
+    0x00f7, /* 12 GMAP OR 0x80                  0x80027 */
+    0x00fc, /* 13 GMAP AND-NOT 0x80             0x8002c */
+    0x010c, /* 14 scene gate (0x80f19)          0x8003c */
+    0x0113, /* 15 select context 1, rest(0)     0x80043 */
+    0x011c, /* 16 music branch (AL = P2)        0x8004c */
+    0x0128, /* 17 place (object < 0, coords<<4) 0x80058 */
+    0x0151, /* 18 group OR helper, no return    0x80081 */
+    0x015e, /* 19 private word [0x116a] = 1     0x8008e */
+    0x0166, /* 20 member count, returns AX      0x80096 */
 };
 
-/* Shared epilogue, file 0x800a1, byte-verified `8b c7 5f 5e c9 cb`. */
+/* The arms themselves, file offsets read from DSUN.EXE (near call targets
+ * are overlay-relative, i.e. file = 0x7ff30 + target; `-> rest`/`->
+ * epilogue` mark jumps into a shared tail):
+ *
+ *   0x7ff5e  code 1   push [bp+0xa]; push 1; push cs; call 0x893d;
+ *                     add sp,4 -> rest
+ *   0x7ff6a  code 2   push dword [bp+0xa]; push si; call 0x80167
+ *   0x7ff79  code 3   push dword [bp+0xe]; push dword [bp+0xa]; push si;
+ *                     call 0x801bd; add sp,0xa
+ *   0x7ff92  code 4   push [bp+0xa]; push 0 -> 0x7ff5c (the rest call)
+ *   0x7ff96  code 5   push si; call 0x800cf -> 0x7ff92 (rest mode 0)
+ *   0x7ffa0  code 6   push dword [bp+0xa]; push cs; call 0x809f7; -> rest
+ *   0x7ffa9  code 7   far 0x90:0x13f; push dword [bp+0xe]; push dword
+ *                     [bp+0xa]; push si; push cs; call 0x80a13; add sp,0xa;
+ *                     mov di,ax; far 0x90:0x13f
+ *   0x7ffcc  code 8   push [bp+0xe]; push [bp+0xa]; push cs; call 0x80be4;
+ *                     add sp,4 -> rest
+ *   0x7ffe1  code 9   or si,si; jng 0x7ffa9; push dword [bp+0xe];
+ *                     push [bp+0xa]; push si; push cs; call 0x80e4c;
+ *                     add sp,8 -> rest
+ *   0x8001d  code 10  push 0x40 -> 0x8002f
+ *   0x8002f  code 11  push [bp+0xe]; push [bp+0xa]; far 0x58:0x52; -> rest
+ *   0x80034  code 12  push 0x80 -> 0x8002f
+ *   0x80038  code 13  push 0x80 -> 0x8002b -> far 0x58:0x83 (AND-NOT)
+ *   0x8004b  code 14  push cs; call 0x80f19; -> epilogue
+ *   0x80058  code 15  push 1; far 0x88:0x2927; -> 0x7ff92 (rest mode 0)
+ *   0x80068  code 16  al = [bp+0xa]; push ax; far 0x530:0xa2
+ *   0x8007e  code 17  or si,si; jnl epilogue; tile<<4; neg si;
+ *                     push 1; push y; push x; push -object; far 0x600:0x43
+ *   0x80089  code 18  (code-3 helper tail `add sp,6; jmp epilogue`)
+ *   0x8008b  code 18  push dword [bp+0xa]; push si; call 0x81076
+ *   0x80096  code 19  mov word [0x116a],1
+ *   0x800a6  code 20  push [bp+0xa]; push cs; call 0x812e9; pop cx;
+ *                     mov di,ax
+ *   0x800ae  epilogue mov ax,di; pop di; pop si; leave; retf
+ *
+ * The jump targets above (`-> rest`, `-> epilogue`) are the shared tails;
+ * every arm but 7 and 20 leaves DI at 0, so AX = 0. */
+
+/* Shared epilogue, file 0x800ae, byte-verified `8b c7 5f 5e c9 cb`. */
 const uint8_t gpl_ds1_request_epilogue[6] = {
     0x8b, 0xc7, 0x5f, 0x5e, 0xc9, 0xcb
 };
@@ -61,20 +109,21 @@ const uint8_t gpl_ds1_request_epilogue[6] = {
  *
  * Codes 10..13 call one of two far helpers. Both skip the write when the
  * far pointer at DGROUP 0x556 is null or the cell is outside the window
- * (verified fn_14342 file 0x1434b/0x14353/0x14359: `cmp dword [0x556],0 /
- * jz`, `cmp dx,0x80 / jnc`, `cmp bx,0x62 / jnc`).
+ * (file 0x1976c `66 83 3e 56 05 00`, 0x19773 `81 fa 80 00` jnc,
+ * 0x19778 `83 fb 62` jnc).
  *
- *   fn_14342 file 0x14342: byte es:[y*128+x] |= mask
- *       (0x14360 `c1 e0 07`, 0x1436e `26 08 07`)
- *   fn_14373 file 0x14373: byte es:[y*128+x] &= ~mask
- *       (0x1439f `f6 d0` not al, 0x143a1 `26 20 07`)
+ *   fn_14342 (file 0x1976a): byte es:[y*128+x] |= mask
+ *       (0x1977e `8b c3 c1 e0 07`, 0x1978b `26 08 07`)
+ *   fn_14373 (file 0x19790): byte es:[y*128+x] &= ~mask
+ *       (0x197a8 `8a 46 0a f6 d0`, 0x197ad `26 20 07`)
  *
  * The window is 0x80 x 0x62 cells; the arms pick the mask. */
 #define GPL_DS1_GMAP_ROW_BYTES 0x80
 #define GPL_DS1_GMAP_HEIGHT 0x62
 
-/* Masks pushed by the arms: code 10 `6a 40` (file 0x80014), 11 `6a 40`
- * (0x80023), 12/13 `68 80 00` (0x80027/0x8002c). */
+/* Masks pushed by the arms: code 10 `6a 40` (file 0x8001d), 12 `68 80 00`
+ * (0x80034) and 13 (0x80038), both reaching 11's OR body for 12 and the
+ * AND-NOT body at 0x8002b for 13. */
 const uint8_t gpl_ds1_gmap_mask[4] = { 0x40, 0x40, 0x80, 0x80 }; /* codes 10..13 */
 
 /* --- object record and the party/group table -------------------------
@@ -94,7 +143,7 @@ const uint8_t gpl_ds1_gmap_mask[4] = { 0x40, 0x40, 0x80, 0x80 }; /* codes 10..13
  * +0x10 a dword counter the party apply adds P2 to (0x801f9 `add ax,
  * [bp-0x6]`), +0x15 the sprite slot. The record also feeds the scene
  * layer identity (0x800cf file 0x80012: flags&0x40 ? 0 : 0x22) stored to
- * segment 0xc00 offset 0x363 (0x80f10 `mov es:[0x363],bx`). */
+ * segment 0xc00 offset 0x363 (0x80e4c+0xbb `26 89 1e 63 03`). */
 #define GPL_DS1_RECORD_STRIDE 0x20
 #define GPL_DS1_RECORD_SPRITE 0x15
 #define GPL_DS1_SPRITE_UNUSED 0x8000
@@ -103,20 +152,19 @@ const uint8_t gpl_ds1_gmap_mask[4] = { 0x40, 0x40, 0x80, 0x80 }; /* codes 10..13
 #define GPL_DS1_GROUP_STRIDE 3
 #define GPL_DS1_CREATURE_STRIDE 0x3a
 
-/* Spawn copies 8 bytes from DGROUP 0x251c (file 0x80a23: `push 0x251c; mov
- * cx,8; call far 0:0x452`); that cell is filled at boot (resident file
- * 0x791c is code), so only the size is fixed. */
+/* Spawn copies 8 bytes from DGROUP 0x251c (file 0x80a1f: `push 0x251c; cx=8;
+ * far 0:0x452`); that cell is filled at boot, so only the size is fixed. */
 #define GPL_DS1_SPAWN_TEMPLATE_BYTES 8
 
-/* --- property write (helpers 0x800e4c + 0x80eac) ---------------------
+/* --- property write (helpers 0x80167 head + 0x80e4c body) ------------
  *
  * The helper builds/updates a record for `object` (or its sprite) and calls
- *   far 0xb8:0x55a(base, -1, x, y, z, frame, how, mode)   (file 0x80efc)
- * after flushing the old slot through
- *   far 0xb8:0x909(1, 0x10001, slot[rec+1])                (file 0x80ee1)
- * and reports the result at 0xc00:0x363 (file 0x80f10). `mode` carries the
- * caller's flags plus 8 when P3 was pushed as a dword (0x80e82 `or byte
- * [bp-9],8`). */
+ *   far 0xb8:0x55a(base, -1, x, y, z, frame, how, mode)
+ *   (0x80e4c+0xaf `9a 5a 05 b8 00`; the 7 word args) after flushing the old
+ * slot through `far 0xb8:0x909(1, 0x10001, slot[rec+1])`
+ * (0x80e4c+0x74) and reports the result at 0xc00:0x363. `mode` carries the
+ * caller's flags plus 8 when P3 was pushed as a dword (0x80e4c+0x36
+ * `80 4e f7 08`). */
 #define GPL_DS1_WRITE_MODE_DWORD 0x08
 
 /* Tile coordinates become pixels as `coord << 4 + 8` (0x80e97/0x80ea9
@@ -124,45 +172,40 @@ const uint8_t gpl_ds1_gmap_mask[4] = { 0x40, 0x40, 0x80, 0x80 }; /* codes 10..13
 #define GPL_DS1_TILE_SHIFT 4
 #define GPL_DS1_TILE_CENTRE 8
 
-/* --- request 7 spawn (helper 0x800a11, file 0x80a11) -----------------
+/* --- request 7 spawn (helper 0x80a13, file 0x80a13) ------------------
  *
- * The arm pushes dword P2/P3 and calls the helper with AX = 0 (DI is still
- * 0), so request 7 always returns 0 (0x8007f `jmp 0xa1`). The helper places
- * object + 0x140 in the layer list (0x80a26 `mov cx,8`, 0x80a78 `add
- * cx,0x140`) and ends in the scene cursor/draw helper 0x800cf (0x80a98
- * `push 0x80cf`, 0x80a9e `call di`). */
+ * The arm pushes dword P2/P3 and calls the helper; the return is
+ * `mov di,ax` (file 0x7ffbb), so request 7 hands back the helper's AX.
+ * The helper places object + 0x140 in the layer list (0x80a26 `cx=8`,
+ * 0x80a78 `add cx,0x140`) and ends in the scene draw helper 0x800cf
+ * (0x80a98 `push 0x80cf`, 0x80a9e `call di`). */
 #define GPL_DS1_SPAWN_LAYER 0x140
 
-/* --- group count (code 3) and party apply (code 18) ------------------
+/* --- group OR helper 0x801bd (codes 3 and 18) ------------------------
  *
- * Code 3: P2 > 0 loops the enumerator 0xa0:0x922 (fn_1a793) from the object
- * and sums P2 for every member whose slot flags at +0x18 pass
- *   far 0x598:0x25(0x10, member)  (0x8026c -> 0x80a03)
- * P2 <= 0 instead calls helper 0x80167 (0x80065 `call 0x1bd`) for the head
- * and then for every member: `far 0x530:0x70(1, P2byte, member)` (0x80182).
- * The result (AX and DI) is the sum.
+ * `0x801bd(obj, P2: dword, P3: byte) -> best` walks the group from `obj`
+ * with the resident enumerator 0xa0:0x2e5 (body at file 0x1f785), ORs
+ * `P3` into each member through far 0x598:0x25 (ovl 25) and keeps the largest
+ * (member[rec+0x10] + P2) in its `best` local (0x801f9/0x801fd). Code 3
+ * pushes `dword [bp+0xe]` (garbage: the 16-bit caller never sets the high
+ * word), `dword [bp+0xa]` (P2), `si` (the object) -> best = max over the
+ * group of record+0x10 + P2, i.e. P2 + the largest follower counter. Code
+ * 18 pushes `dword [bp+0xa]` (P2 in the low word, garbage high),
+ * `si` (object) and then reads only [bp+6]/[bp+8] = P2/object. */
+#define GPL_DS1_GROUP_COUNTER 0x10
+/* --- group end marker ------------------------------------------------
  *
- * Code 18: helper 0x801bd (file 0x801bd) ORs P3 into every member's record
- * bytes through far 0x598:0x25, walks the party enumerator 0xa0:0x2e5
- * (0x80209) and keeps the best (member +0x10 + P2, 0x801f9); with an
- * applied flag it subtracts 1000 from the top candidate (0x804b5 `add
- * dword [es:bx],0xfffffc18`). AX keeps its last value, so the request
- * returns 0. */
-
-/* --- group walk (enumerator 0xa0:0x922, fn_1a793) --------------------
- *
- * `dword [bp-4] = 0`, call far 0xa0:0x922(entity, &cursor); 0x270f ends the
- * walk and the cursor is bounded at 0x140 (fn_7ff5f file 0x7fff2 `cmp word
- * [bp-4],0x140; jl`, 0x8000c `cmp ax,0x270f`). */
-#define GPL_DS1_GROUP_SCAN_LIMIT 0x140
+ * The group tables store 0x270f as "no member" (resident enumerators
+ * 0xa0:0x2e5 / 0xa0:0x922 test `cmp ax,0x270f`); both helpers above stop
+ * on it. */
 #define GPL_DS1_GROUP_END 0x270f
 
-/* --- request 6 effect (helper 0x8009f7, file 0x809f7) ----------------
+/* --- request 6 effect (helper 0x809f7, file 0x809f7) ----------------
  *
- * The arm pushes AL = P2, then `push cs; call 0x9f7` (overlay 34 local
- * 0x8009f7). The helper checks DGROUP 0x1162 (audio enabled) and forwards
- * P2 unchanged, else the literal 0x3e8 (file 0x80a06 `68 e8 03`) to far
- * 0x4d8:0x20: a muted game plays effect 1000 (silence). */
+ * The arm pushes dword P2, then `push cs; call 0x9f7` (overlay 34 local
+ * 0x809f7). The helper checks DGROUP 0x1162 (audio enabled) and forwards
+ * the low word unchanged, else the literal 0x3e8 (file 0x80a04
+ * `68 e8 03`) to far 0x4d8:0x20: a muted game plays effect 1000. */
 #define GPL_DS1_EFFECT_MUTED 0x3e8
 
 /* --- request 8 random encounter (helper 0x800be4, file 0x80be4) ------
@@ -181,8 +224,8 @@ const uint8_t gpl_ds1_gmap_mask[4] = { 0x40, 0x40, 0x80, 0x80 }; /* codes 10..13
 
 /* --- request 16 / music branch ---------------------------------------
  *
- * The arm reads only AL = P2 (fn_8002f file 0x8004c `8a 46 0a; push ax`)
- * before far 0x530:0xa2 -> fn_62fd9. fn_62fd9 (overlay 15 module 0xfa9):
+ * The arm reads only AL = P2 (file 0x80068 `8a 46 0a; push ax`) before
+ * far 0x530:0xa2 -> fn_62fd9 (overlay 15 module 0xfa9):
  *   if (word [0x1162] == 0) return;          (0x62fdf)
  *   if (byte P2 == byte [0xd9a]) return;     (0x62fe6/0x62fea)  cache
  *   byte [0xd9a] = byte P2;                  (0x62fec)
@@ -202,32 +245,37 @@ const uint8_t gpl_ds1_gmap_mask[4] = { 0x40, 0x40, 0x80, 0x80 }; /* codes 10..13
  *
  * The earlier prose read DGROUP 0x1675 as a flat per-song count table; the
  * oracle instead indexes the record at DGROUP 0x165d + 3*[0x3d75] (fn_36217
- * file 0x3625c), the action-record table fn_1a793 walks at 0x165d+0x15*n. */
+ * file 0x3625c), the action-record table the resident group helpers walk at
+ * 0x165d+0x15*n. */
 
-/* --- place (code 17, file 0x80058) -----------------------------------
+/* --- place (code 17, file 0x8007e) -----------------------------------
  *
- * `or si,si; jnl -> return` - object < 0 only (0x80058); locals = P2<<4,
- * P3<<4 (0x8005c..0x8006b); `neg si` (0x8006e); then
- * far 0x600:0x43(1, P3<<4, P2<<4, -object) (0x80070..0x80077), the stub for
+ * `or si,si; jnl -> epilogue` - object < 0 only (0x8007e); locals = P2<<4,
+ * P3<<4; `neg si`; then far 0x600:0x43(1, P3<<4, P2<<4, -object)
+ * (0x80089 is the `add sp,8; jmp epilogue` after it), the stub for
  * the overlay helper fn_82abe (overlay 36 module 0xe2e) that answers "inside
  * the 320x200 scroll window" from the origin at DGROUP 0x1178/0x117a. The
  * arm returns with DI unchanged (0). */
 #define GPL_DS1_PLACE_WINDOW_W 0x140
 #define GPL_DS1_PLACE_WINDOW_H 0xc8
 
-/* --- code 14 gate, mode, combat --------------------------------------
+/* --- code 14 gate, 15 select, 19 private word ------------------------
  *
- * Code 14: fn_8002f file 0x8003c `push cs; call 0xf19` -> overlay 34 local
- * 0x80f19, the fn_17ea1 (A) scene gate (scene mode 0x3931:0x2b4 not 3/5,
- * in-world marker [bx+8] != 0x71).
- * Code 15: `push 1; call far 0x88:0x2927` (file 0x80043..0x8004a); the
- * callee writes DGROUP 0x11b8 / 0x4c25 (interaction mode).
- * Code 19: `mov word [0x116a],1` (file 0x8008e `c7 06 6a 11 01 00`). */
+ * Code 14: file 0x8004b `push cs; call 0x80f19` (rel 0xed8 from 0x8003e),
+ * the scene gate at overlay-34 0x80f19.
+ * Code 15: file 0x80058 `push 1; call far 0x88:0x2927`; the target is
+ * resident code that stores AX to DGROUP 0x4c25 and DX-adjacent 0x11b8
+ * (the "selected context" word), then control falls into the code-4 body
+ * 0x7ff92, which pushes 0 as the rest mode.
+ * Code 19: file 0x80096 `mov word [0x116a],1` (`c7 06 6a 11 01 00`,
+ * verified), then the epilogue. No arm reads 0x116a back; hosts model it
+ * as their own cell (the world's in_combat flag). */
 
 /* --- rest (code 1, the dispatcher's own first body) -------------------
  *
- * file 0x7ff55: `push [bp+0xa]; push 1; push cs; call 0x73d; add sp,4;
- * jmp epilogue`; code 4 (file 0x7ff82) pushes P2 and 0. The rest helper
+ * file 0x7ff5e: `push [bp+0xa]; push 1; push cs; call 0x893d; add sp,4;
+ * jmp epilogue`; code 4 (file 0x7ff92) pushes [bp+0xa] and 0. The rest
+ * helper
  * prints the two messages below through 0x4d0:0x2a; both are NUL-terminated
  * at their DGROUP offsets in the resident image:
  *   DGROUP 0x2524 -> file 0x4ae84 (0x5400 + 0x2524)
