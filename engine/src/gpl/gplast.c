@@ -94,9 +94,30 @@ static gpl_expr *parse_term(engine_arena *a, const uint8_t *b, size_t len,
         *pos = p + 1;
         return new_expr(a, GPL_X_ACC);
     }
-    if (c == 0xE2) { /* ( expr ) */
+    if (c == 0xE2) { /* ( expr ) -- or ( opcode args ) function call */
         gpl_expr *inner, *e;
         *pos = p + 1;
+        if (p + 1 < len && gpl_param_kind(b[p + 1]) >= 0) {
+            /* `e2 OP+operands e1` is the same C-style call the expression
+             * decoder reports as `( OP(...) )` (gpl.c gpl_read_number):
+             * the accumulator receives the call's value. A nested RETVAL
+             * (`e2 8c OP ... e1`, how the corpus encodes SEARCH with an
+             * expression condition) is accepted as those operands too. */
+            gpl_insn *call;
+            size_t inner_at = p + 1, q = p + 1;
+            call = (gpl_insn *)xalloc(a, sizeof(*call));
+            if (b[q] == 0x8C && q + 1 < len &&
+                gpl_param_kind(b[q + 1]) >= 0)
+                q++; /* RETVAL wrapper: operands follow the inner opcode */
+            if (parse_insn(a, b, len, q, &q, call) && q < len &&
+                b[q] == 0xE1) {
+                e = new_expr(a, GPL_X_CALL);
+                e->insn = call;
+                *pos = q + 1;
+                return e;
+            }
+            (void)inner_at;
+        }
         inner = parse_term(a, b, len, pos);
         /* the inner expression may continue with operators */
         while (inner && *pos < len && b[*pos] >= 0xD1 && b[*pos] <= 0xDF) {
@@ -407,7 +428,18 @@ static int parse_insn(engine_arena *a, const uint8_t *b, size_t len,
             if (nitems < 8)
                 menu_label_summary(sum, sizeof(sum), b, len, q,
                                    nitems == 0);
-            q += used;
+            /* decode the label operand itself (the tail bytes stay
+             * authoritative): a packed payload must never re-enter the
+             * expression walker as operators/instructions */
+            if (nitems < (int)(sizeof(out->menu_label) /
+                               sizeof(out->menu_label[0]))) {
+                size_t q0 = q;
+                out->menu_label[nitems] = parse_term(a, b, len, &q);
+                if (!out->menu_label[nitems])
+                        q = q0 + used; /* not decodable: skip the operand */
+            } else {
+                q += used;
+            }
             /* target and enabled expressions */
             if (!parse_expr(a, b, len, &q) || !parse_expr(a, b, len, &q))
                 break;
@@ -416,6 +448,7 @@ static int parse_insn(engine_arena *a, const uint8_t *b, size_t len,
         if (q < len && b[q] == 0x4A)
             q++;
         out->params[1] = raw_expr(a, b + tail0, q - tail0);
+        out->menu_count = nitems;
         out->nparams = 2;
         if (sum[0])
             out->text = dup_str(a, sum);
@@ -727,6 +760,12 @@ static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o,
     case GPL_X_RETVAL:
         out[(*o)++] = 0x8C;
         return emit_insn(e->insn, out, o, r);
+    case GPL_X_CALL:
+        out[(*o)++] = 0xE2;
+        if (!emit_insn(e->insn, out, o, r))
+            return 0;
+        out[(*o)++] = 0xE1;
+        return 1;
     case GPL_X_STRING:
         if (str_changed(e)) {
             size_t enc = str_token_len(e) - 1; /* exclude the 0x92 token */

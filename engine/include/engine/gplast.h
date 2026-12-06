@@ -31,6 +31,8 @@ typedef enum gpl_expr_kind {
     GPL_X_PAREN,   /* explicitly parenthesized expression */
     GPL_X_STRING,  /* 0x92 packed string (raw payload preserved) */
     GPL_X_RETVAL,  /* 0x8C + nested instruction */
+    GPL_X_CALL,    /* 0xE2 + nested instruction + 0xE1: a function call whose
+                    * arguments are the instruction's parameters */
     GPL_X_COMPLEX, /* 0xB1..0xBF structured access (raw preserved) */
     GPL_X_RAW      /* undecodable token bytes (raw preserved) */
 } gpl_expr_kind;
@@ -59,7 +61,7 @@ typedef struct gpl_expr {
     struct gpl_expr *l, *r;
     /* GPL_X_PAREN */
     struct gpl_expr *e;
-    /* GPL_X_RETVAL */
+    /* GPL_X_RETVAL / GPL_X_CALL: the nested instruction */
     gpl_insn *insn;
     /* GPL_X_STRING / RETVAL / COMPLEX / RAW: exact token bytes */
     const uint8_t *raw;
@@ -92,6 +94,11 @@ struct gpl_insn {
     /* raw instruction bytes: present when the shape is not modelled */
     const uint8_t *raw;
     size_t raw_len;
+    /* GPL_P_MENU: the label operands (params[1] keeps the exact tail).
+     * Decoded so a label payload never re-enters the expression walker;
+     * the compiler emits the tail bytes, these are for readers/editors. */
+    gpl_expr *menu_label[24];
+    int menu_count;
     /* GPL_P_LOG display text (raw bytes stay authoritative) */
     char *text;
 };

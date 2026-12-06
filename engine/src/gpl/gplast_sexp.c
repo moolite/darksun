@@ -123,6 +123,11 @@ static void sw_expr(FILE *fp, const gpl_expr *e)
         sw_insn_core(fp, e->insn, 0);
         fputc(')', fp);
         break;
+    case GPL_X_CALL:
+        fputs("(call ", fp);
+        sw_insn_core(fp, e->insn, 0);
+        fputc(')', fp);
+        break;
     case GPL_X_STRING:
         fputs("(str ", fp);
         sw_string(fp, e->text ? e->text : "");
@@ -179,6 +184,15 @@ static void sw_insn_core(FILE *fp, const gpl_insn *in, int with_off)
         } else if (in->has_write)
             fprintf(fp, " (write %u %u %d %d)", in->write_tag,
                     in->write_id, in->write_ext ? 1 : 0, in->write_hi ? 1 : 0);
+        if (in->menu_count > 0) {
+            /* informational: the compiler emits params[1] (the exact tail) */
+            fputs(" (labels", fp);
+            for (i = 0; i < in->menu_count; i++) {
+                fputc(' ', fp);
+                sw_expr(fp, in->menu_label[i]);
+            }
+            fputc(')', fp);
+        }
     }
     fputc(')', fp);
 }
@@ -533,6 +547,16 @@ static gpl_expr *expr_from_sexp(engine_arena *a, const sx *v)
         e = (gpl_expr *)engine_arena_alloc(a, sizeof(*e), 8);
         memset(e, 0, sizeof(*e));
         e->kind = GPL_X_RETVAL;
+        e->insn = (gpl_insn *)engine_arena_alloc(a, sizeof(*e->insn), 8);
+        memset(e->insn, 0, sizeof(*e->insn));
+        if (!insn_from_sexp(a, sx_at(v, 1), e->insn, 0))
+            return NULL;
+        return e;
+    }
+    if (sx_is_sym(h, "call")) {
+        e = (gpl_expr *)engine_arena_alloc(a, sizeof(*e), 8);
+        memset(e, 0, sizeof(*e));
+        e->kind = GPL_X_CALL;
         e->insn = (gpl_insn *)engine_arena_alloc(a, sizeof(*e->insn), 8);
         memset(e->insn, 0, sizeof(*e->insn));
         if (!insn_from_sexp(a, sx_at(v, 1), e->insn, 0))

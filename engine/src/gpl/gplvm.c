@@ -337,8 +337,16 @@ static long apply_op(unsigned cop, long a, long b)
     case 0xDD: return a & b;
     case 0xDE: return a | b;
     case 0xDF: return a & ~b;
-    case 0xD5: return a && b;  /* "And" — treated as logical-and */
-    case 0xD6: return a || b;  /* "Or"  — treated as logical-or */
+    /* "And"/"Or" are the C bitwise operators on the 16-bit VM register pair,
+     * not short-circuit booleans: the scripts combine masked status words
+     * with them (`load accum obj[..].49 And 0x92`, `load accum obj[..].48
+     * Or 0x81`) and the result is the masked value. On the 0/1 truth values
+     * of flag chains they behave exactly like && and ||, so the old
+     * logical reading matched every flag test and only diverged on masks.
+     * Inferred (left/right association and order are uncertain; the
+     * bitwise operator is the one that makes the corpus masks meaningful). */
+    case 0xD5: return a & b;   /* "And" */
+    case 0xD6: return a | b;   /* "Or"  */
     default: return 0;
     }
 }
