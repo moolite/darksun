@@ -67,6 +67,15 @@ typedef struct gpl_object {
      * per-frame counter [0x11d6]), not milliseconds. anim_stamp is the frame
      * the current record was shown on (rec+0x1c). */
     uint32_t anim_stamp;
+    /* rec+0x14, the record's own step in force (fn_20290 fn1 0x202bc: the
+     * start record's +1; fn_1f8c9 fn C 0x1fde8: the record's +1 when it
+     * changed the framing, else 0). The oracle's DUE test still uses the
+     * record's +1 (0x20323), so this is the model's record of the state. */
+    uint8_t anim_step;
+    /* rec+7/+8 before the first record: the OJFF anchor (bottom centre for a
+     * walkable creature), restored by every stand/sequence start so a
+     * record chain cannot leave the framing on a stale hot point. */
+    int16_t base_hot[2];
     int prev_x, prev_y; /* tile before the last move (walks are one step) */
     int16_t anim_x, anim_y; /* record screen nudge rec+9/+0xb: dx/dy added
                              * every frame it shows, reset by a record with a nudge */
@@ -75,7 +84,13 @@ typedef struct gpl_object {
     int16_t anim_dx, anim_dy; /* record +3/+4: signed pixel nudge */
     uint8_t anim_hot_override; /* record +2 & 0x40: hot spot from +5/+6 */
     int16_t anim_hotx, anim_hoty; /* record +5/+6: hot-spot override */
-    int16_t anim_hot[2]; /* hot spot from the frame table (0/0 = none) */
+    /* rec+7/+8, the hot point actually used: fn_20290 fn1 0x204c0 keeps it
+     * across a sequence (0x1fc8e/0x1fc92 compare a record's +5/+6 with it
+     * before deciding the framing changed) and struct 20+0x12/0x13 (the
+     * sprite rectangle size) is only recomputed when it differs, so the
+     * per-record bytes ARE the framing and a creature without a hot-spot
+     * list keeps its OJFF anchor here. */
+    int16_t anim_hot[2];
 } gpl_object;
 
 /* Movement orders (GPL hunt/fetch/follow/go/goxy/flee). */
@@ -156,6 +171,14 @@ typedef struct gpl_world {
 
     gpl_object objects[GPL_WORLD_MAX_OBJECTS];
     int nobjects;
+    /* Actor frame tick (see gpl_world_tick_anim): the SCMD source the
+     * objects' OJFF ids resolve in, whether GPL_DATA is loaded ([0x1f82])
+     * and whether animation is enabled at all ([0x1f80], fn_1df32), plus
+     * this world's own frame counter ([0x11d6]). */
+    const struct dsun_region_view *anim_view;
+    int anim_gpl_data;
+    int anim_enabled;
+    uint32_t anim_frame;
     int map_filled; /* region_view_world_fill already seeded this world */
     gpl_party_member party[GPL_WORLD_MAX_PARTY];
     int nparty;
@@ -275,6 +298,23 @@ uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
 /* Advance movement orders by one tile; returns the number of objects that
  * moved. Orders clear when the destination/target is reached. */
 int gpl_world_tick(gpl_world *w);
+
+/* The actor frame tick, the GPL side of fn_20290: with `view` set, every
+ * object with a walkable SCMD script advances one call of the oracle's
+ * per-object animator (fn2 @0x202d9) on the frame this world has reached --
+ * the world counts frame ticks itself (gpl_world_frame_advance) the way
+ * fn_20752 fn B bumps [0x11d6] once per rendered frame, at 60 Hz from
+ * now_ms when it is the clock. Returns the objects that were ticked.
+ * A world without a view, GPL_DATA or [0x1f82] (the animation-enabled flag
+ * fn_1df32 sets) ticks nothing, exactly like fn_20290's first two tests. */
+int gpl_world_tick_anim(gpl_world *w, const struct dsun_region_view *view,
+                        uint32_t now_ms);
+uint32_t region_view_anim_clock(uint32_t now_ms);
+uint32_t gpl_world_frame(const gpl_world *w);
+int gpl_world_anim_ready(const gpl_world *w);
+uint32_t gpl_world_frame_advance(gpl_world *w);
+void gpl_world_attach_anim(gpl_world *w, const struct dsun_region_view *view,
+                           int gpl_data, int enabled);
 
 /* Can an object stand on tile (x, y)? GMAP bit 0x40 means blocked. */
 int gpl_world_walkable(const gpl_world *w, int x, int y);

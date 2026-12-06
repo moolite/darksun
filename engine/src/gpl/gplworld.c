@@ -1,6 +1,7 @@
 /* gplworld.c — concrete world-side implementations of the typed GPL arms. */
 #include "engine/gplworld.h"
 
+#include "engine/map.h"
 #include "engine/rules.h"
 
 #include <string.h>
@@ -1513,4 +1514,71 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->apply = w_apply;
     host->arm_unknown = w_unknown;
     host->request = w_request_entry;
+}
+
+/* --- actor frame tick (fn_20290 fn2, fn_20752 fn B) ---------------------
+ *
+ * DSUN.EXE keeps one animation frame counter, DGROUP 0x11d6, bumped once per
+ * rendered frame by fn_20752 fn B (0x20921: `inc dword [0x11d6]`, and every
+ * 8th frame it also sets [0x1194]). Every object's SCMD record carries the
+ * counter value it was armed on (rec+0x1c) and fn_20290 fn2 (0x20323-0x20359)
+ * renders + advances the object when the counter passed it. opends had that
+ * tick only on the region render path; the world owns it here so a caller
+ * ticks the actors the same way whether or not a view is attached. The
+ * counter is region_view_anim_clock(now_ms) (60 Hz), the same one the
+ * region view uses, so both paths agree on one frame per 16 ms. */
+
+uint32_t gpl_world_frame(const gpl_world *w)
+{
+    return w ? w->anim_frame : 0;
+}
+
+uint32_t gpl_world_frame_advance(gpl_world *w)
+{
+    if (!w)
+        return 0;
+    return ++w->anim_frame;
+}
+
+void gpl_world_attach_anim(gpl_world *w, const struct dsun_region_view *view,
+                           int gpl_data, int enabled)
+{
+    if (!w)
+        return;
+    w->anim_view = view;
+    w->anim_gpl_data = gpl_data;
+    w->anim_enabled = enabled;
+}
+
+/* fn_1df32/0x1f82 gating: no GPL_DATA, no animator. */
+int gpl_world_anim_ready(const gpl_world *w)
+{
+    return w && w->anim_view && w->anim_gpl_data && w->anim_enabled;
+}
+
+int gpl_world_tick_anim(gpl_world *w, const struct dsun_region_view *view,
+                        uint32_t now_ms)
+{
+    uint32_t frame;
+    int i, n = 0;
+    if (!w)
+        return 0;
+    if (view)
+        w->anim_view = view;
+    frame = region_view_anim_clock(now_ms); /* one clock with the view */
+    if (!gpl_world_anim_ready(w) || frame <= w->anim_frame)
+        return 0;
+    w->anim_frame = frame;
+    for (i = 0; i < w->nobjects; i++) {
+        gpl_object *o = &w->objects[i];
+        const dsun_sprite_asset *a;
+        if (o->sprite == 0)
+            continue;
+        a = region_view_sprite_asset(w->anim_view, o->sprite);
+        if (!a || !a->walkable)
+            continue;
+        region_view_object_animate(w->anim_view, o, frame);
+        n++;
+    }
+    return n;
 }

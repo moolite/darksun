@@ -2,11 +2,13 @@
 #include "engine/gplworld.h"
 #include "engine/gplast.h"
 #include "engine/gplvm.h"
+#include "engine/map.h"
 
 #include <assert.h>
 #include <stddef.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /* Living party members must never share a tile. */
 static int test_party_distinct(gpl_world *w)
@@ -44,6 +46,8 @@ static int test_trail_index(const gpl_world *w, const gpl_object *o)
     }
     return -1;
 }
+
+void test_anim_tick(void);
 
 int main(void)
 {
@@ -558,7 +562,142 @@ int main(void)
         engine_arena_destroy(ab);
     }
 
+    test_anim_tick();
     engine_arena_destroy(a);
     printf("test_gplworld: OK\n");
     return 0;
+}
+
+/* Actor frame tick (fn_20290 fn2 + fn_20752 fn B, see gplworld.c):
+ *  - nothing ticks until a view, GPL_DATA and the enabled flag are attached
+ *    (fn_20290 0x202e6/0x202ed: [0x1f80] then [0x1f7e]);
+ *  - the counter is now_ms * 60 / 1000 (region_view_anim_clock) and the tick
+ *    is idempotent within one counter frame;
+ *  - fn_20290 fn2 0x2033a: a record is due once the counter has PASSED the
+ *    stamp it was armed on plus its own +1 delay (the 0x64 x10 rule of
+ *    0x20323), and the advance stamps the frame it became due on.
+ * Skipped without the game data. */
+void test_anim_tick(void)
+{
+    const char *dir = getenv("DARKSUN_SL");
+    char rgn[512], res[512], gpl[512], obj[512];
+    engine_arena *arena;
+    dsun_region_view *view;
+    gpl_world *w;
+    gpl_object *o;
+    const dsun_scmd *scmd;
+    uint32_t f;
+
+    if (!dir) {
+        printf("test_gplworld: anim tick SKIP (DARKSUN_SL unset)\n");
+        return;
+    }
+    snprintf(rgn, sizeof(rgn), "%s/RGN02.GFF", dir);
+    snprintf(res, sizeof(res), "%s/RESOURCE.GFF", dir);
+    snprintf(gpl, sizeof(gpl), "%s/GPLDATA.GFF", dir);
+    snprintf(obj, sizeof(obj), "%s/SEGOBJEX.GFF", dir);
+    arena = engine_arena_create(64 * 1024 * 1024);
+    assert(arena);
+    view = (dsun_region_view *)engine_arena_alloc(arena, sizeof(*view), 8);
+    assert(view);
+    if (region_view_init(view, arena, rgn, res, gpl, obj) != 0) {
+        printf("test_gplworld: anim tick SKIP (region data unreadable)\n");
+        engine_arena_destroy(arena);
+        return;
+    }
+    w = gpl_world_create(arena, 64, 64);
+    assert(w);
+    o = gpl_world_add_object(w, -296, 20, 20, 0); /* SCMD 2 humanoid */
+    assert(o && o->sprite == 296);
+    scmd = region_view_object_scmd(view, o->sprite);
+    assert(scmd == &view->scmds[2]);
+
+    /* the 60 Hz counter and its idempotence */
+    f = region_view_anim_clock(0);
+    assert(f == 0);
+    assert(region_view_anim_clock(16) == 0);  /* 0.96 frames */
+    assert(region_view_anim_clock(33) == 1);  /* 1.98 frames */
+    assert(region_view_anim_clock(1000) == 60);
+
+    /* gated: no view, no GPL_DATA ([0x1f82]) or not enabled ([0x1f80]) ->
+     * no tick and the counter stays put */
+    assert(gpl_world_tick_anim(w, NULL, 1000) == 0);
+    assert(gpl_world_frame(w) == 0);
+    gpl_world_attach_anim(w, view, 0, 1);
+    assert(!gpl_world_anim_ready(w));
+    assert(gpl_world_tick_anim(w, NULL, 1000) == 0);
+    gpl_world_attach_anim(w, view, 1, 0);
+    assert(!gpl_world_anim_ready(w));
+    assert(gpl_world_tick_anim(w, NULL, 1000) == 0);
+    assert(gpl_world_frame(w) == 0);
+    gpl_world_attach_anim(w, view, 1, 1);
+    assert(w->anim_view == view); /* the seed region_view_world_fill sets */
+    assert(gpl_world_anim_ready(w));
+
+    /* first sight at counter 2: south stand, frame 0 */
+    assert(gpl_world_tick_anim(w, NULL, 16) == 0); /* counter 0 */
+    assert(gpl_world_frame(w) == 0);
+    assert(gpl_world_tick_anim(w, NULL, 40) == 1); /* counter 2 */
+    assert(gpl_world_frame(w) == 2);
+    assert(o->facing == GPL_FACING_S && o->action == GPL_ACTION_STAND);
+    assert(o->frame == 0);
+
+    /* a step is noticed on the next tick and starts the walk from the east
+     * walk slot (facing 2: stand 16 + walk); the start stamps that counter */
+    o->x += 1;
+    assert(gpl_world_tick_anim(w, NULL, 51) == 1); /* 51 ms -> counter 3 */
+    assert(gpl_world_frame(w) == 3);
+    assert(o->facing == GPL_FACING_E && o->action == GPL_ACTION_WALK);
+    assert(o->anim_index == 18); /* SCMD 2: the east walk head */
+    assert(o->anim_stamp == 3);
+
+    /* the head is a 7-frame record: due only once the counter passes 3 + 7,
+     * and the advance only re-stamps it (fn_20290 fn2 0x20360) */
+    {
+        int k;
+        for (k = 4; k <= 10; k++) {
+            gpl_world_tick_anim(w, NULL, (uint32_t)(k * 1000 / 60 + 1));
+            assert(gpl_world_frame(w) == (uint32_t)k);
+            assert(o->anim_index == 18);
+        }
+        gpl_world_tick_anim(w, NULL, (uint32_t)(11 * 1000 / 60 + 1));
+        assert(gpl_world_frame(w) == 11);
+        assert(o->anim_index == 18); /* 18 is a 7-frame record: the advance
+                                     * stamps it and it shows again */
+        assert(o->anim_stamp == 11); /* stamped on the frame it was due */
+    }
+
+    /* the same counter again does not tick twice */
+    assert(gpl_world_tick_anim(w, NULL, (uint32_t)(11 * 1000 / 60 + 5)) == 0);
+
+    /* the region path drives the very same per-object tick and clock: the
+     * same state reaches the same record on the same counter frame */
+    {
+        int via_world;
+        uint32_t world_stamp;
+        region_view_scmd_speed(1, 1);
+        o->anim_index = 19;
+        o->anim_stamp = 11;
+        gpl_world_tick_anim(w, NULL, (uint32_t)(19 * 1000 / 60 + 1));
+        via_world = o->anim_index;
+        world_stamp = o->anim_stamp;
+        assert(gpl_world_frame(w) == 19);
+        assert(via_world == 20); /* 19 is plain: the table advances */
+        assert(world_stamp == 19);
+        o->anim_index = 19;
+        o->anim_stamp = 11;
+        region_view_animate(view, w, (uint32_t)(19 * 1000 / 60 + 1));
+        assert(o->anim_index == via_world);
+        assert(o->anim_stamp == world_stamp);
+        region_view_scmd_speed(2, 1);
+    }
+
+    /* a sprite frame resolves for the frame the animator advanced to */
+    {
+        dsun_sprite sp;
+        memset(&sp, 0, sizeof(sp));
+        assert(region_view_sprite_frame(view, o->sprite, o->frame, &sp) == 0);
+        assert(sp.bm.w > 0 && sp.bm.h > 0);
+    }
+    engine_arena_destroy(arena);
 }

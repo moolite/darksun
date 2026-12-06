@@ -4557,6 +4557,11 @@ int main(int argc, char **argv)
                     app_queue_tick(&ctx, have_vm ? vm : NULL, world,
                                    APP_NOW_MS);
                     gpl_world_party_step(world);
+                    /* the actors advance on the world's own frame counter
+                     * (fn_20290 fn2 on [0x11d6]) at the same 60 Hz the
+                     * scene draw uses (region_view_animate); one tick per
+                     * counter frame, so the render half is a no-op */
+                    gpl_world_tick_anim(world, view, APP_NOW_MS);
                     battle = app_arena_battle(
                         game, world, &ctx, scene, arena_intro_done, battle,
                         &gui, &ui_ctx, &combat_panel, &combat_log_seen);
