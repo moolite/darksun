@@ -53,11 +53,19 @@ static const ds_ruleset_bracket ds1_thac0_wizard[] = {
 
 /* --- saving throws ----------------------------------------------------
  *
- * The game does NOT use the PHB brackets.  DSUN.EXE 0x45F7C holds three
- * bytes per save (base, rate, cap) for the four groups, in file order
- * priest, warrior, wizard, rogue, and the level-up/creation code computes
+ * The game does NOT use the PHB brackets.  DSUN.EXE holds three bytes per
+ * save (base, rate, cap) for the four groups, in file order priest,
+ * warrior, wizard, rogue, and the level-up/creation code computes
  *
  *     save = base - min(rate * (level - 1) / 100, cap)
+ *
+ * Byte-verified 2026-12-06 against GoG/SL/data/DSUN.EXE: the rows live at
+ * RAW FILE offset 0x45F7C (resident key 0x40b7c, i.e. file = 0x5400 + key),
+ * 5 rows x 3 bytes, e.g. warrior = 0e 45 03 / 10 45 05 / 0f 45 04 /
+ * 11 52 04 / 11 45 06.  The key-space copy 0x40B78 (file 0x40b78) is
+ * zero-filled - it is NOT a table.  (The engine/src/engine/rules.c and
+ * ruleset.h comments still cite 0x45F7C, which is the raw file offset and
+ * so is right.)
  *
  * Verified live: ranger (warrior) 3rd = 13/15/14/16/16 and 4th =
  * 12/14/13/15/15; psionicist (rogue) 3rd = 13/13/12/16/14 (the PHB rogue
@@ -178,6 +186,22 @@ static const int8_t ds1_race_adj[][DS_RULESET_STATS] = {
 
 /* --- classes and experience ------------------------------------------- */
 
+/* Doc-only: the game's "experience band" latch sits at DSUN.EXE file
+ * 0x44660 as 9 x 9-byte rows (key 0x440d0).  It is NOT in the shipped EXE:
+ * both file 0x44660 and the key-space copy 0x440d0 are zero-filled and a
+ * whole-image scan finds no copy.  The rows are DWARF-build junk anyway (a
+ * 2-byte start value, a constant 0x38 column) and do not reproduce the
+ * level table at 0x3e5a4, so nothing here reads them; xp_rows is the
+ * authority.  Column guess (unverified): {xp/100, level-1, thac0,
+ * hp warrior, hp priest, hp rogue, half-attacks}. */
+
+/* Doc-only: per-level THAC0/HP/attacks brackets at DSUN.EXE file 0x44750
+ * (4 x 11-byte rows, key 0x441bc) - also absent from the shipped EXE (both
+ * offsets zero-filled, no copy in the image).  NOT a ruleset table: THAC0
+ * uses the PHB rows above and HP per level uses hit_die below.  Row guess
+ * (unverified): {bucket, 0, thac0 w/p/r/z, 0, hp fighter+cleric,
+ * hp preserver+thief, 100}. */
+
 /* Character class id (the record's real_class[]) to experience table.
  * Confirmed ids: 1 cleric, 8 druid, 9 fighter, 10 gladiator, 11 preserver,
  * 12 psionicist, 13-16 ranger, 17 thief; ids 0-7 all use the cleric table.
@@ -192,8 +216,24 @@ static const int8_t ds1_class_xp_row[] = {
     0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 6, 6, 6, 7,
 };
 
-/* Printed experience needed to reach each level. The game stores the same
- * tables divided by 100 (DSUN.EXE 0x3e5a4); the engine keeps printed units.
+/* Printed experience needed to reach each level. The game's table is at
+ * DSUN.EXE file 0x3e5a4 (resident key 0x391a4): 9 rows of 40 bytes, twenty
+ * LITTLE-ENDIAN u16 per row holding the printed XP/100, row 8 all-0xffff.
+ * Byte-verified 2026-12-06 (xxd -s 0x3e5a4 -l 40): row 0 = 0, 15, 30, 60,
+ * 130, 275, 550, 1100, 2250, 4500, 6750, 9000, 11250, 13500, 15750, 18000,
+ * 20250, 22500, 24750, 27000.  The engine keeps printed units.
+ *
+ * Rows the EXE stores oddly, kept on the printed (PHB) values here:
+ *  - row 6 (ranger): the last words repeat 0x3840/0x3850/0x3860 (the
+ *    fighter row shifted by 8) instead of continuing 20000/22500/25000, so
+ *    a shipped ranger gains 8th/9th at 34000/37000 while the fighter does
+ *    at 32500/35000; and the 0x3d86 ranger 6th (15000) is 0x384a (14410)
+ *    in the same band.  The engine's ranger row is the printed table.
+ *  - row 5 (psionic) rises 15000/18000/21000 then drops to 14000 - the low
+ *    words of 0x41f4/0x4218/0x423a re-read; the engine keeps CPsiH.
+ *  - row 1 (druid) follows the cleric row from 10th (6750); PHB keeps the
+ *    druid ramp.  Rows 0-4 and 7 match the EXE byte for byte.
+ *
  * The gladiator uses the Paladin/Ranger row (DS Campaign Setting p. 24)
  * even though the game points class 10 at the fighter row. The druid keeps
  * the Player's Handbook numbers; the shipped manual instead gives it the
@@ -329,10 +369,6 @@ const ds_ruleset ds_ruleset_ds1 = {
     .saves_count = {
         COUNT(ds1_saves_warrior), COUNT(ds1_saves_priest),
         COUNT(ds1_saves_rogue), COUNT(ds1_saves_wizard)
-    },
-    .save_growth = {
-        ds1_save_growth_warrior, ds1_save_growth_priest,
-        ds1_save_growth_rogue, ds1_save_growth_wizard
     },
     .save_growth = {
         ds1_save_growth_warrior, ds1_save_growth_priest,

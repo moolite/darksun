@@ -37,8 +37,8 @@ typedef struct ds_ruleset_save {
 } ds_ruleset_save;
 
 /* The DS1 game's per-level saving-throw growth: three bytes per save
- * (DSUN.EXE 0x45F7C, four groups in the order priest, warrior, wizard,
- * rogue).  The game computes
+ * (DSUN.EXE raw file 0x45F7C, resident key 0x40b7c; four groups in the
+ * order priest, warrior, wizard, rogue).  The game computes
  *     save = base - min(rate * (level - 1) / 100, cap)
  * so saves improve every level instead of jumping at the PHB brackets
  * (a rogue is 13/13/12/16/14 at 3rd level, the PHB rogue bracket is

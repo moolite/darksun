@@ -36,6 +36,7 @@ add_library(darksun
     engine/src/engine/spell.c
     engine/src/rules/ruleset_ds1.c
     engine/src/rules/spells_ds1.c
+    engine/src/rules/levelup.c
 )
 target_include_directories(darksun PUBLIC engine/include
                                    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/clay)

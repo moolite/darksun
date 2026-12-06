@@ -5,6 +5,8 @@
  * and the Strength/Dexterity/Constitution modifiers. */
 #include "engine/rules.h"
 #include "engine/ruleset.h"
+#include "engine/levelup.h"
+#include "engine/save.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -244,6 +246,137 @@ int main(void)
         assert(ds_rules_thac0(DS_RULES_WARRIOR, 1) == 20);
         assert(ds_rules_thac0(DS_RULES_WARRIOR, 20) == 1);
         assert(ds_rules_attacks(DS_RULES_ROGUE, 1, 1) == 2);
+    }
+
+    /* --- level-up --------------------------------------------------------
+     * The experience rows are the shipped table at DSUN.EXE 0x3e5a4, twenty
+     * little-endian u16 per row printed XP/100.  Rows 0-4 and 7 match byte
+     * for byte; the row-2 offsets are the ones the creator and the save
+     * loader already depend on. */
+    assert(ds_rules_xp_for_level(9, 1) == 0);
+    assert(ds_rules_xp_for_level(9, 3) == 4000);
+    assert(ds_rules_xp_for_level(1, 3) == 3000);
+    assert(ds_rules_xp_for_level(10, 3) == 4500); /* gladiator row */
+    assert(ds_rules_xp_for_level(11, 5) == 20000);
+    assert(ds_rules_xp_for_level(17, 2) == 1200); /* stored 12, not 1250 */
+    assert(ds_rules_xp_for_level(12, 4) == 8800);
+    assert(ds_rules_xp_for_level(99, 5) == 0);
+    {
+        long span = -1;
+        assert(ds_rules_xp_next_level(9, 2, &span) == 4000);
+        assert(span == 2000);
+        assert(ds_rules_xp_next_level(1, 5, &span) == 27500);
+        assert(span == 14500); /* 13000 -> 27500 */
+        assert(ds_rules_xp_next_level(17, 2, NULL) == 2500);
+        assert(ds_rules_xp_next_level(99, 2, &span) == 0 && span == 0);
+    }
+    /* hit die per level: d10/d8/d4/d6 by class group */
+    assert(ds_rules_level_gain(9) == 10 && ds_rules_level_gain(10) == 10 &&
+           ds_rules_level_gain(13) == 10);
+    assert(ds_rules_level_gain(1) == 8 && ds_rules_level_gain(8) == 8);
+    assert(ds_rules_level_gain(11) == 4);
+    assert(ds_rules_level_gain(17) == 6 && ds_rules_level_gain(12) == 6);
+    assert(ds_rules_level_gain(99) == 0);
+
+    /* Plan on a hand-built 71-byte record: a preserver at 2499 XP stays
+     * 2nd, 2500 makes it 3rd and the plan carries a d4 + Con bonus. */
+    {
+        uint8_t rec[DS1_CHAR_RECORD_SIZE], combat[DS1_COMBAT_RECORD_SIZE];
+        uint8_t one_roll = 3;
+        ds_levelup_plan plan;
+        char msg[64];
+
+        memset(rec, 0, sizeof(rec));
+        memset(combat, 0, sizeof(combat));
+        rec[DS1_CHAR_XP] = (2499 & 0xff);
+        rec[DS1_CHAR_XP + 1] = (2499 >> 8) & 0xff;
+        rec[DS1_CHAR_BASE_HP] = 10;
+        rec[DS1_CHAR_STATS + 2] = 16; /* Con 16: +2 per die */
+        rec[DS1_CHAR_CLASS] = 11;     /* preserver */
+        rec[DS1_CHAR_LEVEL] = 2;
+        assert(ds1_levelup_plan(rec, sizeof(rec), &one_roll, 1, &plan) == 0);
+        assert(plan.count == 0 && plan.top_class_id == -1);
+        assert(plan.thac0 == ds_rules_thac0(DS_RULES_WIZARD, 2));
+
+        rec[DS1_CHAR_XP] = 0x20;
+        rec[DS1_CHAR_XP + 1] = 0x09; /* 2336: still 2nd */
+        assert(ds1_levelup_plan(NULL, 0, NULL, 0, &plan) == -1);
+        /* 3rd-level preserver threshold: 5000 */
+        rec[DS1_CHAR_XP] = 0x90;
+        rec[DS1_CHAR_XP + 1] = 0x13; /* 5008 */
+        one_roll = 3;                /* d4 roll 3, Con 16 gives +2 */
+        assert(ds1_levelup_plan(rec, sizeof(rec), &one_roll, 1, &plan) == 1);
+        assert(plan.count == 1 && plan.top_class_id == 11);
+        assert(plan.top_slot == 0 && plan.top_level == 3);
+        assert(plan.cls[0].old_level == 2 && plan.cls[0].new_level == 3);
+        assert(plan.cls[0].hit_points == 5 && plan.hit_points == 5);
+        assert(plan.thac0 == ds_rules_thac0(DS_RULES_WIZARD, 3));
+        assert(plan.saves[DS_SAVE_SPELL] ==
+               ds_rules_saving_throw(DS_RULES_WIZARD, 3, DS_SAVE_SPELL));
+
+        assert(ds1_levelup_apply(rec, combat, &plan) == 1);
+        assert(rec[DS1_CHAR_LEVEL] == 3);
+        assert((rec[DS1_CHAR_BASE_HP] | (rec[DS1_CHAR_BASE_HP + 1] << 8)) == 15);
+        assert((combat[0] | (combat[1] << 8)) == 15);
+        assert(combat[0x1f] == plan.thac0);
+        assert(rec[0x37 + DS_SAVE_SPELL] == plan.saves[DS_SAVE_SPELL]);
+        /* a second pass sees no gain */
+        assert(ds1_levelup_plan(rec, sizeof(rec), NULL, 0, &plan) == 0);
+
+        assert(ds1_levelup_message("Cilla", msg, sizeof(msg)) == 19);
+        assert(strcmp(msg, "Cilla gains a level") == 0);
+        assert(ds1_levelup_message("Cilla", msg, 4) == -1);
+    }
+
+    /* Multi-class: one shared XP value levels each class on its own row. A
+     * fighter/thief at 2120 was 2nd/2nd in the save and gains together. */
+    {
+        uint8_t rec[DS1_CHAR_RECORD_SIZE], combat[DS1_COMBAT_RECORD_SIZE];
+        uint8_t rolls[4] = {7, 4, 0, 0};
+        ds_levelup_plan plan;
+        memset(rec, 0, sizeof(rec));
+        memset(combat, 0, sizeof(combat));
+        rec[DS1_CHAR_XP] = 2120 & 0xff;
+        rec[DS1_CHAR_XP + 1] = 2120 >> 8;
+        rec[DS1_CHAR_STATS + 2] = 10; /* no Con bonus */
+        rec[DS1_CHAR_CLASS] = 9;
+        rec[DS1_CHAR_CLASS + 1] = 17;
+        rec[DS1_CHAR_LEVEL] = 1;
+        rec[DS1_CHAR_LEVEL + 1] = 1;
+        rec[DS1_CHAR_BASE_HP] = 6;
+        assert(ds1_levelup_plan(rec, sizeof(rec), rolls, 4, &plan) == 2);
+        assert(plan.cls[0].slot == 0 && plan.cls[0].class_id == 9);
+        assert(plan.cls[1].slot == 1 && plan.cls[1].class_id == 17);
+        assert(plan.cls[0].hit_points == 7 && plan.cls[1].hit_points == 4);
+        assert(ds1_levelup_apply(rec, combat, &plan) == 2);
+        assert(rec[DS1_CHAR_LEVEL] == 2 && rec[DS1_CHAR_LEVEL + 1] == 2);
+        assert(ds1_levelup_apply(NULL, combat, &plan) == -1);
+    }
+
+    /* Live party member: the same plan applied through the member view
+     * updates levels, max HP and the combat record's THAC0. */
+    {
+        gpl_party_member m;
+        uint8_t rolls[2] = {6, 0};
+        ds_levelup_plan plan;
+        memset(&m, 0, sizeof(m));
+        m.xp = 9000; /* ranger 4th threshold */
+        m.stats[2] = 14; /* Con 14: +0 on the other-class column */
+        m.classes[0] = 13;
+        m.levels[0] = 3;
+        m.max_hp = 21;
+        m.hp = 21;
+        assert(ds1_levelup_member_plan(&m, rolls, 2, &plan) == 1);
+        assert(plan.cls[0].old_level == 3 && plan.cls[0].new_level == 4);
+        assert(plan.cls[0].hit_points == 6);
+        assert(ds1_levelup_member_apply(&m, &plan) == 1);
+        assert(m.levels[0] == 4 && m.level == 4);
+        assert(m.max_hp == 27 && m.hp == 27);
+        assert(m.combat[0x1f] == ds_rules_thac0(DS_RULES_WARRIOR, 4));
+        /* no second gain */
+        assert(ds1_levelup_member_plan(&m, NULL, 0, &plan) == 0);
+        assert(ds1_levelup_member_apply(&m, &plan) == 0);
+        assert(ds1_levelup_member_apply(NULL, &plan) == -1);
     }
 
     printf("test_rules: OK\n");

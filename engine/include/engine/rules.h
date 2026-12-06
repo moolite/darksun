@@ -72,6 +72,24 @@ int ds_rules_con_hp(int con, ds_rules_group group);
 int ds_rules_xp_threshold(ds_rules_group group, int level);
 int ds_rules_level_for_xp(ds_rules_group group, int xp);
 
+/* Per-class level-up lookups.  A class levels on its own experience row
+ * when the character's shared XP crosses the row's threshold; these are
+ * ds_rules_row_* keyed by class id (0 / -1 when the id has no row).
+ *   ds_rules_xp_for_level  xp needed to BE at `level` (the 1st-level
+ *                          threshold is 0);
+ *   ds_rules_xp_next_level xp at which the class reaches `level + 1`, and
+ *                          the width of the `level` band in *span. */
+int ds_rules_xp_for_level(int class_id, int level);
+int ds_rules_xp_next_level(int class_id, int level, long *span);
+
+/* Hit points a class adds for one level: the class's hit die, read from the
+ * warrior/priest/wizard/rogue group (d10/d8/d4/d6 - the DS1 manual gives
+ * fighter, gladiator and ranger d10, cleric and druid d8, preserver d4,
+ * thief and psionicist d6).  The Constitution modifier is
+ * ds_rules_con_hp(con, group) per level, applied on top.  No roll is made
+ * here: the caller supplies the die roll (see engine/levelup.h). */
+int ds_rules_level_gain(int class_id);
+
 /* The game's eight experience tables, in the order DSUN.EXE stores them at
  * file 0x3e5a4 (40 bytes each). Several classes share a table. */
 typedef enum {

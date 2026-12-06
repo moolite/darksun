@@ -102,7 +102,8 @@ int ds_rules_saving_throw(ds_rules_group group, int level,
     if (g < 0 || g >= DS_RULESET_GROUPS)
         return 20;
     if (rs->save_growth && rs->save_growth[g]) {
-        /* The game's per-level progression (DSUN.EXE 0x45F7C):
+        /* The game's per-level progression (DSUN.EXE raw file 0x45F7C,
+         * key 0x40b7c):
          * base - min(rate * (level - 1) / 100, cap), integer math. */
         const ds_save_growth *gr = &rs->save_growth[g][category];
         int lv = clamp_level(level);
@@ -320,4 +321,48 @@ int ds_rules_xp_threshold(ds_rules_group group, int level)
 int ds_rules_level_for_xp(ds_rules_group group, int xp)
 {
     return ds_rules_row_level((ds_xp_row)group_row((int)group), xp);
+}
+
+/* --- level-up helpers ------------------------------------------------- */
+
+int ds_rules_xp_for_level(int class_id, int level)
+{
+    int row = ds_rules_class_xp_row(class_id);
+    if (row < 0)
+        return 0;
+    return ds_rules_row_threshold((ds_xp_row)row, level);
+}
+
+int ds_rules_xp_next_level(int class_id, int level, long *span)
+{
+    int row = ds_rules_class_xp_row(class_id);
+    long lo, hi;
+    if (span)
+        *span = 0;
+    if (row < 0 || level < 1)
+        return 0;
+    lo = ds_rules_row_threshold((ds_xp_row)row, level);
+    hi = ds_rules_row_threshold((ds_xp_row)row, level + 1);
+    if (span && hi > lo)
+        *span = hi - lo;
+    return hi;
+}
+
+int ds_rules_level_gain(int class_id)
+{
+    const ds_ruleset *rs = ds_rules_active();
+    int row = ds_rules_class_xp_row(class_id);
+    ds_rules_group g;
+    if (row < 0 || row >= rs->xp_row_count || !rs->hit_die)
+        return 0;
+    g = ds_rules_class_group(class_id);
+    if (g == DS_RULES_WARRIOR)
+        return 10;
+    if (g == DS_RULES_PRIEST)
+        return 8;
+    if (g == DS_RULES_WIZARD)
+        return 4;
+    /* rogue group: the thief rolls d6, the psionicist d6 (CPsiH), and
+     * nothing else maps here - the row's own hit die decides. */
+    return rs->hit_die[row] > 0 ? rs->hit_die[row] : 6;
 }
