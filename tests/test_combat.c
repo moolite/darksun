@@ -1,7 +1,14 @@
 /* test_combat.c — minimal combat: initiative, actions, death, result. */
+#include "engine/action_text.h"
+#include "engine/camera.h"
 #include "engine/combat.h"
+#include "engine/combat_anim.h"
+#include "engine/map.h"
 #include "engine/spell.h"
 
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -39,8 +46,260 @@ static gpl_party_member *member(gpl_world *w, int32_t object, int hp, int ac,
     return m;
 }
 
+static void test_facing_array(void)
+{
+    int f;
+    for (f = 0; f < 8; f++) {
+        assert(combat_facing_step[f][0] >= -1);
+        assert(combat_facing_step[f][1] >= -1);
+    }
+    assert(combat_facing_step[GPL_FACING_N][0] == -1);
+    assert(combat_facing_step[GPL_FACING_N][1] == 0);
+    assert(combat_facing_step[GPL_FACING_NE][1] == 1);
+    assert(combat_facing_step[GPL_FACING_E][0] == 0);
+    assert(combat_facing_step[GPL_FACING_SE][0] == 1);
+    assert(combat_facing_step[GPL_FACING_S][1] == 0);
+    assert(combat_facing_step[GPL_FACING_SW][1] == -1);
+    assert(combat_facing_step[GPL_FACING_W][1] == -1);
+    assert(combat_facing_step[GPL_FACING_NW][0] == -1);
+    assert(combat_stand_slot[GPL_FACING_N] == 0);
+    assert(combat_stand_slot[GPL_FACING_S] == 16);
+    assert(combat_walk_slot[GPL_FACING_N] == 1);
+    assert(combat_walk_slot[GPL_FACING_NW] == 31);
+}
+
+static void test_action_timing(void)
+{
+    combat_action a;
+    assert(combat_action_timing(COMBAT_ACT_ATTACK, &a) == 1);
+    assert(a.action == COMBAT_ACT_ATTACK);
+    assert(a.beats == 4);
+    assert(a.beat[a.beats - 1].kind == COMBAT_BEAT_STAND);
+    assert(a.total_ms > 0);
+    assert(combat_action_timing(COMBAT_ACT_WALK, &a) == 1);
+    assert(a.beats == 3);
+    assert(combat_action_timing(COMBAT_ACT_STAND, &a) == 1);
+    assert(a.beat[0].kind == COMBAT_BEAT_STAND);
+    assert(combat_action_timing(COMBAT_ACT_NUM, &a) == 0);
+    assert(combat_action_timing(COMBAT_ACT_ATTACK, NULL) == 0);
+}
+
+static void test_action_state(void)
+{
+    /* a two-frame attack: frame 1 for 10 ticks, frame 2 for 20 ticks, then
+     * the stop bit returns the actor to its stand frame */
+    static uint8_t rec[6 * 8];
+    static dsun_scmd s;
+    combat_action a;
+    int i;
+    memset(&s, 0, sizeof(s));
+    for (i = 0; i < 6 * 8; i++)
+        rec[i] = 0;
+    for (i = 0; i < 32; i++)
+        s.slots[i] = 0x10 + (uint16_t)i;
+    rec[0 * 8 + 0] = 3; /* stand frame for facing 0 */
+    rec[4 * 8 + 0] = 1; /* attack slot = facing*8 + 4 */
+    rec[4 * 8 + 1] = 10;
+    rec[5 * 8 + 0] = 2;
+    rec[5 * 8 + 1] = 20;
+    rec[5 * 8 + 2] = 0x02;
+    s.records = rec;
+    s.nrecords = 6;
+    s.ok = 1;
+    assert(combat_action_parse_scmd(&s, 0, COMBAT_ACT_ATTACK, &a) == 3);
+    assert(a.beats == 3);
+    assert(a.beat[0].kind == COMBAT_BEAT_FRAME);
+    assert(a.beat[0].frame == 1);
+    assert(a.beat[0].ms == 10 * 1000 / 96);
+    assert(a.beat[1].frame == 2);
+    assert(a.beat[2].kind == COMBAT_BEAT_STAND);
+    assert(a.total_ms == a.beat[0].ms + a.beat[1].ms);
+    assert(combat_action_parse_scmd(&s, 0, COMBAT_ACT_STAND, &a) == 1);
+    assert(a.beat[0].kind == COMBAT_BEAT_STAND);
+    assert(combat_action_for_object(NULL, NULL, 7, COMBAT_ACT_ATTACK, 2,
+                                    &a) > 0);
+    assert(a.object == 7);
+    assert(a.facing == 2);
+    assert(combat_action_parse_scmd(NULL, 0, COMBAT_ACT_ATTACK, &a) == 0);
+    s.ok = 0;
+    assert(combat_action_parse_scmd(&s, 0, COMBAT_ACT_ATTACK, &a) == 0);
+    s.ok = 1;
+    s.nrecords = 0;
+    assert(combat_action_parse_scmd(&s, 0, COMBAT_ACT_ATTACK, &a) == 0);
+    s.nrecords = 6;
+    assert(combat_action_parse_scmd(&s, 0, COMBAT_ACT_ATTACK, &a) == 3);
+}
+
+static void test_key_table(void)
+{
+    assert(combat_key_action('1') == 1);
+    assert(combat_key_action('5') == 5);
+    assert(combat_key_action('6') == 6);
+    assert(combat_key_action('P') == COMBAT_KEY_NONE);
+    assert(combat_key_action('p') == COMBAT_KEY_NONE);
+    assert(combat_key_action(' ') == COMBAT_KEY_NONE);
+    assert(combat_key_action('H') == 7);
+    assert(combat_key_action('I') == 0);
+    assert(combat_key_action('K') == 4);
+    assert(combat_key_action('M') == 5);
+    assert(combat_key_action('k') == 4);
+    assert(combat_key_action('i') == 0);
+    assert(combat_key_action(0x80) == COMBAT_KEY_NONE);
+    assert(combat_key_action_row(16) == 7);
+    assert(combat_key_action_row(0) == 1);
+}
+
+static void test_active_table(void)
+{
+    combat_anim_table t;
+    int slot;
+    combat_anim_table_reset(&t);
+    assert(combat_anim_table_count(&t) == 0);
+    slot = combat_anim_table_start(&t, 100, 0);
+    assert(slot == 0);
+    assert(combat_anim_table_active(&t, 100));
+    assert(combat_anim_table_start(&t, 100, 10) == -1);
+    assert(combat_anim_table_start(&t, 200, 10) == 1);
+    assert(combat_anim_table_count(&t) == 2);
+    combat_anim_table_advance(&t, COMBAT_BEAT_LIMIT_MS + 1);
+    combat_anim_table_cancel(&t, 100);
+    assert(combat_anim_table_count(&t) <= 2);
+    assert(!combat_anim_table_active(&t, 100));
+    combat_anim_table_cancel(&t, 200);
+    assert(combat_anim_table_count(&t) == 0);
+    assert(combat_anim_table_start(NULL, 1, 0) == -1);
+    assert(combat_anim_table_active(NULL, 1) == 0);
+    assert(combat_anim_table_count(NULL) == 0);
+}
+
+/* Camera outputs go to volatile cells: this toolchain's optimizer folds a
+ * call with constant arguments and then reads its output slot as a constant
+ * (gcc 16.2 -O1, conditio-select lowering). */
+__attribute__((noinline)) static void cam_reset(volatile int *x, volatile int *y)
+{
+    *x = 0;
+    *y = 0;
+}
+
+static void test_camera(void)
+{
+    volatile int vx, vy;
+    int x, y;
+    cam_reset(&vx, &vy);
+    combat_camera_focus(0, 0, &x, &y);
+    vx = x;
+    vy = y;
+    assert(vx == 8 && vy == 8);
+    cam_reset(&vx, &vy);
+    combat_camera_focus(10, 10, &x, &y);
+    vx = x;
+    vy = y;
+    assert(vx == 10 * 16 + 8 && vy == 10 * 16 + 8);
+    cam_reset(&vx, &vy);
+    combat_camera_target(-5, 10000, &x, &y);
+    vx = x;
+    vy = y;
+    assert(vx == 0 && vy == 0x200 - CAMERA_H);
+    cam_reset(&vx, &vy);
+    combat_camera_init(0, 0, &x, &y);
+    vx = x;
+    vy = y;
+    assert(vx == 0 && vy == 0);
+    /* visibility: strictly inside the 0x140 x 0xC8 view */
+    assert(combat_camera_visible(10, 6, 9 * 16, 6 * 16));
+    assert(!combat_camera_visible(10, 6, 10 * 16, 10 * 16));
+    assert(!combat_camera_visible(10, 6, 0, 10 * 16));
+    assert(!combat_camera_visible(20, 6, 0, 0));
+    /* the view origin centres and clamps */
+    x = y = 0;
+    ds1_camera_follow(10 * 16 + 8, 10 * 16 + 8, &x, &y);
+    assert(x == 10 * 16 + 8 - CAMERA_W / 2);
+    assert(y == 10 * 16 + 8 - CAMERA_H / 2);
+    x = 1000;
+    y = 1000;
+    ds1_camera_clamp(&x, &y);
+    assert(x == CAMERA_MAX_X && y == CAMERA_MAX_Y);
+    /* arrows pan one tile and stop at the region edge */
+    x = y = 0;
+    combat_camera_pan_step(&x, &y, GPL_FACING_W, CAMERA_MAX_X, CAMERA_MAX_Y);
+    assert(x == 0 && y == 0);
+    ds1_camera_key('d', &x, &y);
+    assert(x == 16);
+    x = CAMERA_MAX_X;
+    ds1_camera_key('d', &x, &y);
+    assert(x == CAMERA_MAX_X);
+    assert(ds1_camera_key('q', &x, &y) == 0);
+    assert(combat_camera_pan_dir(0x48) == GPL_FACING_N);
+    assert(combat_camera_pan_dir(0x4D) == GPL_FACING_E);
+    assert(combat_camera_pan_dir('q') == -1);
+}
+
+static void test_action_text(void)
+{
+    ds1_action_event ev;
+    char buf[64];
+    int n, ser;
+    engine_arena *a = engine_arena_create(1024 * 1024);
+    gpl_world *w;
+    assert(a);
+    w = gpl_world_create(a, 16, 16);
+    assert(w);
+    assert(ds1_action_event_fill(&ev, w, -101, COMBAT_ACT_ATTACK, -201, 0));
+    assert(ev.actor == -101);
+    assert(ev.target == -201);
+    assert(strstr(ev.actor_name, "-101") != NULL);
+    ser = ev.serial;
+    n = ds1_action_text(buf, sizeof(buf), &ev, "Brom", "Gik");
+    assert(n == (int)strlen("Brom attacks Gik."));
+    assert(strcmp(buf, "Brom attacks Gik.") == 0);
+    assert(ev.serial == ser + 1);
+    n = ds1_action_text(buf, sizeof(buf), &ev, "Brom", NULL);
+    assert(strcmp(buf, "Brom") == 0);
+    /* a tiny buffer truncates instead of overrunning */
+    n = ds1_action_text(buf, 4, &ev, "Brom", "Gik");
+    assert(n == 3);
+    assert(strcmp(buf, "Bro") == 0);
+    /* only a party slot with a member on the arena may be chosen */
+    assert(ds1_party_slot_select(w, 0, 1) == 0);
+    {
+        gpl_party_member *m = gpl_world_add_party(w, -101, 0, 0, 10);
+        assert(m);
+        snprintf(m->name, sizeof(m->name), "Sunna");
+        assert(ds1_party_slot_select(w, 0, 1) == 0); /* not placed */
+        assert(gpl_world_add_object(w, -101, 3, 3, 0));
+        assert(ds1_party_slot_select(w, 0, 1) == 1);
+        assert(ds1_party_slot_select(w, 5, 1) == 0);
+        assert(ds1_party_slot_select(w, 0, -1) == 0);
+        ds1_action_event_fill(&ev, w, -101, COMBAT_ACT_ATTACK, -201, 0);
+        assert(strcmp(ev.actor_name, "Sunna") == 0);
+    }
+}
+
+/* The event's message uses the action event (engine/action_text.h): the
+ * per-action worker formats the sentence the original shows for a blow. */
+static void test_combat_action_event(gpl_combat *c)
+{
+    gpl_world *w = c->world;
+    ds1_action_event ev;
+    char buf[64];
+    assert(ds1_action_event_fill(&ev, w, c->actors[0].object,
+                                 COMBAT_ACT_ATTACK, c->actors[1].object, 0));
+    assert(ev.actor == c->actors[0].object);
+    assert(ev.target == c->actors[1].object);
+    assert(ds1_action_text(buf, sizeof(buf), &ev, c->actors[0].name,
+                           c->actors[1].name) > 0);
+    assert(strstr(buf, "attacks") != NULL);
+}
+
 int main(void)
 {
+    test_facing_array();
+    test_action_timing();
+    test_action_state();
+    test_key_table();
+    test_active_table();
+    test_camera();
+    test_action_text();
     engine_arena *a = engine_arena_create(8 * 1024 * 1024);
     gpl_world *w;
     gpl_combat *c;
@@ -66,6 +325,7 @@ int main(void)
     c = gpl_combat_create(a, w);
     assert(c);
     assert(gpl_combat_begin(c, party, 2, foes, 2) == 1);
+    test_combat_action_event(c);
     assert(gpl_combat_active(c));
     assert(gpl_combat_current(c) != NULL);
     assert(gpl_combat_log_count(c) > 0);

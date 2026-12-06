@@ -96,6 +96,11 @@ typedef struct dsun_sprite {
  * icon. Returns 0 on success, -1 when the object or its bitmap is missing. */
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out);
 
+/* The SCMD animation table of an object's sprite (the per-action slot
+ * tables the action animator walks), or NULL when the sprite has none. */
+const dsun_scmd *region_view_object_scmd(const dsun_region_view *v,
+                                         int32_t oid);
+
 /* One decoded object-file BMP by id (item icons use OJFF.bmp_id). NULL when
  * the id is out of range or the chunk did not decode. */
 const res_bitmap *region_view_bmp(const dsun_region_view *v, int id);

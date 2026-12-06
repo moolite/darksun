@@ -32,6 +32,9 @@ add_library(darksun
     engine/src/save/items.c
     engine/src/save/creator.c
     engine/src/combat/combat.c
+    engine/src/combat/combat_anim.c
+    engine/src/combat/action_text.c
+    engine/src/map/camera.c
     engine/src/engine/rules.c
     engine/src/engine/spell.c
     engine/src/rules/ruleset_ds1.c

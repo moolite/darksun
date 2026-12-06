@@ -7,6 +7,7 @@
  * through engine/spell.h. Ranged attacks and morale are still placeholders.
  */
 #include "engine/combat.h"
+#include "engine/action_text.h"
 #include "engine/rules.h"
 #include "engine/spell.h"
 
@@ -30,6 +31,23 @@ static gpl_party_member *party_of(gpl_world *w, int32_t object)
         if (w->party[i].object == object)
             return &w->party[i];
     return NULL;
+}
+
+/* Turn the actor toward its step or target. The original derives the facing
+ * from the direction it walks (DS:2F52/DS:2F5B are the eight direction
+ * steps) and the action slot is facing*8+action (DS:118C/DS:1184). */
+static void anim_face(gpl_combat *c, int32_t object, int dx, int dy)
+{
+    gpl_object *o = gpl_world_find_object(c->world, object);
+    if (!o || (!dx && !dy))
+        return;
+    if (dx && dy)
+        o->facing = (uint8_t)(dy > 0 ? (dx > 0 ? GPL_FACING_SE : GPL_FACING_SW)
+                                     : (dx > 0 ? GPL_FACING_NE : GPL_FACING_NW));
+    else if (dy)
+        o->facing = (uint8_t)(dy > 0 ? GPL_FACING_S : GPL_FACING_N);
+    else
+        o->facing = (uint8_t)(dx > 0 ? GPL_FACING_E : GPL_FACING_W);
 }
 
 static combatant *actor_of(gpl_combat *c, int32_t object)
@@ -61,6 +79,24 @@ static void logf(gpl_combat *c, const char *fmt, ...)
     va_list ap;
     if (!c || c->nlog >= COMBAT_MAX_LOG)
         return;
+    va_start(ap, fmt);
+    vsnprintf(c->log[c->nlog], COMBAT_LOG_LEN, fmt, ap);
+    va_end(ap);
+    c->nlog++;
+}
+
+/* The combat line is the action event's message (engine/action_text.h):
+ * the same sentence the original formats per action, with the action code
+ * and actors the action card keys its beat on. */
+static void logf_action(gpl_combat *c, int32_t actor, int32_t target,
+                        int action, int amount, const char *fmt, ...)
+{
+    ds1_action_event ev;
+    va_list ap;
+    if (!c || c->nlog >= COMBAT_MAX_LOG)
+        return;
+    ds1_action_event_fill(&ev, c->world, actor, action, target, 0);
+    ev.arg = amount;
     va_start(ap, fmt);
     vsnprintf(c->log[c->nlog], COMBAT_LOG_LEN, fmt, ap);
     va_end(ap);
@@ -358,6 +394,7 @@ static int move_step(gpl_combat *c, combatant *a, int dx, int dy)
     if (!gpl_world_move_step(c->world, a->object, dx, dy))
         return 0;
     a->moved++;
+    anim_face(c, a->object, dx, dy);
     event_push(c, COMBAT_EV_MOVE, a->object, 0, 0, 0, nx, ny);
     return 1;
 }
@@ -404,10 +441,20 @@ static void apply_damage(gpl_combat *c, combatant *source, combatant *target,
     if (target->hp > 0)
         return;
     target->alive = 0;
-    logf(c, "%s falls.", target->name);
+    logf_action(c, target->object, 0, COMBAT_ACT_DIE, damage,
+                "%s falls.", target->name);
     event_push(c, COMBAT_EV_FALL, source ? source->object : 0, target->object,
                damage, spell, 0, 0);
     check_result(c);
+}
+
+static void face_target(gpl_combat *c, int32_t from, int32_t to)
+{
+    gpl_object *a = gpl_world_find_object(c->world, from);
+    gpl_object *b = gpl_world_find_object(c->world, to);
+    if (!a || !b)
+        return;
+    anim_face(c, from, b->x - a->x, b->y - a->y);
 }
 
 static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
@@ -495,24 +542,29 @@ int gpl_combat_attack(gpl_combat *c, int32_t target)
          * thrown weapon's own count). At 0 it cannot fire; the actor must
          * close to melee. Unlimited (-1) is only for scripted weapons. */
         if (a->missile_ammo_left == 0) {
-            logf(c, "%s has no ammunition.", a->name);
+            logf_action(c, a->object, b->object, COMBAT_ACT_MISSILE, 0,
+                        "%s has no ammunition.", a->name);
             return 0;
         }
         a->attacks_left--;
         a->attacked = a->attacks_left <= 0;
+        face_target(c, a->object, b->object);
         return ranged_attack(c, a, b);
     }
     a->attacks_left--;
     a->attacked = a->attacks_left <= 0;
+    face_target(c, a->object, b->object);
     event_push(c, COMBAT_EV_ATTACK, a->object, b->object, 0, 0, 0, 0);
     hit = roll_attack(c, a, b);
     if (!hit) {
-        logf(c, "%s misses %s.", a->name, b->name);
+        logf_action(c, a->object, b->object, COMBAT_ACT_ATTACK, 0,
+                    "%s misses %s.", a->name, b->name);
         event_push(c, COMBAT_EV_MISS, a->object, b->object, 0, 0, 0, 0);
         return 1;
     }
     damage = roll_damage(c, a);
-    logf(c, "%s hits %s for %d.", a->name, b->name, damage);
+    logf_action(c, a->object, b->object, COMBAT_ACT_ATTACK, damage,
+                "%s hits %s for %d.", a->name, b->name, damage);
     apply_damage(c, a, b, damage, 0);
     return 1;
 }

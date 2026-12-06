@@ -546,6 +546,18 @@ static const dsun_scmd *sprite_scmd(const dsun_region_view *v,
     return v->scmds[a->script].ok ? &v->scmds[a->script] : NULL;
 }
 
+const dsun_scmd *region_view_object_scmd(const dsun_region_view *v,
+                                         int32_t oid)
+{
+    const dsun_sprite_asset *a;
+    if (!v || oid == 0)
+        return NULL;
+    a = sprite_asset(v, oid);
+    if (!a || !a->walkable)
+        return NULL;
+    return sprite_scmd(v, a);
+}
+
 const res_bitmap *region_view_bmp(const dsun_region_view *v, int id)
 {
     if (!v || !v->bmps || id < 0 || id > v->max_bmp)
