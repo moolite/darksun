@@ -32,11 +32,13 @@ Planned:
    screenshot` drives it. Touches `src/hardware/vga_draw.cpp`,
    `include/video.h`, `src/debug/debug_mcp.cpp`.
 6. **0007-mcp-server** — flip the MCP transport: DOSBox-X now **listens**
-   on `127.0.0.1:mcp_server` and accepts the client, instead of dialling
-   out to a Python server (the emulator being the client was backwards).
-   `Connect()` becomes bind + non-blocking accept (listener socket kept
-   across client disconnects; closed in `ControlServer_Stop`). Touches
-   `src/debug/debug_mcp.cpp`.
+   on `127.0.0.1:mcp_server` (loopback only, via plain POSIX sockets, since
+   SDL_net's `TCP_Open` always binds `INADDR_ANY` for a listener) and accepts
+   the client, instead of dialling out to a Python server (the emulator being
+   the client was backwards). `Connect()` binds 127.0.0.1 + non-blocking
+   accept; the listener persists across client disconnects and is closed in
+   `ControlServer_Stop`. Send/recv/readiness use `send`/`recv`/`select` on the
+   accepted fd. Touches `src/debug/debug_mcp.cpp`.
 
 Regenerate a patch:
 
