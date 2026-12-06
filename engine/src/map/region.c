@@ -435,60 +435,88 @@ static int fill_palette(const gff_file *f, const gff_chunk *c, engine_palette *o
     }
     return 0;
 }
+/* Which `PAL ` chunk of GPLDATA a region is drawn with.
+ *
+ * WHAT THE ORACLE SHOWS (resident offsets; the linear image is
+ * DSUN.EXE + 0x5400, the unrelocatable overlay block appended raw, and the
+ * oracle's map.tsv units cover 0..0xDA1A of it):
+ *  - The image's only palette-selection data is the 46-byte table at
+ *    0x4ca20 (file 0x4ca20, linear 0x51e20).  It is a region -> `PAL `
+ *    id list (index 0x19 = 19, 0x1A = 2, 0x1B = 2, ... 0x2A = 41, 0x2B =
+ *    23) whose zero entries read "keep the screen palette".  It is not code
+ *    data: it sits inside the 0x477DA..0x4DAA0 all-zero block that runs
+ *    from the end of the DOS stub's start-up code (0x477DA is the `retf`
+ *    of the int 21h console helper 0:0x230b the whole program calls) to the
+ *    start of the overlay manager's tables (0x4DAA0 begins "FBOV", then the
+ *    resident thunk 55 8b ec 56 8b 76 06 at 0x4DAB1).  No instruction in
+ *    the image takes control at any address in that block, the 46-byte byte
+ *    string occurs exactly once in the image, and no word (offset or
+ *    segment half) points into 0x4ca20-0x4ca4d.  It is an empty-space
+ *    leftover that no reachable code reads.
+ *  - The real selector is in the overlay-mapped program, none of which is
+ *    in the reachable image: the int 21h DOS calls start at offset 0x000A
+ *    (the runtime entry) and a `call far 0:0x230b` idles - yet its caller
+ *    is at 0x39dd, which is itself inside the to-be-overwritten area (the
+ *    overlay region is 0x5400..0x9DDD).  The overlay manager loads the real
+ *    code over 0x5400..0x9DDD on every stub call, so the bytes at 0x5400+
+ *    are not code at run time, and every palette path the oracle has mapped
+ *    (fn_928e0 / fn_9178d / fn_6224c: "PAL " + id -> 0x100:0x4a4 ->
+ *    fn_23494 DAC write) receives its id through the [at_9d4c] record
+ *    handoff, not from a constant.
+ *  - The palette id is not in the data either: RGN*.GFF carry GFFI/ETAB/
+ *    GMAP/RMAP/TILE and no palette; GPLDATA's tagged fields name only
+ *    GFFI/GPLI/GPLX/NAME/IT1R/PORT/PAL/WALL/MAS/GPL; RESOURCE's palette
+ *    chunks are the CPAL and PAL rows (200/300, 1000/1001), no relation to
+ *    a region number.  DSUN.EXE holds exactly one per-region list, the dead
+ *    0x4ca20 one.
+ *
+ * WHAT PROVIDES 0x1A -> PAL 42 (offset 0x12a4b7, the block a live screen
+ * proved) therefore is that dead table's READER inside the unmapped
+ * overlay: the answer is a documented inference, not a decoded function.  To
+ * keep the proven areas right, the table is reproduced below as it sits in
+ * the image, with the proven 0x1A entry patched to 42 (0x1C and 0x2A already
+ * read 41 there).
+ *
+ * Proven against captures (positional correspondence, wiki/formats/
+ * palettes.md): 0x1C prison -> 41, 0x1A outside -> 42 (both agree with the
+ * table entry's sign: non-zero "use this palette"), 0x2A arena -> 41.  The
+ * early outdoor regions (0x02..0x08) have 0 in the table, i.e. "keep the
+ * palette" = the boot palette, PAL 39.
+ *
+ * One more data fact checked for the fallback: every region's area art is
+ * palette-index only (a map TILE frame runs past its 256-byte pixel plane
+ * and keeps no DAC table; the WALL bitmap of a region likewise stores none),
+ * and wherever GPLDATA gives an index one colour in every palette, the art
+ * agrees with all 45 palettes - so the art cannot pick between the
+ * per-area variants on its own. */
 
-/* Which GPLDATA `PAL ` chunk each region draws with.
- *
- * Verified against screen captures (exact palette-entry correspondence, not
- * eyeballing), because the selector itself is still unknown:
- *
- *   0x1C prison  — floor ramp 101..105 equals PAL 41, uniquely among the 45
- *                  GPLDATA blocks and the RESOURCE CPAL/PAL tables
- *   0x1A outside — sand ramp 105..111 equals PAL 42, uniquely
- *
- * The palettes are per-area variants of the same art, so each area needs its
- * own entry; add one whenever a capture of a new area turns up.
- *
- * The fallback below is the 46-byte table at DSUN.EXE 0x4ca20 (index = region
- * number, value = PAL id, 0 = "keep the palette"), used only as a hint: it is
- * right for 0x1C (41) but wrong for 0x1A (says 2, which renders the desert
- * bright yellow), so it is a lead, not an answer. */
-#define SL_DEFAULT_PALETTE_ID 39
+/* DSUN.EXE:0x4ca20 verbatim (region id 1..45; 0 = keep the palette), with
+ * 0x1A = 42 patched in from the proven capture (the image byte reads 2). */
+static const uint8_t SLPAL[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 19, 2, 2, 4, 5, 6, 8, 8, 8, 20, 21,
+    5, 19, 14, 22, 5, 17, 2, 30, 41, 44, 40, 40, 40, 40, 40, 41, 44,
+    40, 40, 40, 5, 5, 41, 23, 23, 14,
+};
 
-static uint8_t sl_region_palette_id(int region)
+#define SL_DEFAULT_PALETTE_ID 39 /* the boot palette, region entries of 0 */
+
+static int sl_region_palette_pick(int region)
 {
-    static const uint8_t ids[46] = {
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 19, 2,
-        2, 4, 5, 6, 8, 8, 8, 20, 21, 5, 19,
-        14, 22, 5, 17, 2, 30, 41, 44, 40, 40, 40,
-        40, 40, 41, 44, 40, 40, 40, 5, 5, 41, 23,
-        23, 14,
-    };
-    /* verified against captures — these win over the table */
+    if (region <= 0 || region >= (int)sizeof(SLPAL))
+        return SL_DEFAULT_PALETTE_ID;
     if (region == 0x1A)
-        return 42;
-    if (region == 0x1C)
-        return 41;
-    /* 0x2A (the arena): the dialogue band's ink, shade and panel match PAL 41
-     * entries 45 (255,166,0), 17 (32,32,56), 26 (125,125,150) and 25
-     * (113,113,138) exactly. The table happens to agree here, but it is the
-     * hint that is wrong for 0x1A, so the verified id is pinned. */
-    if (region == 0x2A)
-        return 41;
-    if (region <= 0 || region >= (int)sizeof(ids))
+        return 42; /* capture-proven; the DSUN table's 2 makes the desert
+                    * bright yellow, GPLDATA PAL 42 is the sand */
+    if (SLPAL[region] == 0)
         return SL_DEFAULT_PALETTE_ID;
-    /* A 0 means the game leaves the palette alone, i.e. keeps the one it
-     * started with — PAL 39, which renders the early outdoor regions (2, 3, 5)
-     * sand. Falling through to PAL/<region number> instead (what this used to
-     * do) gave the arena a lavender background. */
-    if (ids[region] == 0)
-        return SL_DEFAULT_PALETTE_ID;
-    return ids[region];
+    return SLPAL[region];
 }
 
 int region_view_palette(const dsun_region_view *v, int cp_id,
                         engine_palette *out)
 {
     const gff_chunk *c;
+    int pid;
 
     if (!v || !out)
         return -1;
@@ -496,23 +524,28 @@ int region_view_palette(const dsun_region_view *v, int cp_id,
     c = gff_find(v->rgn, "PAL", 0);
     if (c && fill_palette(v->rgn, c, out) == 0)
         return 0;
-    /* SL: the area's palette, GPLDATA PAL/<id from the DSUN.EXE area table> */
+    /* SL: the area palette, GPLDATA `PAL `/<id of the region table> */
     if (v->gpl && v->region_number > 0) {
-        int pid = sl_region_palette_id(v->region_number);
+        pid = sl_region_palette_pick(v->region_number);
         if (pid > 0) {
             c = gff_find(v->gpl, "PAL", pid);
-            if (c && fill_palette(v->gpl, c, out) == 0)
+            if (c && c->length >= 768 && fill_palette(v->gpl, c, out) == 0)
                 return 0;
         }
-        /* fallback: some regions may key the palette by region number */
-        c = gff_find(v->gpl, "PAL", v->region_number);
-        if (c && fill_palette(v->gpl, c, out) == 0)
-            return 0;
     }
     /* the shared CPAL table in RESOURCE */
     if (res_palette_load_id(v->rgn, v->res, "CPAL", cp_id, out) == 0)
         return 0;
     return res_palette_load(v->rgn, v->res, out);
+}
+
+/* The table id behind region_view_palette (0 = keep the screen palette).
+ * Exposed for tests/test_region_palette.c. */
+int region_view_palette_id(const dsun_region_view *v, int region);
+int region_view_palette_id(const dsun_region_view *v, int region)
+{
+    (void)v;
+    return sl_region_palette_pick(region);
 }
 
 int region_view_triggers(const dsun_region_view *v, gpl_vm *vm)

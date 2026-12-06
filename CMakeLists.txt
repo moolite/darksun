@@ -205,6 +205,10 @@ add_executable(test_items tests/test_items.c)
 target_link_libraries(test_items PRIVATE darksun)
 add_test(NAME items COMMAND test_items)
 
+add_executable(test_region_palette tests/test_region_palette.c)
+target_link_libraries(test_region_palette PRIVATE darksun)
+add_test(NAME region_palette COMMAND test_region_palette)
+
 # end-to-end: the static scene renderer (floors/walls, whole map)
 add_test(NAME scene_tool
          COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_scene_tool.sh
