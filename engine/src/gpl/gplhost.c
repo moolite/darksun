@@ -14,118 +14,128 @@ static long request_fallback(gpl_host *h, int code, int32_t object, long a2,
 /* DS1 request arms: overlay 34 (file 0x7ff30, stub segment 0x42e0).
  *
  * fn_7ff30 is the switch (bounds and table verified in
- * engine/src/gpl/gplhost_ds1.c); its six bodies are
- *   fn_7ff5f file 0x7ff5f  codes 2,3,4,5,6,7,8,9,10 (one body, nine entries)
- *   fn_80016 file 0x80016  codes 11,12,13
- *   fn_8002f file 0x8002f  codes 14,15,16
- *   fn_80055 file 0x80055  code  17
- *   fn_8007c file 0x8007c  code  18
- *   fn_80089 file 0x80089  codes 19,20
- * and each entry ends at the shared epilogue 0x800a1 with AX = DI. DI is
- * written only by the code-3 group count, so every other code returns 0.
+ * engine/src/gpl/gplhost_ds1.c); all 20 arms live in one 0x180-byte run
+ * that ends at the shared epilogue 0x800ae (`mov ax,di; ...; retf`). DI is
+ * written only by code 7 (0x7ffb1 `mov di,ax`) and code 20 (0x800b1), so
+ * only those two return a value and every other code returns 0.
  *
  * Arguments are the VM's P0..P3 ([bp+8] object, [bp+0xa] P2, [bp+0xe] P3).
  * The arms push P2/P3 as dwords in several places, so they work on 16-bit
  * values: only the low halves are read.
  *
- * Handle spaces (helpers 0x800e4c / 0x800a11): signed handle >= 0 is an
- * object record at DGROUP 0x6694, stride 0x20; a positive handle below 1 is
- * a party/group entry at 0x360:0xc36, stride 3 (+0 type 1 creature / 2
- * party, +1 group id into the creature table DGROUP 0x1665, stride 0x3a).
- * The group walk is the enumerator 0xa0:0x922 with a 0x140 cursor bound and
- * the 0x270f end sentinel. */
+ * Handle spaces (object record 0x800e4c, group helpers 0x801bd/0x812e9):
+ * a handle is an object record at DGROUP 0x6694, stride 0x20 (+0 flags,
+ * +0x15 sprite slot; 0x8000 marks the slot unused); handles < 0x80fe are
+ * also party members (entries of the DGROUP 0xed6 table, stride 3:
+ * +0 type 1 creature / 2 party, +1 creature id into DGROUP 0xe16, stride
+ * 0x3a, +0x1c its condition bytes read as a word); the 0x270f sentinel
+ * ends a group walk. (The 0x360:0xc36 copy of the table is addressed
+ * through the group helpers' own segment - inferred, not byte-read.) */
 long gpl_request_ds1(gpl_host *h, int code, int32_t object, long a2, long a3)
 {
     int32_t o = (int32_t)(int16_t)(uint16_t)object;
     long p2 = (long)(uint16_t)a2;     /* the arms read only the low word */
     long p3 = (long)(uint16_t)a3;
-    int applied;
+    long r;
 
     switch (code) {
-    case 1:
-    case 4: /* fn_7ff30+0x25 / +0x32: arm 1 pushes the constant 1, arm 4
-              * pushes 0, both as the rest mode for the whole party */
+    case 1: /* file 0x7ff5e: push [bp+0xa]; push 1; call 0x893d; -> epilogue */
         if (h->rest)
-            return h->rest(h->ud, code == 1 ? 1 : 0);
+            return h->rest(h->ud, 1);
         break;
-    case 2: /* fn_7ff65: property 0 write on the object at P2, flags 0 */
+    case 2: /* file 0x7ff6a: push dword P2; push si; call 0x80167 - the
+             * property write keeps P2's low word as the value and P3's high
+             * word as the "P3 was a dword" flag */
         if (h->object_byte)
             return h->object_byte(h->ud, o, 0, p2, 0);
         break;
-    case 3: /* fn_7ff70: group count with P2, else helper 0x80167 */
-        if (h->count_party)
-            return h->count_party(h->ud, o, p2, p2 > 0);
+    case 3: /* file 0x7ff79: push dword [bp+0xe]; push dword [bp+0xa];
+             * push si; call 0x801bd */
+        if (h->group_sum)
+            return h->group_sum(h->ud, o, p2, p3);
         break;
-    case 5: /* fn_7ff89: helper 0x800cf, then the flags-8 write at P2 */
-        applied = 0;
+    case 4: /* file 0x7ff92: push [bp+0xa]; push 0; -> 0x7ff5c */
+        if (h->rest)
+            return h->rest(h->ud, 0);
+        break;
+    case 5: /* file 0x7ff96: push si; call 0x800cf (toggle bit 0x40), then
+             * falls into the code-4 body: rest(0) */
         if (h->byte_rmw)
-            applied = (int)h->byte_rmw(h->ud, o, 1);
-        if (h->object_byte)
-            return h->object_byte(h->ud, o, 0x40, p2, 8 | applied);
+            (void)h->byte_rmw(h->ud, o, 1);
+        if (h->rest)
+            return h->rest(h->ud, 0);
         break;
-    case 6: /* fn_7ff90: effect id (helper 0x809f7: 0x3e8 while muted) */
+    case 6: /* file 0x7ffa0: push dword P2; push cs; call 0x809f7 */
         if (h->effect)
             return h->effect(h->ud, p2);
         break;
-    case 7: /* fn_7ff9b: dword P2/P3, helper 0x800a11 spawns; the arm
-              * returns DI = the helper's AX (mov di,ax / mov ax,di) */
+    case 7: /* file 0x7ffa9: far 0x90:0x13f; push dword [bp+0xe]; push dword
+             * [bp+0xa]; push si; push cs; call 0x80a13; add sp,0xa;
+             * mov di,ax; far 0x90:0x13f - DI is the helper's AX */
         if (h->spawn)
             return h->spawn(h->ud, o, p2, p3);
         return 0;
-    case 8: /* fn_7ffbb: random encounter over MONR */
+    case 8: /* file 0x7ffcc: push [bp+0xe]; push [bp+0xa]; call 0x80be4 */
         if (h->encounter)
-            return h->encounter(h->ud, o, a2, a3);
+            return h->encounter(h->ud, o, p2, p3);
         break;
-    case 9: /* fn_7ffcc: P2 > 0 -> record reset; the helper takes P2 as the
-              * state byte and P3 as the reset byte, so route it to set_state
-              * (property 0 through object_byte only writes o->byte). */
-        if (p2 > 0 && h->set_state)
-            return h->set_state(h->ud, o, p2, p3);
-        break;
-    case 10: /* fn_7ff5f+0xb5: GMAP OR mask at (P2,P3) */
-    case 11: /* fn_80016+0x00: AND-NOT mask at (P2,P3) */
-    case 12: /* fn_80027: OR mask (shared 10 body, mask 0x80) */
-    case 13: /* fn_8002c: AND-NOT mask (shared 11 body, mask 0x80) */
+    case 9: /* file 0x7ffe1: `or si,si; jng code7 body` - a positive object
+             * ONLY: push dword [bp+0xe]; push [bp+0xa]; push si;
+             * call 0x80e4c (property write, property 0, value P3). An object
+             * <= 0 falls into the code-7 spawn body. */
+        if (o > 0) {
+            if (h->object_byte)
+                return h->object_byte(h->ud, o, 0, p3, 0);
+            break;
+        }
+        if (h->spawn)
+            return h->spawn(h->ud, o, p2, p3);
+        return 0;
+    case 10: /* file 0x8001d: push 0x40 -> the OR body 0x8002f */
+    case 11: /* file 0x8002f: push [bp+0xe]; push [bp+0xa]; far 0x58:0x52 */
+    case 12: /* file 0x80034: push 0x80 -> 0x8002f */
+    case 13: /* file 0x80038: push 0x80 -> 0x8002b (far 0x58:0x83) */
         if (h->map_flag)
             return h->map_flag(h->ud, p2, p3, gpl_ds1_gmap_mask[code - 10],
                                code == 10 || code == 12);
         break;
-    case 14: /* fn_8003c: `push cs; call 0x80f19` - the scene gate */
+    case 14: /* file 0x8004b: `push cs; call 0x80f19` - the scene gate */
         if (h->gate)
             return h->gate(h->ud);
         break;
-    case 15: /* fn_80043: interaction mode := 1 */
+    case 15: /* file 0x80058: `push 1; far 0x88:0x2927` (stores the selected
+              * context word), then falls into the code-4 body: rest(0) */
         if (h->mode)
-            return h->mode(h->ud, 1);
+            (void)h->mode(h->ud, 1);
+        if (h->rest)
+            return h->rest(h->ud, 0);
         break;
-    case 16: /* fn_8004c: music branch, AL = P2 */
+    case 16: /* file 0x80068: AL = P2; push ax; far 0x530:0xa2 */
         if (h->music_branch)
             return h->music_branch(h->ud, p2 & 0xff);
         break;
-    case 17: /* fn_80055+0x003: object<0, coords<<4, then the 0x600:0x43
-              * sprite place (ovl36+0x97c, file 0x8260c). The arm shifts the
-              * script's tile args to pixels for the sprite place; that place
-              * leaves AX undefined (0xffff, a blit's result, or the caller's
-              * own AX), and none of the 144 corpus call sites reads the
-              * result, so report 0. The world stores tiles, so hand it the
-              * script coordinates unchanged. */
-        if (o < 0 && h->place) {
+    case 17: /* file 0x8007e: object < 0 only; coords << 4; neg si; far
+              * 0x600:0x43(1, P3<<4, P2<<4, -object). DI stays 0. The world
+              * stores tiles, so the script coordinates pass through
+              * unchanged. */
+        if (o < 0 && h->place)
             h->place(h->ud, -o, p2, p3);
-        }
         return 0;
-    case 18: /* fn_80081: helper 0x801bd over the live party, count at P2 */
-        if (h->party_update)
-            h->party_update(h->ud, o, (long)(int16_t)(uint16_t)a2, p3, 0);
+    case 18: /* file 0x8008b: push dword [bp+0xa]; push si; call 0x81076;
+              * DI stays 0 */
+        if (h->group_sum)
+            (void)h->group_sum(h->ud, o, p2, 0);
         return 0;
-    case 19: /* fn_8008e: mov word [0x116a],1 - nothing else */
+    case 19: /* file 0x80096: mov word [0x116a],1 */
         if (h->combat)
             h->combat(h->ud, o, a2, a3);
         return 0;
-    case 20: /* fn_80096: record bits at P2 via helper 0x800cf; the arm
-              * returns DI = the helper's AX (mov di,ax / mov ax,di) */
-        if (h->byte_rmw)
-            return h->byte_rmw(h->ud, o, 0);
-        return 0;
+    case 20: /* file 0x800a6: push [bp+0xa]; push cs; call 0x812e9; pop cx;
+              * mov di,ax - DI is the member count */
+        r = 0;
+        if (h->count_members)
+            r = h->count_members(h->ud, o, p2);
+        return r;
     }
     return request_fallback(h, code, object, a2, a3);
 }

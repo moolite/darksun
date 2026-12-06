@@ -57,14 +57,33 @@ static long m_byte_rmw(void *ud, int32_t object, int applied)
     return 1;
 }
 
-static long m_count_party(void *ud, int32_t object, long mask, int applied)
+static long m_group_sum(void *ud, int32_t object, long a2, long a3)
+{
+    struct mock *m = ud;
+    m->calls++;
+    m->object = object;
+    m->a2 = a2;
+    m->a3 = a3;
+    return a2 + 7; /* oracle: a2 + the largest member counter */
+}
+
+static long m_count_members(void *ud, int32_t object, long mask)
 {
     struct mock *m = ud;
     m->calls++;
     m->object = object;
     m->mask = mask;
-    m->applied = applied;
-    return 7;
+    return 4;
+}
+
+static long m_encounter(void *ud, int32_t object, long x, long y)
+{
+    struct mock *m = ud;
+    m->calls++;
+    m->object = object;
+    m->a2 = x;
+    m->a3 = y;
+    return 1;
 }
 
 static long m_effect(void *ud, long id)
@@ -194,7 +213,7 @@ static int request_table_matches(void)
     }
     if (strlen(gpl_ds1_rest_combat_msg) != 24 ||
         strlen(gpl_ds1_rest_done_msg) != 15 || GPL_DS1_EFFECT_MUTED != 0x3e8 ||
-        GPL_DS1_GROUP_END != 0x270f || GPL_DS1_GROUP_SCAN_LIMIT != 0x140) {
+        GPL_DS1_GROUP_END != 0x270f) {
         fprintf(stderr, "FAIL: DS1 request constants\n");
         return 1;
     }
@@ -213,9 +232,11 @@ static int request_arms_mock(void)
     h.object_byte = m_object_byte;
     h.set_state = m_set_state;
     h.byte_rmw = m_byte_rmw;
-    h.count_party = m_count_party;
+    h.group_sum = m_group_sum;
+    h.count_members = m_count_members;
     h.effect = m_effect;
     h.spawn = m_spawn;
+    h.encounter = m_encounter;
     h.map_flag = m_map_flag;
     h.place = m_place;
     h.party_update = m_party_update;
@@ -226,38 +247,55 @@ static int request_arms_mock(void)
     h.request = m_fallback;
 
     /* 1/4: arm 1 pushes the constant 1, arm 4 pushes 0 (P2 is ignored) */
-    assert(gpl_request_ds1(&h, 1, 0, 2, 0) == 1 && m.a2 == 1);
-    assert(gpl_request_ds1(&h, 4, 0, 2, 0) == 1 && m.a2 == 0);
+    m.calls = 0;
+    assert(gpl_request_ds1(&h, 1, 0, 2, 0) == 1 && m.a2 == 1 && m.calls == 1);
+    m.calls = 0;
+    assert(gpl_request_ds1(&h, 4, 0, 2, 0) == 1 && m.a2 == 0 && m.calls == 1);
 
-    /* 2: property 0 <- P2, flags 0 (helper 0x800e4c) */
+    /* 2: property 0 <- P2, flags 0 (helper 0x80167 -> 0x80e4c, 0x7ff6a) */
     m.calls = 0;
     assert(gpl_request_ds1(&h, 2, 5, 9, 1) == 1);
     assert(m.calls == 1 && m.object == 5 && m.a2 == 0 && m.a3 == 9 &&
            m.mode == 0);
 
-    /* 3: group count, DI/AX carries the result */
+    /* 3: helper 0x801bd (P3 byte too); AX/DI carries a2 + best (0x7ff79) */
     m.calls = 0;
-    assert(gpl_request_ds1(&h, 3, 5, 2, 0) == 7);
-    assert(m.calls == 1 && m.object == 5 && m.mask == 2);
+    assert(gpl_request_ds1(&h, 3, 5, 2, 3) == 9);
+    assert(m.calls == 1 && m.object == 5 && m.a2 == 2 && m.a3 == 3);
 
-    /* 5: helper 0x800cf then the flags-8 property write at P2 */
+    /* 5: helper 0x800cf toggles bit 0x40, then the code-4 body is rest(0)
+     * (0x7ff96 -> 0x7ff92); only P2 reaches rest, never a property write */
     m.calls = 0;
+    m.a2 = -1;
     assert(gpl_request_ds1(&h, 5, 5, 9, 0) == 1);
-    assert(m.calls == 2 && m.set == 1 && m.a2 == 0x40 && m.a3 == 9 &&
-           m.mode == 9);
+    assert(m.calls == 2 && m.object == 5 && m.set == 1 && m.a2 == 0);
 
     /* 6: effect id */
+    m.calls = 0;
     assert(gpl_request_ds1(&h, 6, 0, 300, 0) == 1 && m.a2 == 300);
 
-    /* 7: spawns and returns DI = the helper AX */
+    /* 8: encounter takes P2 (word) and P3 (word) (0x7ffcc) */
     m.calls = 0;
-    assert(gpl_request_ds1(&h, 7, 40, 5, 6) == 1); /* arm 7 returns DI */
+    assert(gpl_request_ds1(&h, 8, 3, 5, 7) == 1);
+    assert(m.calls == 1 && m.object == 3 && m.a2 == 5 && m.a3 == 7);
+
+    /* 7: spawns and returns DI = the helper AX (0x7ffb1 `mov di,ax`) */
+    m.calls = 0;
+    assert(gpl_request_ds1(&h, 7, 40, 5, 6) == 1);
     assert(m.calls == 1 && m.object == 40 && m.a2 == 5 && m.a3 == 6);
 
-    /* 9: for a positive P2 the arm calls the record reset with P2 and P3 */
+
+    /* 9: positive object -> property 0 <- P3 (the arm pushes dword P3, word
+     * P2, object at 0x7ffe1); object <= 0 falls into the code-7 spawn */
     m.calls = 0;
     assert(gpl_request_ds1(&h, 9, 3, 4, 5) == 1);
-    assert(m.calls == 1 && m.object == 3 && m.a2 == 4 && m.a3 == 5);
+    assert(m.calls == 1 && m.object == 3 && m.a2 == 0 && m.a3 == 5);
+    m.calls = 0;
+    assert(gpl_request_ds1(&h, 9, 0, 4, 5) == 1);
+    assert(m.calls == 1 && m.object == 0 && m.a2 == 4 && m.a3 == 5);
+    m.calls = 0;
+    assert(gpl_request_ds1(&h, 9, -2, 4, 5) == 1);
+    assert(m.calls == 1 && m.object == -2 && m.a2 == 4 && m.a3 == 5);
 
     /* 10..13: GMAP mask and polarity */
     assert(gpl_request_ds1(&h, 10, 0, 3, 4) == 1 && m.mask == 0x40 &&
@@ -273,30 +311,35 @@ static int request_arms_mock(void)
     m.calls = 0;
     assert(gpl_request_ds1(&h, 14, 0, 1, 2) == 1 && m.calls == 1);
 
-    /* 15/16: mode 1, music branch from AL */
-    assert(gpl_request_ds1(&h, 15, 0, 0, 0) == 1 && m.mode == 1);
+    /* 15: select context 1, then rest(0); 16: music branch from AL */
+    m.calls = 0;
+    m.mode = 0;
+    assert(gpl_request_ds1(&h, 15, 0, 7, 0) == 1);
+    assert(m.calls == 2 && m.mode == 1 && m.a2 == 0);
     assert(gpl_request_ds1(&h, 16, 0, 0x211, 0) == 1 && m.a2 == 0x11);
 
-    /* 17: object < 0 only, coordinates shifted left 4 */
+    /* 17: object < 0 only, coordinates pass as tiles, always returns 0 */
     m.calls = 0;
     assert(gpl_request_ds1(&h, 17, 5, 16, 65) == 0 && m.calls == 0);
+    assert(gpl_request_ds1(&h, 17, 0, 16, 65) == 0 && m.calls == 0);
     (void)gpl_request_ds1(&h, 17, -8304, 16, 65);
     assert(m.calls == 1 && m.object == 8304 && m.a2 == 16 && m.a3 == 65);
 
-    /* 18: helper 0x801bd gets dword P2 + word P3, AX = DI = 0 */
+    /* 18: helper 0x801bd with a2 = P2 and no OR mask, DI = 0 (0x8008b) */
     m.calls = 0;
     assert(gpl_request_ds1(&h, 18, 3, 2, 0x10001) == 0);
-    assert(m.calls == 1 && m.object == 3 && m.a2 == 2 && m.a3 == 1);
+    assert(m.calls == 1 && m.object == 3 && m.a2 == 2 && m.a3 == 0);
 
     /* 19: private combat word, returns 0 */
     m.calls = 0;
     assert(gpl_request_ds1(&h, 19, 7, 4, 5) == 0 && m.calls == 1 &&
            m.object == 7);
 
-    /* 20: record bits without the helper's own gate */
+    /* 20: member count in AX/DI (0x800a6 `mov di,ax`) */
     m.calls = 0;
-    assert(gpl_request_ds1(&h, 20, -2059, 0x13f, 0) == 1);
-    assert(m.calls == 1 && m.object == -2059 && m.set == 0);
+    m.mask = -1;
+    assert(gpl_request_ds1(&h, 20, -2059, 0, 0) == 4);
+    assert(m.calls == 1 && m.object == -2059 && m.mask == 0);
 
     /* codes outside 1..20 fall through to the raw request callback */
     m.calls = 0;

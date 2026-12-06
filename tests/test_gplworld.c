@@ -89,18 +89,21 @@ int main(void)
      * no corpus script reads the result; only the placement is observable. */
     (void)h.request(h.ud, 17, -2059, 14, 15);
     assert(o->x == 14 && o->y == 15);
-    assert(h.request(h.ud, 5, -2059, 0, 0) == 1);
+    /* 5 (0x7ff96) toggles record bit 0x40, then falls into rest(0) */
+    assert(h.request(h.ud, 5, -2059, 0, 0) == 1 && w->resting == 0);
     assert(o->flags & 0x40);
-    assert(h.request(h.ud, 9, -2059, 3, 4) == 1);
-    assert(o->state == 3 && o->byte == 4);
+    /* 9 (0x7ffe1) writes property 0 <- P3 for a positive object only
+     * (`or si,si; jng`); object 0 is the boundary and is not positive */
+    assert(h.request(h.ud, 9, 0, 3, 4) == 1); /* spawns, no write */
+    assert(w->nobjects == 3);
     assert(h.request(h.ud, 2, -2059, 9, 1) == 1);
     assert(o->byte == 9);
 
     /* party / world */
-    /* Arm 20 (helper 0x800cf) returns 0 unless the group entry carries a
-     * sprite; the world carries no sprite slots, so 0 is the faithful
-     * answer and the scan must still run without touching another record. */
-    assert(h.request(h.ud, 20, 0, 0x01, 0) == 0);
+    /* Arm 20 (helper 0x812e9) counts the group's party members whose
+     * condition bits meet P2; mask 0 asks for the whole party. */
+    assert(h.request(h.ud, 20, 0, 0x00, 0) == w->nparty);
+    assert(h.request(h.ud, 20, 0, 0x02, 0) == 0); /* no condition dwords */
     assert(h.request(h.ud, 8, 0, 0, 0) == 1 && w->encounters == 1);
     assert(h.request(h.ud, 1, 0, 0, 0) == 1 && w->resting == 1);
     assert(h.request(h.ud, 6, 0, 300, 0) == 1 && w->last_effect == 300);
@@ -190,7 +193,7 @@ int main(void)
     assert(h.request(h.ud, 21, 0, 0, 0) == (long)w->global_word);
 
     assert(h.request(h.ud, 7, -2059, 30, 31) == 1);
-    assert(w->nobjects == 3);
+    assert(w->nobjects == 4);
     /* the scene-action block below drives the DS1 arms */
     w->game = 1;
 
