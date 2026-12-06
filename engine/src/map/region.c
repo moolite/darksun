@@ -628,6 +628,12 @@ static void object_apply_anchor(const gpl_object *o, dsun_sprite *sp)
     sp->yoff -= o->anim_y;
 }
 
+void region_view_object_anchor(const gpl_object *o, dsun_sprite *sp)
+{
+    if (o && sp)
+        object_apply_anchor(o, sp);
+}
+
 /* --- SCMD creature animation ------------------------------------------- */
 
 /* The oracle's animator (fn_20290 @0x202d9, file offset 0x20:0x2d9) runs on

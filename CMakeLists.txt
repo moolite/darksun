@@ -7,6 +7,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 add_library(darksun
     engine/src/sys/arena.c
     engine/src/sys/palette.c
+    engine/src/sys/fade.c
     engine/src/gff/gff.c
     engine/src/res/res.c
     engine/src/map/region.c
@@ -139,6 +140,14 @@ add_test(NAME gplworld COMMAND test_gplworld)
 add_executable(test_combat tests/test_combat.c)
 target_link_libraries(test_combat PRIVATE darksun)
 add_test(NAME combat COMMAND test_combat)
+
+add_executable(test_fade tests/test_fade.c)
+target_link_libraries(test_fade PRIVATE darksun)
+add_test(NAME fade COMMAND test_fade)
+
+add_executable(test_region_anim tests/test_region_anim.c)
+target_link_libraries(test_region_anim PRIVATE darksun)
+add_test(NAME region_anim COMMAND test_region_anim)
 
 add_executable(test_ui tests/test_ui.c)
 target_link_libraries(test_ui PRIVATE darksun)

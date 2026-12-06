@@ -114,6 +114,12 @@ const res_bitmap *region_view_bmp(const dsun_region_view *v, int id);
 int region_view_sprite_frame(const dsun_region_view *v, int32_t oid, int frame,
                              dsun_sprite *out);
 
+/* Apply the animator's per-record hot-spot / dx,dy nudges to a sprite anchor
+ * (what draw_object does), so hit-testing matches what is drawn. Call after
+ * region_view_sprite_frame() with the same object. */
+struct gpl_object;
+void region_view_object_anchor(const struct gpl_object *o, dsun_sprite *sp);
+
 /* SCMD-backed creature animation. region_view_animate runs on the oracle's
  * FRAME counter (one tick per call, like [0x11d6]): it starts a walk cycle
  * when an object changed tile, advances the stand/walk/attack/missile

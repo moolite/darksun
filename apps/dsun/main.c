@@ -1531,6 +1531,7 @@ static combatant *combatant_at_mouse(dsun_region_view *view, gpl_world *w,
                                      gpl_combat *c, int mx, int my)
 {
     int wx, wy, i;
+    combatant *party_hit = NULL;
     if (!view || !w || !c || !mouse_world(mx, my, &wx, &wy))
         return NULL;
     for (i = 0; i < c->nactors; i++) {
@@ -1545,12 +1546,20 @@ static combatant *combatant_at_mouse(dsun_region_view *view, gpl_world *w,
             continue;
         if (region_view_sprite_frame(view, o->sprite, o->frame, &sp) != 0)
             continue;
+        region_view_object_anchor(o, &sp);
         sx = o->x * TILE + o->x_off - sp.xoff;
         sy = o->y * TILE + o->y_off - o->zpos - sp.yoff;
-        if (wx >= sx && wx < sx + sp.bm.w && wy >= sy && wy < sy + sp.bm.h)
-            return b;
+        if (wx >= sx && wx < sx + sp.bm.w && wy >= sy && wy < sy + sp.bm.h) {
+            /* Several sprites can overlap the pointer (party and foes stand
+             * close). Prefer an opponent; a party member is only the target
+             * when nothing hostile is under the cursor (e.g. LOOK). */
+            if (b->side != 0)
+                return b;
+            if (!party_hit)
+                party_hit = b;
+        }
     }
-    return NULL;
+    return party_hit;
 }
 
 /* Walk toward a combat target with the remaining movement, then attack if
@@ -2387,6 +2396,7 @@ static void app_fx_anchor(int32_t target, int *px, int *py)
     *py = o ? o->y * TILE + TILE / 2 : 0;
     if (o && o->sprite && APP_VIEW &&
         region_view_sprite_frame(APP_VIEW, o->sprite, o->frame, &sp) == 0) {
+        region_view_object_anchor(o, &sp);
         *px = o->x * TILE + TILE / 2 - sp.xoff + sp.bm.w / 2;
         *py = o->y * TILE + TILE - sp.yoff - o->zpos + sp.bm.h / 2;
     }
@@ -2457,6 +2467,7 @@ static void app_fx_flash(uint8_t *dst, int fw, int fh, int vx, int vy,
     if (!o || !o->sprite || !APP_VIEW ||
         region_view_sprite_frame(APP_VIEW, o->sprite, o->frame, &sp) != 0)
         return;
+    region_view_object_anchor(o, &sp);
     sx = o->x * TILE + TILE / 2 - sp.xoff - vx * TILE;
     sy = o->y * TILE + TILE - sp.yoff - o->zpos - vy * TILE;
     for (r = 0; r < sp.bm.h; r++) {
