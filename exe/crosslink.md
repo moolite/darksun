@@ -116,15 +116,19 @@ Three tiers, strongest first:
   `gpl_handlers.tsv`, codes 1–20 map to `fn_7ff30`, `fn_7ff5f`, `fn_80016`,
   `fn_8002f`, `fn_80055`, `fn_8007c`, `fn_80089`.
 
-Current coverage: **28 symbol↔unit rows over 4 logic units** matched. Of the
-**2,116 C/mixed ("logic") units**, **1,951 are non-trivial and unmatched**
-(framed or calling) — the to-match/to-implement backlog, written to
-`unmatched.txt` sorted by size. The largest are `fn_160c2` (4936 B, 57
-calls — the actor-selector caller found from the `VM:0x321` gate),
-`fn_11874` (4939 B, camera loop), `fn_ffac` (3862 B), `fn_20aff` (2785 B),
-`fn_2da48` (2760 B).
+Current coverage (wide pass, 2026-12-06): the tool now also scrapes
+`engine/include/*.h` headers and walks every comment block, splitting
+citations into **data-table anchors** and **code-address references**
+(`get_field at file 0xd669` → `fn_8269`; `party.c` `0x72a77` → `fn_72976`,
+the attack-rate reader). File-header citations attach to the file stem.
+Net: **35 symbol↔unit rows over 17 distinct units** (was 11), including 8
+byte-verified data tables, 3 code references, 2 wiki-pinned functions and
+the 7 request-handler units. Of the **2,116 C/mixed ("logic") units**,
+**1,950 are non-trivial and unmatched** — the backlog in `unmatched.txt`,
+sorted by size (largest: `fn_160c2` 4936 B / 57 calls, `fn_11874` 4939 B
+camera, `fn_ffac` 3862 B).
 
-Data offsets cited in the **headers** (e.g. `rules.h`, `creator.h`) and
-multi-line `*`-block citations inside functions are not yet scraped — a
-follow-up widens the anchor tier. The big gap is *code*: matching semantic
-functions needs call-graph/behaviour signatures, not comment anchors.
+The wide anchor pass **cannot close the gap**: opends cites *data* offsets
+(~14 citations total), not original code. Matching the ~900 semantic
+functions to the 2,116 logic units needs a **call-graph tier** (callee
+structure / behaviour signatures) — the next step.
