@@ -104,6 +104,15 @@ int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
 const dsun_scmd *region_view_object_scmd(const dsun_region_view *v,
                                          int32_t oid);
 
+/* The raw lookups behind region_view_object_scmd: an OJFF record by object id
+ * (NULL when the id has no decoded sprite) and its SCMD script (NULL when
+ * the sprite has none). Let a caller tick an object without resolving the
+ * script twice per frame. */
+const dsun_sprite_asset *region_view_sprite_asset(const dsun_region_view *v,
+                                                  int32_t oid);
+const dsun_scmd *region_view_asset_scmd(const dsun_region_view *v,
+                                        const dsun_sprite_asset *a);
+
 /* One decoded object-file BMP by id (item icons use OJFF.bmp_id). NULL when
  * the id is out of range or the chunk did not decode. */
 const res_bitmap *region_view_bmp(const dsun_region_view *v, int id);
@@ -133,6 +142,17 @@ void region_view_object_anchor(const struct gpl_object *o, dsun_sprite *sp);
  * region_view_scmd_speed(num, den) sets the user speed knob (default 2/1,
  * i.e. the doubled look the oracle's raw frames lack; 1/1 = oracle timing). */
 void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms);
+/* The same tick for ONE object on the oracle's frame counter ([0x11d6]):
+ * notice its tile step (start/turn the walk) and run fn_20290 fn2 once. The
+ * region view owns the tick; gpl_world_tick_anim drives it from the world so
+ * a caller without a view (or the GPL tick, in the original) advances the
+ * same way. Calling both for one object in one frame is harmless: the frame
+ * counter gates the region path and the world path starts at the next tick.
+ * object_set_base_anchor publishes the OJFF hot point draw_object falls back
+ * on when no record has supplied one. */
+void region_view_object_animate(const dsun_region_view *v, gpl_object *o,
+                                uint32_t frame);
+void object_set_base_anchor(gpl_object *o, int hotx, int hoty);
 void region_view_play_action(dsun_region_view *v, gpl_world *w, int32_t object,
                              int action, int facing, uint32_t now_ms);
 void region_view_scmd_speed(int num, int den);
