@@ -1,7 +1,9 @@
 
 # wiki worktree (orphan branch wiki)
-wiki/
-build/
+/wiki
+/build
+/CMakeCache.txt
+/CMakeFiles
 
 # runtime artifacts, not sources (anchored: engine/src/save is real code)
 /Testing/
@@ -11,3 +13,4 @@ build/
 /*.BIN
 /.maki
 *.pyc
+
