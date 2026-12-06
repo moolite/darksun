@@ -1,15 +1,18 @@
-/* engine/fieldmap.c — decoded per-type object-field tables (complex operands).
+/* engine/src/gpl/fieldmap.c — decoded per-type object-field tables (complex operands).
  *
- * Sources: the original engine's get_field at file 0xd669 and the tables it
- * indexes (wiki/exe/gpl-field-resolver.md). The field type codes and the
- * type-2 offset row below were read from the running game (DGROUP 0x537A /
- * 0x4CB4) and are reproduced verbatim.
- */
+ * Sources: the original engine get_field core (`fn_838a` at file 0x838a),
+ * the value loader (`fn_8303` at file 0x8303) and the tables they index
+ * (wiki/exe/gpl-field-resolver.md). The field type codes and the type-2
+ * offset row below were read from the running game (DGROUP 0x537a /
+ * 0x4cb4) and are reproduced verbatim. */
 #include "engine/fieldmap.h"
 
-/* Per-field type codes, ids 0x00..0x5F (original DGROUP 0x537A). The code
+/* Per-field type codes, ids 0x00..0x5F (original DGROUP 0x537a). The code
  * selects the load width through the size-class table below; codes with the
- * 0x80 bit set are 32-bit values (far pointers in the record). */
+ * 0x80 bit set are 32-bit values (far pointers in the record). Code 0x16 is
+ * the original's "this id is not a record field" marker: the table walkers
+ * (`fn_1bacd` at file 0x1bacd) emit "complete" for a type whose field
+ * carries it and never enter the walk. */
 static const uint8_t field_code[0x60] = {
     0x10, 0x16, 0x03, 0x03, 0x05, 0x10, 0x13, 0x13,
     0x10, 0x10, 0x13, 0x10, 0x10, 0x10, 0x10, 0x10,
@@ -25,17 +28,20 @@ static const uint8_t field_code[0x60] = {
     0x14, 0x13, 0x10, 0x10, 0x10, 0x10, 0x99, 0x13,
 };
 
-/* Size classes by type code (original DGROUP 0x1C2): 2 = signed word,
+#define FIELD_CODE_NOT_A_FIELD 0x16u
+
+/* Size classes by type code (original DGROUP 0x1c2): 2 = signed word,
  * 4 = dword; every other class (including the zero fill past this table)
- * loads a signed byte. */
+ * loads a signed byte — that is fn_8303's dispatch at file 0x8303:
+ * `cmp ax,2 / jz word; cmp ax,4 / jz dword; else cbw`. */
 static const uint8_t size_class[0x18] = {
     2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
     1, 1, 2, 2, 4, 2, 2, 0,
 };
 
-/* Offset rows read from the running engine (DGROUP 0x4CB4, stride 0xC6)
+/* Offset rows read from the running engine (DGROUP 0x4cb4, stride 0xc6)
  * in the mid-combat checkpoint (save/7, 2026-11-24) and verified field by
- * field against the live party records. Pool sizes at DGROUP 0x53F5:
+ * field against the live party records. Pool sizes at DGROUP 0x53f5:
  * 1 = 21 (item instances), 2 = 58 (combat objects), 3 = 25, 4 = 71
  * (character records), 5 = 20 (IT1R). The table has eight rows; ids past
  * 7 are not field tables. */
@@ -87,6 +93,10 @@ static const struct {
     {0x5d, 0x41}, {0x60, 0x42}, {0x61, 0x44}, {0x62, 0x46},
 };
 
+/* Field ids per 0x4cb4 row: the lookup is `word[0x4cb4 + type*0xc6 +
+ * field*2]`, so each row holds 0xc6/2 = 0x63 ids. */
+#define FIELD_ROW_IDS 0x63u
+
 static long lookup(const void *rows, unsigned n, unsigned field)
 {
     const struct { uint8_t field, off; } *r = (const void *)rows;
@@ -94,7 +104,24 @@ static long lookup(const void *rows, unsigned n, unsigned field)
     for (i = 0; i < n; i++)
         if (r[i].field == field)
             return r[i].off;
-    return -1;
+    return DSUN_FIELD_NONE;
+}
+
+long dsun_field_lookup(unsigned type, unsigned field)
+{
+    /* fn_1a2d4 takes both arguments as bytes; an id past the row is a read
+     * into the neighbouring DGROUP table, which we do not model. */
+    if (field >= FIELD_ROW_IDS)
+        return DSUN_FIELD_UNRESOLVED;
+    switch (type) {
+    case DSUN_FIELD_TYPE_ITEM:
+    case DSUN_FIELD_TYPE_COMBAT:
+    case DSUN_FIELD_TYPE_CHAR:
+        break;
+    default:
+        return DSUN_FIELD_UNRESOLVED; /* rows 0, 3, 5-7 not carried */
+    }
+    return dsun_field_offset(type, field);
 }
 
 long dsun_field_offset(unsigned type, unsigned field)
@@ -110,10 +137,13 @@ long dsun_field_offset(unsigned type, unsigned field)
         return lookup(char_fields, sizeof(char_fields) / sizeof(char_fields[0]),
                       field);
     default:
-        return -1; /* the other rows are runtime-built; see the wiki */
+        return DSUN_FIELD_UNRESOLVED; /* the other rows are runtime-built */
     }
 }
 
+/* The value loader (`fn_8303` at file 0x8303): a tcode >= 0x80 loads a
+ * dword (the class pushed at file 0x8302 is tcode-0x80); otherwise the
+ * class comes from 0x1c2. */
 int dsun_field_width(unsigned field)
 {
     uint8_t code;
@@ -121,7 +151,7 @@ int dsun_field_width(unsigned field)
         return 0;
     code = field_code[field];
     if (code & 0x80)
-        return 4; /* 32-bit value (a far pointer in the record) */
+        return 4;
     switch (code < sizeof(size_class) ? size_class[code] : 0) {
     case 2:
         return 2;
@@ -140,9 +170,11 @@ long dsun_field_read(const uint8_t *record, unsigned len, unsigned type,
 
     if (!record)
         return 0;
-    off = dsun_field_offset(type, field);
+    off = dsun_field_lookup(type, field);
     width = dsun_field_width(field);
-    if (off < 0 || width == 0)
+    if (off < 0 || off == DSUN_FIELD_NONE || width == 0)
+        return 0;
+    if (field < 0x60 && field_code[field] == FIELD_CODE_NOT_A_FIELD)
         return 0;
     if ((unsigned long)off + (unsigned)width > len)
         return 0;
