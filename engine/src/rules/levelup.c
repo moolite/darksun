@@ -7,11 +7,36 @@
  * 58-byte combat record (engine/save.h) or the live party member
  * (engine/gplworld.h).
  *
- * The in-memory code that walks the tables (the original's XP walker
- * fn_390d1 and save-growth walker fn_40b10) is not in the shipped EXE (both
- * regions are zero-filled there), so this is a rules-as-written port of
- * what those units' tables imply; the byte-checked tables themselves are
- * transcribed in ruleset_ds1.c.
+ * PROVENANCE (2026-12-06).  An older comment here claimed the table walkers
+ * were "not in the shipped EXE / regions zero-filled".  That is FALSE, and
+ * the two units it named are not code at all:
+ *   - fn_390d1 (resident file 0x3e4d1 = key 0x390d1) is NOT an XP row: it
+ *     sits 0x79 before the XP table (0x3e5a4 = key 0x391a4) and holds that
+ *     table's header (per-row next-level counts 0x0f/0x13/0x14 ... and the
+ *     last-level word 0x20) plus the first two u16 of row 0.  DATA.
+ *   - fn_40b10 (resident file 0x40b10 = key 0x40b10) is likewise DATA:
+ *     0x40b10 + 0x5400 = file 0x45f10, which is the class->XP-row block
+ *     (the 0x45f69 map that serves as key 0x40b69), not the save-growth
+ *     rows the ruleset cites at 0x45f7c (key 0x40b7c = fn_40b7c territory).
+ * The consuming code IS in the overlays and was found by scanning the whole
+ * FBOV stream (all 52 overlays) for the tables' key offsets - note that
+ * overlay units in project/map.tsv are named by FILE offset, not key:
+ *   - no 16-bit reference to the save-growth table 0x40b7c exists anywhere in
+ *     the image or the overlays (the one raw byte pair is inside a `jg`
+ *     rel8, not an operand), so the base/rate/cap formula below is
+ *     byte-confirmed as DATA only, not traced as CODE;
+ *   - the XP table is read at overlay-11 file 0x5f79c/0x5f7bc
+ *     (unit fn_5f572, a level-up/dialog action dispatcher; map.tsv
+ *     "f 5f572 5f687 fn_5f572"):  `class = es:[0x360:0xc37 + 3*slot]; row =
+ *     es:[0x165d + 0x15*class]; level = es:[es:bx + 0xa]` - both the class
+ *     -> row map (loaded from the 0x40b6x block) and the XP rows (key
+ *     0x391a4) behind one table head.  The stored level WORD is the
+ *     authority (it is what advance_party copies to +0x24), and the XP-row
+ *     cells are u32 28.8 fixed point (u16 XP/100 on the even offsets, i.e.
+ *     the rogue row's 12 = the game's 1200 = 2nd thief the wiki records).
+ * What is NOT traced: the recompute of THAC0 / hit points / attacks per
+ * round.  No code reads the doc-only per-level THAC0/HP/attacks brackets at
+ * file 0x44750 (key 0x441ac, absent), so those three stay rules-as-written.
  */
 #include "engine/levelup.h"
 
@@ -64,12 +89,18 @@ static int plan_build(const lu_view *v, const uint8_t *rolls, size_t nrolls,
         if (new_level < old_level)
             new_level = old_level;
         g = ds_rules_class_group(id);
+        /* The highest level reached so far decides THAC0 and the saves,
+         * whatever the outcome per class; for a character that is at or
+         * past its XP row (the normal case) that is the best class. */
         if (new_level > best) {
             best = new_level;
             group_of_best = (int)g;
             level_of_best = new_level;
         }
-        if (new_level == old_level)
+        /* The original's walker (overlay 11, file 0x5f7a4: cmp word
+         * es:[bx+0xa],0x270f) refuses to advance a class already at the
+         * 0x270f (= 9999) sentinel level; it never steps a class down. */
+        if (new_level == old_level || old_level >= 0x270f)
             continue;
         gain = ds_rules_level_gain(id);
         con_hp = ds_rules_con_hp(v->con, g);

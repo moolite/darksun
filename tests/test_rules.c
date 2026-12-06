@@ -379,6 +379,39 @@ int main(void)
         assert(ds1_levelup_member_apply(NULL, &plan) == -1);
     }
 
+    /* Level-up sentinel: the original's walker refuses a class already at
+     * the 0x270f (= 9999) level (overlay 11, file 0x5f7a4:
+     * cmp word es:[bx+0xa],0x270f), and never steps a class down.  THAC0
+     * and the saves still come from the highest class level reached, gain
+     * or no gain. */
+    {
+        uint8_t rec[DS1_CHAR_RECORD_SIZE];
+        ds_levelup_plan plan;
+        memset(rec, 0, sizeof(rec));
+        rec[DS1_CHAR_XP] = 0xff; /* 0x7fffffff XP, past every row */
+        rec[DS1_CHAR_XP + 1] = 0xff;
+        rec[DS1_CHAR_XP + 2] = 0xff;
+        rec[DS1_CHAR_XP + 3] = 0x7f;
+        rec[DS1_CHAR_CLASS] = 9;     /* fighter */
+        rec[DS1_CHAR_LEVEL] = 20;    /* the table's top row */
+        assert(ds1_levelup_plan(rec, sizeof(rec), NULL, 0, &plan) == 0);
+        assert(plan.count == 0 && plan.top_class_id == -1);
+        assert(plan.thac0 == ds_rules_thac0(DS_RULES_WARRIOR, 20));
+        assert(plan.saves[DS_SAVE_SPELL] ==
+               ds_rules_saving_throw(DS_RULES_WARRIOR, 20, DS_SAVE_SPELL));
+    }
+    {
+        gpl_party_member m;
+        ds_levelup_plan plan;
+        memset(&m, 0, sizeof(m));
+        m.xp = 2000000000l; /* far past every row */
+        m.classes[0] = 9;
+        m.levels[0] = 0xff; /* the record's level byte ceiling */
+        assert(ds1_levelup_member_plan(&m, NULL, 0, &plan) == 0);
+        assert(plan.count == 0);
+        assert(plan.thac0 == ds_rules_thac0(DS_RULES_WARRIOR, 0xff));
+    }
+
     printf("test_rules: OK\n");
     return 0;
 }
