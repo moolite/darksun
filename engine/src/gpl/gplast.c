@@ -94,9 +94,22 @@ static gpl_expr *parse_term(engine_arena *a, const uint8_t *b, size_t len,
         *pos = p + 1;
         return new_expr(a, GPL_X_ACC);
     }
-    if (c == 0xE2) { /* ( expr ) */
+    if (c == 0xE2) { /* ( expr ) -- or ( opcode args ) function call */
         gpl_expr *inner, *e;
         *pos = p + 1;
+        if (p + 1 < len && gpl_param_kind(b[p + 1]) != GPL_P_CUSTOM &&
+            gpl_param_kind(b[p + 1]) >= 0) {
+            gpl_insn *call;
+            size_t end;
+            call = (gpl_insn *)xalloc(a, sizeof(*call));
+            if (!parse_insn(a, b, len, p + 1, &end, call) || end >= len ||
+                b[end] != 0xE1)
+                return NULL;
+            *pos = end + 1;
+            e = new_expr(a, GPL_X_CALL);
+            e->insn = call;
+            return e;
+        }
         inner = parse_term(a, b, len, pos);
         /* the inner expression may continue with operators */
         while (inner && *pos < len && b[*pos] >= 0xD1 && b[*pos] <= 0xDF) {
@@ -727,6 +740,12 @@ static int emit_expr(const gpl_expr *e, uint8_t *out, size_t *o,
     case GPL_X_RETVAL:
         out[(*o)++] = 0x8C;
         return emit_insn(e->insn, out, o, r);
+    case GPL_X_CALL:
+        out[(*o)++] = 0xE2;
+        if (!emit_insn(e->insn, out, o, r))
+            return 0;
+        out[(*o)++] = 0xE1;
+        return 1;
     case GPL_X_STRING:
         if (str_changed(e)) {
             size_t enc = str_token_len(e) - 1; /* exclude the 0x92 token */

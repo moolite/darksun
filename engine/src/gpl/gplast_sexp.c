@@ -123,6 +123,11 @@ static void sw_expr(FILE *fp, const gpl_expr *e)
         sw_insn_core(fp, e->insn, 0);
         fputc(')', fp);
         break;
+    case GPL_X_CALL:
+        fputs("(call ", fp);
+        sw_insn_core(fp, e->insn, 0);
+        fputc(')', fp);
+        break;
     case GPL_X_STRING:
         fputs("(str ", fp);
         sw_string(fp, e->text ? e->text : "");
@@ -533,6 +538,16 @@ static gpl_expr *expr_from_sexp(engine_arena *a, const sx *v)
         e = (gpl_expr *)engine_arena_alloc(a, sizeof(*e), 8);
         memset(e, 0, sizeof(*e));
         e->kind = GPL_X_RETVAL;
+        e->insn = (gpl_insn *)engine_arena_alloc(a, sizeof(*e->insn), 8);
+        memset(e->insn, 0, sizeof(*e->insn));
+        if (!insn_from_sexp(a, sx_at(v, 1), e->insn, 0))
+            return NULL;
+        return e;
+    }
+    if (sx_is_sym(h, "call")) {
+        e = (gpl_expr *)engine_arena_alloc(a, sizeof(*e), 8);
+        memset(e, 0, sizeof(*e));
+        e->kind = GPL_X_CALL;
         e->insn = (gpl_insn *)engine_arena_alloc(a, sizeof(*e->insn), 8);
         memset(e->insn, 0, sizeof(*e->insn));
         if (!insn_from_sexp(a, sx_at(v, 1), e->insn, 0))
