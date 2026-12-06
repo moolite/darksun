@@ -98,7 +98,7 @@ and mount that; keep `tmp/ds1-mcp-data` for the engine tests.
 | feature | evidence |
 |---|---|
 | `KEY`/`TYPE` | `type "ver"` at the Z: prompt printed the DOSBox-X banner; in-game `key Escape` opens the EXIT/SAVE menu and Escape closes it (the main menu itself is mouse-driven) |
-| `LOADSTATE`/`SAVESTATE` | `savestate 9` wrote `save/9.sav`; `loadstate 9` restored it and `EV DS` kept working (the daemon reconnects after the load drops the socket) |
+| `LOADSTATE`/`SAVESTATE` | `savestate 9` wrote `save/9.sav`; `loadstate 9` restored it and `EV DS` kept working (the daemon reconnects after the load drops the socket). **But the reconnect is not reliable** (2026-12-06): after loading a state saved at the main menu the emulator closed the control connection and the daemon wedged in "waiting for reconnect" — even `stop` could not reach it. Recovery: `pkill -9 -f mcpc.py` (or kill the pid), `rm -rf /tmp/ds1`, then `sl-dbg.sh start`. Prefer re-booting over loadstate when iterating on menus. |
 | `BPMR` | `BPMR 40:1A` + a key press stopped at `F000:CFC5` and emitted `readwatch watch=0 ...` (`BPMRLIST` shows the hit) |
 
 ## Mouse injection (`MOUSEMOVE` / `MOUSEBUTTON`)
