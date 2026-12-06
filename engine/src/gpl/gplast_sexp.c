@@ -184,6 +184,15 @@ static void sw_insn_core(FILE *fp, const gpl_insn *in, int with_off)
         } else if (in->has_write)
             fprintf(fp, " (write %u %u %d %d)", in->write_tag,
                     in->write_id, in->write_ext ? 1 : 0, in->write_hi ? 1 : 0);
+        if (in->menu_count > 0) {
+            /* informational: the compiler emits params[1] (the exact tail) */
+            fputs(" (labels", fp);
+            for (i = 0; i < in->menu_count; i++) {
+                fputc(' ', fp);
+                sw_expr(fp, in->menu_label[i]);
+            }
+            fputc(')', fp);
+        }
     }
     fputc(')', fp);
 }
