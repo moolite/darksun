@@ -94,6 +94,11 @@ struct gpl_insn {
     /* raw instruction bytes: present when the shape is not modelled */
     const uint8_t *raw;
     size_t raw_len;
+    /* GPL_P_MENU: the label operands (params[1] keeps the exact tail).
+     * Decoded so a label payload never re-enters the expression walker;
+     * the compiler emits the tail bytes, these are for readers/editors. */
+    gpl_expr *menu_label[24];
+    int menu_count;
     /* GPL_P_LOG display text (raw bytes stay authoritative) */
     char *text;
 };

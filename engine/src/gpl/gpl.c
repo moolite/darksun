@@ -152,7 +152,12 @@ static size_t read_text(const uint8_t *b, size_t len, size_t pos,
         return 0; /* unterminated */
     }
     if (marker == 0x05) {
-        /* 7-bit packed: sliding window, terminator 0x03 */
+        /* 7-bit packed: sliding window over the following bytes; the window
+         * is seeded with a fill 0x80 at index 0 and characters come out of
+         * bits 1..7 until the 0x03 terminator. Decoding happens IN PLACE, so
+         * the terminator always falls inside the next byte -- a payload
+         * whose last byte is 0x7F (`... 5e 72 5e 7f`) therefore costs one
+         * more byte than a naive bit count suggests. */
         unsigned buffer = 0;
         int idx = 1;
         size_t i = pos + 1, used = 0, o = 0;
@@ -178,6 +183,113 @@ static size_t read_text(const uint8_t *b, size_t len, size_t pos,
     return 0;
 }
 
+/* SEARCH tail (gplvm.c exec_search / gplast.c MENU..SEARCH parse): the
+ * range word, then 0x53-qualified {field id, type[, condition expr]}
+ * entries. Length only; the bytes stay uninterpreted. */
+static size_t search_tail_len(const uint8_t *b, size_t len, size_t pos)
+{
+    size_t start = pos;
+
+    if (pos + 2 <= len)
+        pos += 2;
+    for (;;) {
+        unsigned type;
+        long v;
+        char txt[200];
+        size_t used;
+        if (pos < len && b[pos] == 0x53)
+            pos++;
+        if (pos + 2 > len)
+            break;
+        pos++; /* field id */
+        type = b[pos++];
+        if (type >= 4 && type <= 6) {
+            used = gpl_read_number(b, len, pos, &v, txt, sizeof(txt));
+            if (!used)
+                break;
+            pos += used;
+        }
+        if (!(pos < len && b[pos] == 0x53))
+            break;
+    }
+    return pos - start;
+}
+
+/* Parametric instruction walker shared by the expression decoder's inline
+ * calls and the disassembler. Starting at an opcode byte `pos`, returns
+ * the position just past the instruction's operands (or pos + 1 for an
+ * opcode with no table entry). Operands are consumed through
+ * gpl_read_number; MENU/SEARCH/SETRECORD bodies are not modelled and stop
+ * the walk right after the opcode. */
+static size_t walk_insn_params(const uint8_t *b, size_t len, size_t pos)
+{
+    unsigned op;
+    int kind, np, i;
+
+    if (pos >= len)
+        return pos;
+    op = b[pos];
+    pos++;
+    kind = gpl_param_kind(op);
+    if (kind < 0)
+        return pos;
+    if (kind == GPL_P_FIXED) {
+        np = gpl_param_count(op);
+        for (i = 0; i < np; i++) {
+            long v;
+            char txt[200];
+            size_t used = gpl_read_number(b, len, pos, &v, txt, sizeof(txt));
+            if (!used)
+                break;
+            pos += used;
+        }
+    } else if (kind == GPL_P_SEARCH) {
+        long v;
+        char txt[200];
+        size_t used = gpl_read_number(b, len, pos, &v, txt, sizeof(txt));
+        if (used)
+            pos += used;
+        pos += search_tail_len(b, len, pos);
+    } else if (kind == GPL_P_LOADVAR) {
+        long v;
+        char txt[200];
+        size_t used = gpl_read_number(b, len, pos, &v, txt, sizeof(txt));
+        if (used)
+            pos += used;
+        if (pos < len) {
+            unsigned dt = b[pos] & 0x7F;
+            int ext = (dt & EXTENDED_VAR) != 0;
+            pos++;
+            if (dt < 0x10) {
+                if (pos < len)
+                    pos++;
+                if (ext && pos < len)
+                    pos++;
+            } else if (pos + 3 <= len) {
+                unsigned depth = b[pos + 2];
+                if ((uint64_t)pos + 3 + depth <= len)
+                    pos += 3 + depth;
+            }
+        }
+    }
+    return pos;
+}
+
+/* `e2 <opcode+operands> e1`: a function call in value position. Returns
+ * the end (the index just past the closing 0xE1), or (size_t)-1 when the
+ * construct is not a balanced call. */
+static size_t call_expr_end(const uint8_t *b, size_t len, size_t pos)
+{
+    size_t after;
+
+    if (pos >= len || gpl_param_kind(b[pos]) < 0)
+        return (size_t)-1;
+    after = walk_insn_params(b, len, pos);
+    if (after < len && b[after] == HI_CLOSE_PAREN)
+        return after + 1;
+    return (size_t)-1;
+}
+
 size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
                        long *value, char *out, size_t outsz)
 {
@@ -193,6 +305,7 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
         int do_next = 0;
         unsigned cop;
         char tok[320];
+        size_t tl;
         tok[0] = '\0';
         if (pos >= len) {
             numeric = 0;
@@ -209,6 +322,14 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
             }
             v = (cop << 8) | b[pos];
             pos++;
+            if (v == 0x7FFF) {
+                /* 0x7FFF is the largest 14-bit immediate and doubles as the
+                 * end-of-expression marker: the walker stops after it (a
+                 * bare 32767 operand never occurs in the corpus). Without
+                 * this, a packed string whose last payload byte is 0x7F
+                 * would eat the following instruction bytes as a literal. */
+                break;
+            }
             snprintf(tok, sizeof(tok), "%u", v);
             numeric = 1;
             val = (long)v;
@@ -241,30 +362,14 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
                 numeric = 1;
                 snprintf(tok, sizeof(tok), "%ld", val);
             } else if (dispatch == 0x8C) { /* retval: nested call */
-                unsigned inner;
-                size_t inner_at;
                 if (pos >= len)
                     break;
-                inner_at = pos;
-                inner = b[pos];
-                pos++;
-                snprintf(tok, sizeof(tok), "retval(%02x)", inner);
-                /* Walk the inner opcode's operands too, or the caller loses
-                 * the stream: `retval(52)` is followed by the rand operand
-                 * and then the enclosing instruction's next field. The
-                 * original caps retval nesting at 2; a guard keeps a
-                 * malformed chunk from recursing without bound. */
-                if (retval_walk_depth < 4) {
-                    char scratch[160];
-                    long bv = -1;
-                    size_t used;
-                    retval_walk_depth++;
-                    used = gpl_disasm_insn(b, len, inner_at, &bv, scratch,
-                                           sizeof(scratch));
-                    retval_walk_depth--;
-                    if (used > 1)
-                        pos = inner_at + used;
-                }
+                /* The inline call evaluates to the accumulator; its
+                 * operands are consumed (the stream continues after them)
+                 * but not re-entered, so a nested value cannot leak into
+                 * the enclosing expression text. */
+                snprintf(tok, sizeof(tok), "retval(%02x)", b[pos]);
+                pos = walk_insn_params(b, len, pos);
             } else if (dispatch == 0x8F) { /* immediate byte (signed) */
                 signed char v;
                 if (pos >= len)
@@ -293,9 +398,23 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
                 pos += used;
                 snprintf(tok, sizeof(tok), "\"%s\"", sbuf);
             } else if (cop == HI_OPEN_PAREN) {
-                paren++;
-                snprintf(tok, sizeof(tok), "(");
-                do_next = 1;
+                /* `e2 <opcode+args> e1` is a function call whose value lands
+                 * in the accumulator (the sibling of `8c` RETVAL; the AST
+                 * keeps it as GPL_X_CALL). Its operands are consumed, not
+                 * re-entered; anything else after `e2` stays a plain
+                 * opening paren. A call nested as an argument is balanced by
+                 * the pre-scan because its own `e2`/`e1` pair is counted. */
+                {
+                    size_t end = call_expr_end(b, len, pos);
+                    if (end != (size_t)-1) {
+                        snprintf(tok, sizeof(tok), "(call(%02x))", b[pos]);
+                        pos = end; /* the call's value is the accumulator */
+                    } else {
+                        paren++;
+                        snprintf(tok, sizeof(tok), "(");
+                        do_next = 1;
+                    }
+                }
             } else if (cop == HI_CLOSE_PAREN) {
                 paren--;
                 snprintf(tok, sizeof(tok), ")");
@@ -323,8 +442,10 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
             }
         }
 
-        if (o + strlen(tok) + 1 < outsz) {
-            size_t tl = strlen(tok);
+        /* keep the term inside `out` and advance the loop cursor; the
+         * length is computed once, before any comparison */
+        tl = strlen(tok);
+        if (tl + 1 < outsz - (o < outsz ? o : outsz)) {
             memcpy(out + o, tok, tl);
             o += tl;
             out[o] = '\0';
@@ -454,8 +575,50 @@ size_t gpl_disasm_insn(const uint8_t *b, size_t len, size_t pos,
         pos += used;
         return (size_t)(pos - start);
     }
-    if (gpl_param_kind(op) != GPL_P_FIXED)
-        return 1; /* MENU/SEARCH/SETRECORD: stop (documented limit) */
+    if (gpl_param_kind(op) == GPL_P_MENU) {
+        /* title expression, then (label, target, enabled)* until 0x4A
+         * (gplvm exec_menu; gplast parse_insn's MENU branch) */
+        long val = -1;
+        char txt[200];
+        size_t used = gpl_read_number(b, len, pos, &val, txt, sizeof(txt));
+        if (used == 0)
+            return 1;
+        o += (size_t)snprintf(out + o, outsz - o, "  %s", txt);
+        pos += used;
+        while (pos < len && b[pos] != 0x4A) {
+            int j;
+            for (j = 0; j < 3; j++) {
+                val = -1;
+                used = gpl_read_number(b, len, pos, &val, txt, sizeof(txt));
+                if (used == 0)
+                    break;
+                pos += used;
+            }
+            if (j < 3 || (j > 0 && used == 0))
+                break;
+        }
+        if (pos < len && b[pos] == 0x4A)
+            pos++;
+        return pos - start;
+    }
+    if (gpl_param_kind(op) == GPL_P_SEARCH) {
+        /* condition expression, then the tail (range word + qualified
+         * field entries; gplvm exec_search) */
+        long val = -1;
+        char txt[200];
+        size_t used = gpl_read_number(b, len, pos, &val, txt, sizeof(txt));
+        if (used == 0)
+            return 1;
+        o += (size_t)snprintf(out + o, outsz - o, "  %s", txt);
+        pos += used;
+        pos += search_tail_len(b, len, pos);
+        return pos - start;
+    }
+    if (gpl_param_kind(op) != GPL_P_FIXED) {
+        /* SETRECORD (complex operand + value) and anything else: the
+         * disassembler keeps the historical stop here */
+        return 1;
+    }
     for (i = 0; i < np; i++) {
         long val = -1;
         char txt[160];
