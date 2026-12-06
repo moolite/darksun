@@ -224,15 +224,21 @@ static void test_hotspot_and_offsets(void)
     st[1].flags = 0x40;
     st[1].hotx = 9;
     st[1].hoty = 3;
-    /* 2: all-zero: the animator keeps the previous framing */
+    /* 2: all-zero -> the hot point comes from the OBJECT (rec+7/+8), which
+     * the animator seeds with the OJFF anchor; object_apply_anchors then
+     * also reports "framing unchanged" (0x1fd03-0x1fd18) */
     st[2].frame = 13;
     st[2].delay = 0;
     build(&s, bytes, 3, st);
 
     assert(scmd_record_hotspot(&s, 0, &hotx, &hoty) == 1);
     assert(hotx == 5 && hoty == 21);
-    assert(scmd_record_hotspot(&s, 1, &hotx, &hoty) == 0);
-    assert(scmd_record_hotspot(&s, 2, &hotx, &hoty) == 0);
+    assert(scmd_record_hotspot(&s, 1, &hotx, &hoty) == 0); /* flag 0x40 */
+    /* fn_1f8c9 fn C 0x1fcdf copies +5/+6 unconditionally when 0x40 is clear;
+     * the "keep the previous hot point" test is the SEPARATE 0x1fc74 one
+     * (`+3|+4 == 0 && +5/+6 == rec+7/+8`), which stops the framing chain */
+    assert(scmd_record_hotspot(&s, 2, &hotx, &hoty) == 1);
+    assert(hotx == 0 && hoty == 0);
     assert(scmd_record_hotspot(&s, 3, &hotx, &hoty) == 0); /* past the end */
 
     /* the record bytes decode sign-correctly */
@@ -245,6 +251,93 @@ static void test_hotspot_and_offsets(void)
         assert(got.flags == 0);
         scmd_read_step(&s, -1, &got);
         assert(got.frame == 0 && got.delay == 0);
+    }
+}
+
+/* fn_1f8c9 fn C 0x1fc74-0x1fd18 via object_apply_anchors + object_set_stand:
+ *  - a record with +3 == +4 == 0 whose +5/+6 equal rec+7/+8 changes nothing;
+ *  - a record with a nonzero +3/+4 ACCUMULATES it into rec+9/+0xb;
+ *  - a stand start hands the OJFF anchor (base_hot) back to rec+7/+8. */
+static void test_anchors(void)
+{
+    uint8_t bytes[8 * 3];
+    scmd_step st[3];
+    dsun_scmd s;
+    gpl_object o;
+    int i;
+
+    memset(st, 0, sizeof(st));
+    st[0].frame = 11;
+    st[0].delay = 3;
+    st[1].frame = 12;
+    st[1].delay = 3;
+    st[1].dx = 4;
+    st[1].dy = -4;
+    st[1].hotx = 5;
+    st[1].hoty = 20;
+    st[2].frame = 13;
+    st[2].delay = 3;
+    st[2].hotx = 7;
+    st[2].hoty = 22;
+    build(&s, bytes, 3, st);
+    s.slots[SCMD_STAND_SLOT[GPL_FACING_S]] = 2;
+
+    memset(&o, 0, sizeof(o));
+    o.facing = GPL_FACING_S;
+    object_set_base_anchor(&o, 6, 18); /* the OJFF anchor */
+    assert(o.anim_hot[0] == 6 && o.anim_hot[1] == 18);
+
+    /* an all-zero record whose +5/+6 fail the 0x1fc74 match (6/18 != 0/0)
+     * OVERWRITES rec+7/+8 with its own 0/0; draw_object reads a 0/0 pair as
+     * "no hot spot" and keeps the frame's bottom centre */
+    assert(object_apply_anchors(&o, &s, 0) == 0);
+    assert(o.anim_x == 0 && o.anim_y == 0);
+    assert(o.anim_hot[0] == 0 && o.anim_hot[1] == 0);
+    /* ... and the same record once it matches: framing left alone */
+    {
+        gpl_object o2;
+        dsun_scmd s2;
+        uint8_t b2[8];
+        scmd_step z[1];
+        memset(&o2, 0, sizeof(o2));
+        memset(z, 0, sizeof(z));
+        z[0].frame = 1;
+        build(&s2, b2, 1, z);
+        object_set_base_anchor(&o2, 0, 0);
+        assert(object_apply_anchors(&o2, &s2, 0) == 0);
+        assert(o2.anim_hot[0] == 0 && o2.anim_hot[1] == 0);
+    }
+    /* a nudging record: +5/+6 become the hot point, dx/dy accumulate, the
+     * framing change is reported (fn C `di` = 1) */
+    assert(object_apply_anchors(&o, &s, 1) == 1);
+    assert(o.anim_hot[0] == 5 && o.anim_hot[1] == 20);
+    assert(o.anim_x == 4 && o.anim_y == -4);
+    for (i = 0; i < 6; i++) /* 7-frame record: seven accumulations */
+        object_apply_anchors(&o, &s, 1);
+    assert(o.anim_x == 4 * 7 && o.anim_y == -4 * 7);
+    /* object_set_stand RESETS the framing chain before fn C runs, so the
+     * stand record's own +5/+6 land on rec+7/+8 exactly as fn_20290 fn1
+     * 0x202b9-0x202c7 lets the first table walk overwrite them; the
+     * accumulated nudge still restarts at 0 */
+    object_set_stand(&o, &s);
+    assert(o.anim_index == 2);
+    /* rec+7/+8 is the OJFF anchor again (object_set_stand restores base_hot)
+     * and the accumulated nudge restarted at 0 */
+    assert(o.anim_hot[0] == 6 && o.anim_hot[1] == 18);
+    assert(o.anim_step == 3);
+    /* a stand whose records carry 0/0 keeps the OJFF anchor (0x1fc74: a
+     * hot point that already matches rec+7/+8 is left alone) */
+    {
+        uint8_t b2[8];
+        scmd_step s0[1];
+        dsun_scmd s2;
+        memset(s0, 0, sizeof(s0));
+        s0[0].frame = 1;
+        build(&s2, b2, 1, s0);
+        s2.slots[SCMD_STAND_SLOT[GPL_FACING_S]] = 0;
+        object_set_base_anchor(&o, 0, 0);
+        object_set_stand(&o, &s2);
+        assert(o.anim_hot[0] == 0 && o.anim_hot[1] == 0);
     }
 }
 
@@ -280,6 +373,7 @@ int main(void)
     test_advance_sequence();
     test_long_delay();
     test_hotspot_and_offsets();
+    test_anchors();
     test_mirror();
     printf("test_region_anim: OK\n");
     return 0;

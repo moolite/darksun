@@ -652,7 +652,12 @@ static void object_apply_anchor(const gpl_object *o, dsun_sprite *sp)
         hotx = o->anim_hotx;
         hoty = o->anim_hoty;
     }
-    /* a zero pair means "no hot spot": keep the frame's bottom centre */
+    /* a zero pair means "no hot spot": keep the frame's bottom centre. The
+     * animator seeds rec+7/+8 from the object's OJFF anchor
+     * (object_set_base_anchor) so a creature without a frame-table hot spot
+     * keeps its OJFF framing instead of snapping to 0/0 (fn_1f8c9 fn C
+     * 0x1fcdf-0x1fced copies +5/+6 into it; the oracle re-derives +7/+8 from
+     * the shared frame-table hot spot only when it differs, 0x1fc74). */
     if (hotx != 0 || hoty != 0) {
         sp->xoff = hotx;
         sp->yoff = hoty;
@@ -692,14 +697,27 @@ typedef struct scmd_step {
 #define SCMD_DELAY_EXTEND_OVER 0x63
 #define SCMD_DELAY_EXTEND_MUL 10
 
-/* The frame advance is due when the stamp + step has been passed by the
- * current frame: `edx = [S+0x1c] + eax; cmp edx,[0x11d6]; jbe due`
- * (0x2033a/0x2034c). The step is added to the STAMP, never to the counter,
- * so a record's delay runs from the moment it was shown and a skipped call
- * does not stretch it. With one update per frame the record is stamped on
- * the frame it was shown on (the oracle draws before it ticks the counter),
- * hence it holds until stamp + step + 1: a 7-frame record shows on the 8th
- * update. */
+/* --- fn_20290 fn1 / fn2: what one call does to one object -----------------
+ *
+ * The oracle's per-frame animator is three entry points in one unit:
+ *   fn2 @0x202d9 (0x202d9-0x20567)  draw one object's current record, then
+ *                                   advance when it is due (table walk)
+ *   fn3 @0x20568 (0x20568-0x2060c)  the same record copy WITHOUT advancing
+ *                                   (any layer, no-active-set test)
+ *   fn1 @0x20290 (0x20290-0x202d9)  start/restart an object's sequence
+ * and the record copy itself lives in fn_1f8c9 fn C @0x1fb1f (called from
+ * 0x204ac with the record pointer and the 8-byte sprite slot).
+ * The due test compares the object's stamp (rec+0x1c) with the global frame
+ * counter [0x11d6] and, when the stamp is inside a slot's window, with that
+ * slot's frame size (struct 20 kept in segment 0x3e60). opends has one
+ * animator tick per rendered frame and no slot scheduler, so the SECOND
+ * condition is not modelled: see SCMD_SLOT_FRAME_TEST. */
+
+/* The frame advance is due when the counter has passed the stamp plus the
+ * record's own step: `edx = [S+0x1c] + eax; cmp edx,[0x11d6]; jbe due`
+ * (0x2033a-0x20341 / 0x2034c-0x20359). The step is added to the STAMP, never
+ * to the counter, so a record's delay runs from the moment it was shown and
+ * a skipped call does not stretch it. */
 static int scmd_due(uint32_t stamp, int step, uint32_t frame_now)
 {
     return (uint32_t)(stamp + (uint32_t)step) < frame_now;
@@ -763,11 +781,9 @@ static void scmd_read_step(const dsun_scmd *s, int idx, scmd_step *out)
     out->sound = r[7];
 }
 
-/* Hot spot the oracle stores on the object record (fn_1f8b9 @0x256,
- * 0x1fcdf..0x1fced): a record whose flag 0x40 is clear takes hotx/hoty from
- * its +5/+6 bytes; when both are 0 (and dx/dy are 0 too) the animator keeps
- * the previous record's hot spot instead. `*has` reports whether this record
- * supplied one. Returns 0 when the record leaves the framing alone. */
+/* Hot spot a record hands the object (+5/+6), or -1 when flag 0x40 keeps the
+ * object's own hot point (fn_1f8c9 fn C 0x1fcba-0x1fcca: `test [rec+2],0x40`
+ * falls through to the +5/+6 copy). */
 static int scmd_record_hotspot(const dsun_scmd *s, int idx, int *hotx,
                                int *hoty)
 {
@@ -777,11 +793,23 @@ static int scmd_record_hotspot(const dsun_scmd *s, int idx, int *hotx,
     scmd_read_step(s, idx, &st);
     if (st.flags & 0x40)
         return 0;
-    if (st.hotx == 0 && st.hoty == 0 && st.dx == 0 && st.dy == 0)
-        return 0;
     *hotx = st.hotx;
     *hoty = st.hoty;
     return 1;
+}
+
+/* fn_1f8c9 fn C 0x1fdcc-0x1fdfa, the record's settling flags:
+ *   0x1fde0-0x1fdf1  rec+0x14 = the record's +1 when THIS record changed the
+ *                    framing (`di`, i.e. +3|+4 != 0, 0x1fd03-0x1fd18), else 0
+ *                    (the same object's OJFF slot kind 2 -- 0x3972:0xC236 --
+ *                    forces 0 beforehand at 0x1fcc3-0x1fce8: a walk record
+ *                    always arms its own delay);
+ *   0x1fdf4-0x1fdf8  rec+0x1c = [0x11d6] (the stamp restarts here);
+ *   0x1fe11-0x1fe1b  flag 0x02 clears the active bit: the sequence is done. */
+static void scmd_after_record(gpl_object *o, const dsun_scmd *s, int idx,
+                              int framing)
+{
+    o->anim_step = framing ? s->records[(size_t)idx * 8 + 1] : 0;
 }
 
 /* What happens to the frame index after a record has been shown
@@ -834,8 +862,9 @@ static int facing_of_delta(int dx, int dy)
     return GPL_FACING_S;
 }
 
-/* The record's frame byte is 0xFF (or out of range) when the oracle draws no
- * bitmap frame for it; keep the previously shown one then. */
+/* The record's frame byte is 0xFF (0x1fb36-0x1fb3d: no drawing, the framing
+ * copy is skipped) when the oracle draws no bitmap frame for it; keep the
+ * previously shown one then. */
 static void object_apply_record(gpl_object *o, const dsun_scmd *s, int idx)
 {
     scmd_step st;
@@ -848,46 +877,37 @@ static void object_apply_record(gpl_object *o, const dsun_scmd *s, int idx)
     o->mirrored = (st.flags & 0x04) != 0;
 }
 
-/* Per-record framing from the oracle's object-record copy (fn_1f8b9 @+0x256,
- * 0x1fcd0..0x1fd11): dx/dy (record +3/+4) are ACCUMULATED into the record's
- * screen x/y, so they nudge this record's art and not the object's ground
- * position; the hot spot comes from record +5/+6 unless flag 0x40 is set, and
- * a 0/0 record (with 0/0 dx/dy) keeps the previous one. Static scenery
- * records carry 0/0.
- *
- * NOT DONE: SCMD 2's stand records (e.g. south stand rec 34) say hoty = 20,
- * but that creature's frame bm.h is larger than 20, so the bottom-centre
- * anchor (yoff = bm.h) is kept instead of the byte. The recorded bytes are
- * evidently not plain pixel offsets from the frame origin in that frame (the
- * oracle's sprite is built from a tile grid, not the BMP). The per-record
- * dx/dy are applied; the hot point only when a record carries one. */
-static void object_apply_anchors(gpl_object *o, const dsun_scmd *s, int idx)
+/* The record copy of fn_1f8c9 fn C (0x1fc74-0x1fd18) and fn_20290 fn2
+ * (0x203ef-0x2044f), which is where ALL per-record framing comes from:
+ *   0x1fc74-0x1fc97  a record with +3 == +4 == 0 whose +5/+6 already equal
+ *                    the object's hot point (rec+7/+8) leaves the framing
+ *                    alone (jump to 0x1fdcc) and reports "not changed";
+ *   0x1fcba-0x1fced  otherwise +7/+8 = +5/+6, unless flag 0x40 keeps the
+ *                    object's own hot point;
+ *   0x1fcf0-0x1fd00  the screen nudge +9/+0xb is ACCUMULATED: `add [si+9],
+ *                    +3` / `add [si+0xb], +4` -- per call, so the 7-frame
+ *                    east walk record adds its +4/-4 seven times;
+ *   0x1fd03-0x1fd18  "framing changed" is +3|+4 != 0 only.
+ * Returns whether the record changed the framing (fn C's `di`). */
+static int object_apply_anchors(gpl_object *o, const dsun_scmd *s, int idx)
 {
     scmd_step st;
     int hotx, hoty;
     if (!o || !s || idx < 0 || idx >= s->nrecords)
-        return;
+        return 0;
     scmd_read_step(s, idx, &st);
-    /* a 0/0 record leaves the framing alone (0x1fd11: rec[3]|rec[4] == 0
-     * skips the "framing changed" path; the record keeps its previous screen
-     * x/y and hot point), so a walk keeps the facing's nudge */
-    if (st.dx == 0 && st.dy == 0)
-        return;
-    o->anim_dx = (int16_t)st.dx;
-    o->anim_dy = (int16_t)st.dy;
-    /* The nudge is accumulated, not held (fn_1f8b9 0x1fd0d..0x1fd11 adds
-     * rec[3]/rec[4] to the record's screen x/y, S+9/S+0xb) and starts over
-     * on a record that carries a nonzero dx/dy. fn_1f8b9 runs it once per
-     * slot step, while this record path runs it once per frame, so a 7-frame
-     * record adds its dx/dy seven times; that is what reproduces the
-     * oracle's walk drift (SCMD 2: +4/-4 per east walk frame). */
+    if (st.dx == 0 && st.dy == 0 && st.hotx == o->anim_hot[0] &&
+        st.hoty == o->anim_hot[1])
+        return 0;
+    if (scmd_record_hotspot(s, idx, &hotx, &hoty)) {
+        o->anim_hot[0] = (int16_t)hotx;
+        o->anim_hot[1] = (int16_t)hoty;
+    }
     o->anim_x = (int16_t)(o->anim_x + st.dx);
     o->anim_y = (int16_t)(o->anim_y + st.dy);
-    if (scmd_record_hotspot(s, idx, &hotx, &hoty)) {
-        o->anim_hot_override = 1;
-        o->anim_hotx = (int16_t)hotx;
-        o->anim_hoty = (int16_t)hoty;
-    }
+    o->anim_dx = (int16_t)st.dx;
+    o->anim_dy = (int16_t)st.dy;
+    return !(st.dx == 0 && st.dy == 0);
 }
 
 /* The standing pose of a facing is the script head its walk slot (DS:1184)
@@ -901,18 +921,26 @@ static void object_set_stand(gpl_object *o, const dsun_scmd *s)
     o->action = GPL_ACTION_STAND;
     o->anim_facing = o->facing & 7;
     o->anim_index = idx;
-    o->anim_stamp = 0;  /* rec+0x1c: stamped by fn_20290 fn1 on start */
+    o->anim_stamp = 0;  /* rec+0x1c: stamped by fn_20290 fn1 0x202ce */
     o->anim_dx = 0;
     o->anim_dy = 0;
     o->anim_x = 0;   /* a sequence starts with no screen nudge */
     o->anim_y = 0;
     o->anim_hot_override = 0;
+    /* fn_20290 fn1 0x202c7/0x202dc keeps [S+7..+0xb] (the hot point and the
+     * nudge) and only resets the framing chain, so the stand keeps whatever
+     * hot point the object has; opends hands the OJFF anchor back */
+    o->anim_hot[0] = o->base_hot[0];
+    o->anim_hot[1] = o->base_hot[1];
     object_apply_record(o, s, idx);
-    object_apply_anchors(o, s, idx);
+    /* fn_20290 fn1 0x202b9-0x202bc: rec+0x17 (the frame) and rec+0x14 (the
+     * step) become the start record's own +0 and +1 -- the start delay is
+     * the record's +1, not the tens rule (that is fn2 0x20323's) */
+    o->anim_step = s->records[(size_t)idx * 8 + 1];
 }
 
 /* Start an action on `idx`. The caller is region_view_animate, on the same
- * frame tick, so the record's clock stamp is that tick (fn_20290 fn1 @0x20290
+ * frame tick, so the record's clock stamp is that tick (fn_20290 fn1 @0x2029e
  * writes dword [rec+0x1c] = dword [0x11d6]); the first advance is due one
  * delay later. */
 static void object_start_action(gpl_object *o, const dsun_scmd *s, int action,
@@ -928,15 +956,18 @@ static void object_start_action(gpl_object *o, const dsun_scmd *s, int action,
     o->anim_stamp = now;
     o->anim_facing = o->facing & 7;
     /* a new facing/action starts its own framing chain: the first record's
-     * dx/dy and hot spot replace whatever the previous sequence left (a 0/0
-     * record only keeps the framing of the record before it) */
+     * dx/dy and hot spot replace whatever the previous sequence left (a
+     * fresh non-stand start already carries a hot point in opends) */
     o->anim_dx = 0;
     o->anim_dy = 0;
     o->anim_x = 0;   /* a sequence starts with no screen nudge */
     o->anim_y = 0;
     o->anim_hot_override = 0;
+    o->anim_hot[0] = o->base_hot[0];
+    o->anim_hot[1] = o->base_hot[1];
     object_apply_record(o, s, idx);
     object_apply_anchors(o, s, idx);
+    o->anim_step = s->records[(size_t)idx * 8 + 1];
 }
 
 /* Advance one due record. Returns 1 when the object returned to stand. */
@@ -946,8 +977,9 @@ static int object_step_record(gpl_object *o, const dsun_scmd *s, int step,
     int next;
     if (o->anim_index < 0 || o->anim_index >= s->nrecords)
         return 0;
+    int framing = object_apply_anchors(o, s, o->anim_index);
+    scmd_after_record(o, s, o->anim_index, framing);
     object_apply_record(o, s, o->anim_index);
-    object_apply_anchors(o, s, o->anim_index);
     next = scmd_next_index(s, o->anim_index);
     if (next < 0) { /* flag 0x02 on the last record: the script is done */
         object_set_stand(o, s);
@@ -971,6 +1003,54 @@ static int object_step_record(gpl_object *o, const dsun_scmd *s, int step,
 static uint32_t scmd_clock(uint32_t now_ms)
 {
     return (uint32_t)(((uint64_t)now_ms * SCMD_FRAMES_PER_MS) / SCMD_MS_PER_SEC);
+}
+
+/* fn_20290 fn2's one-object call, without the frame tick: draw the current
+ * record and, when its step has passed, advance it. The due test is the
+ * stamp compare; the stamp written on an advance (0x204f7/0x20360) is the
+ * frame the step became due on (the latest tick), so a record shows for its
+ * own delay no matter how late the caller was. With one call per tick (the
+ * oracle's drawing path fn_2060c calls fn2 once per object per frame) the
+ * render sequence is unchanged: a new record first becomes visible on the
+ * NEXT tick. */
+void object_set_base_anchor(gpl_object *o, int hotx, int hoty)
+{
+    if (!o)
+        return;
+    o->base_hot[0] = (int16_t)hotx;
+    o->base_hot[1] = (int16_t)hoty;
+    if (!o->anim_hot_override && o->anim_hot[0] == 0 && o->anim_hot[1] == 0) {
+        o->anim_hot[0] = (int16_t)hotx;
+        o->anim_hot[1] = (int16_t)hoty;
+    }
+}
+
+/* fn_20290 fn2 @0x202d9 for one object, ticked by region_view_animate. */
+static void object_animate(gpl_object *o, const dsun_scmd *s, uint32_t now)
+{
+    int guard = 0;
+    if (o->anim_index < 0 || o->anim_index >= s->nrecords) {
+        object_set_stand(o, s);
+        return;
+    }
+    /* 0x202e1-0x202f6: an object whose record is inactive is not drawn */
+    while (guard++ < 64) {
+        int delay = s->records[(size_t)o->anim_index * 8 + 1];
+        /* 0x20323-0x20338: the stamp test runs on the record's +1 delay
+         * (0x64 and up count in tens), NOT on the stored step, and +0x14
+         * only takes the record's +1 when the framing changed */
+        int step = scmd_step_frames(delay);
+        uint32_t due;
+        if (!scmd_due(o->anim_stamp, step, now))
+            break;
+        due = (uint32_t)(o->anim_stamp + (uint32_t)step) + 1u;
+        if (due > now)
+            due = now;
+        if (object_step_record(o, s, step, due))
+            break;
+        if (o->action == GPL_ACTION_STAND)
+            break;
+    }
 }
 
 void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms)
@@ -1043,26 +1123,10 @@ void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms)
                 object_set_stand(o, s);
             continue;
         }
-        /* fn_20290 0x20323-0x20360: due when stamp + step <= counter. The
-         * stamp is the tick the previous record was shown on, so skipped
-         * calls do not stretch the sequence; the guard only bounds catch-up
-         * after a long stall. */
-        {
-            int guard = 0;
-            while (guard++ < 64) {
-                /* the record waits its OWN step's time (fn_20290 0x20323
-                 * tests [S+0x14] of the record about to be shown), so a
-                 * jump re-arms with the target's step */
-                int step = scmd_step_frames(
-                    s->records[(size_t)o->anim_index * 8 + 1]);
-
-                if (!scmd_due(o->anim_stamp, step, frame))
-                    break;
-                object_step_record(o, s, step, frame);
-                if (o->anim_index < 0 || o->action == GPL_ACTION_STAND)
-                    break;
-            }
-        }
+        /* fn_20290 fn2: due when the stamp's own step has passed; the stamp
+         * is the tick the previous record was shown on, so skipped calls do
+         * not stretch the sequence and the guard only bounds a long stall. */
+        object_animate(o, s, frame);
     }
 }
 
