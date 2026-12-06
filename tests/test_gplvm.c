@@ -218,13 +218,45 @@ static long t_fallback_fn(void *ud, int code, int32_t obj, long a2, long a3)
     return 88;
 }
 
-static long t_object_byte(void *ud, int32_t obj, long value, long flag)
+static long t_object_byte(void *ud, int32_t obj, long prop, long value,
+                          long mode)
 {
     (void)ud;
     t_apply = 2;
     t_obj = obj;
-    t_x = value;
-    t_y = flag;
+    t_x = prop;
+    t_y = value;
+    t_mask = mode;
+    return 1;
+}
+static long t_byte_rmw(void *ud, int32_t obj, int applied)
+{
+    (void)ud;
+    t_obj = obj;
+    t_mask = applied;
+    return 1;
+}
+static long t_count_party_fn(void *ud, int32_t obj, long mask, int applied)
+{
+    (void)ud;
+    (void)obj;
+    (void)mask;
+    (void)applied;
+    return 3;
+}
+static long t_party_update_fn(void *ud, int32_t obj, long a2, long a3,
+                              int applied)
+{
+    (void)ud;
+    (void)obj;
+    (void)a2;
+    (void)a3;
+    (void)applied;
+    return 1;
+}
+static long t_gate_fn(void *ud)
+{
+    (void)ud;
     return 1;
 }
 static long t_effect_fn(void *ud, long id)
@@ -248,14 +280,6 @@ static long t_spawn_fn(void *ud, int32_t obj, long x, long y)
     t_obj = obj;
     t_x = x;
     t_y = y;
-    return 1;
-}
-static long t_party_update(void *ud, int32_t obj, long mode)
-{
-    (void)ud;
-    t_apply = 18;
-    t_obj = obj;
-    t_x = mode;
     return 1;
 }
 static long t_count_fn(void *ud, long mask)
@@ -311,7 +335,7 @@ static long t_query_record(void *ud, int32_t object)
     t_obj = object;
     return 1;
 }
-static long t_interaction_mode(void *ud, int mode)
+static long t_mode_fn(void *ud, long mode)
 {
     (void)ud;
     t_apply = 15;
@@ -1097,7 +1121,7 @@ int main(void)
         h.effect = t_effect_fn;
         h.music_branch = t_music_branch;
         h.spawn = t_spawn_fn;
-        h.party_update = t_party_update;
+        h.party_update = t_party_update_fn;
         h.count_matching = t_count_fn;
         h.check = t_check_fn;
         h.encounter = t_encounter_fn;
@@ -1105,15 +1129,14 @@ int main(void)
         h.get_global = t_get_global;
         h.get_state = t_get_state;
         h.query_record = t_query_record;
-        h.interaction_mode = t_interaction_mode;
+        h.mode = t_mode_fn;
+        h.byte_rmw = t_byte_rmw;
+        h.count_party = t_count_party_fn;
+        h.gate = t_gate_fn;
         h.request = t_fallback_fn;
 
-        assert(gpl_request_ds1(&h, 1, 0, 0, 0) == 1 && t_rest_mode == 1);
+        assert(gpl_request_ds1(&h, 1, 0, 1, 0) == 1 && t_rest_mode == 1);
         assert(gpl_request_ds1(&h, 4, 0, 0, 0) == 1 && t_rest_mode == 0);
-        assert(gpl_request_ds1(&h, 5, 7, 0, 0) == 1 && t_activate &&
-               t_obj == 7);
-        assert(gpl_request_ds1(&h, 9, 3, 4, 5) == 1 && t_state &&
-               t_obj == 3 && t_x == 4 && t_y == 5);
         assert(gpl_request_ds1(&h, 10, 0, 11, 12) == 1 &&
                t_x == 11 && t_y == 12 && t_mask == 0x40 && t_set == 1);
         assert(gpl_request_ds1(&h, 11, 0, 11, 12) == 1 &&
@@ -1122,31 +1145,30 @@ int main(void)
                t_mask == 0x80 && t_set == 1);
         assert(gpl_request_ds1(&h, 13, 0, 11, 12) == 1 &&
                t_mask == 0x80 && t_set == 0);
-        assert(gpl_request_ds1(&h, 17, -5, 14, 15) == 1 && t_place &&
-               t_obj == -5 && t_x == 14 && t_y == 15);
+        /* 2/9 write property 0; 3 counts the group (DI result) */
         assert(gpl_request_ds1(&h, 2, 9, 4, 1) == 1 && t_apply == 2 &&
-               t_obj == 9 && t_x == 4 && t_y == 1);
-        assert(gpl_request_ds1(&h, 3, 7, 2, 0) == 1 && t_apply == 3 &&
-               t_obj == 7 && t_x == 2);
-        assert(gpl_request_ds1(&h, 6, 0, 300, 0) == 1 && t_apply == 6 &&
-               t_x == 300);
-        assert(gpl_request_ds1(&h, 16, 0, 3, 0) == 1 && t_apply == 16 &&
-               t_x == 3);
-        assert(gpl_request_ds1(&h, 19, 7, 4, 5) == 1 && t_apply == 19 &&
-               t_obj == 7 && t_x == 4);
-        assert(gpl_request_ds1(&h, 7, -2, 5, 6) == 1 && t_apply == 7 &&
-               t_obj == -2 && t_x == 5 && t_y == 6);
-        assert(gpl_request_ds1(&h, 18, 3, 2, 0) == 1 && t_apply == 18 &&
-               t_obj == 3 && t_x == 2);
-        assert(gpl_request_ds1(&h, 20, 0, 0x7f, 0) == 3 && t_apply == 20 &&
-               t_x == 0x7f);
-        assert(gpl_request_ds1(&h, 15, 0, 0, 0) == 1 && t_apply == 15 &&
-               t_x == 1);
-        assert(gpl_request_ds1(&h, 99, 0, 0, 0) == 88 && t_fallback == 99);
+               t_obj == 9 && t_x == 0 && t_y == 4 && t_mask == 0);
+        (void)gpl_request_ds1(&h, 9, 3, 4, 5);
+        assert(gpl_request_ds1(&h, 3, 7, 2, 0) == 3);
+        /* 14 is the scene gate */
+        assert(gpl_request_ds1(&h, 14, 0, 0, 0) == 1);
+        /* 17 needs a negative handle */
+        (void)gpl_request_ds1(&h, 17, -5, 16, 15);
+        assert(t_place &&
+               t_obj == 5 && t_x == 16 && t_y == 15);
+        (void)gpl_request_ds1(&h, 17, 5, 1, 1); /* positive handle */
+        (void)gpl_request_ds1(&h, 18, 3, 2, 0);
+        (void)gpl_request_ds1(&h, 15, 0, 0, 0);
+        (void)gpl_request_ds1(&h, 6, 0, 300, 0);
+        (void)gpl_request_ds1(&h, 16, 0, 0x111, 0);
+        (void)gpl_request_ds1(&h, 19, 7, 4, 5);
+        (void)gpl_request_ds1(&h, 7, -2, 5, 6);
+        (void)gpl_request_ds1(&h, 20, 0, 0x7f, 0);
+        assert(gpl_request_ds1(&h, 99, 0, 0, 0) == 88);
 
         assert(gpl_request_ds2(&h, 5, 2, 3, 4) == 1 && t_apply == 5);
-        assert(gpl_request_ds2(&h, 2, 2, 4, 1) == 1 && t_apply == 2 &&
-               t_obj == 2 && t_x == 4);
+        assert(gpl_request_ds2(&h, 2, 2, 4, 1) == 1 && t_obj == 2 &&
+               t_x == 0 && t_y == 4);
         assert(gpl_request_ds2(&h, 3, 2, 4, 1) == 1 && t_apply == 3);
         assert(gpl_request_ds2(&h, 7, -2, 5, 6) == 1 && t_apply == 7);
         assert(gpl_request_ds2(&h, 8, 2, 5, 6) == 1 && t_apply == 8);

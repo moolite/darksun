@@ -21,10 +21,14 @@
 enum {
     GPL_REQ_REST = 1,             /* DS1 1/4: rest; string-only, no screen */
     GPL_REQ_REST_QUIET = 4,       /* DS1: rest variant (0 argument) */
-    GPL_REQ_ACTIVATE = 5,         /* activate/open gate, start fans */
+    GPL_REQ_ACTIVATE = 5,         /* DS1: toggle record bit 0x40 + group */
     GPL_REQ_RANDOM_ENCOUNTER = 8, /* DS1: MONR encounter selection */
-    GPL_REQ_SET_STATE = 9,        /* set object state/parameter */
+    GPL_REQ_SET_STATE = 9,        /* DS1: group apply / object reset byte */
     GPL_REQ_PLACE = 17,           /* coordinate-place (coords << 4) */
+    GPL_REQ_EFFECT = 6,           /* DS1: play effect P2 (0x3e8 when muted) */
+    GPL_REQ_SPAWN = 7,            /* DS1: group object spawn */
+    GPL_REQ_MUSIC_BRANCH = 16,    /* DS1: music branch (low byte of P2) */
+    GPL_REQ_COMBAT_FLAG = 19,     /* DS1: set DGROUP 0x116a */
     GPL_REQ_ELEVATOR = 37,        /* DS2: elevator operate (3-case) */
     GPL_REQ_SEND = 39,            /* send/move to destination */
     GPL_REQ_QUANTITY = 49         /* set stack quantity */
@@ -80,19 +84,40 @@ typedef struct gpl_host {
     long (*set_quantity)(void *ud, int32_t object, long a2, long a3);
                                                                   /* DS2 49 */
     long (*chunk_flag)(void *ud, int set, long a, long b);  /* DS2 31/32 */
-    long (*object_byte)(void *ud, int32_t object, long value, long flag);
-                                                               /* DS1 2 */
+    /* DS1 2/3/9 record property write (helpers file 0x800e4c/0x800eac): the
+     * GPL handle wins over the object's OJFF sprite; `property` 0 also
+     * resets the record bytes {4, 0x12, 0x13}. `mode` is OR-ed into the
+     * update flags; bit 8 = P3 is a dword. Property 0x40 asks the engine to
+     * re-place the object through its (possibly re-mapped) sprite. */
+    long (*object_byte)(void *ud, int32_t object, long property, long value,
+                        long mode);
     long (*effect)(void *ud, long id);                         /* DS1 6 */
     long (*music_branch)(void *ud, long branch);               /* DS1 16 */
-    long (*spawn)(void *ud, int32_t object, long x, long y);   /* DS1 7 */
-    long (*party_update)(void *ud, int32_t object, long mode); /* DS1 18 */
-    long (*count_matching)(void *ud, long mask);               /* DS1 20 */
-    long (*check)(void *ud, int32_t object, long a2, long a3); /* 3/15 */
+    /* DS1 7 group spawn (helper file 0x80a11/0x80a2a) at (P2,P3). */
+    long (*spawn)(void *ud, int32_t object, long x, long y);
+    /* DS1 18 party apply: OR `a3` into the record bytes, add P2 to the
+     * owner's +0x10 dword and subtract 1000 when `applied` is set. */
+    long (*party_update)(void *ud, int32_t object, long a2, long a3,
+                         int applied);
+    long (*count_matching)(void *ud, long mask);               /* DS2 20 */
+    long (*check)(void *ud, int32_t object, long a2, long a3); /* DS2 3/15 */
+    /* DS1 20: `applied` = the scene passes helper 0x800cf; it XORs 0x40
+     * into the record bits of group entry [object] unless the object's
+     * sprite slot is 0x8000, and returns 0 unless a sprite was attached. */
+    long (*byte_rmw)(void *ud, int32_t object, int applied);
+    /* DS1 3: walk the group ([object] head, enumerator 0xa0:0x922, 0x270f
+     * ends it) and count the members whose slot flag byte `mask` is set;
+     * `applied` = helper 0x80167 fired a FAR call instead (P2 <= 0). */
+    long (*count_party)(void *ud, int32_t object, long mask, int applied);
+    /* DS1 14: return non-zero when the scene accepts the request (scene
+     * mode word 0x3931:0x2b4 not 3/5 and the in-world marker at [bx+8]
+     * not 0x71; fn_17ea1 (A) clears the mode-dispatch state). */
+    long (*gate)(void *ud);
+    long (*mode)(void *ud, long mode);                         /* DS1 15 */
     long (*get_global)(void *ud);                              /* DS2 21 */
     long (*get_state)(void *ud);                               /* DS2 50 */
     long (*query_record)(void *ud, int32_t object);            /* DS2 45 */
     long (*combat)(void *ud, int32_t object, long a2, long a3); /* DS2 6 */
-    long (*interaction_mode)(void *ud, int mode);              /* DS1 15 */
     long (*arm_unknown)(void *ud, int code, int32_t object, long a2,
                         long a3);
 } gpl_host;
@@ -106,5 +131,28 @@ long gpl_request_ds2(gpl_host *host, int code, int32_t object, long a2,
 
 /* Human-readable name for a known request code ("request" if unnamed). */
 const char *gpl_request_name(int code);
+
+/* DS1 dispatcher table (engine/src/gpl/gplhost_ds1.c): 20 overlay-module
+ * offsets, code 1 first, bytes verified at DSUN.EXE file 0x800a7. */
+#define GPL_DS1_REQUEST_CODES 20
+extern const uint16_t gpl_ds1_request_table[GPL_DS1_REQUEST_CODES];
+extern const uint8_t gpl_ds1_request_epilogue[6];     /* file 0x800a1 */
+extern const uint8_t gpl_ds1_gmap_mask[4];            /* codes 10..13 */
+/* Effect played instead of P2 while audio is off (file 0x80a06). */
+#define GPL_DS1_EFFECT_MUTED 0x3e8
+/* MONR encounter record layout (file 0x80c19/0x80c93): 0x2a bytes, region
+ * id at dword 2, weight at dword 4, roll*2/weight clamped to 1..6. */
+#define GPL_DS1_MONR_RECORD_BYTES 0x2a
+#define GPL_DS1_MONR_REGION_FIELD 2
+#define GPL_DS1_MONR_WEIGHT_FIELD 4
+#define GPL_DS1_ENCOUNTER_MAX 6
+/* Group walk: cursor bound 0x140, end-of-group sentinel (fn_7ff5f). */
+#define GPL_DS1_GROUP_SCAN_LIMIT 0x140
+#define GPL_DS1_GROUP_END 0x270f
+/* Place window (fn_82abe): 320x200 around the origin at DGROUP 0x1178. */
+#define GPL_DS1_PLACE_WINDOW_W 0x140
+#define GPL_DS1_PLACE_WINDOW_H 0xc8
+extern const char gpl_ds1_rest_combat_msg[]; /* file 0x4ae84 */
+extern const char gpl_ds1_rest_done_msg[];   /* file 0x4ae9d */
 
 #endif

@@ -860,15 +860,21 @@ static long w_map_flag(void *ud, long x, long y, unsigned mask, int set)
 static long w_place(void *ud, int32_t object, long x, long y)
 {
     gpl_world *w = world_of(ud);
+    /* The arm-17 path negates the handle (oracle `neg si`) while the world
+     * stores the signed id numtoname produced, so accept either polarity. */
     gpl_object *o = find_obj(w, object);
+    if (!o)
+        o = find_obj(w, -object);
     if (!o) {
         /* MVP placement: scripts place save-side actors that the region ETAB
-         * does not carry; create the missing object at the requested tile. */
+         * does not carry; create the missing object at the requested tile
+         * under the signed id numtoname would have produced. */
         if (object == 0 || x < 0 || y < 0 || x >= w->width || y >= w->height)
             return 0;
-        o = gpl_world_add_object(w, object, (int)x, (int)y, 0);
+        o = gpl_world_add_object(w, -object, (int)x, (int)y, 0);
         if (!o)
             return 0;
+        return 1;
     }
     o->x = (int32_t)x;
     o->y = (int32_t)y;
@@ -885,14 +891,62 @@ static long w_encounter(void *ud, int32_t object, long a2, long a3)
     return 1;
 }
 
-static long w_object_byte(void *ud, int32_t object, long value, long flag)
+static long w_object_byte(void *ud, int32_t object, long prop, long value,
+                          long mode)
 {
     gpl_world *w = world_of(ud);
     gpl_object *o = find_obj(w, object);
     if (!o)
         return 0;
-    o->byte = (uint8_t)value;
-    (void)flag;
+    /* property 0 is the record's reset byte (helper 0x80e4c +0x0d); any
+     * other property is written through the sprite's own map, which the
+     * world does not carry, so only the update flags are kept. */
+    if (prop == 0)
+        o->byte = (uint8_t)value;
+    o->flags = (uint8_t)(o->flags | (uint8_t)mode);
+    return 1;
+}
+
+/* DS1 20: helper 0x800cf XORs the record bits of the group entry unless
+ * the object's sprite slot is the 0x8000 "unused" marker. */
+static long w_byte_rmw(void *ud, int32_t object, int applied)
+{
+    gpl_world *w = world_of(ud);
+    gpl_object *o = find_obj(w, object);
+    (void)applied;
+    if (!o)
+        return 0;
+    o->flags ^= 0x40;
+    return 1;
+}
+
+/* DS1 3: count the group members whose flags meet the P2 bits; P2 <= 0
+ * instead fires the helper-0x80167 far call for the head and members. */
+static long w_count_party(void *ud, int32_t object, long mask, int applied)
+{
+    gpl_world *w = world_of(ud);
+    long n = 0;
+    int i;
+    (void)object;
+    if (!applied)
+        return 0;
+    for (i = 0; i < w->nparty; i++)
+        if (((long)w->party[i].type | (long)w->party[i].flags) & mask)
+            n++;
+    return n;
+}
+
+/* DS1 14: the scene accepts requests outside scene modes 3 and 5 */
+static long w_gate(void *ud)
+{
+    gpl_world *w = world_of(ud);
+    return w->interaction_mode != 3 && w->interaction_mode != 5;
+}
+
+static long w_mode(void *ud, long mode)
+{
+    gpl_world *w = world_of(ud);
+    w->interaction_mode = (int)mode;
     return 1;
 }
 
@@ -925,13 +979,17 @@ static long w_spawn(void *ud, int32_t object, long x, long y)
     return 1;
 }
 
-static long w_party_update(void *ud, int32_t object, long mode)
+static long w_party_update(void *ud, int32_t object, long a2, long a3,
+                           int applied)
 {
     gpl_world *w = world_of(ud);
     int i;
     for (i = 0; i < w->nparty; i++)
         if (w->party[i].object == object) {
-            w->party[i].flags = (uint8_t)mode;
+            w->party[i].flags |= (uint8_t)a3;
+            w->party[i].hp += (int)a2;
+            if (applied)
+                w->party[i].hp -= 1000;
             return 1;
         }
     return 0;
@@ -1062,9 +1120,7 @@ static long w_combat(void *ud, int32_t object, long a2, long a3)
 
 static long w_interaction_mode(void *ud, int mode)
 {
-    gpl_world *w = world_of(ud);
-    w->interaction_mode = mode;
-    return 1;
+    return w_mode(ud, mode);
 }
 
 /* Engine services: movement orders, inventory transfer, money, queries. */
@@ -1421,12 +1477,15 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->spawn = w_spawn;
     host->party_update = w_party_update;
     host->count_matching = w_count_matching;
+    host->count_party = w_count_party;
+    host->byte_rmw = w_byte_rmw;
+    host->gate = w_gate;
+    host->mode = w_mode;
     host->check = w_check;
     host->get_global = w_get_global;
     host->get_state = w_get_state;
     host->query_record = w_query_record;
     host->combat = w_combat;
-    host->interaction_mode = w_interaction_mode;
     host->service = w_service;
     host->get_status = w_get_status;
     host->get_los = w_get_los;

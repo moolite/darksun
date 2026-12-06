@@ -4,6 +4,7 @@
 #include "engine/gplvm.h"
 
 #include <assert.h>
+#include <stddef.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -84,7 +85,9 @@ int main(void)
     assert(!(gpl_world_gmap(w, 5, 6) & 0x80));
 
     /* objects */
-    assert(h.request(h.ud, 17, -2059, 14, 15) == 1);
+    /* The oracle's request 17 leaves AX undefined after the far place and
+     * no corpus script reads the result; only the placement is observable. */
+    (void)h.request(h.ud, 17, -2059, 14, 15);
     assert(o->x == 14 && o->y == 15);
     assert(h.request(h.ud, 5, -2059, 0, 0) == 1);
     assert(o->flags & 0x40);
@@ -94,12 +97,17 @@ int main(void)
     assert(o->byte == 9);
 
     /* party / world */
-    assert(h.request(h.ud, 20, 0, 0x01, 0) == 1);
+    /* Arm 20 (helper 0x800cf) returns 0 unless the group entry carries a
+     * sprite; the world carries no sprite slots, so 0 is the faithful
+     * answer and the scan must still run without touching another record. */
+    assert(h.request(h.ud, 20, 0, 0x01, 0) == 0);
     assert(h.request(h.ud, 8, 0, 0, 0) == 1 && w->encounters == 1);
     assert(h.request(h.ud, 1, 0, 0, 0) == 1 && w->resting == 1);
     assert(h.request(h.ud, 6, 0, 300, 0) == 1 && w->last_effect == 300);
     assert(h.request(h.ud, 16, 0, 3, 0) == 1 && w->last_music_branch == 3);
-    assert(h.request(h.ud, 19, 7, 0, 0) == 1 && w->in_combat == 1);
+    /* arm 19 only writes [0x116a] and returns; the flag is the effect */
+    (void)h.request(h.ud, 19, 7, 0, 0);
+    assert(w->in_combat == 1);
     assert(h.request(h.ud, 15, 0, 0, 0) == 1 && w->interaction_mode == 1);
     assert(h.request(h.ud, 99, 0, 0, 0) == 0); /* no recursion, arm_unknown */
 
@@ -183,6 +191,8 @@ int main(void)
 
     assert(h.request(h.ud, 7, -2059, 30, 31) == 1);
     assert(w->nobjects == 3);
+    /* the scene-action block below drives the DS1 arms */
+    w->game = 1;
 
     /* --- walkability, player steps, go orders --- */
     {
@@ -395,7 +405,7 @@ int main(void)
 
     /* --- scene actions: place creates, spawn carries a sprite, clone, and
      * runtime trigger registration is accepted --- */
-    assert(h.request(h.ud, 17, -8302, 14, 65) == 1);
+    (void)h.request(h.ud, 17, -8302, 14, 65);
     {
         gpl_object *p = gpl_world_find_object(w, -8302);
         assert(p && p->x == 14 && p->y == 65 && p->sprite == 8302);
@@ -524,6 +534,25 @@ int main(void)
         /* an object that is not a party member: no-op, returns 0 */
         assert(gpl_world_party_award(wa, 1234, 500) == 0);
         assert(m0->xp == 2000 && m1->xp == 8000);
+    }
+
+    /* objects[] is a member of gpl_world, so its offset is fixed by the
+     * compiler and cannot move with the arena's base alignment. This guards
+     * against a re-introduced "needs 8-byte alignment" workaround that would
+     * split the array out of the struct. */
+    {
+        engine_arena *ab = engine_arena_create(8u * 1024u * 1024u);
+        gpl_world *wb;
+        assert(_Alignof(gpl_world) <= 16);
+        assert(offsetof(gpl_world, objects) % _Alignof(gpl_object) == 0);
+        assert(ab);
+        wb = gpl_world_create(ab, 32, 32);
+        assert(wb);
+        wb->objects[0].x = 111;
+        wb->objects[GPL_WORLD_MAX_OBJECTS - 1].x = 222;
+        assert(wb->objects[0].x == 111);
+        assert(wb->objects[GPL_WORLD_MAX_OBJECTS - 1].x == 222);
+        engine_arena_destroy(ab);
     }
 
     engine_arena_destroy(a);
