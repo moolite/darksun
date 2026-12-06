@@ -23,7 +23,8 @@ marked with their confidence.
   [GFF](../formats/gff.md), [regions](../formats/rgn.md),
   [saves](../formats/saves.md), [objects](../formats/objects.md),
   [events](../formats/events.md), [audio](../formats/audio.md),
-  [graphics](../formats/graphics.md) and [subsystems](subsystems.md).
+  [graphics](../formats/graphics.md), [windows/widgets](../formats/wind.md)
+  and [subsystems](subsystems.md).
 - Overlay code is not part of the resident MZ image. Ghidra's MZ import sees
   only the resident portion; overlay payloads must be imported separately.
 
@@ -119,6 +120,7 @@ static strings, not confirmed structure layouts.
 | GPL/MAS | `exe/subsystems.md`, `exe/gpl-host-api.md` | VM and handlers tested |
 | Entity placements | `formats/events.md` | 8-byte x/y/z/flags/OJFF-id records; loader implemented |
 | Palettes | `formats/palettes.md` | PAL/CPAL locations partial |
+| Window/widget records | `formats/wind.md` | WIND header + 30-byte child stubs + BUTN/EBOX size verified; name→id + art-refs open |
 
 ## Static confirmation pass (payload sizes)
 

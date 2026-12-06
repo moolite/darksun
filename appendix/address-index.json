@@ -1502,6 +1502,11 @@
    "unit": "fn_79d5",
    "is_c": "mixed"
   },
+  "0x4dbc2": {
+   "page": "exe/debugging.md",
+   "unit": "",
+   "is_c": ""
+  },
   "0x0b341": {
    "page": "exe/gpl-field-resolver.md",
    "unit": "fn_b27b",
@@ -1687,6 +1692,11 @@
    "unit": "fn_2595c",
    "is_c": "mixed"
   },
+  "0x03d75": {
+   "page": "exe/gpl-host-api.md",
+   "unit": "fn_3d56",
+   "is_c": "mixed"
+  },
   "0x02b5f": {
    "page": "formats/graphics.md",
    "unit": "fn_2b5c",
@@ -1755,6 +1765,11 @@
   "0x7286f": {
    "page": "formats/objects.md",
    "unit": "fn_7286f",
+   "is_c": "mixed"
+  },
+  "0x2c6d0": {
+   "page": "formats/wind.md",
+   "unit": "fn_2c4ed",
    "is_c": "mixed"
   },
   "0x41c10": {
