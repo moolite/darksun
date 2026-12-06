@@ -24,6 +24,7 @@
 #include "engine/combat.h"
 #include "engine/debug.h"
 #include "engine/engine.h"
+#include "engine/fade.h"
 #include "engine/field.h"
 #include "engine/fieldmap.h"
 #include "engine/fonts.h"
@@ -146,7 +147,19 @@ static int APP_CYCLE_READY;
 static uint32_t APP_CYCLE_LAST_MS;
 static uint32_t APP_CYCLE_ACC_MS;
 
+/* DAC palette fade (fn_233fc): the original re-runs its palette records
+ * every 8th frame ([0x1194] -> 0x22f8:0x047c), so a new screen's palette
+ * is reached over ENGINE_FADE_DEFAULT_TICKS 8-frame ticks rather than in
+ * one upload.  Frames are counted from the poll loop. */
+#define APP_FADE_FRAMES 8
+static engine_fade APP_FADE;
+static int APP_FADE_STARTED;  /* a palette went through apply once */
+static int APP_FADE_FRAME;    /* frames since the last fade tick */
+static int APP_LIVE_IDX;      /* DAC index behind the cycle rotation */
+
 static void palette_cycle_reset(const engine_palette *pal);
+static void palette_apply(engine_platform *plat, const engine_palette *pal);
+static void palette_frame_tick(engine_platform *plat);
 static void party_strip_reset(void);
 static void action_bar_reset(void);
 static void app_events_start(gpl_combat *c, uint32_t now);
@@ -606,8 +619,8 @@ static int app_region_travel(engine_arena **region_arena,
 
     *have_region = region_view_palette(next_view, 300, pal) == 0;
     if (*have_region) {
-        plat->palette_upload(plat, pal);
         palette_cycle_reset(pal);
+        palette_apply(plat, pal);
     }
     rc = gpl_vm_run_master(vm, (int32_t)destination);
     fprintf(stderr, "dsun: travel %d -> %d at (%d,%d): master rc=%d steps=%ld "
@@ -642,12 +655,56 @@ static gpl_object *stage_actor(gpl_world *world, int32_t handle, int sprite,
     return o;
 }
 
+/* Put a new screen's palette up.  The first one (video init) is uploaded
+ * as-is; after that the screen fades from what is shown toward it, the
+ * original's DAC record step (fn_233fc -> fn_980:0x2a61). */
+static void palette_apply(engine_platform *plat, const engine_palette *pal)
+{
+    if (!pal)
+        return;
+    if (!APP_FADE_STARTED) {
+        if (plat->palette_upload)
+            plat->palette_upload(plat, pal);
+        engine_fade_start(&APP_FADE, pal, pal, ENGINE_FADE_DEFAULT_TICKS);
+        APP_FADE_STARTED = 1;
+    } else {
+        engine_fade_start(&APP_FADE, engine_fade_current(&APP_FADE), pal,
+                          ENGINE_FADE_DEFAULT_TICKS);
+        engine_fade_step(&APP_FADE);
+        if (plat->palette_upload)
+            plat->palette_upload(plat, engine_fade_current(&APP_FADE));
+    }
+    APP_FADE_FRAME = 0;
+}
+
+/* One poll of the app loop: every 8th frame advance the fade and re-push
+ * the interpolated palette (the original's [0x1194] cadence).  The colour
+ * rotation is folded in so a re-upload never loses it to a fade step. */
+static void palette_frame_tick(engine_platform *plat)
+{
+    if (++APP_FADE_FRAME < APP_FADE_FRAMES)
+        return;
+    APP_FADE_FRAME = 0;
+    if (!APP_FADE.active)
+        return;
+    engine_fade_step(&APP_FADE);
+    if (APP_CYCLE_READY) {
+        APP_CYCLE_PAL = *engine_fade_current(&APP_FADE);
+        APP_CYCLE_PAL.r[APP_LIVE_IDX] = APP_CYCLE_PAL.r[255];
+        APP_CYCLE_PAL.g[APP_LIVE_IDX] = APP_CYCLE_PAL.g[255];
+        APP_CYCLE_PAL.b[APP_LIVE_IDX] = APP_CYCLE_PAL.b[255];
+    }
+    if (plat->palette_upload)
+        plat->palette_upload(plat, engine_fade_current(&APP_FADE));
+}
+
 static void palette_cycle_reset(const engine_palette *pal)
 {
     int i;
     if (!pal)
         return;
     APP_CYCLE_PAL = *pal;
+    APP_LIVE_IDX = 255;
     APP_CYCLE_READY = 1;
     APP_CYCLE_LAST_MS = APP_NOW_MS;
     APP_CYCLE_ACC_MS = 0;
@@ -660,7 +717,7 @@ static void palette_cycle_rotate(engine_palette *pal, int first, int count)
     int last = first + count - 1;
     int i;
     uint8_t r, g, b;
-    if (!pal || count <= 0 || first < 0 || last > 255)
+    if (!pal || count <= 0 || first < 0 || last > 255 || first == APP_LIVE_IDX)
         return;
     r = pal->r[last];
     g = pal->g[last];
@@ -673,6 +730,19 @@ static void palette_cycle_rotate(engine_palette *pal, int first, int count)
     pal->r[first] = r;
     pal->g[first] = g;
     pal->b[first] = b;
+}
+
+/* Copy the rotating colour into the live entry (255) and drop the
+ * scratch copy, then push the palette. */
+static void palette_cycle_publish(engine_platform *plat)
+{
+    if (APP_LIVE_IDX >= 0 && APP_LIVE_IDX < 255) {
+        APP_CYCLE_PAL.r[APP_LIVE_IDX] = APP_CYCLE_PAL.r[255];
+        APP_CYCLE_PAL.g[APP_LIVE_IDX] = APP_CYCLE_PAL.g[255];
+        APP_CYCLE_PAL.b[APP_LIVE_IDX] = APP_CYCLE_PAL.b[255];
+    }
+    if (plat->palette_upload)
+        plat->palette_upload(plat, &APP_CYCLE_PAL);
 }
 
 static void palette_cycle_advance(engine_platform *plat, uint32_t now)
@@ -693,6 +763,7 @@ static void palette_cycle_advance(engine_platform *plat, uint32_t now)
             if (--c->counter > 0)
                 continue;
             c->counter = c->reload;
+            APP_LIVE_IDX = c->first;
             palette_cycle_rotate(&APP_CYCLE_PAL, c->first, c->count);
             changed = 1;
             if (getenv("DSUN_PALETTE_DEBUG"))
@@ -700,8 +771,8 @@ static void palette_cycle_advance(engine_platform *plat, uint32_t now)
                         c->first, c->count, now);
         }
     }
-    if (changed && plat->palette_upload)
-        plat->palette_upload(plat, &APP_CYCLE_PAL);
+    if (changed)
+        palette_cycle_publish(plat);
 }
 
 static float ease_in_out_quad(float t)
@@ -3731,8 +3802,8 @@ int main(int argc, char **argv)
         return 2;
     }
     if (have_region) {
-        plat->palette_upload(plat, &pal);
         palette_cycle_reset(&pal);
+        palette_apply(plat, &pal);
     }
 
     frame = (uint8_t *)engine_arena_alloc(scratch, (size_t)FRAME_W * FRAME_H, 16);
@@ -4009,6 +4080,7 @@ int main(int argc, char **argv)
          * same poll (the page branches run before the render section) */
         party_ui_sync(world);
         palette_cycle_advance(plat, APP_NOW_MS);
+        palette_frame_tick(plat);
         /* the scripted fight holds the headless loop until it completes
          * (the null backend quits after a few frames otherwise) */
         if ((input.buttons & ENGINE_BTN_QUIT) && !scriptfight)
