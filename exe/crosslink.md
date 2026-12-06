@@ -148,3 +148,37 @@ function boundaries**: a request `case N` delegates to a host callback
 rarely exists; the call graph yields *relationships* (which units use/serve
 the matched data), not identities. Closing the remaining ~1,950 units is
 implementation work guided by these neighbours, not a mechanical join.
+
+### Corrections from the first implementation pass (2026-12-06)
+
+Decoding the largest backlog units showed that **size in `unmatched.txt` is a
+poor guide**: several of the biggest are not functions at all.
+
+| unit | size rank | what it actually is |
+| --- | --- | --- |
+| `fn_11874` | 1 | **not a camera.** 25 far bodies: a library/record-string pool plus the inventory slot table (0xe-byte records at `0x4850`, slot table `0x42d2`, string ops at `0x13a7`). Ghidra's "camera" tag is wrong; camera semantics live in `fn_160c2`/`fn_15874`. |
+| `fn_1d532` | — | the shared `sprintf` formatter, not a per-action body. |
+| `fn_160c2` | 2 | three unrelated functions: a keyboard/action dispatcher (key table `0x1685B`, action words `0x16894`), a UI event dispatcher on event type 5, and raw action tables. |
+| `fn_23ed5`, `fn_235d0` | — | GFFI text-region records and a stack-check/handle manager; unrelated to combat animation. |
+| `fn_39a6`, `fn_3a980…` | — | `strupr` + a far-string getter + overlay unload; the `3a980` ladder is raw-data slivers. |
+| `fn_390d1`, `fn_40b10` | — | raw-data table slivers; see the XP note below. |
+
+**Address mapping is not uniform.** The `file = 0x5400 + key` rule holds for
+resident *code* only. Data tables are raw file offsets (XP rows at
+`0x3e5a4` = key `0x391a4`; save growth at `0x45f7c` = key `0x40b7c`), and
+overlay units are keyed by their offset **within the overlay stream** — e.g.
+overlay 36's file is `0x81c90`, so the unit called `fn_82abe` is code
+`0xa0e` of that overlay at file `0x8269e`. Always disassemble an overlay unit
+via `fbov.parse(...).ovls[i].off + (unit_offset - ovls[i].off)`; dumping
+`0x5400 + key` for an overlay unit yields misaligned garbage.
+
+**Unit heads lie.** Many minimised units begin 2–3 bytes inside
+`push bp; mov bp,sp`, `fn_846b` is a second entry of `fn_838a`, and overlay
+`near`-call targets can alias (`0xA0:0x251` ≡ `0xA0:0x91` ≡ `fn_1a2d4`).
+Decode from the stub or far entry, not the unit head.
+
+**Level-up has no walkable code.** A whole-image scan finds zero 16-bit
+references to the XP tables, so `fn_390d1` and its neighbours are table
+slivers that no resident code reads. The level-up flow is a rules-as-written
+port over byte-verified tables; there is no byte-exact oracle for the
+roll/HP/save order.
