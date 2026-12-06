@@ -1,0 +1,8 @@
+#!/bin/sh
+# gplh — wrapper so the harness runs with the devshell python3.
+#   tools/gplh value '6-2-1'
+#   tools/gplh run '22 8f 06 00'
+#   tools/gplh decode '22 8f 06 8f 00 00'
+# Builds nothing; expects build/{gplinject,gpldis,gplrun} (cmake --build build).
+here=$(cd "$(dirname "$0")" && pwd)
+exec nix develop -c python3 "$here/gplh.py" "$@"
