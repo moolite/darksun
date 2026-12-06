@@ -34,7 +34,7 @@ if [ "$cmd" = start ]; then
         sleep 1
     fi
     export DISPLAY=${DISPLAY:-:99}
-    exec nix develop -c python3 "$root/tools/debug/mcpc.py" start \
+    exec nix develop -c python3 "$root/tools/debug/mcpc.py" start --detach \
         --state-dir "$state" --cwd "$data" --conf "$conf" "$@"
 fi
 

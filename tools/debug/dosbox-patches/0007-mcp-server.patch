@@ -1,0 +1,110 @@
+--- a/src/debug/debug_mcp.cpp
++++ b/src/debug/debug_mcp.cpp
+@@ -79,6 +79,10 @@
+ 
+ TCPsocket g_socket = nullptr;
+ SDLNet_SocketSet g_socket_set = nullptr;
++/* In server mode DOSBox-X owns a listening socket and accepts the mcpc
++ * client into it, instead of dialling out. The listener persists across
++ * client disconnects (state reload drops the client, not the listener). */
++TCPsocket g_listen_socket = nullptr;
+ 
+ std::string g_receive_buffer;
+ 
+@@ -191,22 +195,63 @@
+ 
+ bool Connect()
+ {
+-    IPaddress address = {};
++    //
++    // Server mode: DOSBox-X listens on 127.0.0.1:<port> and accepts the mcpc
++    // client. (Previously it dialled out to a Python server, which meant the
++    // emulator was the client - backwards.)
++    //
++
++    if (!g_listen_socket) {
++        IPaddress address = {};
++
++        // NULL host => bind. ResolveHost with a host name would be a client
++        // resolve; a null host makes the address wildcard for a listener.
++        if (SDLNet_ResolveHost(&address, nullptr, g_port) < 0) {
++            std::fprintf(stderr,
++                         "[ControlClient] SDLNet_ResolveHost(listen) failed: %s\n",
++                         SDLNet_GetError());
++
++            return false;
++        }
++
++        TCPsocket listener = SDLNet_TCP_Open(&address);
++
++        if (!listener) {
++            std::fprintf(stderr,
++                         "[ControlClient] cannot listen on port %u: %s\n",
++                         static_cast<unsigned>(g_port),
++                         SDLNet_GetError());
++
++            return false;
++        }
++
++        g_listen_socket = listener;
+ 
+-    if (SDLNet_ResolveHost(&address, CONTROL_HOST, g_port) < 0) {
+         std::fprintf(stderr,
+-                     "[ControlClient] SDLNet_ResolveHost failed: %s\n",
+-                     SDLNet_GetError());
++                     "[ControlClient] listening on %s:%u\n",
++                     CONTROL_HOST,
++                     static_cast<unsigned>(g_port));
++    }
++
++    // Non-blocking accept via a one-element socket set: only call Accept when
++    // the listener is actually readable, so ControlServer_Stop() is prompt.
++    SDLNet_SocketSet listen_set = SDLNet_AllocSocketSet(1);
+ 
++    if (!listen_set || SDLNet_TCP_AddSocket(listen_set, g_listen_socket) < 0) {
++        if (listen_set)
++            SDLNet_FreeSocketSet(listen_set);
+         return false;
+     }
+ 
+-    std::fprintf(stderr,
+-                 "[ControlClient] connecting to %s:%u...\n",
+-                 CONTROL_HOST,
+-                 static_cast<unsigned>(g_port));
++    const int lready = SDLNet_CheckSockets(listen_set, SOCKET_POLL_TIMEOUT_MS);
++
++    SDLNet_TCP_DelSocket(listen_set, g_listen_socket);
++    SDLNet_FreeSocketSet(listen_set);
++
++    if (lready <= 0 || !SDLNet_SocketReady(g_listen_socket))
++        return false;
+ 
+-    TCPsocket socket = SDLNet_TCP_Open(&address);
++    TCPsocket socket = SDLNet_TCP_Accept(g_listen_socket);
+ 
+     if (!socket)
+         return false;
+@@ -241,8 +286,7 @@
+     g_connected.store(true);
+ 
+     std::fprintf(stderr,
+-                 "[ControlClient] connected to %s:%u\n",
+-                 CONTROL_HOST,
++                 "[ControlClient] client connected on port %u\n",
+                  static_cast<unsigned>(g_port));
+ 
+     return true;
+@@ -1004,6 +1048,13 @@
+     g_connected.store(false);
+     g_port = 0;
+ 
++    // Close the listening socket (the client socket is closed by the thread
++    // via CloseConnection on its way out).
++    if (g_listen_socket) {
++        SDLNet_TCP_Close(g_listen_socket);
++        g_listen_socket = nullptr;
++    }
++
+     {
+         std::lock_guard<std::mutex> lock(g_incoming_mutex);
+         g_incoming.clear();

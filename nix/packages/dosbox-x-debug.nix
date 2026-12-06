@@ -15,6 +15,7 @@ let
     "${patchDir}/0004-mcp-main-loop.patch"
     "${patchDir}/0005-mcp-mouse.patch"
     "${patchDir}/0006-mcp-screenshot.patch"
+    "${patchDir}/0007-mcp-server.patch"
   ];
 in
 pkgs.dosbox-x.overrideAttrs (a: {

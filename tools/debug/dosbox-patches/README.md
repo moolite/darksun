@@ -31,6 +31,12 @@ Planned:
    dialog). This is how Mode-X screens come out correctly; `mcpc.py
    screenshot` drives it. Touches `src/hardware/vga_draw.cpp`,
    `include/video.h`, `src/debug/debug_mcp.cpp`.
+6. **0007-mcp-server** — flip the MCP transport: DOSBox-X now **listens**
+   on `127.0.0.1:mcp_server` and accepts the client, instead of dialling
+   out to a Python server (the emulator being the client was backwards).
+   `Connect()` becomes bind + non-blocking accept (listener socket kept
+   across client disconnects; closed in `ControlServer_Stop`). Touches
+   `src/debug/debug_mcp.cpp`.
 
 Regenerate a patch:
 

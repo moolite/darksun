@@ -2,8 +2,12 @@
 
 Two layers:
 
-- **mcpc.py** — server + CLI for the upstream debugger MCP control channel
-  (`mcp_server=<port>`). Needs the debug build from the devShell
+- **mcpc.py** — CLI (and a small relay daemon) for the debugger MCP control
+  channel. **DOSBox-X is the TCP server** (`mcp_server=<port>`): it listens
+  on 127.0.0.1 and mcpc connects as a client. `mcpc.py start --detach`
+  launches it in the background and returns once it is listening; every
+  other command auto-starts the daemon if it is not running, so you normally
+  never think about it. Needs the debug build from the devShell
   (`nix/packages/dosbox-x-debug.nix`).
 - **ds1sym.py / ds1dbg.py** — the DS1 runtime symbol map and typed readers
   built on top of it.
@@ -11,13 +15,13 @@ Two layers:
 ## Quick start
 
 ```sh
-# 1. start the control server + DOSBox-X (game dir mounted by its conf)
-python3 tools/debug/mcpc.py start --state-dir /tmp/ds1 --cwd /tmp/dsl \
-    --dbx "$(nix develop -c which dosbox-x)" \
-    --conf /tmp/dsl/dosbox_darksun_single.conf
+# start DOSBox-X in the background (returns as soon as it is listening)
+tools/debug/sl-dbg.sh start          # or: python3 tools/debug/mcpc.py start --detach ...
 
-# 2. pause the guest (EXEC only runs while the debugger is active)
-python3 tools/debug/mcpc.py exec BREAK --state-dir /tmp/ds1
+# then just use commands; the daemon auto-starts if needed
+tools/debug/sl-dbg.sh screenshot /tmp/menu.png
+tools/debug/sl-dbg.sh watch 4b7a:9e18 2 --duration 5   # who reads a var
+
 
 # 3. inspect
 python3 tools/debug/ds1dbg.py --state-dir /tmp/ds1 ds
@@ -38,6 +42,7 @@ Resume with `mcpc.py run --state-dir ...`.
 | `find HEX [--start A --len N]` | search guest memory |
 | `shot OUT.png` | VGA A000:0 + `VGA DACPAL` → PNG (**chain-4 modes only**; use `screenshot` for planar Mode X) |
 | `screenshot OUT.png` | **real framebuffer → PNG**, all VGA planes, correct for Mode X. Arms a raw capture (MCP `SCREENSHOT`); written at the next vsync while the guest is running. Path must be an absolute host path. |
+| `watch ADDR [LEN] [--duration S]` | read-watchpoint: resume, wait S seconds while you interact, then report every distinct code site (`cs:eip`) that **reads** the address. Answers "who acts on the click/state". Arms `BPMR`; hits stream as `readwatch` events. |
 | `regs` | `CPU` dump |
 | `key NAME [down\|up]` | inject one key into the emulated 8042 (works with the game's own INT 09 path) |
 | `type TEXT` | type a string (queued, throttled to the keyboard buffer) |

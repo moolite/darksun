@@ -38,6 +38,7 @@ with --state-dir / $MCPC_DIR.
 """
 import argparse
 import fcntl
+import errno
 import os
 import pty
 import shutil
@@ -84,6 +85,46 @@ def read_line(conn, buf):
     line, _, rest = buf[0].partition(b"\n")
     buf[0] = rest
     return line.decode("latin1").rstrip("\r")
+
+
+def drain_events(conn, buf, logf):
+    """Consume any unsolicited `BEGIN event ... END event` blocks DOSBox-X has
+    pushed (e.g. READWATCH hits). These arrive asynchronously while the guest
+    runs, between our requests, so if we leave them in the buffer they would
+    corrupt the next request's framing. Each event body is appended to the log
+    as an `# EVENT ...` line so `watch` and humans can see it."""
+    try:
+        conn.setblocking(False)
+        try:
+            chunk = conn.recv(65536)
+            if chunk:
+                buf[0] += chunk
+            elif chunk == b"":
+                raise ConnectionError
+        except (BlockingIOError, InterruptedError):
+            pass
+        except OSError:
+            pass
+    finally:
+        conn.setblocking(True)
+        conn.settimeout(2)
+    drained = 0
+    while True:
+        text = buf[0].decode("latin1")
+        start = text.find("BEGIN event")
+        if start < 0:
+            break
+        end = text.find("END event", start)
+        if end < 0:
+            break  # incomplete block; leave it buffered
+        end += len("END event")
+        block = text[start:end]
+        buf[0] = text[end:].encode("latin1")
+        body = block.split("\n")[1:-1]
+        for ln in body:
+            log_write(logf, "# EVENT " + ln.strip() + "\n")
+        drained += 1
+    return drained
 
 
 def serve(conn, fifo, confifo, logf, stop, master):
@@ -146,7 +187,26 @@ def serve(conn, fifo, confifo, logf, stop, master):
                 raise
             log_write(logf, "\n".join(out) + "\n")
         pending = []
+        drain_events(conn, buf, logf)
         time.sleep(0.02)
+
+
+def connect_to_dosbox(port, timeout, stop=None, proc=None):
+    """DOSBox-X now listens; connect to it as a client (retrying while it
+    boots). Returns a connected socket or exits."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if stop is not None and stop[0]:
+            sys.exit("stopped before connecting")
+        try:
+            s = socket.create_connection(("127.0.0.1", port), timeout=1.0)
+            s.settimeout(2)
+            return s
+        except OSError:
+            if proc is not None and proc.poll() is not None:
+                sys.exit("dosbox-x exited before the MCP port opened")
+            time.sleep(0.05)
+    sys.exit(f"could not connect to DOSBox-X MCP on port {port}")
 
 
 def cmd_start(a):
@@ -160,11 +220,39 @@ def cmd_start(a):
         except (ProcessLookupError, ValueError):
             os.unlink(pidfile)
 
-    srv = socket.socket()
-    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind(("127.0.0.1", a.port))
-    srv.listen(1)
-    srv.settimeout(a.connect_timeout)
+    if getattr(a, "detach", False):
+        os.makedirs(d, exist_ok=True)
+        pid = os.fork()
+        if pid > 0:
+            # Parent: wait until the daemon is ready (pidfile + fifo), then
+            # return. The child detaches (setsid) and keeps running.
+            deadline = time.time() + a.connect_timeout + 5
+            while time.time() < deadline:
+                if os.path.exists(pidfile) and os.path.exists(fifo):
+                    print(f"mcpc daemon started (pid {open(pidfile).read().strip()})")
+                    return 0
+                # If the child died, stop waiting.
+                try:
+                    done, _ = os.waitpid(pid, os.WNOHANG)
+                    if done:
+                        sys.exit("mcpc daemon failed to start; see the log")
+                except ChildProcessError:
+                    pass
+                time.sleep(0.05)
+            sys.exit("mcpc daemon did not become ready in time")
+        # Child: detach from the terminal and carry on as the daemon.
+        os.setsid()
+        devnull = os.open(os.devnull, os.O_RDWR)
+        os.dup2(devnull, 0)
+        os.close(devnull)
+        # Also detach stdout/stderr: the parent returns after ready, and the
+        # inherited pipe would close, killing the daemon on its next write.
+        errf = os.open(os.path.join(d, "daemon.err"),
+                       os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.dup2(errf, 1)
+        os.dup2(errf, 2)
+        os.close(errf)
+
     for p in (fifo, confifo):
         if os.path.exists(p):
             os.unlink(p)
@@ -173,7 +261,6 @@ def cmd_start(a):
 
     dbx = a.dbx or os.environ.get("MCPC_DOSBOX_X") or shutil.which("dosbox-x")
     if not dbx:
-        srv.close()
         sys.exit("dosbox-x not found in PATH; pass --dbx")
     args = [dbx, "-nopromptfolder", "-nogui"]
     if a.break_start:
@@ -234,6 +321,14 @@ def cmd_start(a):
         f.write(str(os.getpid()))
     with open(os.path.join(d, "cwd"), "w") as f:
         f.write(os.path.abspath(a.cwd or os.getcwd()))
+    # Remember how to relaunch, so `mcpc.py <cmd>` can auto-start the daemon.
+    import json as _json
+    with open(os.path.join(d, "start.json"), "w") as f:
+        _json.dump({
+            "port": a.port, "dbx": dbx, "cwd": a.cwd or os.getcwd(),
+            "conf": a.conf, "set": a.set_opt, "pty": a.pty,
+            "dummy": a.dummy, "rest": a.rest,
+        }, f)
 
     stop = [False]
 
@@ -247,12 +342,8 @@ def cmd_start(a):
         cfd = os.open(confifo, os.O_RDWR | os.O_NONBLOCK)
         one_shot = list(a.cmd)
         while not stop[0]:
-            try:
-                conn, addr = srv.accept()
-            except socket.timeout:
-                log_write(logf, "# timeout waiting for DOSBox-X connection\n")
-                break
-            log_write(logf, f"# connected from {addr}\n")
+            conn = connect_to_dosbox(a.port, a.connect_timeout, stop, proc)
+            log_write(logf, "# connected to DOSBox-X MCP\n")
             if one_shot:
                 for n, c in enumerate(one_shot):
                     # Match the client request format the serve loop parses:
@@ -262,13 +353,10 @@ def cmd_start(a):
                     req = c if verb in CONTROL_VERBS else "EXEC " + c
                     os.write(fd, f"oneshot{n} {req}\n".encode())
                 one_shot = []
-            # SaveState::load() drops the control socket (the emulator's MCP
-            # thread reconnects), so keep the listener open for a new client.
-            srv.settimeout(3600)
             try:
                 serve(conn, fd, cfd, logf, stop, master)
             except (ConnectionError, OSError):
-                pass  # emulator dropped the socket (state load) - reconnect
+                pass  # DOSBox-X dropped us (state load) - reconnect
             try:
                 conn.close()
             except OSError:
@@ -277,7 +365,7 @@ def cmd_start(a):
                 break
             log_write(logf, "# control connection closed; waiting for reconnect\n")
     except socket.timeout:
-        log_write(logf, "# timeout waiting for DOSBox-X connection\n")
+        log_write(logf, "# timeout connecting to DOSBox-X\n")
     finally:
         if not stop[0]:
             try:
@@ -291,7 +379,6 @@ def cmd_start(a):
         else:
             proc.terminate()
         log_write(logf, "# stopped\n")
-        srv.close()
         for p in (fifo, confifo):
             try:
                 os.unlink(p)
@@ -307,16 +394,92 @@ def daemon_paths(a):
     return paths(state_dir(a.state_dir))
 
 
+def ensure_daemon(d):
+    """Start a detached daemon if none is running, using the args recorded by
+    the last `start` (start.json), so plain commands need no manual start."""
+    fifo, _cf, _log, pidfile = paths(d)
+
+    def alive():
+        try:
+            with open(pidfile) as f:
+                os.kill(int(f.read().strip()), 0)
+            return True
+        except (OSError, ValueError):
+            return False
+
+    if os.path.exists(fifo) and alive():
+        return
+    # Stale fifo/pidfile from a dead daemon: clear them so the fresh daemon
+    # can recreate the fifo.
+    for p in (fifo, pidfile):
+        try:
+            os.unlink(p)
+        except FileNotFoundError:
+            pass
+    import json as _json
+    try:
+        with open(os.path.join(d, "start.json")) as f:
+            rec = _json.load(f)
+    except (OSError, ValueError):
+        sys.exit(f"no mcpc daemon at {fifo} and no start.json to auto-start "
+                 f"from; run 'mcpc.py start' once")
+    args = [sys.executable, os.path.abspath(__file__), "start", "--detach",
+            "--state-dir", d, "--port", str(rec.get("port", DEFAULT_PORT))]
+    if rec.get("dbx"):
+        args += ["--dbx", rec["dbx"]]
+    if rec.get("cwd"):
+        args += ["--cwd", rec["cwd"]]
+    for c in rec.get("conf", []):
+        args += ["--conf", c]
+    for s in rec.get("set", []):
+        args += ["--set", s]
+    if rec.get("pty", True) is False:
+        args += ["--no-pty"]
+    if rec.get("dummy"):
+        args += ["--dummy"]
+    if rec.get("rest"):
+        args += ["--"] + rec["rest"]
+    subprocess.run(args, check=False)
+    # `start --detach` returns once the daemon is listening, but DOSBox still
+    # has to boot and connect. Wait until the daemon reports the connection so
+    # the first command does not race the emulator start-up.
+    log = paths(d)[2]
+    deadline = time.time() + 90
+    while time.time() < deadline:
+        try:
+            with open(log, errors="replace") as f:
+                if "# connected to DOSBox-X MCP" in f.read():
+                    return
+        except OSError:
+            pass
+        time.sleep(0.1)
+
+
 def read_block(d, command, timeout=15.0):
     """Run one debugger command and return its reply lines."""
     fifo, _confifo, log, _ = paths(d)
+    if not os.path.exists(fifo):
+        ensure_daemon(d)
     if not os.path.exists(fifo):
         sys.exit(f"no mcpc daemon at {fifo}; run 'mcpc.py start' first")
     rid = str(time.time_ns())
     start = os.path.getsize(log) if os.path.exists(log) else 0
     verb = command.split()[0].upper() if command.split() else ""
     req = command if verb in CONTROL_VERBS else "EXEC " + command
-    fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+    # A freshly (auto-)started daemon creates the fifo a moment before its
+    # serve loop opens it for reading; opening O_WRONLY with no reader fails
+    # ENXIO, so retry briefly until the daemon is attached.
+    open_deadline = time.time() + max(timeout, 60)
+    while True:
+        try:
+            fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+            break
+        except OSError as e:
+            if e.errno not in (errno.ENXIO, errno.ENOENT):
+                raise
+            if time.time() > open_deadline:
+                sys.exit(f"mcpc daemon not accepting commands at {fifo}")
+            time.sleep(0.05)
     os.write(fd, f"{rid} {req}\n".encode())
     os.close(fd)
     deadline = time.time() + timeout
@@ -345,6 +508,57 @@ def cmd_exec(a):
     d = state_dir(a.state_dir)
     for ln in read_block(d, a.command, a.timeout):
         print(ln)
+    return 0
+
+
+def cmd_watch(a):
+    """Arm a read-watchpoint on a guest address, resume, let the caller
+    interact (click the menu), then report every distinct reader (cs:eip).
+    This answers "who converts the click into a selection event": set the
+    watch on the mouse/event state and click.
+
+    Read-watch hits are pushed asynchronously by DOSBox-X as `readwatch`
+    events; the daemon drains them into the log as `# EVENT ...` lines."""
+    d = state_dir(a.state_dir)
+    _fifo, _cf, log, _ = paths(d)
+    read_block(d, "BPMRCLEAR")
+    body = read_block(d, "BPMR " + a.addr + (f" {a.len}" if a.len else ""))
+    for ln in body:
+        print(ln)
+    if any("full" in ln for ln in body):
+        return 1
+    read_block(d, "run")
+    start = os.path.getsize(log) if os.path.exists(log) else 0
+    print(f"watching {a.addr}"
+          f"{' len '+str(a.len) if a.len else ''} for {a.duration:g}s "
+          f"-- interact with the guest now (click the menu) ...")
+    deadline = time.time() + a.duration
+    while time.time() < deadline:
+        time.sleep(0.1)
+    read_block(d, "BREAK")
+    read_block(d, "BPMRLIST")
+    # Parse the drained readwatch events streamed since we started.
+    readers = {}
+    total = 0
+    try:
+        with open(log, errors="replace") as f:
+            f.seek(start)
+            text = f.read()
+    except OSError:
+        text = ""
+    for ln in text.splitlines():
+        if not ln.startswith("# EVENT") or "watch=" not in ln:
+            continue
+        total += 1
+        fields = dict(tok.split("=", 1) for tok in ln.split()[2:] if "=" in tok)
+        key = (fields.get("cs"), fields.get("eip"), fields.get("addr"))
+        readers[key] = readers.get(key, 0) + 1
+    if not readers:
+        print("no reads hit (was the guest running? did you click?)")
+        return 0
+    print(f"{total} read(s); distinct reader sites (cs:eip -> count):")
+    for (cs, eip, addr), n in sorted(readers.items(), key=lambda kv: -kv[1]):
+        print(f"  {cs}:{eip}  addr={addr}  x{n}")
     return 0
 
 
@@ -769,6 +983,9 @@ def main():
     st.add_argument("--no-pty", dest="pty", action="store_false",
                     help="run without a console pty (debugger RUN will not resume)")
     st.add_argument("--connect-timeout", type=float, default=60)
+    st.add_argument("--detach", action="store_true",
+                    help="fork into the background and return once ready "
+                         "(so you never manage a foreground daemon)")
     st.add_argument("-c", dest="cmd", action="append", default=[],
                     help="EXEC command to run once connected")
     st.add_argument("rest", nargs=argparse.REMAINDER,
@@ -820,6 +1037,15 @@ def main():
     ss.add_argument("out")
     ss.add_argument("--timeout", type=float, default=5.0)
     ss.set_defaults(func=cmd_screenshot)
+
+    wa = sub.add_parser("watch", parents=[common],
+                        help="report who reads a guest address (read-watch)")
+    wa.add_argument("addr", help="seg:off or linear (0x...)")
+    wa.add_argument("len", nargs="?", type=lambda s: int(s, 0), default=None,
+                    help="watch length in bytes (default 1)")
+    wa.add_argument("--duration", type=float, default=5.0,
+                    help="seconds to watch while you interact")
+    wa.set_defaults(func=cmd_watch)
 
     rg = sub.add_parser("regs", parents=[common], help="CPU register dump")
     rg.set_defaults(func=cmd_regs)
