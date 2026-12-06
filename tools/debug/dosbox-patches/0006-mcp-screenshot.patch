@@ -1,0 +1,201 @@
+--- a/src/hardware/vga_draw.cpp
++++ b/src/hardware/vga_draw.cpp
+@@ -5977,28 +5977,22 @@
+ 
+ #if !defined(C_EMSCRIPTEN)
+ #if (C_SSHOT)
+-void WriteARawImage(rawscreenshot &rawimg,rawscreenshot &rawpal,const char *ext) {
++/* Encode a captured raw image into an already-opened FILE*. Returns true on
++ * success. `msgpath` supplies the name for the "saved" message box; pass NULL
++ * to suppress it (used by the MCP screenshot verb, which must stay headless). */
++static bool WriteARawImageTo(rawscreenshot &rawimg,rawscreenshot &rawpal,
++		FILE *fp,Bitu flags,const char *msgpath) {
+ 	png_structp png_ptr;
+ 	png_infop info_ptr;
+ 	png_color palette[256];
+-	Bitu flags;
+-
+-	flags = 0;
+-	if (render.src.dblw != render.src.dblh) {
+-		if (render.src.dblw) flags|=CAPTURE_FLAG_DBLW;
+-		if (render.src.dblh) flags|=CAPTURE_FLAG_DBLH;
+-	}
+ 
+-	/* Open the actual file */
+-	FILE * fp=OpenCaptureFile("Raw Screenshot",ext);
+-	if (!fp) return;
+ 	/* First try to allocate the png structures */
+ 	png_ptr = png_create_write_struct(PNG_LIBPNG_VER_STRING, NULL,NULL, NULL);
+-	if (!png_ptr) return;
++	if (!png_ptr) return false;
+ 	info_ptr = png_create_info_struct(png_ptr);
+ 	if (!info_ptr) {
+ 		png_destroy_write_struct(&png_ptr,(png_infopp)NULL);
+-		return;
++		return false;
+ 	}
+ 
+ 	/* Finalize the initing of png library */
+@@ -6082,24 +6076,89 @@
+ 	if (rawpal.image_palette2 != NULL) png_write_chunk(png_ptr, (png_const_bytep)("rPAL"), rawpal.image_palette2, rawpal.image_palette2_size*3);
+ 	/*Destroy PNG structs*/
+ 	png_destroy_write_struct(&png_ptr, &info_ptr);
++	if (msgpath != NULL) {
++		std::string message = formatString(MSG_Get("SAVE_SCREENSHOT"), msgpath);
++		if (show_recorded_filename && msgpath[0]) systemmessagebox("Recording completed",("Saved screenshot to the file:\n\n"+std::string(msgpath)).c_str(),"ok", "info", 1);
++	}
++	return true;
++}
++
++void WriteARawImage(rawscreenshot &rawimg,rawscreenshot &rawpal,const char *ext) {
++	Bitu flags;
++
++	flags = 0;
++	if (render.src.dblw != render.src.dblh) {
++		if (render.src.dblw) flags|=CAPTURE_FLAG_DBLW;
++		if (render.src.dblh) flags|=CAPTURE_FLAG_DBLH;
++	}
++
++	/* Open the actual file */
++	FILE * fp=OpenCaptureFile("Raw Screenshot",ext);
++	if (!fp) return;
++	WriteARawImageTo(rawimg,rawpal,fp,flags,pathscr.c_str());
+ 	/*close file*/
+ 	fclose(fp);
+-    std::string message = formatString(MSG_Get("SAVE_SCREENSHOT"), pathscr.c_str());
+-	if (show_recorded_filename && pathscr.size()) systemmessagebox("Recording completed",("Saved screenshot to the file:\n\n"+pathscr).c_str(),"ok", "info", 1);
+ }
+ #endif
+ #endif
+ 
++/* Set by the MCP SCREENSHOT verb: when non-empty, the next completed raw
++ * capture is written to this exact path (headless, no capture-dir naming and
++ * no modal "saved" dialog) instead of going through OpenCaptureFile(). */
++static std::string mcp_screenshot_path;
++
+ void WriteRawImage(void) {
+ #if !defined(C_EMSCRIPTEN)
+ #if (C_SSHOT)
+-	if (rawshot.image != NULL && rawshot.image_palette != NULL && rawshot.image_palette_size > 0)
++	if (rawshot.image != NULL && rawshot.image_palette != NULL && rawshot.image_palette_size > 0 && !mcp_screenshot_path.empty()) {
++		FILE *fp = fopen(mcp_screenshot_path.c_str(),"wb");
++		if (fp != NULL) {
++			Bitu flags = 0;
++			if (render.src.dblw != render.src.dblh) {
++				if (render.src.dblw) flags|=CAPTURE_FLAG_DBLW;
++				if (render.src.dblh) flags|=CAPTURE_FLAG_DBLH;
++			}
++			WriteARawImageTo(rawshot/*img*/,rawshot/*pal*/,fp,flags,NULL);
++			fclose(fp);
++			LOG_MSG("MCP screenshot saved to %s",mcp_screenshot_path.c_str());
++		} else {
++			LOG_MSG("MCP screenshot: cannot open %s",mcp_screenshot_path.c_str());
++		}
++		mcp_screenshot_path.clear();
++	}
++	else if (rawshot.image != NULL && rawshot.image_palette != NULL && rawshot.image_palette_size > 0)
+ 		WriteARawImage(rawshot/*img*/,rawshot/*pal*/,".raw1.png");
+ #endif
+ #endif
+ 	rawshot.render_y = 0;
+ }
+ 
++/* MCP entry points (declared in video.h). VGA_McpScreenshot arms a raw
++ * capture that saves to `path`; the request is honoured at the next vsync by
++ * VGA_VerticalTimer -> WriteRawImage(). Must be called on the emulation
++ * thread. Returns true if raw capture is possible in the current mode. */
++bool VGA_McpScreenshot(const char *path) {
++#if !defined(C_EMSCRIPTEN)
++#if (C_SSHOT)
++	if (path == NULL || path[0] == '\0') return false;
++	rawshot.capturing = false;		/* restart any capture in flight */
++	mcp_screenshot_path = path;
++	CaptureState |= CAPTURE_RAWIMAGE;
++	return true;
++#else
++	(void)path;
++	return false;
++#endif
++#else
++	(void)path;
++	return false;
++#endif
++}
++
++bool VGA_McpScreenshotPending(void) {
++	return !mcp_screenshot_path.empty();
++}
++
+ void FreeRawImage(void) {
+ 	rawshot.free();
+ }
+@@ -6157,6 +6216,8 @@
+ 			else {
+ 				LOG(LOG_VGAMISC,LOG_ERROR)("Raw capture not supported in the current video mode");
+ 				CaptureState &= ~CAPTURE_RAWIMAGE;
++				mcp_screenshot_path.clear();	/* give up a pending MCP request */
++				rawshot.capturing = false;
+ 			}
+ 		}
+ 		else {
+--- a/include/video.h
++++ b/include/video.h
+@@ -105,4 +105,10 @@
+ void VMWARE_MouseWheel(int32_t scroll);
+ void VMWARE_ScreenParams(uint16_t clip_x, uint16_t clip_y, uint16_t res_x,  uint16_t res_y, bool fullscreen);
+ 
++/* MCP screenshot: arm a raw (all-planes) frame capture that saves a PNG to
++ * `path` at the next vsync, and query whether a request is outstanding.
++ * Implemented in hardware/vga_draw.cpp; call on the emulation thread. */
++bool VGA_McpScreenshot(const char *path);
++bool VGA_McpScreenshotPending(void);
++
+ #endif
+--- a/src/debug/debug_mcp.cpp
++++ b/src/debug/debug_mcp.cpp
+@@ -12,6 +12,7 @@
+ #include "keyboard.h"
+ #include "mouse.h"
+ #include "mem.h"
++#include "video.h"
+ 
+ #include <cstdlib>
+ #include <cstring>
+@@ -506,7 +507,8 @@
+             request.command != "TYPE" &&
+             request.command != "LOADSTATE" &&
+             request.command != "SAVESTATE" &&
+-            request.command != "WRITEBIN") {
++            request.command != "WRITEBIN" &&
++            request.command != "SCREENSHOT") {
+         error = "unknown request command";
+         return false;
+     }
+@@ -514,7 +516,8 @@
+     if ((request.command == "EXEC" || request.command == "KEY" ||
+          request.command == "MOUSEMOVE" || request.command == "MOUSEBUTTON" ||
+          request.command == "TYPE" || request.command == "LOADSTATE" ||
+-         request.command == "SAVESTATE" || request.command == "WRITEBIN") &&
++         request.command == "SAVESTATE" || request.command == "WRITEBIN" ||
++         request.command == "SCREENSHOT") &&
+             request.payload.empty()) {
+         error = "missing request payload";
+         return false;
+@@ -901,6 +904,17 @@
+         return;
+     }
+ 
++    if (request.command == "SCREENSHOT") {
++        /* Arm a raw (all-planes) capture; VGA_VerticalTimer writes the PNG at
++         * the next vsync. The caller polls for the file, exactly like the
++         * MEMDUMPBIN path, because the write happens on the timer callback. */
++        if (VGA_McpScreenshot(request.payload.c_str()))
++            SendResponse(request.id, true, {"armed"});
++        else
++            SendResponse(request.id, false, {"screenshot not supported in this video mode"});
++        return;
++    }
++
+     if (request.command == "KEY" || request.command == "TYPE" ||
+             request.command == "LOADSTATE" || request.command == "SAVESTATE" ||
+             request.command == "WRITEBIN") {

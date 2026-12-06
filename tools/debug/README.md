@@ -36,7 +36,8 @@ Resume with `mcpc.py run --state-dir ...`.
 | `read ADDR [LEN] [--out F]` | dump bytes (hex + ASCII, or raw to a file) |
 | `write ADDR HEX` | set bytes (`SMV`, linear address) |
 | `find HEX [--start A --len N]` | search guest memory |
-| `shot OUT.png` | VGA A000:0 + `VGA DACPAL` → PNG (**chain-4 modes only**; planar Mode X needs an X capture) |
+| `shot OUT.png` | VGA A000:0 + `VGA DACPAL` → PNG (**chain-4 modes only**; use `screenshot` for planar Mode X) |
+| `screenshot OUT.png` | **real framebuffer → PNG**, all VGA planes, correct for Mode X. Arms a raw capture (MCP `SCREENSHOT`); written at the next vsync while the guest is running. Path must be an absolute host path. |
 | `regs` | `CPU` dump |
 | `key NAME [down\|up]` | inject one key into the emulated 8042 (works with the game's own INT 09 path) |
 | `type TEXT` | type a string (queued, throttled to the keyboard buffer) |

@@ -55,7 +55,7 @@ DEFAULT_PORT = 58991
 # debugger command and is sent as EXEC).
 CONTROL_VERBS = ("PING", "BREAK", "EXEC", "KEY", "TYPE", "LOADSTATE",
                  "SAVESTATE", "WRITEBIN", "MOUSEMOVE", "MOUSEBUTTON",
-                 "MOUSESTATE")
+                 "MOUSESTATE", "SCREENSHOT")
 
 
 def state_dir(arg):
@@ -540,6 +540,32 @@ def cmd_shot(a):
     return 0
 
 
+def cmd_screenshot(a):
+    """Capture the real framebuffer from DOSBox's own VGA renderer (all
+    planes, so Mode-X comes out correct). The MCP SCREENSHOT verb arms a raw
+    capture that is written at the next vsync; we poll for the file, like
+    MEMDUMPBIN. The path must be an absolute host path DOSBox can fopen()."""
+    d = state_dir(a.state_dir)
+    out = os.path.abspath(a.out)
+    try:
+        os.unlink(out)
+    except OSError:
+        pass
+    body = read_block(d, f"SCREENSHOT {out}")
+    if any("not supported" in ln for ln in body):
+        sys.exit("screenshot not supported in the current video mode")
+    deadline = time.time() + a.timeout
+    while time.time() < deadline:
+        if os.path.exists(out) and os.path.getsize(out) > 0:
+            size = os.path.getsize(out)
+            time.sleep(0.05)  # let the writer finish flushing
+            if os.path.getsize(out) == size:
+                print(f"{out} ({size} bytes)")
+                return 0
+        time.sleep(0.05)
+    sys.exit(f"screenshot did not appear at {out}")
+
+
 def cmd_regs(a):
     d = state_dir(a.state_dir)
     for ln in read_block(d, "CPU"):
@@ -788,6 +814,12 @@ def main():
     sh.add_argument("--width", type=int, default=320)
     sh.add_argument("--height", type=int, default=200)
     sh.set_defaults(func=cmd_shot)
+
+    ss = sub.add_parser("screenshot", parents=[common],
+                        help="real framebuffer -> PNG (correct for Mode-X)")
+    ss.add_argument("out")
+    ss.add_argument("--timeout", type=float, default=5.0)
+    ss.set_defaults(func=cmd_screenshot)
 
     rg = sub.add_parser("regs", parents=[common], help="CPU register dump")
     rg.set_defaults(func=cmd_regs)

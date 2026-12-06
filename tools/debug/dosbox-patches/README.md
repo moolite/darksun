@@ -23,6 +23,14 @@ Planned:
      `ControlServer_SendEvent` hook).
 3. **0003-read-watch** — optional `BPMR`/`BPMRW`: read watchpoints through
    the heavy-debug memory read path.
+4. **0004-mcp-main-loop** / **0005-mcp-mouse** — MCP main-loop hooks and
+   mouse verbs (`MOUSEMOVE`/`MOUSESTATE`/`MOUSEBUTTON`).
+5. **0006-mcp-screenshot** — add the `SCREENSHOT <path>` verb: arms a raw
+   (all-planes) VGA capture (`CAPTURE_RAWIMAGE`) that writes a PNG to the
+   given path at the next vsync, headless (no capture-dir naming, no modal
+   dialog). This is how Mode-X screens come out correctly; `mcpc.py
+   screenshot` drives it. Touches `src/hardware/vga_draw.cpp`,
+   `include/video.h`, `src/debug/debug_mcp.cpp`.
 
 Regenerate a patch:
 

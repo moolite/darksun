@@ -14,6 +14,7 @@ let
     "${patchDir}/0003-read-watch.patch"
     "${patchDir}/0004-mcp-main-loop.patch"
     "${patchDir}/0005-mcp-mouse.patch"
+    "${patchDir}/0006-mcp-screenshot.patch"
   ];
 in
 pkgs.dosbox-x.overrideAttrs (a: {
