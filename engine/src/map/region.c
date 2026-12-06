@@ -377,10 +377,23 @@ int region_view_world_fill(const dsun_region_view *v, gpl_world *w)
              * collision, the remainder keeps the sprite pixel-exact. */
             o->x_off = (int16_t)(px % TILE);
             o->y_off = (int16_t)(py % TILE);
+            /* the actor animation: the sprite's OJFF anchor is the object's
+             * hot point (rec+7/+8) until a SCMD record supplies one */
+            {
+                const dsun_sprite_asset *sa =
+                    region_view_sprite_asset(v, o->sprite);
+                if (sa)
+                    object_set_base_anchor(o, sa->xoff, sa->yoff);
+            }
             added++;
         }
     }
     w->map_filled = 1;
+    /* the loaded view is the world's animation source (gpl_world_tick_anim);
+     * GPL_DATA presence is the [0x1f82] flag fn_20290 tests first, and
+     * fn_1df32 turns the animator on with [0x1f80] = 1 */
+    if (v->gpl)
+        gpl_world_attach_anim(w, v, 1, 1);
     return added;
 }
 
@@ -559,8 +572,8 @@ int region_view_triggers(const dsun_region_view *v, gpl_vm *vm)
         v->region_number);
 }
 
-static const dsun_sprite_asset *sprite_asset(const dsun_region_view *v,
-                                             int32_t oid)
+const dsun_sprite_asset *region_view_sprite_asset(const dsun_region_view *v,
+                                                  int32_t oid)
 {
     if (!v || !v->sprites)
         return NULL;
@@ -571,8 +584,8 @@ static const dsun_sprite_asset *sprite_asset(const dsun_region_view *v,
     return &v->sprites[oid];
 }
 
-static const dsun_scmd *sprite_scmd(const dsun_region_view *v,
-                                    const dsun_sprite_asset *a)
+const dsun_scmd *region_view_asset_scmd(const dsun_region_view *v,
+                                        const dsun_sprite_asset *a)
 {
     if (!v || !a || !v->scmds || a->script < 0 || a->script >= v->nscmd)
         return NULL;
@@ -585,10 +598,10 @@ const dsun_scmd *region_view_object_scmd(const dsun_region_view *v,
     const dsun_sprite_asset *a;
     if (!v || oid == 0)
         return NULL;
-    a = sprite_asset(v, oid);
+    a = region_view_sprite_asset(v, oid);
     if (!a || !a->walkable)
         return NULL;
-    return sprite_scmd(v, a);
+    return region_view_asset_scmd(v, a);
 }
 
 const res_bitmap *region_view_bmp(const dsun_region_view *v, int id)
@@ -600,7 +613,7 @@ const res_bitmap *region_view_bmp(const dsun_region_view *v, int id)
 
 int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
 {
-    const dsun_sprite_asset *a = sprite_asset(v, oid);
+    const dsun_sprite_asset *a = region_view_sprite_asset(v, oid);
     if (!a || !out)
         return -1;
     out->xoff = a->xoff;
@@ -612,7 +625,7 @@ int region_view_sprite(const dsun_region_view *v, int32_t oid, dsun_sprite *out)
 int region_view_sprite_frame(const dsun_region_view *v, int32_t oid, int frame,
                              dsun_sprite *out)
 {
-    const dsun_sprite_asset *a = sprite_asset(v, oid);
+    const dsun_sprite_asset *a = region_view_sprite_asset(v, oid);
     const dsun_bmp_asset *b;
     if (!a || !out || !v->bmps)
         return -1;
@@ -678,7 +691,7 @@ void region_view_object_anchor(const gpl_object *o, dsun_sprite *sp)
  * FRAMES, not milliseconds: the object record's clock stamp is compared with
  * the global frame counter [0x11d6], which fn_20752 fn B (0x20918) bumps
  * once per frame (`inc dword [0x11d6]`). DSUN.EXE renders at a fixed 60 Hz;
- * opends derives the same counter from the wall clock now_ms (scmd_clock),
+ * opends derives the same counter from the wall clock now_ms (region_view_anim_clock),
  * see region_view_animate. */
 typedef struct scmd_step {
     int frame; /* record +0: bitmap frame (or jump target with flag 0x01) */
@@ -877,6 +890,89 @@ static void object_apply_record(gpl_object *o, const dsun_scmd *s, int idx)
     o->mirrored = (st.flags & 0x04) != 0;
 }
 
+/* The standing pose of a facing is the script head its stand slot (DS:118C)
+ * resolves to; fn_20290 fn1 0x20290-0x202d9 starts it: the record's frame
+ * byte and step (+0x17/+0x14 = rec +0 and +1, 0x202b9-0x202c7), the stamp
+ * (+0x1c = [0x11d6] as handed in) and the active bit. opends restarts the
+ * framing chain (the accumulated screen nudge) and hands rec+7/+8 back the
+ * OJFF anchor (base_hot) as the seed for the records that carry none. */
+static void object_set_stand(gpl_object *o, const dsun_scmd *s)
+{
+    int idx = s->slots[SCMD_STAND_SLOT[o->facing & 7]];
+    o->action = GPL_ACTION_STAND;
+    o->anim_facing = o->facing & 7;
+    o->anim_index = idx;
+    o->anim_stamp = 0;
+    o->anim_dx = 0;
+    o->anim_dy = 0;
+    o->anim_x = 0;
+    o->anim_y = 0;
+    o->anim_hot_override = 0;
+    o->anim_hot[0] = o->base_hot[0];
+    o->anim_hot[1] = o->base_hot[1];
+    object_apply_record(o, s, idx);
+    o->anim_step = s->records[(size_t)idx * 8 + 1];
+}
+
+/* Start an action on `idx` (fn_20290 fn1 called with the record head the
+ * slot tables resolve to). The caller runs inside the same view update, so
+ * the record's stamp is that frame tick. */
+static int object_apply_anchors(gpl_object *o, const dsun_scmd *s, int idx);
+
+static void object_start_action(gpl_object *o, const dsun_scmd *s, int action,
+                                int idx, uint32_t now)
+{
+    int standing = s->slots[SCMD_STAND_SLOT[o->facing & 7]];
+    if (idx < 0 || idx >= s->nrecords || idx == standing) {
+        object_set_stand(o, s);
+        return;
+    }
+    o->action = (uint8_t)action;
+    o->anim_index = idx;
+    o->anim_stamp = now;
+    o->anim_facing = o->facing & 7;
+    o->anim_dx = 0;
+    o->anim_dy = 0;
+    o->anim_x = 0;
+    o->anim_y = 0;
+    o->anim_hot_override = 0;
+    o->anim_hot[0] = o->base_hot[0];
+    o->anim_hot[1] = o->base_hot[1];
+    object_apply_record(o, s, idx);
+    object_apply_anchors(o, s, idx);
+    o->anim_step = s->records[(size_t)idx * 8 + 1];
+}
+
+/* Advance one due record. Returns 1 when the object returned to stand.
+ * The frame written is the one the record became DUE on (fn_20290 fn2
+ * 0x20360/0x204f7 stamp the counter as it stands), so late ticks do not
+ * stretch the sequence. */
+static int object_step_record(gpl_object *o, const dsun_scmd *s, int step,
+                              uint32_t frame)
+{
+    int next, framing;
+    scmd_step st;
+    if (o->anim_index < 0 || o->anim_index >= s->nrecords)
+        return 0;
+    scmd_read_step(s, o->anim_index, &st);
+    /* the record copy runs only for a drawn record (0x1fb36-0x1fb3d: frame
+     * 0xFF has no sprite, so no framing and no hot point either) */
+    if (st.frame != 0xFF) {
+        framing = object_apply_anchors(o, s, o->anim_index);
+        scmd_after_record(o, s, o->anim_index, framing);
+    }
+    object_apply_record(o, s, o->anim_index);
+    next = scmd_next_index(s, o->anim_index);
+    if (next < 0) { /* flag 0x02 on the last record: the script is done */
+        object_set_stand(o, s);
+        return 1;
+    }
+    o->anim_index = next;
+    o->anim_stamp = frame;
+    (void)step;
+    return 0;
+}
+
 /* The record copy of fn_1f8c9 fn C (0x1fc74-0x1fd18) and fn_20290 fn2
  * (0x203ef-0x2044f), which is where ALL per-record framing comes from:
  *   0x1fc74-0x1fc97  a record with +3 == +4 == 0 whose +5/+6 already equal
@@ -910,122 +1006,41 @@ static int object_apply_anchors(gpl_object *o, const dsun_scmd *s, int idx)
     return !(st.dx == 0 && st.dy == 0);
 }
 
-/* The standing pose of a facing is the script head its walk slot (DS:1184)
- * resolves to: SCMD 2's north stand is the 0-delay record 12 that the north
- * walk falls into (frame 1), and slot[stand] (DS:118C) resolves there too.
- * The animator runs that record like any other, so its 0-delay follow-on
- * records race by and the object stays in the stand action. */
-static void object_set_stand(gpl_object *o, const dsun_scmd *s)
-{
-    int idx = s->slots[SCMD_STAND_SLOT[o->facing & 7]];
-    o->action = GPL_ACTION_STAND;
-    o->anim_facing = o->facing & 7;
-    o->anim_index = idx;
-    o->anim_stamp = 0;  /* rec+0x1c: stamped by fn_20290 fn1 0x202ce */
-    o->anim_dx = 0;
-    o->anim_dy = 0;
-    o->anim_x = 0;   /* a sequence starts with no screen nudge */
-    o->anim_y = 0;
-    o->anim_hot_override = 0;
-    /* fn_20290 fn1 0x202c7/0x202dc keeps [S+7..+0xb] (the hot point and the
-     * nudge) and only resets the framing chain, so the stand keeps whatever
-     * hot point the object has; opends hands the OJFF anchor back */
-    o->anim_hot[0] = o->base_hot[0];
-    o->anim_hot[1] = o->base_hot[1];
-    object_apply_record(o, s, idx);
-    /* fn_20290 fn1 0x202b9-0x202bc: rec+0x17 (the frame) and rec+0x14 (the
-     * step) become the start record's own +0 and +1 -- the start delay is
-     * the record's +1, not the tens rule (that is fn2 0x20323's) */
-    o->anim_step = s->records[(size_t)idx * 8 + 1];
-}
-
-/* Start an action on `idx`. The caller is region_view_animate, on the same
- * frame tick, so the record's clock stamp is that tick (fn_20290 fn1 @0x2029e
- * writes dword [rec+0x1c] = dword [0x11d6]); the first advance is due one
- * delay later. */
-static void object_start_action(gpl_object *o, const dsun_scmd *s, int action,
-                                int idx, uint32_t now)
-{
-    int standing = s->slots[SCMD_STAND_SLOT[o->facing & 7]];
-    if (idx < 0 || idx >= s->nrecords || idx == standing) {
-        object_set_stand(o, s);
-        return;
-    }
-    o->action = (uint8_t)action;
-    o->anim_index = idx;
-    o->anim_stamp = now;
-    o->anim_facing = o->facing & 7;
-    /* a new facing/action starts its own framing chain: the first record's
-     * dx/dy and hot spot replace whatever the previous sequence left (a
-     * fresh non-stand start already carries a hot point in opends) */
-    o->anim_dx = 0;
-    o->anim_dy = 0;
-    o->anim_x = 0;   /* a sequence starts with no screen nudge */
-    o->anim_y = 0;
-    o->anim_hot_override = 0;
-    o->anim_hot[0] = o->base_hot[0];
-    o->anim_hot[1] = o->base_hot[1];
-    object_apply_record(o, s, idx);
-    object_apply_anchors(o, s, idx);
-    o->anim_step = s->records[(size_t)idx * 8 + 1];
-}
-
-/* Advance one due record. Returns 1 when the object returned to stand. */
-static int object_step_record(gpl_object *o, const dsun_scmd *s, int step,
-                              uint32_t frame)
-{
-    int next;
-    if (o->anim_index < 0 || o->anim_index >= s->nrecords)
-        return 0;
-    int framing = object_apply_anchors(o, s, o->anim_index);
-    scmd_after_record(o, s, o->anim_index, framing);
-    object_apply_record(o, s, o->anim_index);
-    next = scmd_next_index(s, o->anim_index);
-    if (next < 0) { /* flag 0x02 on the last record: the script is done */
-        object_set_stand(o, s);
-        return 1;
-    }
-    o->anim_index = next;
-    o->anim_stamp = frame;
-    (void)step;
-    return 0;
-}
-
 /* The oracle's [0x11d6] is bumped once per rendered frame and DSUN.EXE runs
  * its frame loop at a fixed 60 Hz. now_ms is the only clock the app hands the
  * engine, and that loop renders at 16 ms cadence (apps/dsun/main.c frame
- * pacing), so the frame index is now_ms * 60 / 1000: it matches the counter
- * for the normal path and still advances a bounded number of frames when a
- * caller is late, which cannot be told apart from a 60 Hz loop. */
+ * pacing), so the frame index is now_ms * 60 / 1000. Both the region view
+ * and the GPL world tick on this one clock (region_view_anim_clock). */
 #define SCMD_FRAMES_PER_MS 60u
 #define SCMD_MS_PER_SEC 1000u
 
-static uint32_t scmd_clock(uint32_t now_ms)
+uint32_t region_view_anim_clock(uint32_t now_ms)
 {
     return (uint32_t)(((uint64_t)now_ms * SCMD_FRAMES_PER_MS) / SCMD_MS_PER_SEC);
 }
 
-/* fn_20290 fn2's one-object call, without the frame tick: draw the current
- * record and, when its step has passed, advance it. The due test is the
- * stamp compare; the stamp written on an advance (0x204f7/0x20360) is the
- * frame the step became due on (the latest tick), so a record shows for its
- * own delay no matter how late the caller was. With one call per tick (the
- * oracle's drawing path fn_2060c calls fn2 once per object per frame) the
- * render sequence is unchanged: a new record first becomes visible on the
- * NEXT tick. */
+/* rec+7/+8 starts as the object's OJFF anchor (the panel hot spot
+ * region_view_sprite_frame falls back on): a creature whose SCMD records
+ * carry 0/0 keeps it instead of snapping to the frame's top-left corner. */
 void object_set_base_anchor(gpl_object *o, int hotx, int hoty)
 {
     if (!o)
         return;
     o->base_hot[0] = (int16_t)hotx;
     o->base_hot[1] = (int16_t)hoty;
-    if (!o->anim_hot_override && o->anim_hot[0] == 0 && o->anim_hot[1] == 0) {
+    if (o->anim_hot[0] == 0 && o->anim_hot[1] == 0) {
         o->anim_hot[0] = (int16_t)hotx;
         o->anim_hot[1] = (int16_t)hoty;
     }
 }
 
-/* fn_20290 fn2 @0x202d9 for one object, ticked by region_view_animate. */
+/* fn_20290 fn2 @0x202d9 for one object: due when the counter has passed the
+ * record's stamp plus its own +1 step (0x2033a-0x20359, the 0x64 rule of
+ * 0x20323 included); the record is then copied into the object and the
+ * index walks the table. The stamp written is the frame the record became
+ * due on, so a skipped call does not stretch the sequence. One call per
+ * rendered frame, like the oracle's drawing path (fn_2060c drives fn2 once
+ * per object per frame), so a new record first shows on the next tick. */
 static void object_animate(gpl_object *o, const dsun_scmd *s, uint32_t now)
 {
     int guard = 0;
@@ -1033,17 +1048,14 @@ static void object_animate(gpl_object *o, const dsun_scmd *s, uint32_t now)
         object_set_stand(o, s);
         return;
     }
-    /* 0x202e1-0x202f6: an object whose record is inactive is not drawn */
     while (guard++ < 64) {
         int delay = s->records[(size_t)o->anim_index * 8 + 1];
-        /* 0x20323-0x20338: the stamp test runs on the record's +1 delay
-         * (0x64 and up count in tens), NOT on the stored step, and +0x14
-         * only takes the record's +1 when the framing changed */
         int step = scmd_step_frames(delay);
         uint32_t due;
-        if (!scmd_due(o->anim_stamp, step, now))
+        int r = scmd_due(o->anim_stamp, step, now);
+        if (!r)
             break;
-        due = (uint32_t)(o->anim_stamp + (uint32_t)step) + 1u;
+        due = o->anim_stamp + (uint32_t)step + 1u;
         if (due > now)
             due = now;
         if (object_step_record(o, s, step, due))
@@ -1051,6 +1063,71 @@ static void object_animate(gpl_object *o, const dsun_scmd *s, uint32_t now)
         if (o->action == GPL_ACTION_STAND)
             break;
     }
+}
+
+/* The object's frame tick: notice a tile step (it starts or turns the walk),
+ * then run fn_20290 fn2 once. Split out of region_view_animate so the GPL
+ * world (gplworld.c) can tick its own objects without a region view. */
+void region_view_object_animate(const dsun_region_view *v, gpl_object *o,
+                                uint32_t frame)
+{
+    const dsun_sprite_asset *a;
+    const dsun_scmd *s;
+    if (!o)
+        return;
+    a = region_view_sprite_asset(v, o->sprite);
+    if (!a || !a->walkable || o->sprite == 0)
+        return;
+    s = region_view_asset_scmd(v, a);
+    if (!s)
+        return;
+    if (o->anim_last_x < 0) {
+        /* first sight: south-facing stand, the game's default */
+        o->anim_last_x = o->prev_x = o->x;
+        o->anim_last_y = o->prev_y = o->y;
+        o->facing = GPL_FACING_S;
+        object_set_stand(o, s);
+        return;
+    }
+    if (o->x != o->anim_last_x || o->y != o->anim_last_y) {
+        int dx = o->x - o->anim_last_x;
+        int dy = o->y - o->anim_last_y;
+        int facing = facing_of_delta(dx, dy);
+        int slot;
+
+        /* the tile this step came from, then the tile it arrived on */
+        o->prev_x = o->anim_last_x;
+        o->prev_y = o->anim_last_y;
+        o->anim_last_x = o->x;
+        o->anim_last_y = o->y;
+        o->facing = (uint8_t)facing;
+        /* A step taken while standing starts the walk in its direction;
+         * mid-walk the sequence is not restarted (walk_continue below). */
+        if (o->action == GPL_ACTION_STAND) {
+            slot = SCMD_STAND_SLOT[o->facing & 7] + GPL_ACTION_WALK;
+            object_start_action(o, s, GPL_ACTION_WALK,
+                                (slot >= 0 && slot < 32) ? s->slots[slot] : -1,
+                                frame);
+        }
+    }
+    /* A walk that is mid-sequence keeps running on its own records: its
+     * head is not the walk slot value (SCMD 2 slot 17 shows frame 2 while
+     * every east walk record is frame 11..14), so restarting on every step
+     * would jump into the next direction's sequence. A direction change
+     * restarts only when the walk is exactly on the facing's walk slot. */
+    if (o->action == GPL_ACTION_WALK && o->anim_index >= 0 &&
+        (o->prev_x != o->anim_last_x || o->prev_y != o->anim_last_y) &&
+        abs(o->x - o->prev_x) + abs(o->y - o->prev_y) == 1) {
+        int wslot = SCMD_STAND_SLOT[o->facing & 7] + GPL_ACTION_WALK;
+        if (wslot >= 0 && wslot < 32 && s->slots[wslot] == o->anim_index)
+            object_start_action(o, s, GPL_ACTION_WALK, s->slots[wslot], frame);
+    }
+    if (o->action == GPL_ACTION_STAND) {
+        if (o->anim_facing != o->facing)
+            object_set_stand(o, s);
+        return;
+    }
+    object_animate(o, s, frame);
 }
 
 void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms)
@@ -1061,73 +1138,12 @@ void region_view_animate(dsun_region_view *v, gpl_world *w, uint32_t now_ms)
         return;
     /* fn_20752 fn B @0x20918 bumps the counter once per frame; the animator
      * (fn_20290 0x20323) compares each record's stamp against it. */
-    frame = scmd_clock(now_ms);
+    frame = region_view_anim_clock(now_ms);
     if (frame <= v->anim_frame) /* same tick again: nothing is due yet */
         return;
     v->anim_frame = frame;
-    for (i = 0; i < w->nobjects; i++) {
-        gpl_object *o = &w->objects[i];
-        const dsun_sprite_asset *a = sprite_asset(v, o->sprite);
-        const dsun_scmd *s;
-        if (!a || !a->walkable || o->sprite == 0)
-            continue;
-        s = sprite_scmd(v, a);
-        if (!s)
-            continue;
-        if (o->anim_last_x < 0) {
-            /* first sight: south-facing stand, the game's default */
-            o->anim_last_x = o->prev_x = o->x;
-            o->anim_last_y = o->prev_y = o->y;
-            o->facing = GPL_FACING_S;
-            object_set_stand(o, s);
-            continue;
-        }
-        if (o->x != o->anim_last_x || o->y != o->anim_last_y) {
-            int dx = o->x - o->anim_last_x;
-            int dy = o->y - o->anim_last_y;
-            int facing = facing_of_delta(dx, dy);
-            int slot;
-
-            /* the tile this step came from, then the tile it arrived on */
-            o->prev_x = o->anim_last_x;
-            o->prev_y = o->anim_last_y;
-            o->anim_last_x = o->x;
-            o->anim_last_y = o->y;
-            o->facing = (uint8_t)facing;
-            /* A step taken while standing starts the walk in its direction;
-             * mid-walk the sequence is not restarted (walk_continue below). */
-            if (o->action == GPL_ACTION_STAND) {
-                slot = SCMD_STAND_SLOT[o->facing & 7] + GPL_ACTION_WALK;
-                object_start_action(o, s, GPL_ACTION_WALK,
-                                    (slot >= 0 && slot < 32) ? s->slots[slot]
-                                                             : -1,
-                                    frame);
-            }
-        }
-        /* A walk that is mid-sequence keeps running on its own records: its
-         * head is not the walk slot value (SCMD 2 slot 17 shows frame 2
-         * while every east walk record is frame 11..14), so restarting on
-         * every step would jump into the next direction's sequence. A
-         * direction change restarts only when the walk is exactly on the
-         * facing's walk slot. */
-        if (o->action == GPL_ACTION_WALK && o->anim_index >= 0 &&
-            (o->prev_x != o->anim_last_x || o->prev_y != o->anim_last_y) &&
-            abs(o->x - o->prev_x) + abs(o->y - o->prev_y) == 1) {
-            int wslot = SCMD_STAND_SLOT[o->facing & 7] + GPL_ACTION_WALK;
-            if (wslot >= 0 && wslot < 32 && s->slots[wslot] == o->anim_index)
-                object_start_action(o, s, GPL_ACTION_WALK, s->slots[wslot],
-                                    frame);
-        }
-        if (o->action == GPL_ACTION_STAND) {
-            if (o->anim_facing != o->facing)
-                object_set_stand(o, s);
-            continue;
-        }
-        /* fn_20290 fn2: due when the stamp's own step has passed; the stamp
-         * is the tick the previous record was shown on, so skipped calls do
-         * not stretch the sequence and the guard only bounds a long stall. */
-        object_animate(o, s, frame);
-    }
+    for (i = 0; i < w->nobjects; i++)
+        region_view_object_animate(v, &w->objects[i], frame);
 }
 
 int region_view_facing_to(const gpl_world *w, int32_t from, int32_t to)
@@ -1150,10 +1166,10 @@ void region_view_play_action(dsun_region_view *v, gpl_world *w, int32_t object,
     o = gpl_world_find_object(w, object);
     if (!o)
         return;
-    a = sprite_asset(v, o->sprite);
+    a = region_view_sprite_asset(v, o->sprite);
     if (!a || !a->walkable)
         return;
-    s = sprite_scmd(v, a);
+    s = region_view_asset_scmd(v, a);
     if (!s)
         return;
     if (facing >= 0 && facing < 8)
