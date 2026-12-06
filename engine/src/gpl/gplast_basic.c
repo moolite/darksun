@@ -60,8 +60,8 @@ static const char *bin_sym(unsigned op)
     case 0xD2: return "-";
     case 0xD3: return "*";
     case 0xD4: return "/";
-    case 0xD5: return "&&";
-    case 0xD6: return "||";
+    case 0xD5: return "&"; /* bitwise And (gplvm.c apply_op) */
+    case 0xD6: return "|"; /* bitwise Or */
     case 0xD7: return "=";
     case 0xD8: return "!=";
     case 0xD9: return ">";
@@ -149,6 +149,11 @@ static void bw_expr(bw *w, const gpl_expr *e)
         break;
     case GPL_X_RETVAL:
         fputs("RET(", w->fp);
+        bw_retval(w, e->insn);
+        fputc(')', w->fp);
+        break;
+    case GPL_X_CALL:
+        fputc('(', w->fp);
         bw_retval(w, e->insn);
         fputc(')', w->fp);
         break;
