@@ -129,6 +129,22 @@ sorted by size (largest: `fn_160c2` 4936 B / 57 calls, `fn_11874` 4939 B
 camera, `fn_ffac` 3862 B).
 
 The wide anchor pass **cannot close the gap**: opends cites *data* offsets
-(~14 citations total), not original code. Matching the ~900 semantic
-functions to the 2,116 logic units needs a **call-graph tier** (callee
-structure / behaviour signatures) — the next step.
+(~14 citations total), not original code.
+
+### Call-graph pass (2026-12-06)
+
+`drive/tools/ccall.py` extracts an opends call graph (862 functions, 1,781
+edges). `fnmap.py` then adds a **neighbour** tier: units that *call*, or are
+*called by*, a matched unit (C/mixed only). This reaches **37 distinct
+units** across anchor/code/symbol/request/neighbour (was 17) — including
+`fn_1a793` (the linked-list node manager the request handler `fn_7ff5f`
+calls) and `fn_19325`.
+
+But the pass proves the reimplementation does **not preserve the original
+function boundaries**: a request `case N` delegates to a host callback
+(`h->spawn`) whose `w_*` implementation calls only local helpers
+(`world_of`, `find_obj`) — none of the oracle handler's callees
+(`fn_7ff5f` calls `fn_19325`, `fn_1a793`). So a 1:1 function identity match
+rarely exists; the call graph yields *relationships* (which units use/serve
+the matched data), not identities. Closing the remaining ~1,950 units is
+implementation work guided by these neighbours, not a mechanical join.
