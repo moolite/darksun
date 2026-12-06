@@ -275,15 +275,32 @@ static size_t walk_insn_params(const uint8_t *b, size_t len, size_t pos)
     return pos;
 }
 
-/* `e2 <opcode+operands> e1`: a function call in value position. Returns
- * the end (the index just past the closing 0xE1), or (size_t)-1 when the
- * construct is not a balanced call. */
+/* End of the call opened at `pos` (a balanced `e2 ... e1` pack): the index
+ * just past the closing 0xE1, or (size_t)-1 when this is no call. Two
+ * readings are accepted for a RETVAL wrapper -- the whole expression after
+ * `8c` (the corpus form: `e2 8c 33 <obj> = <n> e1` wraps a comparison
+ * whose operands are expressions) and the length of the single instruction
+ * the retval evaluates -- because only a live trace of the original can
+ * decide between them. When both apply they must name the same `e1`. */
 static size_t call_expr_end(const uint8_t *b, size_t len, size_t pos)
 {
     size_t after;
+    int kind;
 
-    if (pos >= len || gpl_param_kind(b[pos]) < 0)
+    if (pos >= len)
         return (size_t)-1;
+    kind = gpl_param_kind(b[pos]);
+    if (kind < 0) {
+        long v = 0;
+        char txt[200];
+        size_t used;
+        if (b[pos] != 0x8C)
+            return (size_t)-1;
+        used = gpl_read_number(b, len, pos, &v, txt, sizeof(txt));
+        if (used > 0 && pos + used < len && b[pos + used] == HI_CLOSE_PAREN)
+            return pos + used + 1;
+        return (size_t)-1;
+    }
     after = walk_insn_params(b, len, pos);
     if (after < len && b[after] == HI_CLOSE_PAREN)
         return after + 1;
@@ -302,7 +319,7 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
     out[0] = '\0';
 
     for (;;) {
-        int do_next = 0;
+        int do_next = 0, do_ops = 0;
         unsigned cop;
         char tok[320];
         size_t tl;
@@ -397,6 +414,14 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
                     break;
                 pos += used;
                 snprintf(tok, sizeof(tok), "\"%s\"", sbuf);
+            } else if (do_ops) {
+                /* inside a call's operand pack an operator continues the
+                 * expression: `( 33 obj = 4 )` is one comparison, and the
+                 * operand walk must see it as such to land on the closing
+                 * paren (gplast parse_expr does the same). */
+                paren++;
+                snprintf(tok, sizeof(tok), "op%02x", cop);
+                do_next = 1;
             } else if (cop == HI_OPEN_PAREN) {
                 /* `e2 <opcode operands> e1`: an inline call in value position
                  * (the sibling of `8c` RETVAL; the AST keeps it as
@@ -434,6 +459,8 @@ size_t gpl_read_number(const uint8_t *b, size_t len, size_t pos,
                     else
                         snprintf(tok, sizeof(tok), "(?)");
                     pos = close_at + 1;
+                    do_ops = 1; /* the pack was bracketed: operators
+                                 * inside it were part of the expression */
                 } else {
                     paren++;
                     snprintf(tok, sizeof(tok), "(");
