@@ -61,6 +61,9 @@ add_test(NAME gff COMMAND test_gff)
 add_executable(gffi tools/gffi.c)
 target_link_libraries(gffi PRIVATE darksun)
 
+add_executable(gplinject tools/gplinject.c)
+target_link_libraries(gplinject PRIVATE darksun)
+
 add_executable(test_uicmd tests/test_uicmd.c)
 target_link_libraries(test_uicmd PRIVATE darksun)
 add_test(NAME uicmd COMMAND test_uicmd)
