@@ -2071,6 +2071,62 @@ int main(void)
     }
 
 
+    /* WAIT when the waiter is NOT last (the case the batch flagged): with a
+     * 3-actor order and the waiter at slot 1, wait moves the waiter to the
+     * end but the turn must advance to the actor that slid into slot 1 -- it
+     * must not re-arm the waiter nor skip the next actor. The waiter then
+     * still acts last this round. */
+    {
+        gpl_world *w37 = gpl_world_create(a, 16, 16);
+        gpl_combat *c37;
+        int32_t party[2], f1[1];
+        combatant *a0, *a1, *a2;
+        int idx0, idx1, idx2;
+        assert(w37);
+        assert(member(w37, -32700, 20, 14, 16, 14));
+        assert(member(w37, -32701, 20, 14, 16, 14));
+        assert(gpl_world_add_object(w37, -32700, 2, 2, 0));
+        assert(gpl_world_add_object(w37, -32701, 2, 4, 0));
+        assert(gpl_world_add_object(w37, -2075, 8, 8, 0));
+        party[0] = -32700;
+        party[1] = -32701;
+        f1[0] = -2075;
+        c37 = gpl_combat_create(a, w37);
+        assert(c37);
+        assert(gpl_combat_begin(c37, party, 2, f1, 1) == 1);
+        a0 = actor_by_object(c37, -32700);
+        a1 = actor_by_object(c37, -32701);
+        a2 = actor_by_object(c37, -2075);
+        assert(a0 && a1 && a2 && c37->nactors == 3);
+        idx0 = (int)(a0 - c37->actors);
+        idx1 = (int)(a1 - c37->actors);
+        idx2 = (int)(a2 - c37->actors);
+        /* pin order [a0, a1(waiter), a2] and start on the waiter */
+        c37->order[0] = idx0;
+        c37->order[1] = idx1;
+        c37->order[2] = idx2;
+        set_current(c37, -32701);
+        assert(c37->turn_pos == 1);
+        assert(gpl_combat_is_party_turn(c37));
+        assert(gpl_combat_wait(c37) == 1);
+        /* waiter moved to the last slot, still alive, not current */
+        assert(c37->order[2] == idx1);
+        assert(c37->order[0] == idx0 && c37->order[1] == idx2);
+        /* the waiter was at slot 1; after the reshuffle slot 1 holds a2, and
+         * end_turn (run inside wait) advances to it. */
+        assert(c37->current == idx2);
+        assert(a1->mode == COMBAT_MODE_WAIT);
+        /* a2 ends its turn -> the waiter (now last) is up, same round */
+        gpl_combat_end_turn(c37);
+        assert(c37->current == idx1); /* the waiter acts last, same round */
+        /* and the waiter, once done, wraps the round: new_round rerolls
+         * initiative, so whoever is current is a live actor (order changed) */
+        gpl_combat_end_turn(c37);
+        assert(c37->current >= 0 && c37->current < c37->nactors);
+        assert(c37->actors[c37->current].alive);
+    }
+
+
     /* area geometry: fireball is an 8-tile sphere around its centre, so a
      * second foe 20 tiles away is untouched */
     {
