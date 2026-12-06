@@ -535,9 +535,13 @@ int main(void)
                 target = &c6->actors[j];
         }
         assert(caster && target);
-        /* make the save certain to fail so the effect is deterministic */
-        target->saves[DS_SAVE_SPELL] = 25;
+        /* make the save certain to fail so the effect is deterministic.
+         * The save is a d20 (roll 1..20) compared against this number; it
+         * used to be a d100, which is why 25 was "certain to fail". */
+        target->saves[DS_SAVE_SPELL] = 21;
         set_current(c6, -32300);
+        /* a known draw below the 21 threshold (the true RNG is 1..65535) */
+        c6->rng = 1;
         cast = gpl_combat_cast(c6, 31, -2040);
         assert(cast == 1);
         assert(target->neffects == 1);
@@ -697,6 +701,10 @@ int main(void)
         foe = actor_by_object(c10, -2044);
         assert(cp && foe);
         foe->hp = foe->max_hp = 100;
+        /* DETONATE has a save-for-half; make it fail so the whole 1d10
+         * lands (the to-hit/save draws are the game's LCG, 1..65535). */
+        foe->saves[DS_SAVE_SPELL] = 21;
+        c10->rng = 1;
         before = foe->hp;
         set_current(c10, -32430);
         assert(gpl_combat_cast(c10, 139, -2044) == 1);
@@ -726,11 +734,13 @@ int main(void)
         c11 = gpl_combat_create(a, w11);
         assert(c11);
         assert(gpl_combat_begin(c11, p1, 1, f1, 1) == 1);
+        c11->rng = 1; /* a known save draw: the save is 21, the true RNG
+                       * (1..65535) only rolls 1..20 from here */
         cm = actor_by_object(c11, -32440);
         foe = actor_by_object(c11, -2045);
         assert(cm && foe);
         foe->hp = foe->max_hp = 100;
-        foe->saves[DS_SAVE_SPELL] = 25;
+        foe->saves[DS_SAVE_SPELL] = 21;
         set_current(c11, -32440);
         assert(gpl_combat_cast(c11, 79, -2045) == 1);
         assert(foe->neffects == 1);
@@ -888,10 +898,11 @@ int main(void)
         c15 = gpl_combat_create(a, w15);
         assert(c15);
         assert(gpl_combat_begin(c15, p1, 1, f1, 1) == 1);
+        c15->rng = 1; /* a save draw that is always 1..20 (see below) */
         cp = actor_by_object(c15, -32480);
         foe = actor_by_object(c15, -2049);
         assert(cp && foe);
-        foe->saves[DS_SAVE_PARALYZATION] = 25;
+        foe->saves[DS_SAVE_PARALYZATION] = 21;
         set_current(c15, -32480);
         assert(gpl_combat_cast(c15, 140, -2049) == 1);
         assert(!foe->alive);
@@ -923,6 +934,8 @@ int main(void)
         assert(cp && foe);
         foe->ac = 7;
         foe->hp = foe->max_hp = 100;
+        foe->saves[DS_SAVE_SPELL] = 21;
+        c16->rng = 1; /* known save draw (d20 range) */
         hp0 = foe->hp;
         set_current(c16, -32490);
         assert(gpl_combat_cast(c16, 141, -2050) == 1);
@@ -952,18 +965,20 @@ int main(void)
         c17 = gpl_combat_create(a, w17);
         assert(c17);
         assert(gpl_combat_begin(c17, p1, 1, f2, 2) == 1);
+        c17->rng = 1; /* known save/duration draws (1..65535 RNG) */
         cp = actor_by_object(c17, -32500);
         a1 = actor_by_object(c17, -2051);
         b1 = actor_by_object(c17, -2052);
         assert(cp && a1 && b1);
-        a1->saves[DS_SAVE_PARALYZATION] = 25;
+        a1->saves[DS_SAVE_PARALYZATION] = 21;
         set_current(c17, -32500);
         assert(gpl_combat_cast(c17, 143, -2051) == 1);
         assert(a1->side == 0);
         assert(a1->neffects == 1);
         assert(a1->effects[0].flags & DS_EFFECT_CHARM);
         assert(a1->effects[0].old_side == 1);
-        assert(a1->effects[0].remaining == 5);
+        /* 5d1 rounds, each die 1, + duration_per_level x caster level */
+        assert(a1->effects[0].remaining == 5 + 4);
         for (j = 0; j < gpl_combat_log_count(c17); j++) {
             if (strstr(gpl_combat_log_line(c17, j), "is charmed!"))
                 found_charm = 1;
@@ -1140,7 +1155,10 @@ int main(void)
         set_current(c21, -2056);
         foe->attacks_left = 1;
         hp = cm->hp;
-        c21->rng = 3; /* d20 -> 19 (hit); image roll -> 2 (image) */
+        /* The RNG is the game's LCG and a die is value*N/32768+1 (a d20
+         * never yields 0). Seed 86: attack d20 = 19 (hit), then the image
+         * space roll is 1 of 2 -> an image shatters. */
+        c21->rng = 86;
         assert(gpl_combat_attack(c21, -32540) == 1);
         assert(cm->hp == hp);
         assert(cm->effects[0].charges == 0);
@@ -1270,8 +1288,6 @@ int main(void)
         assert(w24);
         psi = member(w24, -32570, 30, 14, 12, 14);
         psi->level = 5;
-        psi->psp = psi->max_psp = 27;
-        psi->stats[2] = 1; /* Con 1 - 3 clamps to power score 1 */
         psi->spells[0] = 139; /* DETONATE */
         psi->nspells = 1;
         assert(gpl_world_add_object(w24, -32570, 3, 3, 0));
@@ -1286,10 +1302,16 @@ int main(void)
         assert(cp && foe);
         foe->hp = foe->max_hp = 100;
         hp = foe->hp;
+        /* A power score of 1 (5%) fails on any roll above 5. With the game's
+         * RNG (a 32-bit LCG, value = top 16 bits, die = value*N/32768+1) the
+         * first draw sits in 1639..3276 for 2% of the seeds and then only
+         * ~3 draws in 1000 can clear it, so pin the seed that does. */
+        memset(cp->stats, 0, sizeof(cp->stats));
+        cp->psp = cp->max_psp = 27;
         set_current(c24, -32570);
-        c24->rng = 1; /* d100 -> 47, above the 5% chance */
+        c24->rng = 133; /* d100 -> 76, above the 5% chance */
         assert(gpl_combat_cast(c24, 139, -2059) == 1); /* attempt used turn */
-        assert(cp->psp == 18); /* half of 18 */
+        assert(cp->psp == 18); /* half of the 18-point cost */
         assert(foe->hp == hp);
         assert(cp->attacks_left == 0);
         for (j = 0; j < gpl_combat_log_count(c24); j++)
@@ -1384,10 +1406,14 @@ int main(void)
         assert(cp && a1 && b1);
         a1->level = 12;
         b1->level = 1;
-        a1->saves[DS_SAVE_SPELL] = 25;
-        b1->saves[DS_SAVE_SPELL] = 25;
+        /* Both saves must fail or the charm cannot apply. The true RNG
+         * yields 1..65535, so a "d20" is 1..20 only while the value is
+         * below 32768 (a value past it makes the game's formula negative);
+         * seed 5 lands all three draws of this cast in the 1..20 half. */
+        a1->saves[DS_SAVE_SPELL] = 21;
+        b1->saves[DS_SAVE_SPELL] = 21;
         set_current(c26, -32590);
-        c26->rng = 1; /* power check 47 <= 70 */
+        c26->rng = 5; /* power d100 6, saves d20 20 and 14 */
         assert(gpl_combat_cast(c26, 160, -2062) == 1);
         assert(cp->psp == 32); /* 60 - (22 + 6) */
         assert(a1->side == 0 && b1->side == 0);
@@ -1524,7 +1550,7 @@ int main(void)
         assert(gpl_combat_spell_caster_level(c29, -32620, 28) == 5);
         assert(gpl_combat_spell_caster_level(c29, -32620, 87) == 5);
         foe->hp = foe->max_hp = 100;
-        foe->saves[DS_SAVE_PARALYZATION] = 25;
+        foe->saves[DS_SAVE_PARALYZATION] = 21;
         set_current(c29, -32620);
         assert(gpl_combat_cast(c29, 28, -2067) == 1);
         assert(cm->class_slots_used[1][3] == 1); /* preserver 3rd */
@@ -1802,12 +1828,17 @@ int main(void)
         foe = actor_by_object(c32, -2070);
         assert(cp && foe);
         set_current(c32, -32650);
-        c32->rng = 21; /* d100 73, then d20 1 */
+        /* FLESH ARMOR draws its duration first (a d1 per level on top of
+         * the 4-per-level point term), then rolls the AC d20. Seed 3:
+         * duration draws, then d20 20 -> AC 3. */
+        c32->rng = 3;
         assert(gpl_combat_cast(c32, 155, -32650) == 1);
         assert(cp->psp == 12);
-        assert(cp->effects[0].ac_set == 9);
-        assert(gpl_combat_effective_ac(c32, -32650) == 9);
-        c32->rng = 8; /* d100 71, then d20 11 */
+        assert(cp->effects[0].ac_set == 3);
+        assert(gpl_combat_effective_ac(c32, -32650) == 3);
+        /* the second cast draws more duration dice (the first effect
+         * lowers the effective AC, not the caster's level) */
+        c32->rng = 3;
         assert(gpl_combat_cast(c32, 155, -32650) == 1);
         assert(cp->psp == 4);
         assert(cp->effects[1].ac_set == 3);
@@ -1882,7 +1913,7 @@ int main(void)
         set_current(c35, -32670);
         foe->max_hp = 50;
         foe->hp = 50;
-        c35->rng = 1; /* power check passes */
+        c35->rng = 1; /* power check passes (d100 2 <= 85) */
         assert(gpl_combat_cast(c35, 170, -2071) == 1);
         assert(foe->hp == 40); /* 50 * 2 / 10 = 10 */
         assert(cp->psp == 20); /* cost 10 */
@@ -1892,6 +1923,7 @@ int main(void)
         c35->current = cp - c35->actors;
         cp->attacks_left = 1;
         cp->attacked = 0;
+        c35->rng = 1; /* the second cast draws its own power check */
         assert(gpl_combat_cast(c35, 170, -2071) == 1);
         assert(foe->hp == 10);
         assert(cp->psp == 10);

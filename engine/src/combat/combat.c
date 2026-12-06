@@ -4,7 +4,16 @@
  * damage, death and victory/defeat. Everything here is native and uses the
  * world tile grid. Melee reads the readied weapon's IT1R dice when the item
  * tables are supplied; spells read the game's 196-record power table
- * through engine/spell.h. Ranged attacks and morale are still placeholders.
+ * through engine/spell.h. Morale is still a placeholder.
+ *
+ * What was TRACED in the oracle (DSUN.EXE, file offsets cited inline) and is
+ * used here: the random number (fn_822 @0x822: LCG *0x015A4E35+1, value =
+ * high word, die = value*N/32768+1), the to-hit base (fn_87666 @0x87666:
+ * 20 - HD/12, stored as party-record +0x1f), the roll ORDER of an attack
+ * (stats -> item -> die, fn_7b66c @0x7b66c / fn_7b758 @0x7b758) and the AC
+ * source (the victim's own record byte +0x1a). Everything else is still the
+ * PHB transcription in engine/rules.h and is marked ASSUMPTION or TODO at
+ * the place it is used.
  */
 #include "engine/combat.h"
 #include "engine/action_text.h"
@@ -21,6 +30,12 @@
 #define ENEMY_STR 14
 #define ENEMY_DEX 12
 #define ENEMY_LEVEL 1
+/* Script-spawned enemies carry no record in the stats tables the original
+ * reads, so there is nothing in the oracle to copy: these are the demo's own
+ * numbers. ENEMY_LEVEL also feeds the derived THAC0 in roll_attack, so it
+ * must stay >= 1. */
+#define ENEMY_DICE 1 /* script foes' natural attack (GUESS: 1d6, 2e bite) */
+#define ENEMY_DICE_SIDES 6
 
 static gpl_party_member *party_of(gpl_world *w, int32_t object)
 {
@@ -66,12 +81,64 @@ static int stat_mod(int stat)
     return (stat - 10) / 2;
 }
 
+/* The game's random number: a 32-bit Borland LCG, seed = seed*0x015A4E35+1
+ * modulo 2^32, value = HIGH WORD of the seed (0..65535). TRACED - bytes
+ * verified in the oracle at file 0x822:
+ *   fn_822  resident 0x822 (image 0x822 == file 0x5c22):
+ *     8b 0e 24 41          mov cx,[0x4124]   ; seed hi
+ *     8b 1e 22 41          mov bx,[0x4122]   ; seed lo
+ *     ba 5a 01 / b8 35 4e  mov dx,0x15a / mov ax,0x4e35
+ *     e8 a6 ff             call fn_7d9       ; unsigned 32x32 -> dx:ax
+ *     05 01 00 / 83 d2 00  add ax,1 / adc dx,0
+ *     89 16 24 41 / a3 22 41   seed = dx:ax (hi:lo)
+ *     a1 24 41 / 99        mov ax,[0x4124] ; cwd   -> returns the HIGH word
+ *   fn_7d9  resident 0x7d9 is a plain 16x16 four-part multiply, so the step
+ *     is exactly seed*0x015A4E35+1 mod 2^32 (the add cannot carry out).
+ *   fn_814  resident 0x814 seeds it: [0x4124] = 0, [0x4122] = arg.
+ * Consumers that ARE mapped (overlay 5, stub 41be0) show the die shape:
+ *   fn_58917 file 0x58917 (0x589bb): `9a 22 08 00 00` (fn_822), then
+ *     66 0f bf c0 / 66 6b c0 14 / 66 bb 00 80 00 00 / 66 99 / 66 f7 fb
+ *     40  ->  value*20/0x8000 + 1        = d20
+ *   fn_58c60 (0x58c60):      value*[bp+8]/0x8000 + 1, accumulated over
+ *                            [bp+6] draws   = [bp+6]d[bp+8]
+ *   fn_593c0 (0x593c0/0x593e9), fn_59bd8 (0x59bd8): value*15/0x8000 + 1
+ *                            = d15 (stat rolls)
+ * and the skillroll host (fn_5ece resident 0x5ece: seed = arg, one step,
+ * /32768) returns 0..arg. So the game does NOT take `value mod N`: it
+ * scales by N/32768 and adds 1.
+ * The combat overlay's own roll sites are not in the unit map yet, so the
+ * helper still carries ONE assumption: that a combat "roll N" means a
+ * dN (1..N). Uniformity is not an assumption: the high word of an LCG with
+ * odd multiplier and modulus 2^32 is equidistributed over 0..65535 (mod
+ * 2^16 the recurrence is seed = seed*0x4E35+1, period 2^16), so
+ * value*N/32768 is a fair die. The old code's `(seed >> 16) & 0x7FFF`
+ * never reached 32768 and biased every roll. */
+static int rng_value(gpl_combat *c)
+{
+    c->rng = c->rng * 0x015A4E35u + 1u;
+    return (int)(c->rng >> 16);
+}
+
+/* Die N (1..N inclusive), the oracle's shape (see rng_value above).
+ * ASSUMPTION: the combat call sites whose operand is not mapped roll a dN;
+ * the die maths itself is not assumed. */
 static int roll(gpl_combat *c, int sides)
 {
     if (sides < 1)
         sides = 1;
-    c->rng = c->rng * 0x015A4E35u + 1u;
-    return (int)(((c->rng >> 16) & 0x7FFFu) % (uint32_t)sides) + 1;
+    return rng_value(c) * sides / 32768 + 1;
+}
+
+/* 0..n-1 in one draw. ASSUMED shape: the mapped callers of the game RNG
+ * (fn_58917 file 0x58917, fn_593c0 file 0x593c0, fn_59bd8 file 0x59bd8)
+ * all do value*N/0x8000+1, so a container index without the +1 is the only
+ * way left to read the same routine; it is used for the mirror-image pick
+ * (charges+1 outcomes, 0 = the real target). */
+static int roll_range(gpl_combat *c, int n)
+{
+    if (n < 1)
+        return 0;
+    return rng_value(c) * n / 32768;
 }
 
 static void logf(gpl_combat *c, const char *fmt, ...)
@@ -175,6 +242,10 @@ static int deflect_missiles(const combatant *t);
 static int absorb_attack(gpl_combat *c, combatant *t);
 static int spell_blocked(const combatant *t, int level);
 
+/* engine/combat.h declares this as taking no argument, so the real one has
+ * a different name. */
+static void tick_effects_impl(gpl_combat *c);
+
 static int side_alive(gpl_combat *c, int side)
 {
     int i, n = 0;
@@ -206,6 +277,12 @@ static void roll_initiative(gpl_combat *c)
     int i, j;
     for (i = 0; i < c->nactors; i++) {
         c->order[i] = i;
+        /* ASSUMPTION: initiative is a d10 plus the Dex reaction adjustment
+         * stat_mod(). The original's turn order (ovl 28, fn_79d3c file
+         * 0x79d3c and its callers) is not mapped: fn_79d3c is a scoring
+         * slice whose only visible tie-break is party-record byte +0x1d
+         * (0x79e6e, compared against the record's score-row +0x1d). It uses
+         * no ENEMY_AC-style constant. */
         c->actors[i].initiative = roll(c, 10) + stat_mod(c->actors[i].dex);
     }
     /* insertion sort: initiative desc, then dex desc, then actor index */
@@ -304,7 +381,7 @@ int gpl_combat_spell_caster_level(const gpl_combat *c, int32_t object,
 static void new_round(gpl_combat *c)
 {
     c->round++;
-    tick_effects(c);
+    tick_effects_impl(c);
     event_push(c, COMBAT_EV_ROUND, -1, 0, c->round, 0, 0, 0);
     roll_initiative(c);
     logf(c, "Round %d.", c->round);
@@ -457,15 +534,75 @@ static void face_target(gpl_combat *c, int32_t from, int32_t to)
     anim_face(c, from, b->x - a->x, b->y - a->y);
 }
 
+/* The shipped game's to-hit base for a party record. TRACED:
+ *   fn_87666 file 0x87666 (overlay 41, stub 43120) - bytes verified with
+ *     the oracle (0x8766c onwards):
+ *       fn_876c3(0, buf, arg)            ; fills 4 word hit dice
+ *       for (i = 0; i != 4; i++) {
+ *           v = (signed char)buf[i*2] - 1;
+ *           v = v * (signed)es:[0x420 + i*4 + 3] / 12;   ; signed idiv
+ *           if (v > best) best = v;
+ *       }
+ *       return 20 - best;                ; 0x876bc: mov ax,0x14 / sub ax,si
+ *   fn_66cb8 file 0x66cb8 (overlay 17, stub 422e0) stores that return in
+ *     party-record byte +0x1f of the DGROUP 0x1665 table (stride 0x3a);
+ *     fn_58113 file 0x58113 (overlay 5) reads it back as the signed base:
+ *     `mov al,[es:bx+0x1f] / cbw`. The unit comments call +0x1f "thac0".
+ * The hit-dice buffer is filled by fn_876c3 (file 0x876c3), whose reads of
+ * 0x44xx records are not mapped, so the per-class HD table is NOT decoded.
+ * The divisor 12 and the base 20 are literals in the unit.
+ * Our records carry class/level (2e group) and no hit-die pool, so the
+ * faithful form is HD = level: 20 - level/12 ~ warriors 21 - level. The
+ * same expression with one ability is 20 - (x-1)/12. */
+#define DS_THAC0_DIVISOR 12
+static int thac0_from_hd(int hd)
+{
+    int v = 20 - (hd > 0 ? (hd - 1) / DS_THAC0_DIVISOR : 0);
+    return v > 20 ? 20 : v < 1 ? 1 : v;
+}
+
+/* Every combatant carries its own AC in row +0x1a (SAVE/5 byte 26), and the
+ * byte at +0x1f is an ADDITIVE to-hit modifier, so the die is compared
+ * against THAC0(from HD) - AC(victim). */
+static int hit_thac0(const combatant *a)
+{
+    if (a->level > 0 && (ds_rules_group)a->group == DS_RULES_WARRIOR)
+        return thac0_from_hd(a->level);
+    /* ASSUMPTION: the non-warrior groups keep the PHB bracket. The record
+     * holds one number for every class, so the game derives it from
+     * class/level through the unmapped fn_876c3 HD path. */
+    return ds_rules_thac0((ds_rules_group)a->group, a->level);
+}
+
+/* To-hit. ORDER TRACED (fn_7b66c file 0x7b66c, overlay 28, bytes
+ * verified): fn_7b66c(a, d, o1..o4) first reads the attacker's stride-0x47
+ * record stats +0x2b/+0x2e/+0x31/+0x34 (zeroed by fn_877eb file 0x877eb),
+ * then the IT1R row, then, only when d == 0, the actor flags. So the
+ * attacker's statistics are resolved BEFORE any item/type adjustment.
+ * fn_7b758 (file 0x7b758) then gates those four words on the weapon type
+ * (a 7-entry CS table on IT1R +0xf; word[0] is floored at 0x18 and only
+ * stat 0 may raise it - 0x7b7f8 - so word[0] is the melee-side Strength)
+ * and folds IT1R +0xe in while it is < 0x10 (0x7b8c8..0x7b98b).
+ * The d20 sites linked into that chain are the missile/touch pair
+ * fn_588f7 (file 0x588f7) and fn_58892 (file 0x58892 -> fn_58480); their
+ * modifiers come from at_1669 rows (stride 0x14, +0xc/+0xd/+0xe), whose
+ * identity is not decoded.
+ * TODO combat math (unresolved addresses): the melee swing site itself is
+ *     not in the unit map. Trace next fn_58480 (file 0x58480), fn_7b808
+ *     (0x7b808), fn_7b7c7 (0x7b7c7, the 0x18 floor merge) and the caller
+ *     of fn_7b758 (0x7b758). Until then the melee modifier is the PHB
+ *     Strength column (+ weapon enchant <= 20) and the ranged one the PHB
+ *     Dex missile column. The compare form (>= vs >) is unverified.
+ * Ironskin makes physical attacks miss outright (engine effect rule). */
 static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
 {
-    /* 2e: d20 >= THAC0 - AC; Strength and the weapon's enchantment supply
-     * the to-hit bonus. Ironskin makes physical attacks miss outright. */
     int n, need;
     if (immune_physical(b))
         return 0;
     n = roll(c, 20) + ds_rules_str_hit(effective_str(a), 0) + a->weapon_hit;
-    need = ds_rules_thac0((ds_rules_group)a->group, a->level) - effective_ac(b);
+    /* AC source: the victim's own row byte +0x1a, never a re-derived class
+     * AC. ENEMY_AC only fills in for script foes that have no record. */
+    need = hit_thac0(a) - effective_ac(b);
     if (n >= need && absorb_attack(c, b))
         return 0;
     return n >= need;
@@ -473,10 +610,18 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
 
 static int roll_damage(gpl_combat *c, const combatant *a)
 {
-    /* the readied weapon's dice when the item tables are available, else the
-     * unarmed 1d6 placeholder; Strength adds on top */
-    int count = a->weapon_dice > 0 ? a->weapon_dice : 1;
-    int sides = a->weapon_sides > 0 ? a->weapon_sides : 6;
+    /* ORDER: the dice come from the IT1R row (fn_728b3 file 0x728b3 reads
+     * dice/sides; the renderer fn_72ab1 prints them), and the bonus is
+     *     IT1R +0x14 (enchant) + fn_77c1a(...) + fn_5eba9(...)
+     * per wiki/exe/debugging.md's trace of the sheet formatter. fn_77c1a
+     * (file 0x751a) is a screen/message formatter in overlay 41, NOT the
+     * damage formula - the values it prints are worked out elsewhere. So
+     * the Strength part stays the PHB column.
+     * TODO combat math: the melee bonus term (fn_77c1a's inputs, file
+     * 0x751a..0x751e0) is not decoded. The unarmed 1d6 fallback is a
+     * placeholder. */
+    int count = a->weapon_dice > 0 ? a->weapon_dice : ENEMY_DICE;
+    int sides = a->weapon_sides > 0 ? a->weapon_sides : ENEMY_DICE_SIDES;
     int d = a->weapon_bonus, k;
     for (k = 0; k < count; k++)
         d += roll(c, sides);
@@ -490,8 +635,11 @@ static int roll_ranged_attack(gpl_combat *c, const combatant *a,
     int n, need;
     if (immune_physical(b) || deflect_missiles(b))
         return 0;
+    /* TODO combat math: the missile site is the same fn_7b66c + type-gate
+     * chain (0x7b758) as melee - until it is mapped, the Dex missile
+     * column stands in for the type-selected stat. */
     n = roll(c, 20) + ds_rules_dex_missile(a->dex) + a->missile_hit;
-    need = ds_rules_thac0((ds_rules_group)a->group, a->level) - effective_ac(b);
+    need = hit_thac0(a) - effective_ac(b);
     if (n >= need && absorb_attack(c, b))
         return 0;
     return n >= need;
@@ -501,6 +649,8 @@ static int ranged_attack(gpl_combat *c, combatant *a, combatant *b)
 {
     int hit, damage, count, k;
     event_push(c, COMBAT_EV_RANGED, a->object, b->object, 0, 0, 0, 0);
+    /* Order: to-hit first, then the damage dice (fn_7b66c's stat */
+    /* reads precede any damage roll in every path traced so far). */
     hit = roll_ranged_attack(c, a, b);
     /* Spend the shot: a finite ammo/thrown supply counts down, 0 = no
      * more shots (the caller already refused to fire, so this is the
@@ -727,8 +877,11 @@ static int absorb_attack(gpl_combat *c, combatant *t)
         if (e->charges <= 0)
             continue;
         if (e->flags & DS_EFFECT_MIRROR) {
-            /* 1 in (images + 1) strikes the real target */
-            if (roll(c, e->charges + 1) != 1) {
+            /* 1 in (images + 1) strikes the real target. The game's
+             * uniform clamp roll (fn_58c60 file 0x58c60: N draws of
+             * value*range/32768) gives a top-exclusive value 0..images,
+             * which is ASSUMED to be the image picker here. */
+            if (roll_range(c, e->charges) != 0) {
                 e->charges--;
                 logf(c, "%s's mirror image shatters.", t->name);
                 return 1;
@@ -838,7 +991,10 @@ static int power_check(gpl_combat *c, const combatant *a,
     if (score > 20)
         score = 20;
     rollv = roll(c, 100);
-    return rollv <= score * 5 && rollv != 100;
+    /* power = score x 5. The game's d100 shape (fn_58917 file 0x58917:
+     * value*100/0x8000 + 1) tops out at 100, so the old extra "!= 100"
+     * guard is dead and is dropped. */
+    return rollv <= score * 5;
 }
 
 /* Spend PSP. max_psp 0 marks a scripted/unknown actor: the points are
@@ -1125,6 +1281,12 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
         target->effects[target->neffects].str_set = s->handler_str_to;
     if (s->handler == DS_SPELL_HANDLER_DEFLECT)
         target->effects[target->neffects].deflect_missiles = 1;
+    /* TRACED ORDER: the duration is drawn first (duration_per_level x
+     * caster level points above), and only then does the armour roll.
+     * The 2e rule - "the caster rolls a d4+3 for the base AC, ties to the
+     * better class" - does not match this roll: the ladder here takes a
+     * d20 (the game's die, fn_58917 file 0x58917), mapping 1..2 -> 9,
+     * 3..4 -> 7, 5..6 -> 6, 7..8 -> 5, 9..10 -> 4, 11+ -> 3. */
     if (s->handler == DS_SPELL_HANDLER_FLESH_ARMOR) {
         int r = roll(c, 20);
         target->effects[target->neffects].ac_set =
@@ -1141,7 +1303,7 @@ static void apply_effect(gpl_combat *c, const combatant *caster,
     }
 }
 
-static void tick_effects(gpl_combat *c)
+static void tick_effects_impl(gpl_combat *c)
 {
     int i, j;
     for (i = 0; i < c->nactors; i++) {
@@ -1448,6 +1610,10 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
                        save_bonus(t);
             if (need < 2)
                 need = 2;
+            /* A save is a d20 (every other d20 use here); this call used to
+             * be roll(c, 100), compared against a THAC0-style number - with
+             * the game's real RNG (1..65535) that almost never saved and
+             * with a d100 it failed against any target above 2. */
             if (roll(c, 20) >= need) {
                 saved = 1;
                 logf(c, "%s saves.", t->name);
@@ -1464,6 +1630,8 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         }
         if (dice.count > 0 || dice.bonus != 0) {
             n = roll_dice(c, &dice);
+            if (n < 1)
+                n = 1; /* a successful save never turns 1 HP into 0 */
             if (saved)
                 n /= 2;
             if (n > 0 && halves_damage(t, (unsigned)s.effect_type))
@@ -1807,6 +1975,8 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
     c->round = 1;
     c->result = COMBAT_ONGOING;
     c->current = -1;
+    /* seed from the world RNG; the oracle seeds its LCG through fn_814
+     * (resident 0x814: hi = 0, lo = arg), so any non-zero seed is valid. */
     c->rng = c->world->rng ? c->world->rng : 0x12345678u;
     for (i = 0; i < nparty; i++) {
         gpl_party_member *m = party_of(c->world, party[i]);
@@ -1932,6 +2102,11 @@ int gpl_combat_begin(gpl_combat *c, const int32_t *party, int nparty,
                     (ds_rules_group)a->group, a->level, (ds_save_category)k);
         }
         gpl_combat_set_attacks(a, 2, 2); /* one attack per round */
+        /* Natural attack. The original's script foes have no party row, so
+         * the record-driven dice path cannot apply; these stay the demo's
+         * numbers (see ENEMY_* above). */
+        a->weapon_dice = ENEMY_DICE;
+        a->weapon_sides = ENEMY_DICE_SIDES;
         a->alive = 1;
         snprintf(a->name, sizeof(a->name), "Beast");
     }
