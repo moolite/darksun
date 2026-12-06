@@ -647,6 +647,19 @@ int main(void)
         uint8_t bits[] = {0x19, 0x20, 0x8f, 0x06, 0x8f, 0x02, 0x00};
         uint8_t noBits[] = {0x19, 0x20, 0x8f, 0x04, 0x8f, 0x02, 0x00};
         uint8_t name[] = {0x19, 0x1e, 0x8f, 0x05, 0x00};
+        /* bitsnoop(16, 8): (16 & 8) != 8. The corpus writes this mask test
+         * both as `load accum (16 & 8)` (0xD5 bitwise and) and as the
+         * bitsnoop opcode, so the two spellings agree. */
+        uint8_t bnoop[] = {0x19, 0x20, 0x8f, 0x10, 0x8f, 0x08, 0x00};
+        /* 0xD5/0xD6 are the bitwise And/Or operators, not short-circuit
+         * booleans: `load accum obj.49 And 0x92` is a mask, and on the 0/1
+         * truth values of flag chains they coincide with && / ||. */
+        uint8_t andMask[] = {0x19, 0x18, 0x8f, 0x05, 0xd5, 0x8f, 0x01,
+                             0x00};
+        uint8_t orMask[] = {0x19, 0x18, 0x8f, 0x04, 0xd6, 0x8f, 0x01,
+                            0x00};
+        uint8_t andFalse[] = {0x19, 0x18, 0x8f, 0x02, 0xd5, 0x8f, 0x01,
+                              0x00};
         uint8_t rnd[] = {0x19, 0x52, 0x8f, 0x09, 0x00};
         int i, saw_nonzero = 0;
 
@@ -656,6 +669,19 @@ int main(void)
         assert(gpl_vm_accum(v) == 0);
         assert(gpl_vm_run_code(v, name, sizeof(name), 1) == 0);
         assert(gpl_vm_accum(v) == -5);
+        assert(gpl_vm_run_code(v, bnoop, sizeof(bnoop), 1) == 0);
+        assert(gpl_vm_accum(v) == 0);
+        /* NOTE: the VM's evaluator is still right-associative (a pending
+         * operator is applied when the NEXT operator is seen), so operand
+         * chains evaluate inside out; these two-term cases are the ones it
+         * pins. Whether DSUN parses `a op b op c` left-to-right is open
+         * (see the operator watchpoint in the report). */
+        assert(gpl_vm_run_code(v, andMask, sizeof(andMask), 1) == 0);
+        assert(gpl_vm_accum(v) == 1); /* 5 And 1 -> bitwise, not logical */
+        assert(gpl_vm_run_code(v, orMask, sizeof(orMask), 1) == 0);
+        assert(gpl_vm_accum(v) == 5); /* 4 Or 1 */
+        assert(gpl_vm_run_code(v, andFalse, sizeof(andFalse), 1) == 0);
+        assert(gpl_vm_accum(v) == 0); /* 2 And 1 */
         for (i = 0; i < 32; i++) {
             assert(gpl_vm_run_code(v, rnd, sizeof(rnd), 1) == 0);
             assert(gpl_vm_accum(v) >= 0 && gpl_vm_accum(v) <= 9);
