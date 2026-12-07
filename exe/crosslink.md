@@ -177,8 +177,13 @@ via `fbov.parse(...).ovls[i].off + (unit_offset - ovls[i].off)`; dumping
 `near`-call targets can alias (`0xA0:0x251` ≡ `0xA0:0x91` ≡ `fn_1a2d4`).
 Decode from the stub or far entry, not the unit head.
 
-**Level-up has no walkable code.** A whole-image scan finds zero 16-bit
-references to the XP tables, so `fn_390d1` and its neighbours are table
-slivers that no resident code reads. The level-up flow is a rules-as-written
-port over byte-verified tables; there is no byte-exact oracle for the
-roll/HP/save order.
+**Level-up is an award-time recompute (observed live, 2026-12-07).** The
+resident table slivers (`fn_390d1` and neighbours) are data, but the flow is
+real: it runs when an experience award (chunk-74) recomputes each class level
+from XP and writes the level byte `+0x24` plus the derived HP/AC/DAM columns.
+It is NOT polled from the character sheet or triggered by editing XP (tested
+to 1,000,000). Gerakis (gladiator) 3 -> 4 at EXP 8804 recomputed HP 54 -> 66,
+AC 4 -> 3, DAM `1.5x1D6+12`. The related "stat bit-set" table at absolute
+segment `0x3c0` is never populated (fights, load, level-up all leave it
+zero); the `DS:0x165d/0x1661/0x1665/0x1669` cells are `(offset 4 : segment)`
+pointers. See [Open items](../overview/open-items.md#level-up-combat-stat-tables-and-the-arena-loop-verified-2026-12-07).

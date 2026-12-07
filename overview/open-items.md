@@ -348,3 +348,77 @@ type-2 row is `+0x04` (char_index) and the corpus confirms the two-step
    `BMP ` chunks, so DS2 record values cannot be proven this way.
 4. Arena encounter + idle triggers: trace the original fight trigger and the
    `noorders` schedule, and arm runtime `0x1B/0x1C/0x6F` registrations.
+
+## Level-up, combat stat tables, and the arena loop (verified 2026-12-07)
+
+Live DOSBox-X trace against SAVE01 and the intro arena (START GAME). The
+findings below come from a real level-up observed in play plus memory
+dumps/breakpoints; they correct earlier static assumptions.
+
+### Level-up is an award-time recompute, not XP-polled
+
+- The character record's XP is `+0x00` (u32) and the level byte `+0x24`
+  (per class `+0x24..+0x26`). Writing either shows immediately on the
+  **VIEW CHARACTER** sheet but does **not** level the character - not on the
+  sheet, not when XP is set far over the threshold (tested to 1,000,000 vs a
+  8000 requirement).
+- The level-up fires only on the **experience-award path**: a fight's
+  chunk-74 award (`gpl_world_party_award` / `member_update_levels`
+  equivalent) recomputes each class level from XP and writes `+0x24` plus the
+  derived columns. Set XP just under the threshold, win one wave, and the
+  award levels the member.
+- Observed: Gerakis (gladiator) 3 -> 4 at EXP 8804. The level-up recomputed
+  HP 54 -> 66, AC 4 -> 3, and DAM to `1.5x1D6+12`, and updated HD/PSI. So the
+  routine writes level + HP/AC/derived stats; the XP row thresholds are the
+  printed 2e fighter column (fighter 4th = 8000, 5th = 16000).
+- There is no "level up" button in the party stats view. The two icons
+  top-left of each portrait are the **leader selector** and **auto-combat**
+  toggle (auto-combat makes the member close and attack on its own).
+
+### Absolute segment `0x3c0` is never populated in normal play
+
+The melee stat-mod consumer `fn_7cbb0` reads `es = 0x3c0` (immediate) and
+tests `es:[cls*4]` bits. A read/write watch on `3c0:0` and `3c0:80` fired for
+**neither** a full four-party arena fight, a save load, nor the observed
+level-up; the segment stayed all zero throughout. The class table at
+`[DS:0x165d] -> (offset 4, segment): ...` **is** populated (the walker's input
+rows, `0f 27` sentinels). So the STR/DEX/Con "bit-set" table is either unused
+in DS1 or lives in a different runtime segment; it is **not** produced by
+level-up. The modern engine's PHB stand-in stays INFERRED but is unreachable
+in practice - the byte-verified term is the 0/1 bit-set test.
+
+### DGROUP table pointers are `(offset : segment)`, offset `4`
+
+The pointer cells `DS:0x165d/0x1661/0x1665/0x1669` hold `04 00 <seg lo>
+<seg hi>`: **offset 0x0004, segment `<seg>`**. `les 0x1665,%bx` therefore
+loads `bx=4, es=<seg>`; the tables start at offset 4 of the pointed segment,
+not at `DS:0x<seg>`. Reading them as `DS:offset` yields the spurious
+"all 0xFF / all zero" tables. Verified: combat records at `0x77bd:4`
+("Gerakis"), IT1R at `0x7856:4`, class table at `0x7563:4`, character
+records at `0x7771:4` (stride 71).
+
+### THAC0 input row is absolute segment `0x420`
+
+`fn_87666` does `mov $0x420,%es` then `es:[bx+3]` with `bx=i<<2`. Absolute
+segment `0x420` (read as `420:0`) is populated in play: rows keyed by class
+id 8..`0x18`, start `0x4200`, stride ~`0x1f`, `+4` = the per-class THAC0
+column value. This is the runtime input the HD-based THAC0 formula indexes.
+
+### The arena waves are the fastest live XP source
+
+After the intro bout, linger in the arena: the announcer taunts ("Yell
+something back at the Announcer?", answer with the `N` key) and sends
+successive waves ("These gladiators wish to fight again!"). Each won wave
+awards XP through the chunk-74 path. Auto-combat lets the party fight
+unaided; per-unit turns still use the GUARD/WAIT/END TURN menu.
+
+### Opcode coverage after the cheap-target sweep
+
+`0x33 search` now has a DS1 host hook (`w_search`): the VM parses the value +
+qualifier tail and the world resolves a live object handle to itself, the
+none sentinels (`-1`/`0xffff`/`0x7fff`) and unknowns to `0xffff` (the original
+`@file 0xa0c8` is a mouse picker; headless is deterministic). `0x24 shop`
+already surfaces the `SHOP` request screen through the effect path (the
+handler `@file 0xa962` evals the id and opens the shop UI far `0x4251:0x98`);
+the id itself is not yet threaded to the screen. Both are pinned/covered by
+`test_gplworld` and `test_gplvm`.
