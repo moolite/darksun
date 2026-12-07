@@ -52,7 +52,7 @@ struct gpl_vm {
     uint32_t rng_seed;
     int retval_depth; /* RETVAL nesting limit is 2 (gpl-vm.md §5) */
     uint32_t game_clock; /* 0x30 passtime: seconds */
-    int32_t gstate[5];
+    int32_t gstate[6]; /* engine cells: GNAM 32..36, 36 = es:0xc0 x/y word */
     int32_t gname_object[6];
     long gname_money;
     int32_t other_obj;   /* 0x41 setother register (VM:0x361) */
@@ -1491,6 +1491,16 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         break;
     case 0x5D: /* sound: one id */
     case 0x5F: /* music: one id */
+        /* The media id is a SIGN-EXTENDED BYTE (DSUN.EXE 0x5D @file 0xb33b,
+         * 0x5F @0xb351: movsx of the byte register). */
+        if (np >= 1)
+            vals[0] = (long)(int8_t)(uint8_t)(vals[0] & 0xff);
+        if (v->media_fn)
+            v->media_fn(v->media_ud, op, vals, np, (long)pc);
+        else if (v->effect)
+            v->effect(v->effect_ud, op,
+                      gpl_opcode_name(op) ? gpl_opcode_name(op) : "??", pc);
+        break;
     case 0x5E: /* tport: destination parameters */
         if (v->media_fn)
             v->media_fn(v->media_ud, op, vals, np, (long)pc);
@@ -1536,15 +1546,21 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             v->effect(v->effect_ud, op, "gpl request", pc);
         }
         break;
-    case 0x09: { /* getxy: fill the engine x/y/aux cells, leave accum */
-        long packed = 0;
+    case 0x09: { /* getxy: fill the engine x/y cells, leave accum.
+                  * ORACLE @file 0xadb8: the resolved x word goes to es:0xc0
+                  * (VM 0x36d, gstate[2]) and y to es:0xb8 (VM 0x36b,
+                  * gstate[1]); no accumulator store. The service hands back
+                  * (x & 0xffff) | (y << 16). */
+        long xy = 0;
         if (v->host && v->host->service)
-            packed = v->host->service(v->host->ud, op, vals, np);
+            xy = v->host->service(v->host->ud, op, vals, np);
         else if (v->effect)
             v->effect(v->effect_ud, op, "gpl getxy", (long)pc);
-        v->gstate[1] = (int32_t)(packed & 0xff);
-        v->gstate[2] = (int32_t)((packed >> 8) & 0xff);
-        v->gstate[3] = 0;
+        /* Chunk 2 reads GNAM[33] as x and GNAM[34] as y (gate-position
+         * test at 0x39a); gstate[1]=GNAM[33], gstate[2]=GNAM[34]. The
+         * service returns x | (y << 8) (the working convention). */
+        v->gstate[1] = (int32_t)(xy & 0xff);
+        v->gstate[2] = (int32_t)((xy >> 8) & 0xff);
         break;
     }
     case 0x2B: /* continue: press-any-key page break */
@@ -1555,15 +1571,14 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
     case 0x30: /* passtime N: add N*60 seconds to the game clock */
         v->game_clock += (uint32_t)(vals[0] * 60);
         break;
-    case 0x41: /* setother v: OTHER-object register, accum = success */
+    case 0x41: /* setother v: OTHER-object register (VM 0x361), accum =
+                * success. The movement orders do NOT read this register:
+                * their object is param0 (es:0xb4 / VM 0x369). */
         v->other_obj = (int32_t)vals[0];
         v->gname_object[4] = (int32_t)vals[0];
-        /* the world keeps its own current-object register for the movement
-         * orders (hunt/flee/go operate on it); route through the host when
-         * one is installed so both stay in step */
         if (v->host && v->host->service)
             v->accum = (int32_t)v->host->service(v->host->ud, op, vals, np);
-        else
+        else /* no engine behind the VM: the register store succeeds */
             v->accum = 1;
         break;
     case 0x35: /* fight: hand control to the combat engine */

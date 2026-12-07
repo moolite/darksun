@@ -5,6 +5,7 @@
 #include "engine/gpl.h"
 #include "engine/gplast.h"
 #include "engine/gplvm.h"
+#include "engine/gplworld.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -1028,6 +1029,37 @@ int main(void)
         }
 
         gpl_vm_set_yn(v, NULL, NULL);
+    }
+
+    /* --- ORACLE: the order object is PARAM 0, not setother's register ---
+     * Order opcodes read their object from param0 (es:0xb4 / VM 0x369);
+     * setother (0x41 @file 0xb065) writes a DIFFERENT register (0x361).
+     * Contract: setother <X> then hunt <p> orders p, never redirects to X. */
+    {
+        gpl_host host;
+        gpl_world *w = gpl_world_create(a, 32, 32);
+        gpl_object *other, *prey;
+        /* [0] unused; 0x41 -100; 0x08 hunt -200; exit */
+        uint8_t seq[] = {0x19, 0x41, 0x91, 0x00, 0x64,
+                         0x08, 0x91, 0x00, 0xc8, 0x00};
+        assert(w && a);
+        w->game = 1;
+        gpl_world_host_init(&host, w);
+        other = gpl_world_add_object(w, -100, 8, 8, 1);
+        prey = gpl_world_add_object(w, -200, 4, 4, 1);
+        assert(other && prey);
+        gpl_vm_set_host(v, &host);
+        assert(gpl_vm_run_code(v, seq, sizeof(seq), 1) == 0);
+        if (other->order != GPL_ORDER_NONE || prey->order != GPL_ORDER_HUNT ||
+            prey->target != -200) {
+            fprintf(stderr,
+                    "FAIL gplvm 0x41: setother redirected the order: "
+                    "other(order=%d) prey(order=%d target=%d)\n",
+                    other->order, prey->order, prey->target);
+        }
+        assert(other->order == GPL_ORDER_NONE);
+        assert(prey->order == GPL_ORDER_HUNT && prey->target == -200);
+        gpl_vm_set_host(v, NULL);
     }
 
     /* --- host interface: request, services, search, setrecord --- */

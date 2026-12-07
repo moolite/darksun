@@ -337,9 +337,15 @@ int gpl_world_order_hunt(gpl_world *w, int32_t object, int32_t target);
  * beasts enter from off-grid staging through their tport/hunt orders). */
 int gpl_world_find_open(const gpl_world *w, int cx, int cy, int *x, int *y);
 
-/* Award experience: `object` 32766 (0x7FFE) = every member, else resolves
- * through gpl_world_party_for_object. Returns the total awarded. */
+/* Award experience: `object` 32766 (0x7FFE) = the full amount to EACH
+ * member (returns the total awarded), anything else resolves through
+ * gpl_world_party_for_object and receives its own share (returns the share).
+ * The 0x7FFF no-op sentinel is handled by the service, not here. */
 long gpl_world_party_award(gpl_world *w, int32_t object, long experience);
+
+/* Recompute a member's class levels after an award (shared by the award
+ * paths so a named single-member award levels too). */
+void gpl_world_member_update_levels(gpl_party_member *m);
 
 /* Handle of the first object on tile (x, y) other than `exclude`, or 0. */
 int32_t gpl_world_object_at(const gpl_world *w, int x, int y, int32_t exclude);

@@ -140,6 +140,11 @@ add_executable(test_gplworld tests/test_gplworld.c)
 target_link_libraries(test_gplworld PRIVATE darksun)
 add_test(NAME gplworld COMMAND test_gplworld)
 
+# adversarial contract for the engine SERVICE opcodes, read off DSUN.EXE
+add_executable(test_gplservice tests/test_gplservice.c)
+target_link_libraries(test_gplservice PRIVATE darksun)
+add_test(NAME gplservice COMMAND test_gplservice)
+
 add_executable(test_combat tests/test_combat.c)
 target_link_libraries(test_combat PRIVATE darksun)
 add_test(NAME combat COMMAND test_combat)

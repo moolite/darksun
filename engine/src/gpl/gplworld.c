@@ -183,7 +183,7 @@ gpl_party_member *gpl_world_party_for_object(gpl_world *w, unsigned object)
  * Fire/Water rangers (ids 13-16) all level on the ranger row (4th at 9000,
  * 5th at 18000, 6th at 36000), matching the original's live behaviour.
  * `level` is the best class level, which the combat model uses for casting. */
-static void member_update_levels(gpl_party_member *m)
+void gpl_world_member_update_levels(gpl_party_member *m)
 {
     int i, best = 0;
     for (i = 0; i < 3; i++) {
@@ -208,12 +208,15 @@ static void member_update_levels(gpl_party_member *m)
 long gpl_world_party_award(gpl_world *w, int32_t object, long experience)
 {
     int i, awarded = 0;
+    long each;
     if (!w || experience <= 0)
         return 0;
     if (object == 32766) {
+        /* the party's share: the FULL amount to EACH member (DSUN.EXE 0x21
+         * @file 0xa8bc: the 0x7FFE path awards every member, not a split) */
         for (i = 0; i < w->nparty; i++) {
             w->party[i].xp += experience;
-            member_update_levels(&w->party[i]);
+            gpl_world_member_update_levels(&w->party[i]);
             awarded += (int)experience;
         }
         return awarded;
@@ -222,9 +225,13 @@ long gpl_world_party_award(gpl_world *w, int32_t object, long experience)
         gpl_party_member *m = gpl_world_party_for_object(w, (unsigned)object);
         if (!m)
             return 0;
-        m->xp += experience;
-        member_update_levels(m);
-        return experience > 0 ? experience : 0;
+        /* The named member is credited the amount it is passed (the 0x21
+         * service passes the loser's share); the world entry itself awards
+         * the full amount. */
+        each = experience;
+        m->xp += each;
+        gpl_world_member_update_levels(m);
+        return each;
     }
 }
 
@@ -1138,81 +1145,162 @@ static long w_interaction_mode(void *ud, int mode)
     return w_mode(ud, mode);
 }
 
-/* Engine services: movement orders, inventory transfer, money, queries. */
+/* Resolve an order opcode's object parameter. Engine objects are keyed by
+ * OJFF handle (gpl_world_add_object); the end-of-group sentinel 0x270f never
+ * names one. */
+static gpl_object *find_order_object(gpl_world *w, int32_t handle)
+{
+    if ((uint32_t)handle == 0x270fu)
+        return NULL;
+    return find_obj(w, handle);
+}
+
+/* The order record's byte +6 (DGROUP 0x031b) as read by the 0x3D readorders
+ * handler (@file 0xaef8: `b4 00 66 0f bf c0`, a sign-extended byte). The exact
+ * per-order values of the undecoded helper 0x1a0a:0x3aa are not recovered;
+ * a stable non-zero ascending byte per live order is used so a caller can
+ * tell "idle" (0) from "ordered" and orders apart. INFERRED values. */
+static int order_code(uint8_t order)
+{
+    switch (order) {
+    case GPL_ORDER_HUNT:
+        return 1;
+    case GPL_ORDER_FETCH:
+        return 2;
+    case GPL_ORDER_FOLLOW:
+        return 3;
+    case GPL_ORDER_GO:
+        return 4;
+    case GPL_ORDER_GOXY:
+        return 5;
+    case GPL_ORDER_FLEE:
+        return 6;
+    }
+    return 0;
+}
+
+/* Engine entity handle for group/entity slot k (the 0x8000+k setother index
+ * and the world's OJFF-keyed objects: regions start at -37, every other
+ * handle is two apart). Party members are looked up by their own slot. */
+static int32_t entity_handle(int32_t k)
+{
+    return -37 - 2 * k;
+}
+
+/* Sign-extended low byte of a service parameter (the byte-id services and
+ * clone's count live in byte registers). */
+static int32_t signed_byte(const long *p, int i)
+{
+    return (int32_t)(int8_t)(uint8_t)(p[i] & 0xff);
+}
+
+/* Issue a movement order on an object (the order opcodes' world side; the
+ * QSP dispatcher 0x1a0a:0x3ca does this in the original). */
+static int issue_order(gpl_world *w, int32_t object, uint8_t order,
+                       int32_t target, int x, int y)
+{
+    gpl_object *o = find_order_object(w, object);
+    if (!o)
+        return 0;
+    o->order = order;
+    o->target = target;
+    if (order == GPL_ORDER_GO || order == GPL_ORDER_GOXY) {
+        o->dest_x = x;
+        o->dest_y = y;
+    }
+    return 1;
+}
+
+/* setother (0x41) target resolution (@file 0xb065): v < 0 resolves through
+ * the engine NAME table; v in 0x8000.. is read at es:0xb4 - 2*(v - 0x8000)
+ * = VM 0x369 - 2k, i.e. the k-th group/entity slot (INFERRED index). The
+ * success test is `resolve != 0x270f`: the end-of-group sentinel means "no
+ * object". The world keys its objects by OJFF handle, so the value resolves
+ * when that slot names a live object or party member. */
+static int resolve_other(gpl_world *w, long v)
+{
+    if (v == 0x270f)
+        return 0; /* end-of-group sentinel = no object */
+    if (v < 0) /* NAME resolve: a live object (or party member) of that id */
+        return find_obj(w, (int32_t)v) != NULL ||
+               gpl_world_party_for_object(w, (unsigned)(int32_t)v) != NULL;
+    if (v >= 0x8000 && v <= 0xffff) {
+        int32_t k = (int32_t)(v - 0x8000);
+        if (gpl_world_party_for_object(w, (unsigned)k) != NULL)
+            return 1;
+        return find_order_object(w, entity_handle(k)) != NULL;
+    }
+    return 0;
+}
+
+/* Engine services: movement orders, inventory transfer, money, queries.
+ * The ORDER OBJECT of hunting/fetch/follow/flee/go/goxy is PARAM 0
+ * (es:0xb4 = VM 0x369); setother writes a different register (VM 0x361) and
+ * never feeds these opcodes. */
 static long w_service(void *ud, unsigned op, const long *p, int n)
 {
     gpl_world *w = world_of(ud);
     gpl_object *o;
 
     switch (op) {
-    case 0x08: /* hunt target */
-        o = find_obj(w, w->self);
-        if (o && n >= 1) {
-            o->order = GPL_ORDER_HUNT;
-            o->target = (int32_t)p[0];
-            return 1;
-        }
-        break;
-    case 0x32: /* fetch object/container */
-        o = find_obj(w, w->self);
-        if (o && n >= 1) {
-            o->order = GPL_ORDER_FETCH;
-            o->target = (int32_t)p[0];
-            return 1;
-        }
-        break;
-    case 0x36: /* flee */
-        o = find_obj(w, w->self);
-        if (o) {
-            o->order = GPL_ORDER_FLEE;
-            return 1;
-        }
-        break;
-    case 0x37: /* follow target */
-        o = find_obj(w, w->self);
-        if (o && n >= 1) {
-            o->order = GPL_ORDER_FOLLOW;
-            o->target = (int32_t)p[0];
-            return 1;
-        }
-        break;
-    case 0x3A: /* go x,y */
-        o = find_obj(w, w->self);
-        if (o && n >= 2) {
-            o->order = GPL_ORDER_GO;
-            o->dest_x = (int32_t)p[0];
-            o->dest_y = (int32_t)p[1];
-            return 1;
-        }
-        break;
-    case 0x3C: /* goxy object,x,y */
-        o = find_obj(w, (int32_t)p[0]);
-        if (o && n >= 3) {
-            o->order = GPL_ORDER_GOXY;
-            o->dest_x = (int32_t)p[1];
-            o->dest_y = (int32_t)p[2];
-            return 1;
-        }
-        break;
-    case 0x25: { /* clone template,count,x,y[,flags...] */
+    case 0x08: /* hunt: object = target = param0 */
+        if (n < 1)
+            break;
+        return issue_order(w, (int32_t)p[0], GPL_ORDER_HUNT, (int32_t)p[0], 0,
+                           0)
+                   ? 1
+                   : 0;
+    case 0x32: /* fetch: object = param0, target = param1 */
+        return issue_order(w, n >= 2 ? (int32_t)p[0] : 0,
+                           GPL_ORDER_FETCH, n >= 2 ? (int32_t)p[1] : 0, 0, 0)
+                   ? 1
+                   : 0;
+    case 0x37: /* follow: object = param0, target = param1 */
+        return issue_order(w, n >= 2 ? (int32_t)p[0] : 0,
+                           GPL_ORDER_FOLLOW, n >= 2 ? (int32_t)p[1] : 0, 0, 0)
+                   ? 1
+                   : 0;
+    case 0x36: /* flee: object = param0; kind 1 carries no target */
+        if (!issue_order(w, n >= 1 ? (int32_t)p[0] : 0, GPL_ORDER_FLEE, 0, 0,
+                         0))
+            break;
+        return 1;
+    case 0x3A: { /* go: object = param0, packed coords = param1 (2 params) */
+        long pack;
+        int x, y;
+        if (n < 2)
+            break;
+        pack = p[1] & 0xff; /* one BYTE tile index (x = y = the tile) */
+        /* INFERRED: the QSP dispatcher's pack decode. DSUN.EXE reads one
+         * byte (the 0x00d4 pack), so the low byte is the destination tile. */
+        x = y = (int)pack;
+        return issue_order(w, (int32_t)p[0], GPL_ORDER_GO, 0, x, y) ? 1 : 0;
+    }
+    case 0x3C: /* goxy: object = param0, coords = params 1,2 */
+        if (n < 3)
+            break;
+        return issue_order(w, (int32_t)p[0], GPL_ORDER_GOXY, 0,
+                           (int32_t)p[1], (int32_t)p[2])
+                   ? 1
+                   : 0;
+    case 0x25: { /* clone: byte count = the number of copies to make */
         int32_t template_id;
-        int count, i, x, y;
+        int count, created = 0, i;
         if (n < 1)
             break;
         template_id = (int32_t)p[0];
-        count = n >= 2 ? (int)p[1] : 1;
-        x = n >= 3 ? (int)p[2] : 0;
-        y = n >= 4 ? (int)p[3] : 0;
+        count = signed_byte(p, 1);
         if (template_id == 0 || count < 1)
-            break;
+            return 0;
         for (i = 0; i < count; i++) {
             gpl_object *c = gpl_world_add_object(
-                w, 0x20000000 + w->nobjects, x, y, 0);
+                w, 0x20000000 + w->nobjects, 0, 0, 0);
             if (!c)
-                return 0;
+                break;
             c->sprite = template_id < 0 ? -template_id : template_id;
+            created++;
         }
-        return 1;
+        return created;
     }
     case 0x1B: /* runtime inlos registration */
     case 0x1C: /* runtime notinlos registration */
@@ -1220,66 +1308,81 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
         /* arming happens in the VM's statement handlers; the service arm
          * only acknowledges (retval forms) */
         return 1;
-    case 0x3D: /* readorders object */
-        o = find_obj(w, (int32_t)p[0]);
-        return o ? (long)o->order : 0;
+    case 0x3D: /* readorders: sign-extended order byte, 0 when cleared */
+        o = n >= 1 ? find_order_object(w, (int32_t)p[0]) : NULL;
+        return o ? (long)(int8_t)order_code(o->order) : 0;
     case 0x34: /* getparty previous -> next member, 9999 starts/ends */
         return w_getparty(ud, n >= 1 ? p[0] : 9999);
-    case 0x09: /* getxy object -> packed (x | y<<8) */
-        o = find_obj(w, (int32_t)p[0]);
-        return o ? (long)((o->x & 0xff) | ((o->y & 0xff) << 8)) : 0;
+    case 0x09: /* getxy: fills the engine x/y cells (VM words 0x36d/0x36b),
+         * no accumulator store -> retval 0 */
+        o = n >= 1 ? find_order_object(w, (int32_t)p[0]) : NULL;
+        if (!o)
+            break;
+        return (long)((o->x & 0xff) | ((o->y & 0xff) << 8));
     case 0x35: /* fight */
         w->in_combat = 1;
         return 1;
-    case 0x41: /* setother: current object for movement orders */
-        if (n >= 1) {
-            w->self = (int32_t)p[0];
-            return 1;
+    case 0x41: /* setother: the VM's OTHER register (es:0x361), accum 1/0 */
+        if (n < 1)
+            break;
+        if (!resolve_other(w, p[0])) {
+            w->self = 0;
+            return 0;
         }
-        break;
-    case 0x0C: /* changemoney */
-        if (n >= 1) {
-            w->money += p[0];
-            return w->money;
-        }
-        break;
-    case 0x1D: /* clear los: the object stops whatever it is doing */
-        o = find_obj(w, n >= 1 ? (int32_t)p[0] : w->self);
+        w->self = (int32_t)(p[0] < 0 ? p[0]
+                                     : entity_handle((int32_t)p[0] - 0x8000));
+        return 1;
+    case 0x0C: /* changemoney: the amount is a sign-extended byte */
+        if (n < 1)
+            break;
+        w->money += signed_byte(p, 0);
+        return w->money;
+    case 0x1D: /* clear los: the object drops its order (retval form, 0) */
+        o = n >= 1 ? find_order_object(w, (int32_t)p[0]) : NULL;
         if (o) {
             o->order = GPL_ORDER_NONE;
             o->target = 0;
             o->dest_x = o->x;
             o->dest_y = o->y;
-            return 1;
         }
-        break;
-    case 0x21: { /* award object, experience */
-        if (n >= 2)
-            return gpl_world_party_award(w, (int32_t)p[0], p[1]);
-        break;
-    }
-    case 0x5D: /* sound effect */
-        if (n >= 1) {
-            w->last_sound = p[0];
-            return 1;
+        return 0;
+    case 0x21: /* award object, experience: 0x7fff = no-op, 0x7ffe = the
+                * full amount to each member (the loser's share), else the one
+                * named member */
+        if (n < 2)
+            break;
+        if ((int32_t)p[0] == 0x7fff)
+            return 0; /* no-op sentinel */
+        if ((int32_t)p[0] == 0x7ffe)
+            return gpl_world_party_award(w, 32766, p[1]);
+        {
+            gpl_party_member *m =
+                gpl_world_party_for_object(w, (unsigned)(int32_t)p[0]);
+            if (!m || p[1] <= 0)
+                return 0;
+            m->xp += p[1];
+            gpl_world_member_update_levels(m);
+            return p[1];
         }
-        break;
-    case 0x5F: /* music */
-        if (n >= 1) {
-            w->last_music = p[0];
-            return 1;
-        }
-        break;
-    case 0x54: /* showpic */
-        if (n >= 1) {
-            w->last_picture = p[0];
-            w->picture_visible = 1;
-            return 1;
-        }
-        break;
-    case 0x2A: /* clearpic */
-        w->picture_visible = 0;
+    case 0x5D: /* sound effect: sign-extended byte id */
+        if (n < 1)
+            break;
+        w->last_sound = signed_byte(p, 0);
         return 1;
+    case 0x5F: /* music: sign-extended byte id */
+        if (n < 1)
+            break;
+        w->last_music = signed_byte(p, 0);
+        return 1;
+    case 0x54: /* showpic: sign-extended byte id */
+        if (n < 1)
+            break;
+        w->last_picture = signed_byte(p, 0);
+        w->picture_visible = 1;
+        return 1;
+    case 0x2A: /* clearpic: no accumulator store, side effect only -> 0 */
+        w->picture_visible = 0;
+        return 0;
     case 0x2F: /* drop object,item,count */
         if (n >= 3) {
             long q = gpl_world_quantity(w, (int32_t)p[0], (int32_t)p[1]);

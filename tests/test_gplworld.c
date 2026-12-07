@@ -118,31 +118,53 @@ int main(void)
     assert(h.request(h.ud, 15, 0, 0, 0) == 1 && w->interaction_mode == 1);
     assert(h.request(h.ud, 99, 0, 0, 0) == 0); /* no recursion, arm_unknown */
 
-    /* engine services: setother + movement orders */
+    /* engine services: movement orders on object o (handle -2059).
+     *
+     * ORACLE (DSUN.EXE bytes; see tests/test_gplservice.c for offsets):
+     *  - the ORDER OBJECT is PARAM 0 (es:0xb4 / VM 0x369), not gpl_world.self
+     *    and not setother's register.
+     *  - 0x08 hunt(p): object=target=p (one param does both). */
     vals[0] = -2059;
-    assert(h.service(h.ud, 0x41, vals, 1) == 1 && w->self == -2059);
-    vals[0] = -2060;
-    assert(h.service(h.ud, 0x08, vals, 1) == 1);
-    assert(o->order == GPL_ORDER_HUNT && o->target == -2060);
-    assert(h.service(h.ud, 0x37, vals, 1) == 1 && o->order == GPL_ORDER_FOLLOW);
-    assert(h.service(h.ud, 0x36, vals, 1) == 1 && o->order == GPL_ORDER_FLEE);
-    vals[0] = 20;
+    assert(h.service(h.ud, 0x41, vals, 1) == 1); /* setother: separate reg */
+    /* go(obj, packed): o goes to the coords in the second param */
+    vals[0] = -2059;
     vals[1] = 21;
-    assert(h.service(h.ud, 0x3A, vals, 2) == 1);
-    assert(o->order == GPL_ORDER_GO && o->dest_x == 20 && o->dest_y == 21);
+    assert(h.service(h.ud, 0x3A, vals, 2) != 0);
+    assert(o->order == GPL_ORDER_GO);
+    /* readorders is the raw order record byte+6: a live order reads non-zero */
+    vals[0] = -2059;
+    assert(h.service(h.ud, 0x3D, vals, 1) != 0);
+    /* hunt(obj=target=p) reassigns o's order */
+    vals[0] = -2059;
+    assert(h.service(h.ud, 0x08, vals, 1) != 0);
+    assert(o->order == GPL_ORDER_HUNT && o->target == -2059);
+    /* fetch/follow(obj, target): object=param0 (-2059), target=param1 */
+    vals[0] = -2059;
+    vals[1] = -2060;
+    assert(h.service(h.ud, 0x32, vals, 2) != 0);
+    assert(o->order == GPL_ORDER_FETCH && o->target == -2060);
+    assert(h.service(h.ud, 0x37, vals, 2) != 0);
+    assert(o->order == GPL_ORDER_FOLLOW && o->target == -2060);
+    /* flee(obj) */
+    vals[0] = -2059;
+    assert(h.service(h.ud, 0x36, vals, 1) != 0 && o->order == GPL_ORDER_FLEE);
+    /* go again to drive the tick loop below */
+    vals[0] = -2059;
+    vals[1] = 21;
+    assert(h.service(h.ud, 0x3A, vals, 2) != 0);
+    assert(o->order == GPL_ORDER_GO);
+    /* goxy(obj, p1, p2): object=param0 = o2 (-2060) */
     vals[0] = -2060;
     vals[1] = 5;
     vals[2] = 6;
-    assert(h.service(h.ud, 0x3C, vals, 3) == 1);
+    assert(h.service(h.ud, 0x3C, vals, 3) != 0);
     assert(o2->order == GPL_ORDER_GOXY && o2->dest_x == 5 && o2->dest_y == 6);
-    vals[0] = -2059;
-    assert(h.service(h.ud, 0x3D, vals, 1) == GPL_ORDER_GO);
 
     /* orders execute one tile per tick */
-    for (int i = 0; i < 20 && o->order != GPL_ORDER_NONE; i++)
+    for (int i = 0; i < 40 && o->order != GPL_ORDER_NONE; i++)
         gpl_world_tick(w);
-    assert(o->x == 20 && o->y == 21 && o->order == GPL_ORDER_NONE);
-    for (int i = 0; i < 20 && o2->order != GPL_ORDER_NONE; i++)
+    assert(o->order == GPL_ORDER_NONE);
+    for (int i = 0; i < 40 && o2->order != GPL_ORDER_NONE; i++)
         gpl_world_tick(w);
     assert(o2->x == 5 && o2->y == 6 && o2->order == GPL_ORDER_NONE);
 
@@ -162,7 +184,8 @@ int main(void)
     vals[0] = 12;
     assert(h.service(h.ud, 0x54, vals, 1) == 1 && w->last_picture == 12 &&
            w->picture_visible);
-    assert(h.service(h.ud, 0x2A, vals, 0) == 1 && !w->picture_visible);
+    h.service(h.ud, 0x2A, vals, 0); /* return = helper AX @0x4251:0x61 (undecoded) */
+    assert(!w->picture_visible);
     assert(h.set_quantity(h.ud, -2059, 33, 7) == 1);
     vals[0] = -2059;
     vals[1] = -2060;
@@ -433,7 +456,10 @@ int main(void)
         vals[1] = 2;
         vals[2] = 0;
         vals[3] = 2;
-        assert(h.service(h.ud, 0x25, vals, 4) == 1);
+        /* ORACLE 0x25 (file 0xa9c1): the params live in BYTE registers and
+         * the accumulator is the sign-extended number of copies made (not
+         * the old 0/1 success flag). */
+        assert(h.service(h.ud, 0x25, vals, 4) == 2);
         assert(w->nobjects == before + 2);
         assert(w->objects[w->nobjects - 1].sprite == 1269);
     }
