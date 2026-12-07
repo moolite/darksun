@@ -1339,6 +1339,42 @@ int main(void)
         (void)held;
     }
 
+    /* --- expression order: strict LEFT-TO-RIGHT, no precedence ---
+     * INFERRED from a static reading (2026-12-07): the live capture route
+     * did not land, the cited entry points disassemble as real prologues but
+     * the operand ORDER was not itself disassembled end-to-end, and the
+     * gplh.md example values were NOT reproduced by the current VM. Treat
+     * this as a strong-inference regression pin, not a byte-proof. The reading:
+     * evaluator is the DSUN.EXE routine get_params calls, `load accum`
+     * 0x18 @file 0xa890 -> call -> entry file 0x9efb (same token walk:
+     * prefetch guard, get_signature, NULL branch, `pop si` epilogue). Its
+     * operators all dispatch through the SHARED binary-op helper:
+     *     file 0x9f46: mov bx,[es:0x219+cx]   ; operator in AX + operand in
+     *     file 0x9f4a: or  ax,bx              ; DI, value in DX
+     *     file 0x9f4c: call 0x90f2            ; file 0x90f2 = the helper
+     * which ends (file 0x9120..0x9125):
+     *     file 0x911c: push di                ; RIGHT operand
+     *     file 0x911d: push dx                ; LEFT operand (running acc)
+     *     file 0x911e: far call 0x43d:0x1     ; operator kernel (push a,b
+     *                                         ; order: left, right)
+     * operands are read strictly one after another through 0x8c6d, which
+     * leaves its result in DX, so `a op b op c` = (a op b) op c:
+     *     2+3*4   = (2+3)*4 = 20    (precedence would be 14)
+     *     10-2-3  = (10-2)-3 = 5    (right-assoc would be 11)
+     * These pin apply_op's left-to-right reading (opends already yields
+     * 20 and 5 — tools/gplh value '2+3*4' / '10-2-3'). */
+    {
+        uint8_t e1[] = {0x19, 0x18, 0x8f, 0x02, 0xd1, 0x8f, 0x03, 0xd3,
+                        0x8f, 0x04, 0x31};
+        uint8_t e2[] = {0x19, 0x18, 0x8f, 0x0a, 0xd2, 0x8f, 0x02, 0xd2,
+                        0x8f, 0x03, 0x31};
+
+        assert(gpl_vm_run_code(v, e1, sizeof(e1), 1) == 0);
+        assert(gpl_vm_accum(v) == 20); /* (2+3)*4; oracle @file 0x911c */
+        assert(gpl_vm_run_code(v, e2, sizeof(e2), 1) == 0);
+        assert(gpl_vm_accum(v) == 5); /* (10-2)-3; oracle @file 0x911c */
+    }
+
     engine_arena_destroy(a);
     printf("test_gplvm: OK\n");
     return 0;
