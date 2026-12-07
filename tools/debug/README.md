@@ -266,3 +266,54 @@ It enters `nix develop` (so `which dosbox-x` is the debug build), starts
 Xvfb on :99 if there is no display, mounts the GOG data and runs
 `DARKSUN.BAT`. The game is Mode X, so `mcpc.py shot` cannot decode it
 (chain-4 only) — take screenshots with an X capture instead.
+
+## trace.py — breakpoint / single-step harness
+
+`tools/debug/trace.py` is the one-command instrumentation harness: set a
+breakpoint at a `SEG:OFF`, and on each hit capture the registers
+(`EV CS IP DS ES SS`) + any requested memory windows (`MEMDUMPBIN`), then
+resume; or single-step N instructions dumping registers each step. Every
+record is appended to a log file.
+
+```sh
+# break on a busy routine; 3 hits; dump 16 bytes at ES:0 each time
+tools/debug/trace.py bp 5C8E:0AAE --max-hits 3 \
+    --dump 4906:0:16 --out /tmp/tr.log
+
+# single-step 8 instructions from the current (paused) position
+tools/debug/trace.py steps 8 --dump 4906:0:16 --out /tmp/tr.log
+
+# one-off reads
+tools/debug/trace.py regs
+tools/debug/trace.py dump 4906:0:32
+tools/debug/trace.py resume            # EXEC RUN
+```
+
+Options: `--state-dir D` (mcpc daemon, default `/tmp/dosbox-mcp`; the oracle
+uses `/tmp/gplo`), `--out FILE`, `--resume-timeout S`, `--poll S`, `--delay S`.
+Global options may go before or after the subcommand.
+
+### Debugger verbs it relies on (verified 2026-12-07, patched build)
+
+| need | command | how |
+|---|---|---|
+| breakpoint | `EXEC BP SEG:OFF` | reply `DEBUG: Set breakpoint at SEG:OFF` |
+| clear | `EXEC BPDEL *` | drops the harness bp and stale bps |
+| registers | `EXEC EV CS IP DS ES SS` | values on the line **after** `EV of '...' is:` |
+| memory | `EXEC MEMDUMPBIN seg off len FILE` | via `mcpc.mem_dump` (reads DOSBox CWD) |
+| resume | `EXEC RUN` | `RUN` is a `ParseCommand` verb; every EXEC runs through it. **`mcpc.py run` does NOT work** — it types `RUN` into the pty console with a `\r` terminator, which `cbreak()` reads as backspace |
+| single step | pty console `ESC [ 23 ~` + `\n` | F11 trace-into; advances exactly one insn (retried if CS:IP did not move) |
+
+`T`, `P`, `TRACE` are **not** debugger commands (`*** Debugger command not
+recognized`); stepping is only reachable as the F11/F10 key events, sent as
+VT sequences into the pty. The harness always prefixes console input with
+~64 backspace bytes (`\x7f`) because the ncurses input line accumulates stale
+text that would otherwise merge with the command. Plain BP hits are **not**
+pushed as MCP events (only `readwatch` is), so a hit is detected by polling
+`EV CS IP` until it equals the bp; to re-fire a bp on a tight loop the harness
+drops it, single-steps past the stop, re-arms it, and RUNs again.
+
+Limits (same as above): the console pty must exist (`mcpc.py start --pty`, the
+default); `EV` while the guest runs is a racy instantaneous sample, so only
+trust it once a bp has frozen the CPU. `steps` requires the guest to already be
+paused (`mcpc.py exec BREAK`).
