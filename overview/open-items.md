@@ -435,29 +435,46 @@ which makes it spend its turns moving away (either side). The modern engine
 models this and pins the absence of an invented morale roll
 (`tests/test_morale.c`).
 
-### Sprite/animation address model is broken (2026-12-07)
+### Sprite/animator addresses: CORRECTED (2026-12-08)
 
-The "resident" file offsets previously used for the SCMD/animator/slot
-cluster (roughly file `0x1e000`–`0x24000`: `fn_20290`, `fn_2060c`,
-`fn_20aff`, `fn_1f51a`, `fn_1f8c9`) **do not hold that code** in the shipped
-EXE. Checked bytes: file `0x20290` = `c0 26 8b 9f…`, `0x20aff` = `75 03
-e9…`, `0x1f51a` = `fe 08 02 7d…` — none is a `push bp` prologue, and there is
-no `sub sp,0x22` anywhere near `0x1f51a`. The `units/*.asm` deck for this
-region is a byte-displaced rebuild (chapters offset by ±1 B), so the generated
-[address index](../appendix/address-index.md) inherits the displacement for
-these units.
+**Earlier entries here (and in memory) wrongly declared the sprite/animator
+addresses "broken". That was OUR error.** The numbers in the notes are
+**code.bin offsets** (`code.bin = DSUN.EXE[0x5400:]`, i.e.
+`file = codeoff + 0x5400`), NOT raw file offsets. Checked correctly:
 
-Consequence: the "13-byte slot at `0x3e60:0xC230` / display-list" model is
-**not** supported by bytes and is not implemented. The engine's own SCMD
-interpreter (`region.c` `scmd_*`) stands on its own and does not depend on
-these addresses. Any takeover of the sprite pipeline must first relocate the
-functions by byte signature and re-derive offsets from scratch. The inferred
-"back-to-front, ≤19 records" draw-pass semantic is plausible but INFERRED.
+- code.bin `0x20aff` -> file `0x25eff` = `55 8b ec 83 ec 04 56 8b` (a real
+  prologue - the sprite-slot allocator).
+- code.bin `0x20290` -> file `0x25690` = `55 8b ec 56 8b 56 06` (slot setter).
+- code.bin `0x1f51a` -> file `0x2491a` = `55 8b ec 83 ec 22 56 57` (contains
+  the `sub sp,0x22`).
+
+Reading the *same number as a file offset* yields unrelated bytes
+(`file 0x20aff` = `75 03 e9...`) - that is what misled the earlier passes. The
+`units/*.asm` deck and the generated address index use code.bin offsets too.
+
+What the recon (survey-sig) established from these real addresses:
+
+- Segment **`0x3e60`** is real (`mov ax,0x3e60; mov es,ax` at code.bin
+  0x1dfc3, 0x1e1cd, ..., 0x20861...), **record stride `0x10`** (16 B), count
+  cell `ds:0x1f84` (cap `0x12c`). There is **no `0xc230`** immediate: the
+  13-byte-slot-at-0x3e60:0xC230 model is fiction.
+- `0x20aff` = sprite-slot allocator (`0x20ba6` = list add/find, append at
+  `ds:0x1f84*0x10`); `0x2104f` = z-sort into a stack scratch array
+  (`ds:0x5740` zeroed); `0x20d63`/`0x20dd5` = display-list insert/remove on
+  **8-byte records at `ds:0x8e94`**, count `ds:0x1f74`.
+- The per-object animator/draw step is `0x1fe55` (its record copy at
+  0x203b2 writes 10-byte draw records at `ds:0x57d0`; clip test inline at
+  0x2050d). Object slots are 0x20-byte at `ds:0x6694`.
+
+Still not located: the top-level per-frame loop that drives 0x1fe55 over all
+objects (likely reached by a far segment-table call, not a near `e8`).
 
 ### SCMD animator advance: one record per tick (verified 2026-12-08)
 
 The animator advance loop's real body is at **file 0x1ffaf** (`55 8b ec 81
-ec 4c 06 56 57`), advance loop 0x20323–0x205b6 — *not* the `0x202d9` the
+ec 4c 06 56 57`; NOTE this is a FILE offset, unlike the code.bin offsets in
+the section above - `file 0x1ffaf` != code.bin `0x1fe55`, they are two
+different animator-related functions), advance loop 0x20323–0x205b6 — *not* the `0x202d9` the
 `units/*.asm` deck claims (that region is byte-displaced; see the address-model
 note above). Verified flow:
 
