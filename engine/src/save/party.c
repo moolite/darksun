@@ -297,6 +297,23 @@ int ds1_charsave_load(gff_file *charsave, gpl_world *w, int max_members)
     return added;
 }
 
+int ds1_party_cursor(gff_file *darkrun)
+{
+    const gff_chunk *c;
+    const uint8_t *b;
+    int v;
+    if (!darkrun)
+        return -1;
+    c = gff_find(darkrun, "SAVE", DS1_CURSOR_CHUNK_ID);
+    if (!c || c->length < 2)
+        return -1;
+    b = gff_file_bytes(darkrun) + c->location;
+    v = b[0] | (b[1] << 8);
+    if (v < 1 || v > DS1_CURSOR_MAX)
+        return -1;
+    return v - 1;
+}
+
 int ds1_party_fixture(gpl_world *w)
 {
     static const struct {

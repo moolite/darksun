@@ -62,6 +62,12 @@
  * switching the leader Gerakis (0) -> Cilla (3): 0 -> 3 in DARKRUN.GFF and
  * the new save slot while older slots stay 0. */
 #define DS1_MAIN_CHUNK_ID 45
+/* SAVE/10 holds the party cursor: 2 bytes, u16 1..4 in the shipped saves
+ * (SAVE01.SAV 0xa47a).  The overlay-11 level-up walker's actor-to-group
+ * step (`imul bx,bx,3` on Arena[0x360:0xc44], 0x5f761) only works for a
+ * 1..4 cursor, which is what this cell stores. */
+#define DS1_CURSOR_CHUNK_ID 10
+#define DS1_CURSOR_MAX 4
 
 typedef struct ds1_party_record {
     int32_t id;   /* GPL object handle (-32000 - char_index) */
@@ -107,6 +113,10 @@ int ds1_party_main_index(gff_file *darkrun);
  * the first save), -1 on bad arguments. */
 int ds1_party_load(gff_file *darkrun, gpl_world *w);
 int ds1_charsave_load(gff_file *charsave, gpl_world *w, int max_members);
+
+/* The level-up request's party cursor (SAVE/10, above): 0..3, or -1 when
+ * the block is missing, empty or out of the 1..4 range. */
+int ds1_party_cursor(gff_file *darkrun);
 
 /* Seed a deterministic four-member party when no save exists (the shipped
  * DARKRUN.GFF is a placeholder before the first save). The records follow
