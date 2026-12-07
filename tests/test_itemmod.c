@@ -31,11 +31,12 @@
  *   5ec0f  8b c2; pop si; pop bp; retf        ; unsigned? NO: dx is
  *          returned as AX, i.e. a SIGNED -2 / -1 / 0.
  *
+ *   cs:[bx+0x4f4] jump table = overlay-10 file 0x5ec14: e9 04 ee 04 ee 04
+ *   ee 04 -> slots {0x4e9, 0x4ee, 0x4ee, 0x4ee} = {sub dx,2@5ec09,
+ *   dec dx@5ec0e, dec dx, dec dx}. VERIFIED -> nibble 0 = -2, nibble 1/2/3
+ *   = -1. (earlier an INFERRED guess had 2/3 = 0.)
+ *
  * INFERRED (NOT asserted as facts):
- *   - the cs:[bx+0x4f4] slot words for nibbles 2 and 3: 2-word RET targets
- *     in the overlay code segment, unreferenced otherwise (a linear sweep
- *     does not list them). Out of line they must leave dx = 0 like the `ja`
- *     fall-through; this contract pins them at 0.
  *   - which of the two 115-B shape-identical bodies (file 0x5eb31 vs
  *     0x5eba9) is overlay 10's: their bytes are equal, same contract.
  *   - B is the item's IT1R index even though A is a raw instance slot
@@ -78,8 +79,8 @@ static void setup(ds1_items *it)
 
     memset(it, 0, sizeof(*it));
     for (i = 0; i < NIT1R; i++)
-        /* neutral: NO bit 0x80, nibble 2 (no data in DS1 draws on it) */
-        it->it1r[i].material = 0x42;
+        /* neutral: NO bit 0x80, nibble 4 (> 3 -> the `ja` -> 0 path) */
+        it->it1r[i].material = 0x04;
     for (i = 0; i < NITEMS; i++)
         it->item[i].enchant = 0;
     it->nit1r = NIT1R;
@@ -129,6 +130,14 @@ static void test_high_bit(engine_arena *a)
     CHECK(ds1_item_material_mod(&it, 0, 0) == -1, "material 0x01 -> -1");
     it.it1r[0].material = 0x40;
     CHECK(ds1_item_material_mod(&it, 0, 0) == -2, "material 0x40 (nibble 0) -> -2");
+    /* VERIFIED jump table (overlay-10 file 0x5ec14: e9 04 ee 04 ee 04 ee 04):
+     * slots 1,2,3 all target 0x5ec0e `dec dx` -> -1. */
+    it.it1r[0].material = 0x01;
+    CHECK(ds1_item_material_mod(&it, 0, 0) == -1, "nibble 1 -> -1");
+    it.it1r[0].material = 0x02;
+    CHECK(ds1_item_material_mod(&it, 0, 0) == -1, "nibble 2 -> -1");
+    it.it1r[0].material = 0x03;
+    CHECK(ds1_item_material_mod(&it, 0, 0) == -1, "nibble 3 -> -1");
 }
 
 /* ====================================================================== */
@@ -173,9 +182,9 @@ static void test_nibble_map(engine_arena *a)
     it.it1r[0].material = 0x01;
     CHECK(ds1_item_material_mod(&it, 0, 0) == -1, "nibble 1 -> -1");
     it.it1r[0].material = 0x42;
-    CHECK(ds1_item_material_mod(&it, 0, 0) == 0, "nibble 2 -> 0 (material 0x42)");
+    CHECK(ds1_item_material_mod(&it, 0, 0) == -1, "nibble 2 -> -1 (material 0x42)");
     it.it1r[0].material = 0x43;
-    CHECK(ds1_item_material_mod(&it, 0, 0) == 0, "nibble 3 -> 0 (material 0x43)");
+    CHECK(ds1_item_material_mod(&it, 0, 0) == -1, "nibble 3 -> -1 (material 0x43)");
     for (n = 4; n <= 0x0f; n++) { /* bit 7 clear: the map, not the guard */
         it.it1r[0].material = (uint8_t)n;
         CHECK(ds1_item_material_mod(&it, 0, 0) == 0,
@@ -249,7 +258,7 @@ static void test_real_table(engine_arena *a)
             unsigned nib = m & 0x0f;
             if (nib == 0)
                 want = -2;
-            else if (nib == 1)
+            else if (nib >= 1 && nib <= 3) /* slots 1,2,3 all -> -1 */
                 want = -1;
         }
     CHECK(ds1_item_material_mod(&tables, 0, i) == want,
