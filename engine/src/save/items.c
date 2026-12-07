@@ -56,7 +56,14 @@ int ds1_item1r_parse(const uint8_t *rec, size_t len, ds1_item1r *out)
     out->sides = rec[12];
     out->dice = rec[13];
     out->bonus = (int8_t)rec[14];
+    /* +0xf flags. fn_79bf9 tests a 0x04 bit of the IT1R row's +0x4 word
+     * (0x79c46, `test [es:bx+4],4`) and a 0x10 bit of a byte it reaches
+     * through the record pointer (0x79c7d, `test byte [es:bx],0x10`).
+     * Which record that pointer is has not been traced, so the flag byte
+     * is exposed both as `flags` (the IT1R +0xf column) and as
+     * `swing_flags` (the 0x79c7d candidate). */
     out->flags = rec[15];
+    out->swing_flags = rec[15];
     out->legal_class = (uint16_t)rd_u16(rec + 16);
     out->base_ac = (int8_t)rec[18];
     return 1;
