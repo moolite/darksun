@@ -12,7 +12,7 @@ pkgs: {
     cmake
     ninja
     pkg-config
-    python3
+    (python3.withPackages (ps: [ ps.pillow ]))
 
     sdl3
     sdl3.dev
