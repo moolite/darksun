@@ -110,6 +110,13 @@ typedef struct ds1_item1r {
     uint8_t dice;         /* dice count */
     int8_t bonus;         /* damage/to-hit bonus */
     uint8_t flags;        /* 0x02 missile, 0x40 two-handed, 0x80 armor */
+    /* Candidate byte for fn_79bf9's 0x79c7d `test byte [es:bx],0x10` off
+     * the item-chosen record (the ladder's /100 scale says a two-handed
+     * bit lives there). INFERRED: a literal read over the IT1R rows means
+     * byte 4, the damage-type word (0x10 = SLASH), so a live trace has to
+     * settle which record arg5 is. ds1_item1r_parse copies +0xf for now,
+     * which is 0 for every unflagged row. */
+    uint8_t swing_flags;
     uint16_t legal_class;
     int8_t base_ac;
 } ds1_item1r;
