@@ -1740,6 +1740,33 @@ static long w_get_range(void *ud, long a, long b)
     return dx > dy ? dx : dy;
 }
 
+/* 0x33 search: target selector + qualifier tail -> object handle.
+ *
+ * The original (@file 0xa0c8) is a MOUSE/keyboard picker: it loops reading
+ * the mouse position and a click/keyboard, and returns the object the
+ * player selected (dx:ax), or 0xffff when the pick is cancelled. Headless
+ * there is no pointer, so the pick resolves deterministically against the
+ * world: the script's target selector names the object to look for and the
+ * result is that object's handle when it is live, else 0xffff. The
+ * qualifier tail (field filters) is accepted but not applied until a script
+ * needs it.
+ *
+ * VERIFIED (oracle): the picker returns the selected handle / 0xffff and the
+ * result lands in the accumulator. INFERRED (engine): the deterministic
+ * live-object resolution. */
+static long w_search(void *ud, long target, const uint8_t *tail,
+                     size_t tail_len)
+{
+    gpl_world *w = world_of(ud);
+    (void)tail;
+    (void)tail_len;
+    if (target == -1 || target == 0xffff || target == 0x7fff)
+        return 0xffff;
+    if (find_obj(w, (int32_t)target))
+        return target;
+    return 0xffff;
+}
+
 static long w_unknown(void *ud, int code, int32_t object, long a2, long a3)
 {
     (void)ud;
@@ -1865,6 +1892,7 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->get_los = w_get_los;
     host->next_to = w_next_to;
     host->get_range = w_get_range;
+    host->search = w_search;
     host->elevator = w_elevator;
     host->send = w_send;
     host->set_quantity = w_set_quantity;

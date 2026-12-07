@@ -74,6 +74,11 @@ int main(void)
     assert(h.next_to(h.ud, -2059, -2060) == 1);
     assert(h.get_range(h.ud, -2059, -2060) == 1);
     assert(h.get_los(h.ud, -2059, 2, 0) == 1);
+    /* 0x33 search: a live object handle comes back as itself; anything
+     * absent (or the "none" sentinels) resolves to 0xffff. */
+    assert(h.search && h.search(h.ud, -2059, NULL, 0) == -2059);
+    assert(h.search(h.ud, 4242, NULL, 0) == 0xffff);
+    assert(h.search(h.ud, 0xffff, NULL, 0) == 0xffff);
     assert(h.request(h.ud, 10, 0, 1, 0) == 1);
     assert(h.get_los(h.ud, -2059, 2, 0) == 0);
     assert(h.request(h.ud, 11, 0, 1, 0) == 1);
