@@ -214,6 +214,11 @@ add_executable(test_rules tests/test_rules.c)
 target_link_libraries(test_rules PRIVATE darksun)
 add_test(NAME rules COMMAND test_rules)
 
+# adversarial contract for the overlay-11 level-up walker fn_5f572
+add_executable(test_levelup tests/test_levelup.c)
+target_link_libraries(test_levelup PRIVATE darksun)
+add_test(NAME levelup COMMAND test_levelup)
+
 add_executable(test_fieldmap tests/test_fieldmap.c)
 target_link_libraries(test_fieldmap PRIVATE darksun)
 add_test(NAME fieldmap COMMAND test_fieldmap)
