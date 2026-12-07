@@ -174,10 +174,12 @@ static const ds_ruleset_save ds1_saves_wizard[] = {
  *
  * PHB tables 1/2/3 as printed. DSUN.EXE does NOT read these columns for
  * the to-hit or AC numbers: the swing site (fn_79a71/79d3c/79bf9) takes
- * its Str/Dex bonus from the bit-set test of fn_7cbb0 (seg 0x3c0, runtime
- * -built - see the block below) and its AC straight from the victim's
- * record. These arrays survive as the only usable stand-in (the bit-set
- * contents are not in the image) and every consumer is marked INFERRED.
+ * its Str/Dex bonus from the bit-set test of fn_7cbb0 (seg 0x3c0) and its
+ * AC straight from the victim's record. A live trace (2026-12-07) shows seg
+ * 0x3c0 is NEVER populated - not in fights, not on save load, not on a real
+ * level-up - so that bit-set test returns 0 in practice. These PHB arrays
+ * survive as an INFERRED stand-in only because their byte source is
+ * unreachable; every consumer is marked INFERRED.
  *
  * The DAMAGE column is NOT read by combat either. The melee damage path
  * (fn_72976 0x72976 adding IT1R +0xe and the instance enchant, then the
