@@ -84,6 +84,17 @@ onto one shared dirty tree (that produced non-buildable commits before).
   mid-instruction slivers; for overlay dispatchers compute entry points from
   the dispatch table base + offset, not unit heads.
 
+## Offset discipline (learned the hard way, 2026-12-07)
+**Never cite a file offset you have not just disassembled.** `objdump` at
+`addr = file - 0x5400` only identifies *resident* units. Overlay payload
+(roughly file >= 0x58000, e.g. the 0x78xxx ladder/constructor region),
+runtime-relocated code, and DGROUP/key offsets (e.g. "0x5d0", "0x138c")
+are NOT file offsets — the same number there is a different instruction or
+garbage. Before trusting any offset in a report: disassemble it and paste
+the line. In one session three agents cited non-code offsets this way
+(0x9556, 0x75139/0x7a085, 0x10767 all-zero, 0x5d0). For anything in an
+overlay, resolve `segment:offset` from a live `EV`/byte read first.
+
 ## Claims to distrust (each has been FALSE at least once — verify, don't repeat)
 - **"The toolchain / compiler miscompiles X."** Always reproduce with a
   minimal, CORRECT program in `nix develop -c cc` printing operands AND
