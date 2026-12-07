@@ -20,12 +20,13 @@
  *   the LEVEL-UP arm (block 0x5f6b4 -> near call 0x5f260 -> 0x5f74e, the
  *   code before 0x5f7e5) tests, in this order, before it calls the level
  *   writer far 0x4f0:0x57 (0x5f7df):
- *     0x5f761/0x5f795  cur = Arena[0x360:0xc37 + 3*actor] (V: 8b de 6b db
- *                      03 b8 60 03 8e c0 26 8b 87 37 0c)
- *     0x5f77a          Arena[0xc36 + 3*cur] == 1   (`cmp byte ..,0x1`)
- *     0x5f78c          Arena[0xc37 + 3*cur] <  0x270f  (`cmp word ..,0x270f
- *                      / jnc`) — UNSIGNED
- *     0x5f7a4          class_tab[0x165d + 0x15*cls].+0xa < 0x270f
+ *     0x5f795          si = [0x844]  (V: 8b 36 44 08, an arena row index)
+ *     0x5f764          rx = si*3; es = 0x360 (V: 8b de 6b db 03 b8 60 03
+ *                      8e c0) - the gates below index `es:0xc36(rx)`
+ *     0x5f77a          Arena[0xc36 + 3*si] == 1  (`cmp byte ..,0x1`)
+ *     0x5f78c          Arena[0xc37 + 3*si] <  0x270f  (`cmp word ..,0x270f
+ *                      / jae`) — UNSIGNED
+ *     0x5f7a4          class_tab[0x165d + 0x15*cls].+0xa < 0x270f (jae)
  *     0x5f7d7          stat_tab[0x1669 + 0x14*level].+0xf & 8 (growth bit)
  *   The class table, the level table and the growth row are reached through
  *   pointer cells (DS:0x165d/0x1661/0x1669) that are zero in the shipped
@@ -100,7 +101,7 @@ static void mkrec(uint8_t *rec, unsigned xp, int class_id, int level)
 
 /* The class table's entry is the level WORD (0x5f7a4 reads +0xa); the
  * record stores the level in a BYTE.  The walker never steps a class at or
- * over the 0x270f sentinel (unsigned `jnc`), so a byte budget that cannot
+ * over the 0x270f sentinel (unsigned `jae`), so a byte budget that cannot
  * hold the XP row's level must not gain one more level past it. */
 static void test_level_sentinel(engine_arena *a)
 {
