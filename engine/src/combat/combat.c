@@ -754,8 +754,10 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
     return swing_hit(c, a, b, 0);
 }
 
-/* fn_79bf9's `testb $0x10,%es:(%bx)` rung (0x79c7d) - and why it is NOT
- * an IT1R read.
+/* fn_79bf9's `testb $0x10,%es:(%bx)` rung (0x79c7d): arg5's constructor,
+ * decoded. fn_79bf9 itself never reads IT1R, but its CALLER's caller fills
+ * the arg5 record from the readied weapon, whose word[+0] IS the IT1R
+ * class word (see the "arg5 CONSTRUCTOR" block below).
  *
  * The real body, file 0x79bf9-0x79d3b (VERIFIED byte-for-byte):
  *   0x79bf9  push bp / mov sp,bp / sub $0xa,sp / push si / push di
@@ -782,13 +784,56 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
  * row. 0x79c01 is `mov 0xa(%bp),%di`, so the old "0x79c01 builds record d"
  * citation was a misread of the arg3 load - re-derived above.
  *
- * The IT1R row is never read here, so a bit-4 in IT1R byte 0 does NOT
- * subtract 2. The constructor of arg5[+0] is a separate call chain we have
- * not decoded, so the engine reproduces only the verified FLOOR (0x74930):
- * a landed blow is >= 1. The -2 rung is not modelled. (This OVERTURNS the old `rec[0] & 0x10` pin, which read
- * IT1R byte 0 - also shown false by the shipped rows: 1 of 34 melee rows
- * (GPLDATA IT1R #84, class_bits 0x11 = melee|thrown) has bit 4 in byte 0,
- * and 33 have 0x01, so the pin was reading the wrong field regardless.) */
+ * arg5 IS built from the readied weapon, so a bit-4 in IT1R byte 0 DOES
+ * subtract 2 (0x79c83) on the return si; the verified FLOOR (0x74930) then
+ * clamps si at 0 and fn_78e32's /0x64 scale keeps a landed blow >= 1.
+ * MODELLED: the -2 rung (class word bit 4) and the floor. Only one shipped
+ * row takes the rung: GPLDATA IT1R #84, class_bits 0x11 = melee|thrown.
+ * INFERRED / not modelled: word[+4] bit2 and byte +0x1c (see the
+ * constructor table). */
+
+/* ARG5 CONSTRUCTOR — how the hit-result ladder's record is built
+ * (fn_78c1a, file 0x78c19-0x78ff9, the swing engine; fn_78e32 is its TAIL
+ * at 0x78e32..0x78ff9 that calls fn_79bf9 and applies the scale).
+ * VERIFIED against the overlay stream (fbov: ovl 28 code starts at file
+ * 0x73530; near-call targets are overlay-relative, so read them from the
+ * stream, not from key+0x5400). The record is ss:(bp-0x12).
+ *
+ *   fn_78c1a(di = attacker, si = enemy, arg6=target score word,
+ *            arg8 = the <bp+0x14> combat-result code, arg9 = <bp+0x16>,
+ *            arg0xa = <bp+8> signature, arg0xc/0xe late-bound):
+ *   0x78cc3  lea -0x12(bp); push di ; lcall 0x598:0x25 -> the WORD[+0]
+ *            producer: fn_getfield(type, idx, *out) (fn_838a, the
+ *            per-type field resolver fieldmap.c reproduces); di is arg1
+ *   0x78cd0  lea -0x1c(bp); push arg0xa ; lcall 0x598:0x25 (a snapshot)
+ *   0x78ce9  es:0x49(si) (0x3b0 actor word, lo = status field 0x49) -> [bp-0x1e]
+ *   0x78d0e  push arg0xc(byte); push si ; lcall 0x598:0x75 -> [bp-0x20]
+ *   0x78d38  call 0x7a085(di, arg0xa, &rec, si, arg8, arg9) - resolves the
+ *            actor's field type and rewrites SAVE/3 types 1/3 to the
+ *            item/IT1R type, i.e. THE READIED WEAPON enters here
+ *   0x78d6e  call 0x7a539(...) - the record is now populated
+ *   0x78db0  call fn_79a71 only to update the to-hit bookkeeping
+ *   0x78e32  push byte [bp-1]; si; arg0xa; ss:&rec; di; arg6; *arg5
+ *   0x78e4f  call fn_79bf9(...) -> AX = the ladder's si
+ *   0x78e58  *arg5 = AX ; 0x78e5b..7b  *arg5 = AX * arg5_word[+0] / 0x64
+ *            (the scale; a nonzero result sets result bit 0 and calls the
+ *            hit helper fn_79a01)
+ *
+ * WORD[+0]: the only SAVE/3 producer of a low word in the object graph is
+ * the item instance (type 1). If it were the combat record (type 2), the
+ * low word would be type-2 field 0x00, which fieldmap does NOT map. The
+ * instance's pool size is 21 and its low word is the IT1R CLASS WORD
+ * (class_bits at IT1R +0). The shipped table agrees: the only melee row
+ * with bit 4 in that word is IT1R #84 (class_bits 0x11, MELEE|THROWN).
+ * See G7 in tests/test_damage.c. (INFERRED: the exact type that
+ * 0x78d38 rewrites to, and that di's chain head is the readied weapon -
+ * 0x7a085/0x7a539 are not fully decoded.)
+ *
+ * WORD[+4] bit2 and BYTE[+0x1c]: NOT traced to a producer. 0x79c46 sets
+ * si = arg6 (the caller's target score word, [bp+6]) when word[+4] bit2
+ * is set or the enemy charrec +0x1c == 3 (statue); 0x74850 reads
+ * byte[+0x1c] on the ENEMY's character record, not on arg5. Not modelled.
+ */
 
 /* MELEE DAMAGE — what the bytes put on top of the dice (all STATIC; no
  * live trace and no runtime table is needed):
@@ -839,13 +884,15 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
  *       0x74930 si < 0 -> 0 ; return si
  *     fn_78e32 then scales the returned word by a caller percentage and
  *     divides by 100; the >= 1 floor is the ladder's own 0x74930 clamp.
- *     MODELLED: only the floor (no -2 / +10 / join rung is applied). OPEN / INFERRED
- *     (not asserted): the arg5[+0] word - its constructor is a separate
- *     call chain (fn_78e32's ss:(-0x12) local, built via a fn_7a085-style
- *     helper) we have not decoded, so we cannot reproduce the -2, the +10,
- *     or (from +0x1d) the join rung without it. The observed outcome for
+ *     MODELLED: the -2 (word[+0] bit4 -> IT1R class word bit 4, 0x74883)
+ *     and the floor (0x74930). STILL INFERRED / not modelled: word[+4]
+ *     bit2 (0x79c46 -> si = arg6), the 0x4b/charrec+0x18 si*=2 rung
+ *     (0x74863, the character record's icon), the 0x49 join +-1 (needs the
+ *     runtime seg 0x390 object table), the 0x8c rung (0x74905) and the
+ *     arg7&0x800 -> word[+0]+0xa rung (0x7491a). The observed outcome for
  *     the shipped melee rows - a landed blow's dice add on top of the
- *     flat terms, floored at 1 - is what the engine keeps.
+ *     flat terms, floored at 1, minus 2 only for IT1R #84 - is what the
+ *     engine keeps.
  *
  * NOT IN THE FORMULA (each refuted by its bytes):
  *   - No Strength/ability column anywhere: fn_79a71 and fn_79bf9 read no
@@ -864,9 +911,9 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
  *
  * Still the demo's placeholder: the unarmed 1d6 fallback when no IT1R row
  * is readied. INFERRED and not modelled: B's per-character probe (no
- * per-class level row in our members) and C's arg5/0x49/+0x1d ladder runs
- * (arg5's record constructor and the runtime 0x49 object table are not
- * decoded). Only the verified 0x74930 floor is kept. */
+ * per-class level row in our members) and C's word[+4]/charrec-icon/0x49
+ * join/0x8c/arg7-0x800 rungs. Modelled: the -2 (arg5 word[+0] = the IT1R
+ * class word, see the "arg5 CONSTRUCTOR" block) and the 0x74930 floor. */
 static int roll_damage(gpl_combat *c, const combatant *a)
 {
     const ds1_item *inst = NULL;
@@ -892,9 +939,15 @@ static int roll_damage(gpl_combat *c, const combatant *a)
         for (k = 0; k < count; k++)
             d += roll(c, sides);
     }
-    /* fn_79bf9 0x74930 floor: a landed blow is >= 1. The -2 (0x79c7d) and
-     * the join rung (0x79ceb) read arg5's caller-built record, which we do
-     * not construct (arg5's constructor is not decoded), so they are not applied. */
+    /* fn_79bf9 0x7487d/0x74883: word[+0] bit 4 of the caller-built arg5
+     * record - the IT1R class word (see roll_damage's constructor block) -
+     * subtracts 2. Only IT1R #84 (class_bits 0x11 = melee|thrown) has the
+     * bit in the shipped table. fn_79bf9 0x74930 then floors si at 0. */
+    if (w && (w->class_bits & 0x0010))
+        d -= 2;
+    if (d < 0)
+        d = 0;
+    /* the 1 floor of a landed blow (the ladder's 0x74886 -> 0x74930 path) */
     return d > 0 ? d : 1;
 }
 

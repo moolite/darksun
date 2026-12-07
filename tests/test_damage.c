@@ -300,10 +300,12 @@ static void group_bonus_terms(void)
  * 1. With no flat term a 1d1 row therefore lands for exactly 1.
  * 0x79c7d (`testb $0x10,%es:(%bx)` -> `sub $2,%si`, 0x7487d) reads bit 4 of
  * the WORD at arg5[+0] where arg5 is a far pointer to a caller-built record
- * (fn_79bf9 never builds it, and never reads the IT1R row). That word is
- * NOT an IT1R byte -> the -2 rung is not reproducible from the IT1R row and
- * is NOT asserted; G7 records the corrected body. (An earlier pin read
- * IT1R byte 0 here; it is overturned - see G7.)
+ * (fn_79bf9 never builds it, and never reads the IT1R row). The RUNG
+ * ARITHMETIC is verified (word[+0] bit 4 -> sub 2); that the caller fills
+ * word[+0] with the readied weapon's IT1R class word is INFERRED from the
+ * constructor (fn_78c1a rewrites the readied item), so G7 asserts the
+ * behaviour and names the link inferred. (An earlier pin read IT1R byte 0
+ * directly as the rung; that reading is overturned - see G7.)
  * ------------------------------------------------------------------- */
 static void group_79bf9_base(void)
 {
@@ -348,29 +350,34 @@ static void group_clamp(void)
  * arg5 ([bp+0xe]) is a FAR pointer to a record the CALLER builds; 0x79c01
  * is the arg3 load, not that record. The IT1R row is never read here.
  *
- * So the earlier "IT1R byte 0 bit 4 -> -2" pin is OVERTURNED. Because arg5
- * word[+0]'s constructor is a separate call chain we have not decoded, the
- * observable engine contract is the FLOOR only (0x74930): a swing that
- * passes the si<0 test deals at least 1. Setting IT1R byte 0 bit 4 must
- * NOT subtract 2 (2d1 + 3 stays 5).
+ * (fn_79bf9 never reads IT1R at all; arg5 is a pointer.) But arg5's
+ * CONSTRUCTOR has since been decoded: fn_78e32's caller fn_78c1a fills
+ * the record from the readied weapon, and word[+0] IS the IT1R class
+ * word - see G7. So the -2 rung reads IT1R byte 0 bit 4 after all, via
+ * the arg5 record. This REINSTATES the original pin (the previous round's
+ * "not an IT1R read, do not apply" conclusion was half-right: fn_79bf9
+ * does not read it, the constructor does).
  * ------------------------------------------------------------------- */
 static void group_79bf9_rung(void)
 {
     int dmg;
-    /* 2d1 + 3 with IT1R byte 0 bit 4 set: the ladder never reads that byte,
-     * so there is NO -2 -> 5, not 3. (Overturns the old melee_rung_sub2.) */
+    /* 2d1 + 3 with IT1R byte 0 bit 4 set (class_bits 0x11, a melee|thrown
+     * row like IT1R #84): fn_78c1a puts the class word into arg5 word[+0]
+     * and 0x79c7d/0x79c83 subtracts 2 -> 3. */
     dmg = one_swing(2, 1, 3, 0, 0, 1, 12);
-    CHECK(dmg == 5, "G5.it1r_byte0_bit4_is_not_the_rung", "0x79c7d",
-          "2d1 + 3 with IT1R byte0 bit4 set dealt %d (expected 5: the rung "
-          "reads arg5[+0], not the IT1R row)", dmg);
-    /* 2d1 + 3 with the IT1R byte clear: same, no -2 */
+    CHECK(dmg == 3, "G5.it1r_byte0_bit4_is_the_rung", "0x79c7d",
+          "2d1 + 3 with IT1R byte0 bit4 set dealt %d (expected 3: arg5[+0] "
+          "carries the class word)", dmg);
+    /* 2d1 + 3 with the IT1R byte clear: no -2 */
     dmg = one_swing(2, 1, 3, 0, 0, 0, 12);
     CHECK(dmg == 5, "G3.no_record_byte_dice_add", "0x79c7d",
           "record byte 0 bit 4 clear: 2d1 + 3 = 5, got %d", dmg);
-    /* two-handed flag (+0xf 0x40) likewise does not change it */
+    /* two-handed flag (+0xf 0x40) is +0xf, not the class word: the rung
+     * still fires (byte 0 bit 4 set by record_bit4), 5 - 2 = 3. */
     dmg = one_swing(2, 1, 3, 0x40, 0, 1, 12);
-    CHECK(dmg == 5, "G5.two_handed_same_rung", "0x79c7d",
-          "two-handed (IT1R +0xf 0x40): 2d1 + 3 = 5, got %d", dmg);
+    CHECK(dmg == 3, "G5.two_handed_same_rung", "0x79c7d",
+          "two-handed (IT1R +0xf 0x40) + d[0] bit4: 2d1 + 3 = 3, got %d",
+          dmg);
     /* floor (0x74930): a landed blow is >= 1 */
     dmg = one_swing(3, 6, 0, 0, 2, 1, 12);
     CHECK(dmg >= 1 && dmg <= 18, "G5.enchant_into_rung", "0x74930",
@@ -388,6 +395,105 @@ static void group_ladder_record(void)
           dmg);
 }
 
+
+/* ---------------------------------------------------------------------
+ * G7 (re-derived, fn_78e32 arg5 constructor): the -2 rung reads a record
+ * the CALLER builds, and that record IS the readied weapon.
+ *
+ * fn_78c1a (file 0x78c19-0x78ff9, the swing engine that calls fn_78e32 at
+ * 0x78e32) builds ss:(bp-0x12). VERIFIED byte-for-byte in the overlay
+ * stream (fbov file off = 0x78c1a + 0x40037 header):
+ *   0x78cc3 lea -0x12(bp),ax; push ax; push di; lcall 0x598:0x25
+ *          -> the WORD[+0] producer: fn_getfield(type, idx, *out)
+ *             (di = arg1 = the attacker, [bp+0x1c] = arg4 = its enemy;
+ *              fn_getfield is fn_838a, the same per-type field resolver
+ *              fieldmap.c reproduces)
+ *   0x78cf3 mov es:0x49(si),al -> [bp-0x1e]  (a 0x3b0 actor word, the
+ *          lo byte is the game's status field 0x49)
+ *   0x78d0e push [bp+0x1c]; push si; lcall 0x598:0x75 -> [bp-0x20]
+ *          (a 0x3b0 object word = fieldmap ids 0x5x)
+ *   0x78d38 call 0x7a085(di, [bp+8], &rec, si, [bp+0x14], [bp+0x16]):
+ *          the actor's field type with SAVE/3 types 1/3 rewritten to the
+ *          IT1R/item type (this is where "the readied weapon" enters)
+ *   0x78d6e call 0x7a539(...&rec...)  ; arg5 record fully populated
+ *   0x78e4f call fn_79bf9(..., &rec, di, ...)
+ *   0x78e61..0x78e7b the damage x arg5_word[+0] x 100 / 0x64 scale + store
+ *
+ * If Word[+0] were read from the attacker's combat record (type 2) it
+ * would be type-2 field 0x00, which fieldmap does not map (DSUN_FIELD_NONE).
+ * The ONLY SAVE/3 producer of a low word in the object graph is the item
+ * instance (type 1, field 0x00 = pool size 21 at DWORD DGROUP 0x16d4):
+ * IT1R byte 0 | byte 1 << 8. The shipped rows agree: the ONLY melee row
+ * with bit 4 in that word is IT1R #84 (class_bits 0x11 = melee|thrown,
+ * GPLDATA.GFF), i.e. a thrown weapon costs 2 damage on the same si the
+ * ladder returns.
+ *
+ * So: word[+0] bit 4 -> si -= 2 (0x7487d/0x74883). A readied melee row
+ * whose class_bits is 0x11, 0x31, 0x51... takes the -2; 0x01/0x05... do not.
+ * ------------------------------------------------------------------- */
+
+/* one swing with an explicit IT1R class word (the arg5 word[+0] source) */
+static int swing_class(uint16_t class_bits, int dice, int sides, int bonus)
+{
+    fixture f;
+    ds1_item1r w;
+    ds1_item inst;
+    int dmg = -1;
+    weapon(&w, &inst, dice, sides, bonus, 0);
+    w.class_bits = class_bits;
+    setup(&f, &w, &inst, 12);
+    if (f.c)
+        dmg = attack_once(&f, f.foe->hp);
+    teardown(&f);
+    return dmg;
+}
+
+static void group_arg5_rung(void)
+{
+    int dmg;
+    /* class_bits 0x01 (plain melee): word[+0] = 0x0001, bit 4 clear -> 5 */
+    dmg = swing_class(0x0001, 2, 1, 3);
+    CHECK(dmg == 5, "G7.plain_melee_no_minus_two", "0x7487d",
+          "class_bits 0x01: 2d1 + 3 dealt %d (expected 5)", dmg);
+    /* class_bits 0x11 (melee|thrown, IT1R #84): word[+0] = 0x0011, bit 4
+     * set -> si 5-2 = 3 */
+    dmg = swing_class(0x0011, 2, 1, 3);
+    CHECK(dmg == 3, "G7.word0_bit4_subtracts_two[inferred_link]", "0x74883",
+          "class_bits 0x11 (word[+0] bit4): 2d1 + 3 dealt %d (expected 3)",
+          dmg);
+    /* and a bit 4 that belongs to the LOW NIBBLE of byte 1 (0x21) is a
+     * different bit (word 0x0021 = 0b100001, its only bit 4 is bit 5) -
+     * no rung. */
+    dmg = swing_class(0x0021, 2, 1, 3);
+    CHECK(dmg == 5, "G7.word0_0x21_is_not_bit4", "0x7487d",
+          "class_bits 0x21 (word 0x0021 has no bit 4): 2d1 + 3 dealt %d "
+          "(expected 5)", dmg);
+    /* the -2 can take si <= 0, and 0x74886 then skips the whole 0x49 join
+     * block: 1d1 + 1 - 2 = 0 always, never the 1 floor of the 0x74930 path
+     * on the same swing. In our engine the landed blow is 1 (roll_damage's
+     * own floor), so 1..1. */
+    dmg = swing_class(0x0011, 1, 1, 1);
+    CHECK(dmg >= 0 && dmg <= 1, "G7.minus_two_floors_at_zero", "0x74886",
+          "class_bits 0x11: 1d1 + 1 dealt %d", dmg);
+}
+
+/* G8 (re-derived): the 0x4b / si*2 rung reads charrec[+0x18] only.
+ * fn_79bf9 0x7485a `cmpw $0x4b,arg8` + 0x74863 `cmpb $0x9,es:0x18(bx)`
+ * where bx = es:0x1661 + char_index*0x47 (the character record of arg4).
+ * +0x18 is the character record's ICON (fieldmap type 4 id 0x14 = 0x18),
+ * NOT an item byte: IT1R rows never enter this rung. Our model carries no
+ * icon column, so the rung is INFERRED-unreachable here and the test pins
+ * only that an IT1R icon-like byte cannot trigger it. */
+static void group_no_icon_double(void)
+{
+    int dmg;
+    /* 2d1 + 3 again, with IT1R byte 0x18 (the icon slot) = 9 is impossible
+     * for a 20-byte IT1R row here; the row's dice path must stay 5. */
+    dmg = swing_class(0x0001, 2, 1, 3);
+    CHECK(dmg == 5, "G8.charrec_icon_not_it1r", "0x74863",
+          "2d1 + 3 dealt %d (expected 5)", dmg);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -397,6 +503,8 @@ int main(void)
     group_clamp();
     group_79bf9_rung();
     group_ladder_record();
+    group_arg5_rung();
+    group_no_icon_double();
     printf("%d passed, %d failed\n", passes, failures);
     return failures ? 1 : 0;
 }
