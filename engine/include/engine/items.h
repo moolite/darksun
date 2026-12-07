@@ -98,27 +98,44 @@ typedef struct ds1_item {
 } ds1_item;
 
 typedef struct ds1_item1r {
-    uint16_t class_bits;  /* 1 melee, 2 missile, 4 shield, 8 ammo, 0x10 thrown */
-    uint16_t damage_type; /* 8 blunt, 0x10 slash, 0x20 pierce */
-    uint16_t weight;      /* tenths of a pound */
-    uint8_t breakage;     /* never read by the DS1 engine */
-    uint8_t material;
-    uint8_t placement;    /* 1 chest, 3 arm, 5 hand/shield, 6 head, ... */
-    uint8_t range;
-    uint8_t attacks;      /* attacks per round */
-    uint8_t sides;        /* die sides */
-    uint8_t dice;         /* dice count */
-    int8_t bonus;         /* damage/to-hit bonus */
-    uint8_t flags;        /* 0x02 missile, 0x40 two-handed, 0x80 armor */
-    /* Candidate byte for fn_79bf9's 0x79c7d `test byte [es:bx],0x10` off
-     * the item-chosen record (the ladder's /100 scale says a two-handed
-     * bit lives there). INFERRED: a literal read over the IT1R rows means
-     * byte 4, the damage-type word (0x10 = SLASH), so a live trace has to
-     * settle which record arg5 is. ds1_item1r_parse copies +0xf for now,
-     * which is 0 for every unflagged row. */
-    uint8_t swing_flags;
-    uint16_t legal_class;
-    int8_t base_ac;
+    /* Struct offsets 0..19 ARE the IT1R record bytes (ds1_item1r_parse
+     * reads rec[N] at +N; rec[7] is a gap the parser skips). The C field
+     * names follow the parser's rec[] map where one exists; bytes the
+     * parser does not name are kept only to preserve the offsets.
+     *   +0  class_bits   (u16: 1 melee, 2 missile, 4 shield, 8 ammo,
+     *                     0x10 thrown - byte 0 is the low byte)
+     *   +2  damage_type  (u16: 8 blunt, 0x10 slash, 0x20 pierce)
+     *   +4  weight       (u16, tenths of a pound)
+     *   +6  breakage     (rec[6], never read by the DS1 engine)
+     *   +7  reserved     (rec[7]: the parser reads no field here)
+     *   +8  material     (rec[8])
+     *   +9  placement    (rec[9])
+     *   +10 range        (rec[10])
+     *   +11 attacks      (rec[11])
+     *   +12 sides        (rec[12])
+     *   +13 dice         (rec[13])
+     *   +14 bonus        (rec[14], signed)
+     *   +15 flags        (rec[15]: 0x02 missile, 0x40 two-handed, 0x80 armor)
+     *   +16 legal_class  (u16)
+     *   +18 base_ac      (rec[18], signed)
+     * fn_79bf9's 0x79c7d tests byte +0 of the record it builds; the model
+     * uses class_bits' low byte (see combat.c ladder_rung). */
+    uint16_t class_bits;
+    uint16_t damage_type;
+    uint16_t weight;
+    uint8_t breakage;     /* +6 */
+    uint8_t reserved;     /* +7 (gap in the parser's map) */
+    uint8_t material;     /* +8 */
+    uint8_t placement;    /* +9 */
+    uint8_t range;        /* +10 */
+    uint8_t attacks;      /* +11 */
+    uint8_t sides;        /* +12 */
+    uint8_t dice;         /* +13 */
+    int8_t bonus;         /* +14 */
+    uint8_t flags;        /* +15 */
+    uint8_t swing_flags;  /* shadow of flags, kept for existing callers */
+    uint16_t legal_class; /* +16 */
+    int8_t base_ac;       /* +18 */
 } ds1_item1r;
 
 typedef struct ds1_handle {

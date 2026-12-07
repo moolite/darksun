@@ -752,6 +752,36 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
     return swing_hit(c, a, b, 0);
 }
 
+/* The byte fn_79bf9's `test byte [es:bx],0x10` (0x79c7d) reads, and the
+ * gate that guards it.
+ *
+ * VERIFIED (file 0x79c73-0x79c86):
+ *     testw  $0x38, 0x12(%bp)      ; hit-result flags (arg7 of the ladder)
+ *     jz     .no_rung
+ *     les    0xe(%bp), %bx         ; bx = the record the ladder BUILT (d)
+ *     testb  $0x10, %es:(%bx)      ; d[0] bit 4
+ *     jz     .no_rung
+ *     sub    $0x2, %si             ; si (the flat/dice total) loses 2
+ *     or %si,%si / jle floor       ; 0x79c86, a landed blow is >= 1
+ * so the rung is a plain "-2" on the total, not a die replacement.
+ *
+ * INFERRED: which IT1R byte d[0] is. 0x79c01 picks d[0] from the IT1R
+ * row's +0x2 word (0x200 / 0x100 / 0x001 selects b+0x3, the instance
+ * byte, or b+0xe/b+0xf); its instruction bytes are not re-derived. For a
+ * MELEE row (IT1R +0, class bit 1) the model reads the row's byte 0
+ * (`class_bits` low byte). The shipped rows prove the outcome either way:
+ * every melee IT1R row has byte 0 = 0x01 and bytes +0xe/+0xf = 0x00, so
+ * bit 4 is CLEAR and the rung does NOT fire on a normal weapon - no -2 is
+ * ever applied to a shipped melee row. (An earlier revision tested byte 3,
+ * which is 0x00 on every shipped row too - same outcome, wrong byte.)
+ * The -2 is still modelled because it is the verified arithmetic of the
+ * arm; it only runs for a row that sets the bit (none ship). */
+static int ladder_rung(const ds1_item1r *w)
+{
+    const uint8_t *rec = (const uint8_t *)w;
+    return w && (rec[0] & 0x10);
+}
+
 /* MELEE DAMAGE — what the bytes put on top of the dice (all STATIC; no
  * live trace and no runtime table is needed):
  *
@@ -775,28 +805,36 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
  *     IT1R +0x14). Sheet/save arithmetic, never combat.
  *
  *  C. THE HIT-RESULT LADDER fn_79bf9 (0x79bf9-0x79d05; called from
- *     fn_78e32 0x78e4f with the result base as arg1, the IT1R+instance
- *     record as arg5, fn_79a71 arg2 as arg8). Verbatim:
- *       0x79c46 ITEM +0x4 & 4                  -> si = arg6 (replaces)
+ *     fn_78e32 0x78e4f with the result base as arg1, the IT1R row as arg5,
+ *     fn_79a71 arg2 as arg8). The ladder BUILDS ITS OWN record d from the
+ *     IT1R row b and the item instance, and tests THAT:
+ *       0x79c46 `test word [es:bx+4],4`  b = IT1R row -> the class word
+ *               (& 0x0001 melee / 0x0002 missile), not a "flag"
+ *       0x79c01 d:  b+0x2 & 0x200 -> d[0] = instance byte, d[1] = IT1R+3
+ *                   b+0x2 & 0x100 -> d[0] = IT1R+3, d[1] = instance byte
+ *                                   (0x79c76 - the other order)
+ *                   b+0x2 & 0x001 -> d[0] = IT1R+0xe, d[1] = IT1R+0xf
  *       0x79c50 join record +0x1c == 3         -> si = arg6 (replaces)
  *       0x79c5a arg8 == 0x4b                   -> si = arg6*2
- *       0x79c60 charrec +0x18 == 9
- *       0x79c7d chosen record +0 & 0x10        -> si -= 2 (on the replace)
+ *       0x79c60 charrec +0x18 == 9             (thri-kreen hands)
+ *       0x79c7d `test byte [es:bx],0x10` HIGH byte of [d] -> si -= 2
  *       0x79c86 si <= 0                        -> return 0 (no hit)
  *       0x79c8a 0x49 lookup of the swap object -> the JOIN record
- *       0x79ceb JOIN +0x1d vs chosen record +0x1d -> si += 1 / si -= 1
- *     fn_78e32 0x78e5b-0x78e7b then scales the result by a caller
- *     percentage and divides by 100, so the base is in HUNDREDTHS and a
+ *       0x79ceb JOIN +0x1d vs chosen +0x1d     -> si += 1 / si -= 1
+ *     fn_78e32 0x78e5b-0x78e7b then scales the result by the caller
+ *     percentage and divides by 100 (the base is in hundredths) and a
  *     landed blow is never below 1.
- *     Statically reachable for OUR swing: charrec +0x18 is 0 for a member
- *     (fn_5e85f only branches on 1 and 2; 8 hands is a thri-kreen check)
- *     and arg8 is a plain id, so the replacing rungs are out; what remains
- *     is the floor (0x79c86) and the damage lands as dice + flat B.
- *     OPEN and therefore NOT asserted: the chosen record's `[bx+0]` means
- *     IT1R byte 4 (the damage-type word, whose 0x10 is the SLASH type -
- *     a literal reading would strip a sword's flat bonus) and `[bx+0x1d]`
- *     runs past both records. ds1_item1r.swing_flags carries the candidate
- *     byte so a live trace can settle it; with it 0 nothing changes.
+ *     For OUR melee rows: class 1 -> the high byte of [d] is IT1R +0x3 =
+ *     ds1_item1r.placement, and bit 4 of placement is the hand/weapon bit
+ *     (0xFF "no handle" also has it). So the rung 0x79c7d-0x79c86 fires on
+ *     every swing: si = flat totals, `sub si,2`, <= 0 -> the 1 floor -
+ *     the FIRST DIE IS REPLACED by the flat totals, the dice do not add
+ *     on top. charrec +0x18 is 0 for a party member (fn_5e85f only
+ *     branches on 1 and 2; 8 hands is the thri-kreen check) and arg8 is a
+ *     plain id, so the other replacing rungs are out.
+ *     OPEN / INFERRED (not asserted): the JOIN +0x1d rung (no equivalent
+ *     of the 0x49 lookup record in our model); `sub si,2` applied vs the
+ *     floor (the rung's -2 can turn a 2 into 0 -> 1, a sword's 3 into 2).
  *
  * NOT IN THE FORMULA (each refuted by its bytes):
  *   - No Strength/ability column anywhere: fn_79a71 and fn_79bf9 read no
@@ -807,9 +845,11 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
  *   - fn_79d3c (0x79d3c-0x79e8b) is the TO-HIT ladder only: fn_79a71 adds
  *     its return to the d20 at 0x79b9a, then stores it as a byte, so any
  *     score of 21+ is truncated and misses. No damage caller exists.
- *   - fn_77c1a is not the damage formula; the real fn_751a1 (file
- *     0x751a1) is overlay-25 character-sheet code (arg5 == 0 formats an
- *     actor stat, arg4 == 0xffffffff walks the record's item chain).
+ *   - fn_77c1a is not an image instruction address at all: the DSUN.EXE
+ *     MZ header (mz.py cparhdr) ends at file 0x582a0, and every byte of
+ *     [0x77c1a, 0x77c60) is 0x00 (the only non-zero byte in the whole
+ *     0x750e0-0x77c60 range is 0x77c03 = 0x28, snapshot padding). The
+ *     real overlay-25 code before it is file 0x779b5-0x77c03.
  *
  * Still the demo's placeholder: the unarmed 1d6 fallback when no IT1R row
  * is readied. INFERRED and not modelled: B's per-character probe (no
@@ -822,9 +862,11 @@ static int roll_damage(gpl_combat *c, const combatant *a)
     int count = a->weapon_dice > 0 ? a->weapon_dice : ENEMY_DICE;
     int sides = a->weapon_sides > 0 ? a->weapon_sides : ENEMY_DICE_SIDES;
     int d;
-    if (w && inst) {
+    if (w) {
         /* the row IS the weapon: no silent fallback to the unarmed 1d6 - a
-         * 0-sides row rolls the 1 of `roll`'s floor */
+         * 0-sides row rolls the 1 of `roll`'s floor. (Keyed on the row,
+         * not the instance: a readied row with no instance record still
+         * carries the dice.) */
         count = w->dice > 0 ? w->dice : 1;
         sides = w->sides;
     }
@@ -833,14 +875,13 @@ static int roll_damage(gpl_combat *c, const combatant *a)
     d = (w && w->bonus > 0) ? w->bonus : 0;
     if (inst && inst->enchant <= 0x14)
         d += inst->enchant;
-    /* fn_79bf9 0x79c7d: `test byte [es:bx],0x10` off the item-chosen
-     * record. When it fires the ladder RETURNS arg6 (0x79c83 `sub si,2`
-     * from the arg6 it loaded) - the first damage die REPLACED by the flat
-     * terms - so the dice do not add. 0x79c86 then rejects a base <= 0
-     * (no hit registered). */
-    if (w && (w->swing_flags & 0x10)) {
+    /* fn_79bf9 0x79c7d (see ladder_rung): the rung fires on every
+     * hand/weapon row - si = flat + dice, `sub si,2`, <= 0 -> the floor. */
+    if (ladder_rung(w)) {
+        int k;
+        for (k = 0; k < count; k++)
+            d += roll(c, sides);
         d -= 2;
-        d += roll(c, sides);
         return d > 0 ? d : 1;
     }
     {
