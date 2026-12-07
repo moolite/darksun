@@ -1,20 +1,28 @@
 /* engine/levelup.h — level advancement for a saved DS1 character record.
  *
- * The original levels a character when the XP it shares among its classes
- * crosses a class row's threshold in the table at DSUN.EXE 0x3e5a4: every
- * class
- * levels on its own row, so a fighter/thief at 2120 XP is 2nd/2nd and a
- * psionicist/preserver/thief at 2522 is 2nd/2nd/3rd.  On a gain it shows
- * "%Fs gains a level" (the format string lives among the level-screen
- * strings in the shipped data at file 0x46641; no resident code cites it),
- * rolls the class hit die for the new maximum HP, re-derives
- * THAC0 and the five saving throws from the per-level tables, and lets a
- * caster pick the new spell slots.
+ * What the ORIGINAL does (byte-verified, overlay-11 walker fn_5f572: file
+ * 0x5f572 = overlay-11 code 0x8e2, see levelup.c for the annotated
+ * arm): a level-up request (action type 2, action id 15429..15436) opens a
+ * menu that lists the classes whose growth row has the party's bit set,
+ * and the "level up" choice applies ONE level to the character's class:
+ * the arena row must be a party row (type 1), the arena group word and the
+ * class table's level word must both be below the 0x270f sentinel, and the
+ * level's growth row must carry bit 8.  In the shipped SAVE01.SAV that
+ * growth row is cleared for every party's first class, so all seven tests
+ * return 0 and no level is applied (a party of 3rd/2nd-level characters at
+ * 2320..4512 XP stays where it is).  The XP row itself is reached
+ * through pointer cells that are zero in the shipped image, so the growth
+ * formula (XP threshold per class, hit die, THAC0, saves) is NOT traced;
+ * the record's stored level byte does equal the XP row's level in the
+ * shipped SAVE01.SAV, which is the contract this module keeps.
  *
  * This module is the pure, deterministic half of that: it compares a
  * 71-byte character record against the ruleset and fills a plan the caller
  * applies to the live party member and the save.  The hit-die roll is the
- * caller's (it comes from the combat RNG), so a test or replay can pin it.
+ * caller's (it comes from the RNG), so a test or replay can pin it.  The
+ * class row's level is the record's LEVEL BYTE budget: a class whose XP row
+ * level is at or over the 0x270f sentinel keeps its stored level (the same
+ * unsigned bound the walker applies) instead of overflowing the byte.
  */
 #ifndef ENGINE_LEVELUP_H
 #define ENGINE_LEVELUP_H
