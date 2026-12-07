@@ -385,8 +385,10 @@ int ds1_item_material_mod(const ds1_items *it, int a, int b)
     case 0: /* 0x5ec09 sub dx,2 */
         return -2;
     case 1: /* 0x5ec0e dec dx */
+    case 2: /* same target 0x5ec0e (overlay-10 table e9 04 ee 04 ee 04) */
+    case 3: /* same target 0x5ec0e */
         return -1;
-    default: /* slots 2,3 return dx = 0 (INFERRED: RET slots) */
+    default:
         return 0;
     }
 }
