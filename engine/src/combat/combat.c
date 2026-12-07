@@ -116,10 +116,14 @@ static combatant *actor_of(gpl_combat *c, int32_t object)
  * 2^16 the recurrence is seed = seed*0x4E35+1, period 2^16), so
  * value*N/32768 is a fair die. The old code's `(seed >> 16) & 0x7FFF`
  * never reached 32768 and biased every roll. */
+/* fn_822 returns the HIGH word; a die is value*N/32768+1 (fn_648c1: imul
+ * sides / idiv 0x8000 / inc). value must be the 15-bit word (0..32767): the
+ * full 0..65535 word makes value*N/32768 span 0..2N-1 (d4 -> 1..9). LCG
+ * simulation shows &0x7FFF is uniform 1..N. */
 static int rng_value(gpl_combat *c)
 {
     c->rng = c->rng * 0x015A4E35u + 1u;
-    return (int)(c->rng >> 16);
+    return (int)((c->rng >> 16) & 0x7FFFu);
 }
 
 /* Die N (1..N inclusive), the oracle's shape (see rng_value above).
@@ -1102,7 +1106,7 @@ static int absorb_attack(gpl_combat *c, combatant *t)
              * uniform clamp roll (fn_58c60 file 0x58c60: N draws of
              * value*range/32768) gives a top-exclusive value 0..images,
              * which is ASSUMED to be the image picker here. */
-            if (roll_range(c, e->charges) != 0) {
+            if (roll_range(c, e->charges + 1) != 0) {
                 e->charges--;
                 logf(c, "%s's mirror image shatters.", t->name);
                 return 1;
