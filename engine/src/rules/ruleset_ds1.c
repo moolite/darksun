@@ -177,13 +177,21 @@ static const ds_ruleset_save ds1_saves_wizard[] = {
  * its Str/Dex bonus from the bit-set test of fn_7cbb0 (seg 0x3c0, runtime
  * -built - see the block below) and its AC straight from the victim's
  * record. These arrays survive as the only usable stand-in (the bit-set
- * contents are not in the image) and every consumer is marked INFERRED. */
+ * contents are not in the image) and every consumer is marked INFERRED.
+ *
+ * The DAMAGE column is NOT read by combat either. The melee damage path
+ * (fn_72976 0x72976 adding IT1R +0xe and the instance enchant, then the
+ * hit-result ladder fn_79bf9 0x79bf9-0x79d05 finished by fn_78e32) reads
+ * no charrec stat byte and never calls fn_7cbb0, so STR DAMAGE leaves
+ * combat/combat.c entirely (2026-12) - ds1_str_damage below is kept only
+ * for the character-sheet line, and it is a PHB transcription, INFERRED. */
 
 static const int8_t ds1_str_hit[] = {
     0, -5, -3, -3, -2, -2, -1, -1, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 1, 1, 3, 3, 4, 4, 5, 6, 7,
 };
 
+/* PHB damage column: display only (no combat consumer - see above). */
 static const int8_t ds1_str_damage[] = {
     0, -4, -2, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 1, 1, 2, 7, 8, 9, 10, 11, 12, 14,
