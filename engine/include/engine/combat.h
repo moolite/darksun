@@ -7,8 +7,17 @@
  * one attack then two on alternate rounds (the demo leader's sheet prints
  * "1.5x1D8+11"). The rate is per combatant. It is deterministic (world LCG) so replays
  * reproduce every roll. Spells use the game's power table (engine/spell.h);
- * ranged attacks, morale and XP are out of scope. Melee dice come from the
+ * ranged attacks and XP are out of scope. Melee dice come from the
  * readied weapon's IT1R row when the item tables are supplied.
+ *
+ * MORALE: there is none to model. DS1's arena combat has no AD&D morale
+ * roll and no HP-fraction->flee rule (verified negative: the combat AI
+ * reads status/allegiance/stat fields only, never combat-record HP, and
+ * the actor flag word 0x3b0:+0x41 is set by spells/scripts, never by HP;
+ * every "flee/rout/panic" string in RESOURCE.GFF is a spell description).
+ * The only way a combatant stops fighting is the FEAR effect (spell effect
+ * 17, engine/spell.h DS_EFFECT_FEAR): a failed save leaves it spending its
+ * turns moving away (combat.c feared() / flee_step), on either side.
  */
 #ifndef ENGINE_COMBAT_H
 #define ENGINE_COMBAT_H

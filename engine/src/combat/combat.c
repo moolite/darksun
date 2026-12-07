@@ -4,7 +4,9 @@
  * damage, death and victory/defeat. Everything here is native and uses the
  * world tile grid. Melee reads the readied weapon's IT1R dice when the item
  * tables are supplied; spells read the game's 196-record power table
- * through engine/spell.h. Morale is still a placeholder.
+ * through engine/spell.h. MORALE is the FEAR effect, not a roll: DS1 has
+ * no morale check (no HP-fraction flee, no rout die) - see the feared()/
+ * flee_step block below and tests/test_morale.c (verified negative).
  *
  * What was TRACED in the oracle (DSUN.EXE, file offsets cited inline) and is
  * used here: the random number (fn_822 @0x822: LCG *0x015A4E35+1, value =
@@ -2006,7 +2008,13 @@ static int pick_spell(gpl_combat *c, combatant *a)
     return 0;
 }
 
-/* A feared creature spends its turn moving away from the nearest threat. */
+/* MORALE. The original has NO morale check: combat AI reads status (+0x1c),
+ * allegiance (+0x1d) and stat bytes only, never the combat record's HP,
+ * and every 'flee/rout/panic' string in RESOURCE.GFF is a spell blurb -
+ * there is no HP-fraction flee and no rout die (tests/test_morale.c).
+ * The sole 'break off' is the FEAR effect (failed save -> effect 17),
+ * which makes the actor spend its turn moving away from the threat.
+ * Both sides can be feared (the fear spells target characters too). */
 static void flee_step(gpl_combat *c, combatant *a)
 {
     gpl_object *oa = gpl_world_find_object(c->world, a->object);
