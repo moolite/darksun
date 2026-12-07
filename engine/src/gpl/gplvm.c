@@ -1556,8 +1556,11 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
             xy = v->host->service(v->host->ud, op, vals, np);
         else if (v->effect)
             v->effect(v->effect_ud, op, "gpl getxy", (long)pc);
-        v->gstate[2] = (int32_t)(xy & 0xff);         /* es:0xc0 x */
-        v->gstate[1] = (int32_t)((xy >> 16) & 0xff); /* es:0xb8 y */
+        /* Chunk 2 reads GNAM[33] as x and GNAM[34] as y (gate-position
+         * test at 0x39a); gstate[1]=GNAM[33], gstate[2]=GNAM[34]. The
+         * service returns x | (y << 8) (the working convention). */
+        v->gstate[1] = (int32_t)(xy & 0xff);
+        v->gstate[2] = (int32_t)((xy >> 8) & 0xff);
         break;
     }
     case 0x2B: /* continue: press-any-key page break */

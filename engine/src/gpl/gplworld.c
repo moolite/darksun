@@ -1318,8 +1318,7 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
         o = n >= 1 ? find_order_object(w, (int32_t)p[0]) : NULL;
         if (!o)
             break;
-        return (((long)(o->y & 0xffff) << 16) | (long)(o->x & 0xffff)) &
-               0xffffffffL;
+        return (long)((o->x & 0xff) | ((o->y & 0xff) << 8));
     case 0x35: /* fight */
         w->in_combat = 1;
         return 1;
