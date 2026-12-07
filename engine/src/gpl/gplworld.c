@@ -3,6 +3,7 @@
 
 #include "engine/map.h"
 #include "engine/rules.h"
+#include "engine/fieldmap.h"
 
 #include <string.h>
 
@@ -1380,20 +1381,18 @@ static int resolve_other(gpl_world *w, long v)
  * row dsun_field_read uses) - the width/offset row of the write is not
  * decodable from these bytes. Party members resolve by slot 37+i or by
  * the id dsun_field_resolve uses for them (-32000-i). */
-static uint8_t *setrecord_record(gpl_world *w, int32_t obj, unsigned field,
-                                 unsigned *len)
+/* Resolve the record a setrecord write targets, MIRRORING the read path
+ * (dsun_field_resolve): a party-member object resolves to its combat record.
+ * The write offset is dsun_field_offset(type, field) — the SAME table the
+ * read uses — so a setrecord write is observable through dsun_field_read.
+ * (The 1a0a:0x3cb / 0x34d write routines are undecoded, so the target
+ * mapping is INFERRED to be the read path's.) */
+static uint8_t *setrecord_record(gpl_world *w, int32_t obj, unsigned *len)
 {
     gpl_party_member *m = gpl_world_party_for_object(w, (unsigned)obj);
     if (m) {
         *len = GPL_COMBAT_RECORD_LEN;
-        return m->combat + field;
-    }
-    if (obj >= 0x8000 && obj <= 0xffff) {
-        gpl_object *o = find_order_object(w, entity_handle(obj - 0x8000));
-        if (!o)
-            return NULL;
-        *len = 1;
-        return &o->byte;
+        return m->combat;
     }
     return NULL;
 }
@@ -1419,12 +1418,30 @@ static long w_setrecord(void *ud, unsigned object, const uint8_t *fields,
         return 0; /* the loaded chain has depth >= 2 (a shorter chain makes
                    * the loader read the handler's own frame bytes) */
     {
+        /* the complex-access chain is {type[, ...], field}; the last byte is
+         * the field id, the first the record type. The write offset uses the
+         * SAME dsun_field_offset table as the read path. */
         unsigned field = fields[depth - 1];
+        unsigned type = fields[0];
+        int width = dsun_field_width(field);
+        long off;
         unsigned len = 0;
-        uint8_t *rec = setrecord_record(w, obj, field, &len);
-        if (!rec || field >= len)
+        uint8_t *rec;
+        if (width <= 0)
+            width = 1;
+        off = dsun_field_offset(type, field);
+        if (off == DSUN_FIELD_UNRESOLVED) {
+            /* INFERRED fallback: the raw field byte is the offset */
+            off = (long)field;
+        }
+        rec = setrecord_record(w, obj, &len);
+        if (!rec || off < 0 || (unsigned)off + (unsigned)width > len)
             return 0;
-        *rec = (uint8_t)value;
+        {
+            int i;
+            for (i = 0; i < width; i++)
+                rec[off + i] = (uint8_t)(value >> (8 * i));
+        }
     }
     return 0;
 }

@@ -151,8 +151,8 @@ static void test_setrecord_high(engine_arena *a)
      * 0x8025 == slot 37+0x25 resolves to party member 0, while its NAME
      * alias -32000-0 is that member's other id */
     gpl_party_member *m = add_member(w, 0x8025, -32000);
-    uint8_t off = 0x04; /* type-2 field 0x47 -> record offset 4 */
-    uint8_t chain[2] = {0x04, 0x07};
+    uint8_t off = 0x04; /* COMBAT (type 2) field 0x47 -> record offset 4 */
+    uint8_t chain[2] = {0x02, 0x47};
     long r;
 
     m->combat[off] = 7;
@@ -356,7 +356,7 @@ static void test_setrecord_readback(engine_arena *a)
     long got;
     /* the type-2 field id for record offset 4 (dsun_field_offset(2, 0x47)
      * == 4, the same row the read path uses) */
-    uint8_t chain[2] = {0x04, 0x47};
+    uint8_t chain[2] = {0x02, 0x47}; /* COMBAT field 0x47 == offset 4 */
 
     (void)w;
     memset(m->combat, 0, sizeof(m->combat));
