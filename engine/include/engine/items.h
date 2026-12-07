@@ -205,4 +205,15 @@ int ds1_items_worn_ac(const ds1_items *it, int worn_handle);
  * chain's base AC. Verified against the live sheet (Gerakis 9 - 1 = 8). */
 int ds1_party_ac(const ds1_items *it, const uint8_t *combat);
 
+/* Material modifier fn_5eba9 (overlay 10, file 0x5eba9-0x5ec13):
+ *   A = handle/index of the item instance (SAVE/7 slot, stride 21),
+ *   B = IT1R row (stride 20).
+ * Returns 0 for the sentinels (unsigned A or B >= 0x270f), for a material
+ * with bit 0x80 set, for a non-zero instance enchant (+0x14), and for a
+ * material low nibble above 3; otherwise the nibble selects -2 (0), -1 (1),
+ * 0 (2, 3). The value is a signed adjustment; the callers in the original
+ * add it to the damage base and to the environment AC (see
+ * tests/test_itemmod.c for the byte offsets). */
+int ds1_item_material_mod(const ds1_items *it, int a, int b);
+
 #endif
