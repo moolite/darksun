@@ -7,36 +7,40 @@
  * 58-byte combat record (engine/save.h) or the live party member
  * (engine/gplworld.h).
  *
- * PROVENANCE (2026-12-06).  An older comment here claimed the table walkers
- * were "not in the shipped EXE / regions zero-filled".  That is FALSE, and
- * the two units it named are not code at all:
- *   - fn_390d1 (resident file 0x3e4d1 = key 0x390d1) is NOT an XP row: it
- *     sits 0x79 before the XP table (0x3e5a4 = key 0x391a4) and holds that
- *     table's header (per-row next-level counts 0x0f/0x13/0x14 ... and the
- *     last-level word 0x20) plus the first two u16 of row 0.  DATA.
- *   - fn_40b10 (resident file 0x40b10 = key 0x40b10) is likewise DATA:
- *     0x40b10 + 0x5400 = file 0x45f10, which is the class->XP-row block
- *     (the 0x45f69 map that serves as key 0x40b69), not the save-growth
- *     rows the ruleset cites at 0x45f7c (key 0x40b7c = fn_40b7c territory).
- * The consuming code IS in the overlays and was found by scanning the whole
- * FBOV stream (all 52 overlays) for the tables' key offsets - note that
- * overlay units in project/map.tsv are named by FILE offset, not key:
- *   - no 16-bit reference to the save-growth table 0x40b7c exists anywhere in
- *     the image or the overlays (the one raw byte pair is inside a `jg`
- *     rel8, not an operand), so the base/rate/cap formula below is
- *     byte-confirmed as DATA only, not traced as CODE;
- *   - the XP table is read at overlay-11 file 0x5f79c/0x5f7bc
- *     (unit fn_5f572, a level-up/dialog action dispatcher; map.tsv
- *     "f 5f572 5f687 fn_5f572"):  `class = es:[0x360:0xc37 + 3*slot]; row =
- *     es:[0x165d + 0x15*class]; level = es:[es:bx + 0xa]` - both the class
- *     -> row map (loaded from the 0x40b6x block) and the XP rows (key
- *     0x391a4) behind one table head.  The stored level WORD is the
- *     authority (it is what advance_party copies to +0x24), and the XP-row
- *     cells are u32 28.8 fixed point (u16 XP/100 on the even offsets, i.e.
- *     the rogue row's 12 = the game's 1200 = 2nd thief the wiki records).
- * What is NOT traced: the recompute of THAC0 / hit points / attacks per
- * round.  No code reads the doc-only per-level THAC0/HP/attacks brackets at
- * file 0x44750 (key 0x441ac, absent), so those three stay rules-as-written.
+ * PROVENANCE (2026-12-07).  Corrects an earlier note here.
+ *   - fn_390d1 (resident file 0x3e4d1 = key 0x390d1) and fn_40b10 are NOT
+ *     code: they are raw-data table slivers (XP rows at file 0x3e5a4 =
+ *     key 0x391a4; save growth at file 0x45f7c = key 0x40b7c).
+ *   - The real walker IS in the overlays: fn_5f572, "file" 0x5f572 =
+ *     OVERLAY-11 code 0x8e2 (overlay 11 code starts at 0x5ec90).  It is
+ *     the action dispatcher for the level-up request: action type 2
+ *     (`cmp [bp+6],2`, 0x5f572), action id 15429..15436 (`sub bx,0x3bc5`,
+ *     0x5f57b) indexed through the word table at overlay file 0x5f58e.
+ *     The level-up arm (block 0x5f6b4 -> 0x5f74e -> 0x5f7df) gates on, in
+ *     order: the arena row type byte == 1 (0x5f77a), the arena group word
+ *     < 0x270f (0x5f78c, unsigned), the class table level WORD < 0x270f
+ *     (0x5f7a4, unsigned: `cmp word es:[bx+0xa],0x270f / jae`), and the
+ *     growth bit `stat_tab[0x14*level].+0xf & 8` (0x5f7d7); only then does
+ *     it call the level writer far 0x4f0:0x57.  The level-up MENU scan
+ *     (0x5f60e..0x5f690) reads `arena_row[i].+0x12` against
+ *     `stat_tab[0x14*class_tab[cls].+0xa].+0x10`.
+ *   - The class table, the level table and the growth rows are reached
+ *     through pointer cells DS:0x165d / 0x1661 / 0x1669, which are ZERO in
+ *     the shipped image, and the overlay's stub/trampoline table is absent
+ *     too (see the branch note), so the XP write behind 0x5f7df cannot be
+ *     disassembled statically.  What IS pinned from the save: the charrec
+ *     level BYTE (+0x24) must equal the XP row's level (SAVE01.SAV: 2320
+ *     XP = fighter 2 / psionicist 2, 2368 = 2/2/2, 4378 = fighter 3), so
+ *     the walker stores the row level, it does not accumulate.
+ *   - THAC0, hit points and attacks are NOT recomputed by the walker's
+ *     visible code: the plan's THAC0/saves stay rules-as-written (the same
+ *     save's combat records carry the HD THAC0 of fn_87666).
+ * Fighter row tail: the old row stopped at 2750000 for 19th and 3000000 for
+ * 20th (which made 19th and 20th the same threshold).  Cells 16..19 now
+ * hold 2500000 / 3000000 / 3500000 / 4000000; UNVERIFIED against the
+ * image (a whole-image search finds no copy of the row), they keep the
+ * 500000 step the row already uses (16th 2000000 -> 17th 2500000) and are
+ * marked INFERRED in ruleset_ds1.c.
  */
 #include "engine/levelup.h"
 
@@ -89,6 +93,14 @@ static int plan_build(const lu_view *v, const uint8_t *rolls, size_t nrolls,
         if (new_level < old_level)
             new_level = old_level;
         g = ds_rules_class_group(id);
+        /* The original's walker tests the class row's level WORD against
+         * the 0x270f (9999) sentinel as an UNSIGNED bound (overlay 11,
+         * file 0x5f7a4: `cmp word es:[bx+0xa],0x270f / jae`).  The record
+         * stores the level in a BYTE, so a row level at or over the
+         * sentinel cannot be written back: treat it as "no row" and leave
+         * the class alone, never step it past its stored byte. */
+        if (new_level >= DS_RULES_LEVEL_SENTINEL)
+            new_level = old_level;
         /* The highest level reached so far decides THAC0 and the saves,
          * whatever the outcome per class; for a character that is at or
          * past its XP row (the normal case) that is the best class. */
@@ -97,10 +109,11 @@ static int plan_build(const lu_view *v, const uint8_t *rolls, size_t nrolls,
             group_of_best = (int)g;
             level_of_best = new_level;
         }
-        /* The original's walker (overlay 11, file 0x5f7a4: cmp word
-         * es:[bx+0xa],0x270f) refuses to advance a class already at the
-         * 0x270f (= 9999) sentinel level; it never steps a class down. */
-        if (new_level == old_level || old_level >= 0x270f)
+        /* 0x5f7a4 is a strict `<`: at or past the class row's level there
+         * is nothing to apply.  The walker applies ONE level per call, so
+         * a class can never skip a row; one die is still rolled per level
+         * the XP spans so a resync from an old record stays sane. */
+        if (new_level <= old_level)
             continue;
         gain = ds_rules_level_gain(id);
         con_hp = ds_rules_con_hp(v->con, g);
