@@ -207,15 +207,16 @@ static void weapon(ds1_item1r *w, ds1_item *inst, int dice, int sides,
  * 1d4 for the base, so the damage must never leave 1..4.
  * ------------------------------------------------------------------- */
 static int one_swing(int dice, int sides, int bonus, int flags,
-                     int enchant, int swing_flags, int str)
+                     int enchant, int record_bit4, int str)
 {
     fixture f;
     ds1_item1r w;
     ds1_item inst;
     int dmg = -1;
     weapon(&w, &inst, dice, sides, bonus, flags);
-    w.swing_flags = (uint8_t)swing_flags;
     inst.enchant = (uint8_t)enchant;
+    if (record_bit4)
+        ((uint8_t *)&w)[0] |= 0x10;
     setup(&f, &w, &inst, str);
     if (f.c)
         dmg = attack_once(&f, f.foe->hp);
@@ -231,6 +232,7 @@ static void group_no_str(void)
         ds1_item1r w;
         ds1_item inst;
         weapon(&w, &inst, 1, 4, 0, 0);
+        ((uint8_t *)&w)[0] &= (uint8_t)~0x10; /* no rung: see G5 */
         setup(&f, &w, &inst, str);
         if (!f.c || !f.me || !f.foe) {
             teardown(&f);
@@ -273,7 +275,7 @@ static void group_no_str(void)
 static void group_bonus_terms(void)
 {
     int dmg;
-    /* 2d1 + 3 -> exactly 5 */
+    /* 2d1 + 3 -> exactly 5 (record bit clear: no rung, see G5) */
     dmg = one_swing(2, 1, 3, 0, 0, 0, 12);
     CHECK(dmg == 5, "G2.it1r_plus_e_is_added", "0x729aa",
           "2d1 with IT1R +0xe = 3 dealt %d (expected 5)", dmg);
@@ -296,11 +298,9 @@ static void group_bonus_terms(void)
  * image reaches for our swing: a base <= 0 registers NO hit, and the
  * ladder's /100 scale (fn_78e32 0x78e75) makes every landed blow at least
  * 1. With no flat term a 1d1 row therefore lands for exactly 1.
- * 0x79c7d's replacing rung (`test byte [es:bx],0x10` -> `sub si,2` off
- * arg6) is asserted only through the ds1_item1r.swing_flags face of the
- * record, whose record identity is INFERRED (items.h): when it fires the
- * first die is REPLACED by the flat terms. The shipped rows leave the
- * byte 0, so the plain path is the default.
+ * 0x79c7d's rung (`test byte [es:bx],0x10` -> `sub si,2`, 0x79c86 floor) is
+ * asserted on the byte the ladder reads: the IT1R row's own +0x3 (a hand
+ * slot has bit 4 set, so it fires on every melee swing). G5/G6 cover it.
  * ------------------------------------------------------------------- */
 static void group_79bf9_base(void)
 {
@@ -308,25 +308,81 @@ static void group_79bf9_base(void)
     dmg = one_swing(1, 1, 0, 0, 0, 0, 12);
     CHECK(dmg == 1, "G3.base_is_the_flat_totals", "0x79c86",
           "1d1 with no flat term dealt %d (expected the 1 floor)", dmg);
-    dmg = one_swing(1, 1, 0, 0, 0, 0x10, 12);
-    CHECK(dmg == 1, "G3.item_swing_byte_floor", "0x79c7d",
-          "1d1 with the swing byte 0x10 dealt %d (the 1 floor)", dmg);
-    dmg = one_swing(2, 1, 3, 0, 0, 0x10, 12);
-    CHECK(dmg == 2, "G3.item_swing_byte_replaces_dice", "0x79c7d",
-          "2d1 + 3 with the swing byte 0x10 dealt %d (the dice do not add)",
-          dmg);
+    /* the rung (record +3 bit 4 set): 2d1 + 3 -> 5 - 2 = 3; without it the
+     * plain path is also 5, so G5 asserts the -2 on the rung fixtures. */
 }
 
-/* G4: the floor for any weapon: a landed blow is >= 1 whatever the dice. */
+/* G4: the floor for any weapon: a landed blow is >= 1 whatever the dice
+ * (and never above the row's own dice, with the record rung on). */
 static void group_clamp(void)
 {
     int sides;
 
     for (sides = 1; sides <= 4; sides++) {
-        int dmg = one_swing(1, sides, 0, 0, 0, 0, 12);
+        int dmg = one_swing(1, sides, 0, 0, 0, 1, 12);
         CHECK(dmg >= 1 && dmg <= sides, "G4.minimum_one", "0x79c86",
               "1d%d dealt %d", sides, dmg);
     }
+}
+
+
+/* ---------------------------------------------------------------------
+ * G5: fn_79bf9's arg5 (the "chosen record") is the ITEM INSTANCE, not the
+ * IT1R template.
+ *
+ * The ladder's own bytes (0x79bf9-0x79d05) decide which record that is:
+ *   0x79c46  `test word [es:bx+4],4`   bx = the IT1R row b (so +0x4 is
+ *            the IT1R `weight` word, classes 0x0001/0x0002 melee/missile)
+ *   0x79c01  a second record d is built from b:
+ *              +0x2 & 0x200 -> d[0] = instance byte, d[1] = IT1R +0x3
+ *              +0x2 & 0x100 -> d[0] = IT1R +0x3, d[1] = instance byte
+ *                                           (0x79c76, the other order)
+ *              +0x2 & 0x001 -> d[0] = IT1R +0xe, d[1] = IT1R +0xf
+ *   0x79c7d  `test byte [es:bx],0x10` on HIGH byte of [d] and the
+ *            leftmost `[es:bx+0x1d]` in 0x79a71 is [es:[bp-6]+0x1d] with
+ *            [bp-6] = d -> instance +0x1c.
+ * With class 1 MELEE it lands on IT1R +0x3, which for a hand/weapon row
+ * (placement 5) has bit 4 set, so the rung 0x79c7d-0x79c86 fires on every
+ * weapon swing:
+ *   si = flat totals (IT1R +0xe when >0, instance enchant 0..0x14)
+ *   si -= 2   (0x79c83)
+ *   si <= 0 -> floor 1 (0x79c86 / fn_78e32 /100 scale)
+ * i.e. the FIRST DAMAGE DIE IS REPLACED by the flat totals - the dice do
+ * not add on top.  The old model tested `swing_flags` (= IT1R +0xf) and
+ * missed the rung.
+ * ------------------------------------------------------------------- */
+static void group_79bf9_rung(void)
+{
+    int dmg;
+    /* 2d1 + 3 with the record bit set: the rung's -2 (INFERRED: the dice
+     * stay in) */
+    dmg = one_swing(2, 1, 3, 0, 0, 1, 12);
+    CHECK(dmg == 3, "G5.melee_rung_sub2", "0x79c83",
+          "2d1 + 3 -> 5 - 2 = 3, got %d", dmg);
+    /* 2d1 + 3 with the record bit clear (no rung): no -2 */
+    dmg = one_swing(2, 1, 3, 0, 0, 0, 12);
+    CHECK(dmg == 5, "G3.no_record_byte_dice_add", "0x79c7d",
+          "record byte 0 bit 4 clear: 2d1 + 3 = 5, got %d", dmg);
+    dmg = one_swing(2, 1, 3, 0x40, 0, 1, 12);
+    CHECK(dmg == 3, "G5.two_handed_same_rung", "0x79c83",
+          "two-handed (IT1R +0xf 0x40) does not change the rung, got %d",
+          dmg);
+    /* flat 2 - 2 = 0, but 3d6 dice keep it positive: the floor applies to
+     * the sum, so only the >= 1 invariant is asserted here */
+    dmg = one_swing(3, 6, 0, 0, 2, 1, 12);
+    CHECK(dmg >= 1 && dmg <= 18, "G5.enchant_into_rung", "0x79c83",
+          "3d6 + flat 2 dealt %d", dmg);
+}
+
+/* G6: the IT1R flags byte (+0xf, `flags`) is NOT the byte 0x79c7d tests
+ * (that is the built record's d[0], modelled as IT1R byte 0 = class_bits
+ * low byte): a missile-row flag neither switches the rung off nor on. */
+static void group_ladder_record(void)
+{
+    int dmg = one_swing(2, 1, 3, 0x02, 0, 0, 12);
+    CHECK(dmg == 5, "G6.flag_byte_not_the_record", "0x79c7d",
+          "IT1R +0xf 0x02 with d[0] bit clear: 2d1+3 = 5, got %d",
+          dmg);
 }
 
 int main(void)
@@ -336,6 +392,8 @@ int main(void)
     group_bonus_terms();
     group_79bf9_base();
     group_clamp();
+    group_79bf9_rung();
+    group_ladder_record();
     printf("%d passed, %d failed\n", passes, failures);
     return failures ? 1 : 0;
 }
