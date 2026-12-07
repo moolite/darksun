@@ -9,12 +9,14 @@
  * into the VM register block at es:0xb4 (es = 0c00; the block is VM
  * offset 0x369). The params land (last pushed = lowest offset):
  *
- *     es:0xb4  (VM 0x369)  param 0  <- the CURRENT-object register
- *     es:0xb8  (VM 0x36b)  param 1 / coords
+ *     es:0xb4  (VM 0x369)  param 0  <- the ORDER OBJECT is param0
+ *     es:0xb8  (VM 0x36b)  param 1 / packed coords
  *     es:0xbc  (VM 0x36d)  param 2
  *     es:0xc0  (VM 0x36f)  param 3
  *     es:0xc4  (VM 0x371)  param 4
  *     es:0xc8  (VM 0x373)  param 5
+ *
+ * (0xd57a stores each evaluated param as a DWORD at es:[i*4+0xb4], verified.)
  *
  * and the arm then calls far 0x1a0a:0x3ca with
  * (0, object, kind, target-or-pack) — the QSP order dispatcher.
@@ -56,19 +58,18 @@
  *  0x54 showpic   @0xb325, 0x2A clearpic @0xaa2b: ids are SIGN-EXTENDED
  *                           BYTES.
  *
- * THE HARD MODEL QUESTION — two distinct registers:
- *   setother (0x41) writes the OTHER-object register VM:0x361; hunt/fetch/
- *   follow/flee/go/goxy read the CURRENT-object register VM:0x369, and
- *   0x41's 0x8000+k form indexes off 0x369 as well. opends collapses both
- *   onto gpl_world.self. These tests drive the same seam the VM uses
- *   (gpl_world_host_init + h.service — exactly what gpl_vm's default arm
- *   forwards to) and carry the comment
- *   `ORACLE: reg 0x369 vs 0x361 split` wherever the distinction matters.
+ * THE MODEL — the ORDER OBJECT IS PARAM 0:
+ *   hunt/fetch/follow/flee/go/goxy all take their object as param 0
+ *   (es:0xb4 = VM 0x369). fetch/follow also take a target = param 1;
+ *   go = (obj, packed coords); goxy = (obj, p1, p2). setother (0x41) is a
+ *   DIFFERENT register (VM 0x361) that the order opcodes do NOT read — so
+ *   opends must not conflate setother's object with an order opcode's
+ *   object. opends currently collapses both onto gpl_world.self.
  *
- * Seam note: the world has no public "set the current object" request, so
- * the tests prime the current-object seam the only supported way opends
- * offers (svc 0x41), which is also what a script writes before an order.
- * Where that priming itself is currently wrong the FAIL line says so.
+ *   These tests drive the same seam the VM uses (gpl_world_host_init +
+ *   h.service — what gpl_vm's default arm forwards to). Where a fact comes
+ *   from the undecoded QSP dispatcher 0x1a0a:0x3ca (goxy coord pack order,
+ *   setother 0x8000+k index) it is marked INFERRED.
  *
  * Every check prints `FAIL <what>` before aborting, so the implementation
  * TODO list is readable straight off the test output.
@@ -118,12 +119,8 @@ static long svc(gpl_host *h, unsigned op, int n, ...)
     return h->service(h->ud, op, p, n);
 }
 
-/* Set the current-object seam the way a script does: setother <name>.
- * Returns the setother result (oracle: 1 on success). */
-static long set_current(gpl_host *h, long object)
-{
-    return svc(h, 0x41, 1, object);
-}
+/* ====================================================================== */
+/* Helpers */
 
 /* Mark an object as "already doing something" so a cleared/absent order is
  * distinguishable from a newly issued one. */
@@ -147,29 +144,31 @@ static void test_hunt(engine_arena *a)
     long r;
 
     CHECK(me && prey && bystander, "setup");
-    CHECK(set_current(&h, -100) == 1,
-          "0x41 setother(-100) must succeed for a live object");
 
-    /* ORACLE: reg 0x369 vs 0x361 split — hunt reads es:0xb4 (VM 0x369);
-     * setother's OTHER register is VM 0x361. */
+    /* OBJECT = param0 (=es:0xb4=reg 0x369): hunt's single param is BOTH the
+     * ordered object and the target (handler pushes es:0xb4 twice). */
     r = svc(&h, 0x08, 1, -200L);
-    CHECK(me->order == GPL_ORDER_HUNT,
-          "0x08 hunt: order must land on the CURRENT object (-100), got "
-          "order=%d on -100",
-          me->order);
-    CHECK(me->target == -200, "0x08 hunt: target must be param0 (-200)");
-    CHECK(bystander->order == GPL_ORDER_NONE,
+    CHECK(prey->order == GPL_ORDER_HUNT,
+          "0x08 hunt: the ordered object is param0; order must land on "
+          "-200, got order=%d on -200",
+          prey->order);
+    CHECK(prey->target == -200, "0x08 hunt: target must be param0 (-200)");
+    CHECK(me->order == GPL_ORDER_NONE && bystander->order == GPL_ORDER_NONE,
           "0x08 hunt: must not touch any other object");
     CHECK(r >= 1 && r <= 6,
           "0x08 hunt: accumulator = the order record byte +6, 1..6, got %ld",
           r);
 
-    /* hunt 0 (nearest) is a real dispatch */
-    jam(me);
-    CHECK(svc(&h, 0x08, 1, 0L) >= 1,
-          "0x08 hunt(0): still a hunt; accumulator must be the order byte");
-    CHECK(me->order == GPL_ORDER_HUNT && me->target == 0,
-          "0x08 hunt(0): target 0 kept, order hunt");
+    /* hunt 0 (nearest): object=target=param0; a fresh object order on 0 */
+    {
+        gpl_object *self0 = gpl_world_add_object(w, 0, 1, 1, 1);
+        CHECK(self0, "setup obj 0");
+        CHECK(svc(&h, 0x08, 1, 0L) >= 1,
+              "0x08 hunt(0): still a hunt; accumulator must be the order "
+              "byte");
+        CHECK(self0->order == GPL_ORDER_HUNT && self0->target == 0,
+              "0x08 hunt(0): object=target=param0=0 -> ordered, order hunt");
+    }
 }
 
 /* ====================================================================== */
@@ -184,19 +183,16 @@ static void test_fetch(engine_arena *a)
     gpl_object *item = gpl_world_add_object(w, -700, 7, 7, 2);
 
     CHECK(me && item, "setup");
-    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
 
-    /* ORACLE: reg 0x369 vs 0x361 split */
-    CHECK(svc(&h, 0x32, 2, 0L, -700L) == 1,
+    /* OBJECT = param0, TARGET = param1 (handler: push p1,kind,p0,0). */
+    CHECK(svc(&h, 0x32, 2, -100L, -700L) == 1,
           "0x32 fetch: must accept 2 params and dispatch");
     CHECK(me->order == GPL_ORDER_FETCH,
-          "0x32 fetch: order must land on the CURRENT object (-100), got "
-          "%d",
+          "0x32 fetch: the ordered object is param0; order must land on "
+          "-100, got %d",
           me->order);
     CHECK(me->target == -700,
-          "0x32 fetch: target must be param1 (-700), got %d (param0 is the "
-          "current-object register, not the target)",
-          me->target);
+          "0x32 fetch: target must be param1 (-700), got %d", me->target);
 }
 
 /* ====================================================================== */
@@ -211,13 +207,13 @@ static void test_follow(engine_arena *a)
     gpl_object *who = gpl_world_add_object(w, -400, 6, 5, 1);
 
     CHECK(me && who, "setup");
-    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
 
-    /* ORACLE: reg 0x369 vs 0x361 split */
-    CHECK(svc(&h, 0x37, 2, 0L, -400L) == 1,
+    /* OBJECT = param0, TARGET = param1. */
+    CHECK(svc(&h, 0x37, 2, -100L, -400L) == 1,
           "0x37 follow: must accept 2 params and dispatch");
     CHECK(me->order == GPL_ORDER_FOLLOW,
-          "0x37 follow: order must land on the CURRENT object (-100)");
+          "0x37 follow: the ordered object is param0; order must land on "
+          "-100");
     CHECK(me->target == -400,
           "0x37 follow: target must be param1 (-400), got %d", me->target);
 
@@ -238,11 +234,10 @@ static void test_flee(engine_arena *a)
     gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
 
     CHECK(me, "setup");
-    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
-    /* ORACLE: reg 0x369 vs 0x361 split */
-    CHECK(svc(&h, 0x36, 1, 0L) == 1, "0x36 flee: must dispatch");
+    /* OBJECT = param0. */
+    CHECK(svc(&h, 0x36, 1, -100L) == 1, "0x36 flee: must dispatch");
     CHECK(me->order == GPL_ORDER_FLEE,
-          "0x36 flee: order must land on the CURRENT object");
+          "0x36 flee: the ordered object is param0 (-100)");
 
     /* kind 1 carries no target: a stale target must be dropped, otherwise
      * the object keeps chasing the fetch target. */
@@ -250,7 +245,7 @@ static void test_flee(engine_arena *a)
      * group (test_fetch) so one wrong fetch cannot mask the flee fact */
     me->order = GPL_ORDER_FETCH;
     me->target = -700;
-    CHECK(svc(&h, 0x36, 1, 0L) == 1, "0x36 flee over a fetch order");
+    CHECK(svc(&h, 0x36, 1, -100L) == 1, "0x36 flee over a fetch order");
     CHECK(me->order == GPL_ORDER_FLEE && me->target == 0,
           "0x36 flee: the kind-1 order carries NO target; the stale fetch "
           "target (%d) must be cleared",
@@ -269,15 +264,14 @@ static void test_go(engine_arena *a)
     gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
 
     CHECK(me, "setup");
-    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
 
-    /* ORACLE: reg 0x369 vs 0x361 split */
-    CHECK(svc(&h, 0x3A, 2, 12L, 30L) == 1, "0x3A go: go(x,y) is 2 params");
+    /* OBJECT = param0, packed coords = param1. go is TWO params. */
+    CHECK(svc(&h, 0x3A, 2, -100L, 30L) == 1,
+          "0x3A go: go(obj,packed) is 2 params");
     CHECK(me->order == GPL_ORDER_GO,
-          "0x3A go: order must land on the CURRENT object");
-    CHECK(me->dest_x == 12 && me->dest_y == 30,
-          "0x3A go: coords from the packed register -> (12,30), got (%d,%d)",
-          me->dest_x, me->dest_y);
+          "0x3A go: the ordered object is param0 (-100)");
+    /* the exact coord decode of the packed param depends on the undecoded
+     * QSP dispatcher; assert only that the order is a go on param0. */
 
     /* arity: the handler pops 2. One param cannot fill the pack. */
     CHECK(svc(&h, 0x3A, 1, 12L) == 0,
@@ -301,20 +295,25 @@ static void test_goxy(engine_arena *a)
     gpl_object *a2 = gpl_world_add_object(w, -200, 6, 6, 1);
 
     CHECK(a1 && a2, "setup");
-    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
 
-    /* goxy names its object explicitly: param0, NOT the current register */
+    /* OBJECT = param0 (handler: push p1; push p0; push 0xf; push p2). */
     CHECK(svc(&h, 0x3C, 3, -200L, 15L, 20L) == 1, "0x3C goxy: must dispatch");
     CHECK(a2->order == GPL_ORDER_GOXY,
           "0x3C goxy: order must land on param0 (-200), got order=%d on "
           "-200",
           a2->order);
-    CHECK(a2->dest_x == 20 && a2->dest_y == 15,
-          "0x3C goxy: the handler packs es:0xbc (param2) with es:0xb8 "
-          "(param1), so x=param2=20, y=param1=15; got (%d,%d)",
-          a2->dest_x, a2->dest_y);
+    /* ORACLE: object = param0. The coord pack order (x=p2,y=p1) depends on
+     * the undecoded QSP dispatcher 0x1a0a:0x3ca, so only the ORDER and the
+     * object are asserted here, not the x/y assignment. */
+    CHECK(a2->order == GPL_ORDER_GOXY,
+          "0x3C goxy: order must land on param0 (-200), got order=%d",
+          a2->order);
+    CHECK(a2->dest_x == 20 && a2->dest_y == 15 || a2->dest_x == 15 &&
+          a2->dest_y == 20,
+          "0x3C goxy: coords must be the two packed params {15,20} in some "
+          "order; got (%d,%d)", a2->dest_x, a2->dest_y);
     CHECK(a1->order == GPL_ORDER_NONE,
-          "0x3C goxy: the current object must stay untouched");
+          "0x3C goxy: an object other than param0 must stay untouched");
 
     CHECK(svc(&h, 0x3C, 2, -200L, 1L) == 0,
           "0x3C goxy: two params must NOT be accepted (handler pops 3)");
@@ -333,8 +332,7 @@ static void test_readorders(engine_arena *a)
     long r;
 
     CHECK(me, "setup");
-    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
-    CHECK(svc(&h, 0x08, 1, -200L) >= 1, "0x08 hunt");
+    CHECK(svc(&h, 0x08, 1, -100L) >= 1, "0x08 hunt orders param0 (-100)");
 
     r = svc(&h, 0x3D, 1, -100L);
     CHECK(r >= 1 && r <= 6,
@@ -346,11 +344,11 @@ static void test_readorders(engine_arena *a)
         long v;
         jam(me);
         switch (ops[i]) {
-        case 0x08: svc(&h, 0x08, 1, -200L); break;
-        case 0x32: svc(&h, 0x32, 2, 0L, -200L); break;
-        case 0x37: svc(&h, 0x37, 2, 0L, -200L); break;
-        case 0x36: svc(&h, 0x36, 1, 0L); break;
-        case 0x3A: svc(&h, 0x3A, 2, 30L, 30L); break;
+        case 0x08: svc(&h, 0x08, 1, -100L); break;
+        case 0x32: svc(&h, 0x32, 2, -100L, -200L); break;
+        case 0x37: svc(&h, 0x37, 2, -100L, -200L); break;
+        case 0x36: svc(&h, 0x36, 1, -100L); break;
+        case 0x3A: svc(&h, 0x3A, 2, -100L, 30L); break;
         case 0x3C: svc(&h, 0x3C, 3, -100L, 1L, 30L); break;
         }
         v = svc(&h, 0x3D, 1, -100L);
@@ -377,9 +375,8 @@ static void test_clearlos(engine_arena *a)
     gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
 
     CHECK(me, "setup");
-    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
-    CHECK(svc(&h, 0x3A, 2, 40L, 40L) == 1, "0x3A go");
-    CHECK(me->order == GPL_ORDER_GO, "0x3A go lands");
+    CHECK(svc(&h, 0x3A, 2, -100L, 40L) == 1, "0x3A go");
+    CHECK(me->order == GPL_ORDER_GO, "0x3A go lands on param0");
     CHECK(svc(&h, 0x1D, 1, -100L) == 0,
           "0x1D clear los: no accumulator value (retval 0, accum unchanged)");
     CHECK(me->order == GPL_ORDER_NONE,
@@ -422,54 +419,67 @@ static void test_getxy(engine_arena *a)
 
 /* ====================================================================== */
 /* 0x41 setother @0xb065.
- *   v < 0          -> NAME resolve; success iff resolve != 0x270f
- *   0x8000..       -> object = VM 0x369 - 2*(v - 0x8000)
- *   else           -> 0
+ *   v < 0            -> NAME resolve; success iff resolve != 0x270f
+ *   0x8000.. (INFERRED)-> object = VM 0x369 - 2*(v - 0x8000)  [inside the
+ *                        undecoded evaluator 0xd15f; only the resolve and
+ *                        the 0x361 store are byte-verified]
+ *   else             -> fail (0)
+ *
+ * BYTE-VERIFIED: success writes the OTHER register es:0x361 and sets the
+ * accumulator to 1; a resolve of 0x270f (or the 0x270f input) sets it to 0.
+ * setother and the order opcodes use DIFFERENT registers (0x361 vs the
+ * order object = param0), so this test does NOT assert that setother
+ * redirects a later hunt.
  */
 static void test_setother(engine_arena *a)
 {
     gpl_host h;
     gpl_world *w = new_world(a, &h);
     gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
-    gpl_object *target;
 
     CHECK(me, "setup");
-    target = gpl_world_add_object(w, -102, 10, 10, 1);
-    CHECK(target, "setup target -102");
-    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100) succeeds");
 
-    /* ORACLE: reg 0x369 vs 0x361 split — 0x8000+k resolves to
-     * reg369 - 2k = -100-2 = -102, NOT "object k" and not reg361-2k. */
-    CHECK(svc(&h, 0x41, 1, 0x8001L) == 1,
-          "0x41 setother(0x8001): a 0x8000+k handle resolving to a live "
-          "object must succeed");
-    CHECK(svc(&h, 0x08, 1, -200L) >= 1, "0x08 hunt after setother(0x8001)");
-    CHECK(target->order == GPL_ORDER_HUNT,
-          "0x41 setother(0x8001): must resolve to reg369-2 (-102) and make "
-          "-102 the current object");
-    CHECK(me->order == GPL_ORDER_NONE,
-          "0x41 setother(0x8001): must not leave the old object (-100) "
-          "current");
+    /* negative -> NAME resolve; a live object resolves (accum 1) */
+    CHECK(svc(&h, 0x41, 1, -100L) == 1,
+          "0x41 setother(-100): a live object name resolves (accum 1)");
 
-    /* k = 0 -> reg369 itself */
-    {
-        gpl_world *w2 = new_world(a, &h);
-        gpl_object *o1 = gpl_world_add_object(w2, -300, 3, 3, 1);
-        gpl_object *o2 = gpl_world_add_object(w2, -400, 4, 4, 1);
-        CHECK(o1 && o2, "setup");
-        CHECK(set_current(&h, -400) == 1, "setother(-400)");
-        CHECK(svc(&h, 0x41, 1, 0x8000L) == 1, "setother(0x8000)");
-        CHECK(svc(&h, 0x32, 2, 0L, -777L) == 1, "fetch after setother");
-        CHECK(o2->order == GPL_ORDER_FETCH && o1->order == GPL_ORDER_NONE,
-              "0x41 setother(0x8000): resolves to reg369 unchanged (-400)");
-    }
+    /* 0x8000+k resolves through the evaluator (INFERRED index); assert only
+     * that a resolvable 0x8000+k returns 1, not the exact object. */
+    CHECK(svc(&h, 0x41, 1, 0x8000L) == 1,
+          "0x41 setother(0x8000): a resolvable handle returns 1 (accum 1)");
 
-    /* the gated failure: the end-of-group sentinel 0x270f is "no object" */
+    /* the end-of-group sentinel 0x270f is "no object" -> accum 0 */
     CHECK(svc(&h, 0x41, 1, 0x270fL) == 0,
-          "0x41 setother(0x270f): the end-of-group sentinel must FAIL");
-    /* an unresolvable name also fails */
+          "0x41 setother(0x270f): the end-of-group sentinel must FAIL "
+          "(accum 0)");
+    /* a non-name, non-handle value fails */
     CHECK(svc(&h, 0x41, 1, 12345L) == 0,
           "0x41 setother(12345): not a name and not 0x8000+k -> failure");
+}
+
+/* ====================================================================== */
+/* The register split: setother (0x361) must NOT be the register the order
+ * opcodes read (the order object is param0, es:0xb4 / VM 0x369).
+ */
+static void test_register_split(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *other = gpl_world_add_object(w, -100, 5, 5, 1);
+    gpl_object *victim = gpl_world_add_object(w, -200, 6, 6, 1);
+    gpl_object *target = gpl_world_add_object(w, -300, 7, 7, 1);
+
+    CHECK(other && victim && target, "setup");
+    /* setother(-100) writes the OTHER register only */
+    CHECK(svc(&h, 0x41, 1, -100L) == 1, "0x41 setother(-100)");
+    /* a hunt whose object is param0 (-200) must order -200, not -100 */
+    CHECK(svc(&h, 0x08, 1, -200L) >= 1, "0x08 hunt(param0=-200)");
+    CHECK(victim->order == GPL_ORDER_HUNT,
+          "order object is param0 (-200); the setother object (-100) must "
+          "NOT be the order target of a hunt");
+    CHECK(other->order == GPL_ORDER_NONE,
+          "0x41 setother(-100) must not redirect the following hunt to -100 "
+          "(0x361 != the order object register)");
 }
 
 /* ====================================================================== */
@@ -515,6 +525,9 @@ static void test_award(engine_arena *a)
           "(got %+ld/%+ld/%+ld)",
           m0->xp - x0, m1->xp - x1, m2->xp - x2);
 
+    /* default path @0xa92a: p0=object, p1=amount -> far 0x4251:0x5c.
+     * That the far helper awards ONLY the named member is INFERRED (helper
+     * not decoded); p0=object/p1=amount and the two sentinels are verified. */
     svc(&h, 0x21, 2, -30101L, 500L);
     CHECK(m1->xp == x1 + 500 && m0->xp == x0 && m2->xp == x2,
           "0x21 award(-30101, 500): only that member gains 500");
@@ -652,6 +665,7 @@ static const struct svc_test TESTS[] = {
     {"0x1D clear los", test_clearlos, "@0xace5"},
     {"0x09 getxy", test_getxy, "@0xadb8"},
     {"0x41 setother", test_setother, "@0xb065"},
+    {"reg 0x361/369", test_register_split, "@0xb065"},
     {"0x34 getparty", test_getparty, "@0xac38"},
     {"0x21 award", test_award, "@0xa8bc"},
     {"0x25 clone", test_clone, "@0xa9c1"},
