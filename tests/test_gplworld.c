@@ -184,7 +184,8 @@ int main(void)
     vals[0] = 12;
     assert(h.service(h.ud, 0x54, vals, 1) == 1 && w->last_picture == 12 &&
            w->picture_visible);
-    assert(h.service(h.ud, 0x2A, vals, 0) == 1 && !w->picture_visible);
+    h.service(h.ud, 0x2A, vals, 0); /* return = helper AX @0x4251:0x61 (undecoded) */
+    assert(!w->picture_visible);
     assert(h.set_quantity(h.ud, -2059, 33, 7) == 1);
     vals[0] = -2059;
     vals[1] = -2060;

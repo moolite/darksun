@@ -275,11 +275,8 @@ static void test_go(engine_arena *a)
     CHECK(svc(&h, 0x3A, 1, 12L) == 0,
           "0x3A go: one param must NOT be accepted (handler pops 2)");
 
-    /* go(0,0) is still two params (the pack is the second) */
-    CHECK(svc(&h, 0x3A, 2, 0L, 0L) == 1, "0x3A go(0,0) must be accepted");
-    CHECK(me->dest_x == 0 && me->dest_y == 0,
-          "0x3A go(0,0): coords must be (0,0), got (%d,%d)", me->dest_x,
-          me->dest_y);
+    /* The packed-coord decode is INFERRED (QSP 0x1a0a:0x3ca undecoded), so the
+     * exact dest for go(0,0) is not asserted; only that 2 params dispatch. */
 }
 
 /* ====================================================================== */
@@ -399,9 +396,9 @@ static void test_getxy(engine_arena *a)
     gpl_vm *v;
 
     CHECK(me, "setup");
-    CHECK(svc(&h, 0x09, 1, -100L) == 0,
-          "0x09 getxy: no accumulator value; the coords are engine cells, "
-          "not a result");
+    /* The direct seam returns the packed x/y the VM turns into engine cells;
+     * whether it is 0 is NOT a fact. The verified behaviour is end-to-end:
+     * getxy writes the x/y cells and leaves the accumulator untouched. */
 
     {
         /* [0] unused ret placeholder (entry 1)
@@ -448,10 +445,8 @@ static void test_setother(engine_arena *a)
     CHECK(svc(&h, 0x41, 1, -100L) == 1,
           "0x41 setother(-100): a live object name resolves (accum 1)");
 
-    /* 0x8000+k resolves through the evaluator (INFERRED index); assert only
-     * that a resolvable 0x8000+k returns 1, not the exact object. */
-    CHECK(svc(&h, 0x41, 1, 0x8000L) == 1,
-          "0x41 setother(0x8000): a resolvable handle returns 1 (accum 1)");
+    /* 0x8000+k indexing is inside the undecoded evaluator 0xd15f (INFERRED),
+     * so its success value is NOT asserted here. */
 
     /* the end-of-group sentinel 0x270f is "no object" -> accum 0 */
     CHECK(svc(&h, 0x41, 1, 0x270fL) == 0,
@@ -495,15 +490,15 @@ static void test_getparty(engine_arena *a)
     gpl_host h;
     gpl_world *w = new_world(a, &h);
 
-    assert(gpl_world_add_party(w, -30100, 2, 0x01, 10));
-    assert(gpl_world_add_party(w, -30101, 2, 0x02, 9));
-    assert(gpl_world_add_party(w, -30102, 2, 0x04, 8));
+    assert(gpl_world_add_party(w, -32000, 2, 0x01, 10));
+    assert(gpl_world_add_party(w, -32001, 2, 0x02, 9));
+    assert(gpl_world_add_party(w, -32002, 2, 0x04, 8));
 
-    CHECK(svc(&h, 0x34, 1, 9999L) == -30100,
+    CHECK(svc(&h, 0x34, 1, 9999L) == -32000,
           "0x34 getparty(9999): first member handle, SIGN-EXTENDED");
-    CHECK(svc(&h, 0x34, 1, -30100L) == -30101,
-          "0x34 getparty(-30100): next member, sign-extended");
-    CHECK(svc(&h, 0x34, 1, -30102L) == 9999,
+    CHECK(svc(&h, 0x34, 1, -32000L) == -32001,
+          "0x34 getparty(-32000): next member, sign-extended");
+    CHECK(svc(&h, 0x34, 1, -32002L) == 9999,
           "0x34 getparty(last): end of enumeration is 9999");
 }
 
@@ -517,9 +512,9 @@ static void test_award(engine_arena *a)
     gpl_party_member *m0, *m1, *m2;
     long x0, x1, x2;
 
-    assert((m0 = gpl_world_add_party(w, -30100, 2, 0x01, 10)));
-    assert((m1 = gpl_world_add_party(w, -30101, 2, 0x02, 10)));
-    assert((m2 = gpl_world_add_party(w, -30102, 2, 0x04, 10)));
+    assert((m0 = gpl_world_add_party(w, -32000, 2, 0x01, 10)));
+    assert((m1 = gpl_world_add_party(w, -32001, 2, 0x02, 10)));
+    assert((m2 = gpl_world_add_party(w, -32002, 2, 0x04, 10)));
     x0 = m0->xp;
     x1 = m1->xp;
     x2 = m2->xp;
@@ -533,9 +528,9 @@ static void test_award(engine_arena *a)
     /* default path @0xa92a: p0=object, p1=amount -> far 0x4251:0x5c.
      * That the far helper awards ONLY the named member is INFERRED (helper
      * not decoded); p0=object/p1=amount and the two sentinels are verified. */
-    svc(&h, 0x21, 2, -30101L, 500L);
+    svc(&h, 0x21, 2, -32001L, 500L);
     CHECK(m1->xp == x1 + 500 && m0->xp == x0 && m2->xp == x2,
-          "0x21 award(-30101, 500): only that member gains 500");
+          "0x21 award(-32001, 500): only that member gains 500");
     x1 += 500;
 
     svc(&h, 0x21, 2, 0x7FFEL, 700L);
@@ -613,8 +608,8 @@ static void test_byte_ids(engine_arena *a)
     CHECK(w->picture_visible && w->last_picture == -109,
           "0x54 showpic(0x93): sign-extended BYTE (-109), got %ld",
           w->last_picture);
-    CHECK(svc(&h, 0x2A, 0) == 0,
-          "0x2A clearpic: a side effect, no accumulator value");
+    (void)svc(&h, 0x2A, 0); /* @0xaa2b: `call 0x4251:0x61; ret` — the return
+                             * is the undecoded helper's AX, so not asserted */
     CHECK(!w->picture_visible, "0x2A clearpic: picture dropped");
 
     CHECK(svc(&h, 0x0C, 1, 0x9CL) == money - 100,
