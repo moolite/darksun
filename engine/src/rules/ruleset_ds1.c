@@ -352,10 +352,17 @@ static const int32_t ds1_xp_rows[][DS_RULESET_LEVELS] = {
                              90000, 125000, 200000, 350000, 750000, 1500000,
                              3000000, 3000000, 3000000, 3000000, 3000000,
                              3000000},
-    /* 2 fighter */         {0, 2000, 4000, 8000, 16000, 32000, 64000, 125000,
+    /* 2 warrior (fighter/gladiator/ranger).  Cells 0..15 are the printed
+     * 2e warrior row, which is also what the shipped EXE's XP table at file
+     * 0x3e5a4 shows for its first 16 entries (2000, 4000, ..., 2000000).
+     * Cells 16..19 (17th..20th): INFERRED, the image holds no copy of the
+     * tail; they continue the row's 500000 step whose last observed point
+     * is 16th = 2000000.  (Before: 2750000/3000000 for 19th/20th, which
+     * made 19th and 20th the same threshold.) */
+                            {0, 2000, 4000, 8000, 16000, 32000, 64000, 125000,
                              250000, 500000, 750000, 1000000, 1250000,
-                             1500000, 1750000, 2000000, 2250000, 2500000,
-                             2750000, 3000000},
+                             1500000, 1750000, 2000000, 2500000, 3000000,
+                             3500000, 4000000},
     /* 3 gladiator */       {0, 2250, 4500, 9000, 18000, 36000, 75000, 150000,
                              225000, 300000, 450000, 600000, 750000, 900000,
                              1050000, 1200000, 1350000, 1500000, 1650000,

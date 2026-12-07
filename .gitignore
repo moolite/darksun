@@ -13,4 +13,5 @@
 /*.BIN
 /.maki
 *.pyc
-
+/temp/
+/tmp

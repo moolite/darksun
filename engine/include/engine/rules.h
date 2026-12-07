@@ -17,6 +17,12 @@
 #ifndef ENGINE_RULES_H
 #define ENGINE_RULES_H
 
+/* The original's "no level" sentinel for the class table's level word:
+ * the level-up walker (DSUN.EXE overlay 11 file 0x5f7a4, `cmp word
+ * es:[bx+0xa],0x270f / jae`) refuses a class row whose level is at or over
+ * 0x270f.  Same value the item tables use for an empty slot. */
+#define DS_RULES_LEVEL_SENTINEL 0x270f
+
 /* The four 2e class groups. Gladiator and ranger are warriors; preserver
  * and defiler are wizards; clerical and rogue classes map to their groups. */
 typedef enum {
