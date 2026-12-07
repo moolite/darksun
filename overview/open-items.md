@@ -422,3 +422,15 @@ already surfaces the `SHOP` request screen through the effect path (the
 handler `@file 0xa962` evals the id and opens the shop UI far `0x4251:0x98`);
 the id itself is not yet threaded to the screen. Both are pinned/covered by
 `test_gplworld` and `test_gplvm`.
+
+### Morale: DS1 has no morale check (verified negative, 2026-12-07)
+
+There is no AD&D morale roll, no HP-fraction retreat rule and no rout die in
+the arena fight. The combat AI reads the actor's status (`+0x1c`), allegiance
+(`+0x1d`) and stat bytes, but never the combat-record HP; the actor flag word
+`0x3b0:+0x41` is set by spells/scripts, not by HP. Every "flee/rout/panic"
+string in `RESOURCE.GFF` belongs to a spell (ENTANGLE, FEAR). The only way a
+combatant stops fighting is the **FEAR** effect (failed save -> effect 17),
+which makes it spend its turns moving away (either side). The modern engine
+models this and pins the absence of an invented morale roll
+(`tests/test_morale.c`).
