@@ -166,6 +166,14 @@ add_executable(test_damage tests/test_damage.c)
 target_link_libraries(test_damage PRIVATE darksun)
 add_test(NAME damage COMMAND test_damage)
 
+# adversarial contract for COMBAT MORALE: DS1 has NO morale roll / no
+# HP-fraction flee (verified negative); the only flee is a failed save vs
+# the FEAR effect (spell effect 17). Pins the positive AND the negative so
+# an invented AD&D morale rule cannot sneak in. See tests/test_morale.c.
+add_executable(test_morale tests/test_morale.c)
+target_link_libraries(test_morale PRIVATE darksun)
+add_test(NAME morale COMMAND test_morale)
+
 add_executable(test_fade tests/test_fade.c)
 target_link_libraries(test_fade PRIVATE darksun)
 add_test(NAME fade COMMAND test_fade)
