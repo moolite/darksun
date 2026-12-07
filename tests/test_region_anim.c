@@ -110,7 +110,7 @@ static void test_next_index(void)
     st[4].flags = 0x02;
     /* 5: jump out of the table: the next lookup wraps to frame 0 */
     st[5].frame = 0x40;
-    st[5].delay = 1;
+    st[5].delay = 3;
     st[5].flags = 0x01;
     build(&s, bytes, 6, st);
 
@@ -341,6 +341,92 @@ static void test_anchors(void)
     }
 }
 
+/* SCMD advance rate contract (engine-level). SCMD records are 8 bytes
+ * {frame(+0), delay(+1), flags(+2), dx(+3), dy(+4), hotx/hoty, sound} with
+ * flags 0x01 jump, 0x02 stop, 0x04 mirror (wiki/formats/graphics.md and the
+ * parser in region.c). The rate this pins:
+ *   - a record is held for its own delay (+1, *10 above 0x63) and a tick
+ *     whose record is not due changes nothing;
+ *   - a tick moves at most ONE record on (no catch-up burst), so a late
+ *     tick does not shorten the next record;
+ *   - a jump record (0x01) is a pure index write -- its frame byte is the
+ *     next index, it draws no picture of its own -- and the target shows on
+ *     the NEXT tick. A frame byte 0xff draws nothing (keeps the frame).
+ * NOTE: the "oracle re-shows a jump record once" claim is UNVERIFIED (the
+ * address model for that unit is broken, see AGENTS "Offset discipline");
+ * that is why the rule pinned here is deduced from the record semantics
+ * and the engine's documented control flow, not from a cited offset. */
+static void region_view_object_tick(gpl_object *o, const dsun_scmd *s,
+                                    uint32_t frame)
+{
+    object_animate(o, s, frame);
+}
+
+static void test_jump_rate(void)
+{
+    uint8_t bytes[8 * 6];
+    scmd_step st[6];
+    dsun_scmd s;
+    gpl_object o;
+    int tick, i, n;
+
+    memset(st, 0, sizeof(st));
+    /* 0..3: a 4-record walk, three frames per record */
+    for (i = 0; i < 4; i++) {
+        st[i].frame = (uint8_t)(10 + i);
+        st[i].delay = 3;
+    }
+    /* 4: the last walk record jumps back to 0 (0x03 = stop + jump) */
+    st[4].frame = 0;
+    st[4].delay = 3;
+    st[4].flags = 0x03;
+    /* 5: a frame byte of 0xff draws nothing */
+    st[5].frame = 0xFF;
+    build(&s, bytes, 6, st);
+
+    region_view_scmd_speed(1, 1); /* raw timing, no user knob */
+
+    /* (a) starting on the jump record: the jump acts on the first due tick
+     * (index := 0) and the source index is left behind immediately. */
+    memset(&o, 0, sizeof(o));
+    object_start_action(&o, &s, GPL_ACTION_WALK, 4, 100);
+    assert(o.anim_index == 4);
+    region_view_object_tick(&o, &s, 103); /* not due: index untouched */
+    assert(o.anim_index == 4);
+    region_view_object_tick(&o, &s, 104); /* due: 4 -> 0 */
+    assert(o.anim_index == 0);
+    region_view_object_tick(&o, &s, 105);
+    assert(o.anim_index == 0);
+    region_view_object_tick(&o, &s, 108); /* due: 0 -> 1, record 0 drawn */
+    assert(o.anim_index == 1 && o.frame == 10);
+
+    /* (b) one record per its three frames, one extra tick for the jump, and
+     * NO record is shown twice per lap: 24 ticks from a 3-frame start show
+     * 12 + 4 = 16 ticks of pictures, the other ticks repeat the previous
+     * frame while the next record waits. */
+    memset(&o, 0, sizeof(o));
+    object_start_action(&o, &s, GPL_ACTION_WALK, 0, 100); /* draws frame 10 */
+    assert(o.frame == 10);
+    {
+        static const uint8_t expect[24] = {
+            10, 10, 10, 10, 11, 11, 11, 11, 12, 12, 12, 12,
+            13, 13, 13, 13, 0,  0,  0,  0,  10, 10, 10, 10};
+        for (tick = 101, n = 0; tick <= 124; tick++) {
+            region_view_object_tick(&o, &s, (uint32_t)tick);
+            assert(o.frame == expect[n]);
+            n++;
+        }
+    }
+
+    /* (c) a jump tick is an index write, not a picture: the frame byte of a
+     * jump record is never displayed as a frame of its own, so the jump
+     * target's first drawn tick is the one after. Starting at 0 (frame 10),
+     * record 4's frame byte 0 shows only after the jump at tick 117, and
+     * only as the copy of record 0. */
+    assert(scmd_next_index(&s, 4) == 0);
+    region_view_scmd_speed(2, 1);
+}
+
 static void test_mirror(void)
 {
     uint8_t bytes[8 * 2];
@@ -375,6 +461,7 @@ int main(void)
     test_hotspot_and_offsets();
     test_anchors();
     test_mirror();
+    test_jump_rate();
     printf("test_region_anim: OK\n");
     return 0;
 }

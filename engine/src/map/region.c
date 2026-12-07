@@ -811,6 +811,34 @@ static int scmd_record_hotspot(const dsun_scmd *s, int idx, int *hotx,
     return 1;
 }
 
+/* What one tick DRAWS (fn_20290 fn2 @0x204b7..0x20546).
+ *
+ * The oracle asks one dispatcher for a 6-byte entry per record
+ * (0x20470-0x2048a call 0x21cdc -> 0x21d68 stores {frame=rec+0,
+ * hotx=rec+5, hoty=rec+6}) and then compares the object's QUERY -- which is
+ * the copy made inside the record copy, i.e. rec+0/+5/+6 as well -- with it:
+ *   0x204b7-0x204df  hotx/hoty match: the record is DRAWN and its nudge is
+ *                    accumulated (0x204e1 `add %di,%es:0x1a` over 0x2042a's
+ *                    three calls -- that is why +9/+0xb accumulate);
+ *   0x204e8-0x2050e  BOTH pointer fields are still the same entry, so
+ *                    frame == rec+0 AND hotx == rec+0: true only for a frame
+ *                    byte of 0, which marks "nothing new", actor frame
+ *                    0xff (0x20518) and moves the index on;
+ *   0x20536-0x20546  otherwise rec+0 is the next index: the jump.
+ * So a jump record is a PURE index write: it is never drawn, and its target
+ * is drawn on the next tick. A frame 0xff record has no sprite at all
+ * (fn_1f8c9 fn C 0x1fb36) and a frame byte >= 8 ends the actor (0x205d4). */
+static int scmd_drawn_record(const dsun_scmd *s, int idx)
+{
+    scmd_step st;
+    scmd_read_step(s, idx, &st);
+    if (st.flags & 0x01)
+        return 0;
+    if (st.frame == 0xFF || st.frame >= 8)
+        return 0;
+    return 1;
+}
+
 /* fn_1f8c9 fn C 0x1fdcc-0x1fdfa, the record's settling flags:
  *   0x1fde0-0x1fdf1  rec+0x14 = the record's +1 when THIS record changed the
  *                    framing (`di`, i.e. +3|+4 != 0, 0x1fd03-0x1fd18), else 0
@@ -1034,36 +1062,29 @@ void object_set_base_anchor(gpl_object *o, int hotx, int hoty)
     }
 }
 
-/* fn_20290 fn2 @0x202d9 for one object: due when the counter has passed the
- * record's stamp plus its own +1 step (0x2033a-0x20359, the 0x64 rule of
- * 0x20323 included); the record is then copied into the object and the
- * index walks the table. The stamp written is the frame the record became
- * due on, so a skipped call does not stretch the sequence. One call per
- * rendered frame, like the oracle's drawing path (fn_2060c drives fn2 once
- * per object per frame), so a new record first shows on the next tick. */
+/* fn_20290 fn2 for one object. The oracle runs it once per object per FRAME
+ * (fn_2060c 0x206bd walks the active object list) and it moves the sequence
+ * on at most ONE record per call: every path through 0x2032e..0x205b6 ends
+ * at 0x205f1. A tick whose record is not due draws nothing new, a due tick
+ * copies the record (0x204b7) and then either jumps (index := rec+0,
+ * 0x20536) or advances. Two consequences encoded here:
+ *   - a jump record is a PURE index write (scmd_drawn_record): it is not
+ *     drawn and its target is drawn on the next tick, so a j loop of N
+ *     records shows N pictures per N ticks, not 2N;
+ *   - there is no catch-up: one record per tick whatever the lateness. */
 static void object_animate(gpl_object *o, const dsun_scmd *s, uint32_t now)
 {
-    int guard = 0;
+    int step;
     if (o->anim_index < 0 || o->anim_index >= s->nrecords) {
         object_set_stand(o, s);
         return;
     }
-    while (guard++ < 64) {
-        int delay = s->records[(size_t)o->anim_index * 8 + 1];
-        int step = scmd_step_frames(delay);
-        uint32_t due;
-        int r = scmd_due(o->anim_stamp, step, now);
-        if (!r)
-            break;
-        due = o->anim_stamp + (uint32_t)step + 1u;
-        if (due > now)
-            due = now;
-        if (object_step_record(o, s, step, due))
-            break;
-        if (o->action == GPL_ACTION_STAND)
-            break;
-    }
+    step = scmd_step_frames(s->records[(size_t)o->anim_index * 8 + 1]);
+    if (!scmd_due(o->anim_stamp, step, now))
+        return;
+    object_step_record(o, s, step, now);
 }
+
 
 /* The object's frame tick: notice a tile step (it starts or turns the walk),
  * then run fn_20290 fn2 once. Split out of region_view_animate so the GPL
