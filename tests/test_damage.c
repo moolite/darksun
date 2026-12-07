@@ -300,10 +300,12 @@ static void group_bonus_terms(void)
  * 1. With no flat term a 1d1 row therefore lands for exactly 1.
  * 0x79c7d (`testb $0x10,%es:(%bx)` -> `sub $2,%si`, 0x7487d) reads bit 4 of
  * the WORD at arg5[+0] where arg5 is a far pointer to a caller-built record
- * (fn_79bf9 never builds it, and never reads the IT1R row). That word is
- * NOT an IT1R byte -> the -2 rung is not reproducible from the IT1R row and
- * is NOT asserted; G7 records the corrected body. (An earlier pin read
- * IT1R byte 0 here; it is overturned - see G7.)
+ * (fn_79bf9 never builds it, and never reads the IT1R row). The RUNG
+ * ARITHMETIC is verified (word[+0] bit 4 -> sub 2); that the caller fills
+ * word[+0] with the readied weapon's IT1R class word is INFERRED from the
+ * constructor (fn_78c1a rewrites the readied item), so G7 asserts the
+ * behaviour and names the link inferred. (An earlier pin read IT1R byte 0
+ * directly as the rung; that reading is overturned - see G7.)
  * ------------------------------------------------------------------- */
 static void group_79bf9_base(void)
 {
@@ -456,7 +458,7 @@ static void group_arg5_rung(void)
     /* class_bits 0x11 (melee|thrown, IT1R #84): word[+0] = 0x0011, bit 4
      * set -> si 5-2 = 3 */
     dmg = swing_class(0x0011, 2, 1, 3);
-    CHECK(dmg == 3, "G7.word0_bit4_subtracts_two", "0x74883",
+    CHECK(dmg == 3, "G7.word0_bit4_subtracts_two[inferred_link]", "0x74883",
           "class_bits 0x11 (word[+0] bit4): 2d1 + 3 dealt %d (expected 3)",
           dmg);
     /* and a bit 4 that belongs to the LOW NIBBLE of byte 1 (0x21) is a
