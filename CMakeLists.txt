@@ -145,6 +145,11 @@ add_executable(test_gplservice tests/test_gplservice.c)
 target_link_libraries(test_gplservice PRIVATE darksun)
 add_test(NAME gplservice COMMAND test_gplservice)
 
+# adversarial contract for 0x58/0x59 skillroll/statroll and 0x0B/0x2D damage
+add_executable(test_gplroll tests/test_gplroll.c)
+target_link_libraries(test_gplroll PRIVATE darksun)
+add_test(NAME gplroll COMMAND test_gplroll)
+
 add_executable(test_combat tests/test_combat.c)
 target_link_libraries(test_combat PRIVATE darksun)
 add_test(NAME combat COMMAND test_combat)

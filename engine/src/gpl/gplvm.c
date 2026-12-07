@@ -1610,6 +1610,29 @@ static size_t step_insn(gpl_vm *v, size_t pc, int *halt, size_t *jump)
         if (gpl_vm_trigger_register(v, op, vals) >= 0 && v->effect)
             v->effect(v->effect_ud, op, "gpl trigger armed", (long)pc);
         break;
+    case 0x58: /* skillroll obj, stat, difficulty @file 0x10767 */
+    case 0x59: /* statroll, same frame @file 0x10813 */
+        /* ORACLE: the handler stores 0 into the accumulator first and then
+         * `mov ah,0; movsx eax,ax` of the helper's AX -> the accumulator
+         * is a SIGNED BYTE (0 for the 0x270f enumeration terminator). */
+        if (v->host && v->host->service)
+            v->accum = (int32_t)(int8_t)(uint8_t)(
+                v->host->service(v->host->ud, op, vals, np) & 0xff);
+        else if (v->effect)
+            v->effect(v->effect_ud, op,
+                      gpl_opcode_name(op) ? gpl_opcode_name(op) : "??", pc);
+        break;
+    case 0x0B: /* p damage @file 0xf836 */
+    case 0x2D: /* damage @file 0xf848 */
+        /* ORACLE: both wrappers only push the 1/0 flag and call 0xa45a,
+         * which has NO accumulator store (its AX at the end is di) -> the
+         * accumulator survives. */
+        if (v->host && v->host->service)
+            v->host->service(v->host->ud, op, vals, np);
+        else if (v->effect)
+            v->effect(v->effect_ud, op,
+                      gpl_opcode_name(op) ? gpl_opcode_name(op) : "??", pc);
+        break;
     case 0x47: /* lockdoor: set the VM lockdoor flag */
         v->lockdoor = 1;
         break;
