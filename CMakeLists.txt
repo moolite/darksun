@@ -223,6 +223,11 @@ add_executable(test_items tests/test_items.c)
 target_link_libraries(test_items PRIVATE darksun)
 add_test(NAME items COMMAND test_items)
 
+# adversarial contract for the material modifier fn_5eba9 (overlay 10)
+add_executable(test_itemmod tests/test_itemmod.c)
+target_link_libraries(test_itemmod PRIVATE darksun)
+add_test(NAME itemmod COMMAND test_itemmod)
+
 add_executable(test_region_palette tests/test_region_palette.c)
 target_link_libraries(test_region_palette PRIVATE darksun)
 add_test(NAME region_palette COMMAND test_region_palette)

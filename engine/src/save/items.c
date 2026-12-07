@@ -359,3 +359,36 @@ int ds1_items_unlink(ds1_items *it, uint8_t *combat, int chain, int index)
     }
     return 0;
 }
+
+int ds1_item_material_mod(const ds1_items *it, int a, int b)
+{
+    unsigned ua = (unsigned)a, ub = (unsigned)b;
+    unsigned mat;
+
+    /* 0x5ebb3/0x5ebb9: `cmp ...,0x270f; jnc done` — UNSIGNED, so negative
+     * indices (0xffxx) take the "no item" path too. */
+    if (!it || ua >= 0x270f || ub >= 0x270f)
+        return 0;
+    if ((int)ub >= it->nit1r)
+        return 0; /* defensive: no row to read (OOB, INFERRED) */
+    mat = it->it1r[ub].material;
+    /* 0x5ebcc: mov al,+8; cbw; test ax,0x80 -> done */
+    if (mat & 0x80)
+        return 0;
+    /* 0x5ebe1: cmp byte [instance + 0x14],0; jnz done
+     * A names the HANDLE-TABLE slot (stride 21), so the original reads that
+     * raw slot with no pool-bounds gate; keep the same shape. */
+    if (it->item[ua].enchant != 0)
+        return 0;
+    /* 0x5ebf8: and ax,0xf; ja 3 -> done; jmp cs:[bx*2+0x4f4] */
+    switch (mat & 0x0f) {
+    case 0: /* 0x5ec09 sub dx,2 */
+        return -2;
+    case 1: /* 0x5ec0e dec dx */
+    case 2: /* same target 0x5ec0e (overlay-10 table e9 04 ee 04 ee 04) */
+    case 3: /* same target 0x5ec0e */
+        return -1;
+    default:
+        return 0;
+    }
+}
