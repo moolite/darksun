@@ -898,11 +898,16 @@ static int roll_ranged_attack(gpl_combat *c, const combatant *a,
     int n, need;
     if (immune_physical(b) || deflect_missiles(b))
         return 0;
-    /* The missile to-hit bonus is fn_7cbb0(id 0x2a = DEX) - the same
-     * bit-set membership test as the melee STR check (see ruleset_ds1.c),
-     * worth 0 or 1, NOT the PHB missile column; seg 0x3c0 is runtime-built
-     * so the PHB table stays as an INFERRED stand-in. The die is the
-     * 1..20 fn_648c1 draw, not roll(). */
+    /* fn_7cbb0(id 0x2a = DEX) is the missile stat test: a bit-set membership
+     * check over absolute segment 0x3c0, worth 0 or 1. A live trace
+     * (2026-12-07) shows that segment is NEVER populated - fights, save load
+     * and a real level-up all leave it all-zero - so the original bit-set
+     * test returns 0 in practice and the stat bonus comes only from the
+     * THAC0/d20 path. The engine still adds the PHB ds_rules_dex_missile
+     * column here as an INFERRED stand-in; it is the one DEX term whose byte
+     * source cannot be reached, kept pending a ranged-attack trace rather
+     * than dropped on inference. The die is the 1..20 fn_648c1 draw, not
+     * roll(). */
     n = rng_value(c) * 20 / 0x8000 + 1 + ds_rules_dex_missile(a->dex) +
         a->missile_hit;
     need = hit_thac0(a) - effective_ac(b);
