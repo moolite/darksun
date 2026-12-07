@@ -119,8 +119,9 @@ typedef struct ds1_item1r {
      *   +16 legal_class  (u16)
      *   +18 base_ac      (rec[18], signed)
      * fn_79bf9's 0x79c7d (file 0x7487d) tests bit 4 of a word inside a
-     * record its CALLER builds - it does NOT read this row; a bit-4 in
-     * byte +0 here subtracts nothing (see combat.c roll_damage). */
+     * record its CALLER builds; that word IS this class word (fn_78c1a
+     * 0x78d38 resolves the readied weapon into the record), so a bit-4 in
+     * byte +0 here subtracts 2 (see combat.c roll_damage). */
     uint16_t class_bits;
     uint16_t damage_type;
     uint16_t weight;
