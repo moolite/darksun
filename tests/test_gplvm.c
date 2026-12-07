@@ -1031,43 +1031,34 @@ int main(void)
         gpl_vm_set_yn(v, NULL, NULL);
     }
 
-    /* --- ORACLE: 0x41 setother does not move the current-object seam ---
-     * DSUN.EXE handler 0x41 @file 0xb065 holds the value in a LOCAL and
-     * calls far 0x1a0a:0x623 (resolve) / uses es:0xb4 - 2*(v-0x8000); it
-     * never writes es:0xb4 / es:0x361. hunt/fetch/follow/flee/go read the
-     * CURRENT-object register es:0xb4 (VM 0x369). opends' gpl_vm 0x41 arm
-     * stores its operand into gpl_world.self, which the world service uses
-     * AS the current object. Observable contract: setother <X> followed by
-     * an order must NOT redirect that order onto X.
-     * See tests/test_gplservice.c header for the register map. */
+    /* --- ORACLE: the order object is PARAM 0, not setother's register ---
+     * Order opcodes read their object from param0 (es:0xb4 / VM 0x369);
+     * setother (0x41 @file 0xb065) writes a DIFFERENT register (0x361).
+     * Contract: setother <X> then hunt <p> orders p, never redirects to X. */
     {
         gpl_host host;
         gpl_world *w = gpl_world_create(a, 32, 32);
-        gpl_object *cur, *other;
+        gpl_object *other, *prey;
         /* [0] unused; 0x41 -100; 0x08 hunt -200; exit */
         uint8_t seq[] = {0x19, 0x41, 0x91, 0x00, 0x64,
                          0x08, 0x91, 0x00, 0xc8, 0x00};
         assert(w && a);
         w->game = 1;
         gpl_world_host_init(&host, w);
-        cur = gpl_world_add_object(w, -300, 4, 4, 1);
         other = gpl_world_add_object(w, -100, 8, 8, 1);
-        assert(cur && other);
-        /* prime the current-object seam with the actor the script already
-         * had selected (the arm that sets VM 0x369 outside these opcodes) */
-        w->self = -300;
+        prey = gpl_world_add_object(w, -200, 4, 4, 1);
+        assert(other && prey);
         gpl_vm_set_host(v, &host);
         assert(gpl_vm_run_code(v, seq, sizeof(seq), 1) == 0);
-        /* the current object -300 gets the hunt; setother(-100) must not */
-        if (other->order != GPL_ORDER_NONE ||
-            cur->order != GPL_ORDER_HUNT || cur->target != -200) {
+        if (other->order != GPL_ORDER_NONE || prey->order != GPL_ORDER_HUNT ||
+            prey->target != -200) {
             fprintf(stderr,
-                    "FAIL gplvm 0x41: setother redirected the order: other ",
-                    "(order=%d) cur (order=%d target=%d)\n",
-                    other->order, cur->order, cur->target);
+                    "FAIL gplvm 0x41: setother redirected the order: "
+                    "other(order=%d) prey(order=%d target=%d)\n",
+                    other->order, prey->order, prey->target);
         }
         assert(other->order == GPL_ORDER_NONE);
-        assert(cur->order == GPL_ORDER_HUNT && cur->target == -200);
+        assert(prey->order == GPL_ORDER_HUNT && prey->target == -200);
         gpl_vm_set_host(v, NULL);
     }
 

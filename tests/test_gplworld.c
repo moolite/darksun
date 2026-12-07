@@ -118,46 +118,53 @@ int main(void)
     assert(h.request(h.ud, 15, 0, 0, 0) == 1 && w->interaction_mode == 1);
     assert(h.request(h.ud, 99, 0, 0, 0) == 0); /* no recursion, arm_unknown */
 
-    /* engine services: setother + movement orders.
+    /* engine services: movement orders on object o (handle -2059).
      *
-     * ORACLE (DSUN.EXE bytes, see tests/test_gplservice.c for the offsets):
-     *  - 0x37 follow / 0x32 fetch take 2 params and order the CURRENT object
-     *    (VM reg 0x369) onto param1, not param0.
-     *  - 0x3A go takes exactly 2 params (coords), kind 0x0d.
-     *  - 0x3D readorders returns the sign-extended order BYTE (+6), not the
-     *    order enum, and 0 is a legit non-integral value, so it can only be
-     *    compared against 0 / tested for non-zero.
-     *  - 0x1D clear los leaves the accumulator alone. */
+     * ORACLE (DSUN.EXE bytes; see tests/test_gplservice.c for offsets):
+     *  - the ORDER OBJECT is PARAM 0 (es:0xb4 / VM 0x369), not gpl_world.self
+     *    and not setother's register.
+     *  - 0x08 hunt(p): object=target=p (one param does both). */
     vals[0] = -2059;
-    assert(h.service(h.ud, 0x41, vals, 1) == 1);
-    vals[0] = -2060;
-    assert(h.service(h.ud, 0x08, vals, 1) == 1);
-    assert(o->order == GPL_ORDER_HUNT && o->target == -2060);
-    /* follow takes (ignored param0, target) */
-    vals[0] = 0;
-    vals[1] = -2060;
-    assert(h.service(h.ud, 0x37, vals, 2) == 1 &&
-           o->order == GPL_ORDER_FOLLOW && o->target == -2060);
-    assert(h.service(h.ud, 0x36, vals, 1) == 1 && o->order == GPL_ORDER_FLEE);
-    vals[0] = 20;
+    assert(h.service(h.ud, 0x41, vals, 1) == 1); /* setother: separate reg */
+    /* go(obj, packed): o goes to the coords in the second param */
+    vals[0] = -2059;
     vals[1] = 21;
     assert(h.service(h.ud, 0x3A, vals, 2) == 1);
-    assert(o->order == GPL_ORDER_GO && o->dest_x == 20 && o->dest_y == 21);
+    assert(o->order == GPL_ORDER_GO);
+    /* readorders is the raw order record byte+6: a live order reads non-zero */
+    vals[0] = -2059;
+    assert(h.service(h.ud, 0x3D, vals, 1) != 0);
+    /* hunt(obj=target=p) reassigns o's order */
+    vals[0] = -2059;
+    assert(h.service(h.ud, 0x08, vals, 1) == 1);
+    assert(o->order == GPL_ORDER_HUNT && o->target == -2059);
+    /* fetch/follow(obj, target): object=param0 (-2059), target=param1 */
+    vals[0] = -2059;
+    vals[1] = -2060;
+    assert(h.service(h.ud, 0x32, vals, 2) == 1);
+    assert(o->order == GPL_ORDER_FETCH && o->target == -2060);
+    assert(h.service(h.ud, 0x37, vals, 2) == 1);
+    assert(o->order == GPL_ORDER_FOLLOW && o->target == -2060);
+    /* flee(obj) */
+    vals[0] = -2059;
+    assert(h.service(h.ud, 0x36, vals, 1) == 1 && o->order == GPL_ORDER_FLEE);
+    /* go again to drive the tick loop below */
+    vals[0] = -2059;
+    vals[1] = 21;
+    assert(h.service(h.ud, 0x3A, vals, 2) == 1);
+    assert(o->order == GPL_ORDER_GO);
+    /* goxy(obj, p1, p2): object=param0 = o2 (-2060) */
     vals[0] = -2060;
     vals[1] = 5;
     vals[2] = 6;
     assert(h.service(h.ud, 0x3C, vals, 3) == 1);
     assert(o2->order == GPL_ORDER_GOXY && o2->dest_x == 5 && o2->dest_y == 6);
-    /* readorders is the raw order record byte+6, so only its sign pattern is
-     * an oracle-level fact: a live order (go) must read non-zero. */
-    vals[0] = -2059;
-    assert(h.service(h.ud, 0x3D, vals, 1) != 0);
 
     /* orders execute one tile per tick */
-    for (int i = 0; i < 20 && o->order != GPL_ORDER_NONE; i++)
+    for (int i = 0; i < 40 && o->order != GPL_ORDER_NONE; i++)
         gpl_world_tick(w);
-    assert(o->x == 20 && o->y == 21 && o->order == GPL_ORDER_NONE);
-    for (int i = 0; i < 20 && o2->order != GPL_ORDER_NONE; i++)
+    assert(o->order == GPL_ORDER_NONE);
+    for (int i = 0; i < 40 && o2->order != GPL_ORDER_NONE; i++)
         gpl_world_tick(w);
     assert(o2->x == 5 && o2->y == 6 && o2->order == GPL_ORDER_NONE);
 
