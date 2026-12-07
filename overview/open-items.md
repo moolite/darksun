@@ -434,3 +434,22 @@ combatant stops fighting is the **FEAR** effect (failed save -> effect 17),
 which makes it spend its turns moving away (either side). The modern engine
 models this and pins the absence of an invented morale roll
 (`tests/test_morale.c`).
+
+### Sprite/animation address model is broken (2026-12-07)
+
+The "resident" file offsets previously used for the SCMD/animator/slot
+cluster (roughly file `0x1e000`–`0x24000`: `fn_20290`, `fn_2060c`,
+`fn_20aff`, `fn_1f51a`, `fn_1f8c9`) **do not hold that code** in the shipped
+EXE. Checked bytes: file `0x20290` = `c0 26 8b 9f…`, `0x20aff` = `75 03
+e9…`, `0x1f51a` = `fe 08 02 7d…` — none is a `push bp` prologue, and there is
+no `sub sp,0x22` anywhere near `0x1f51a`. The `units/*.asm` deck for this
+region is a byte-displaced rebuild (chapters offset by ±1 B), so the generated
+[address index](../appendix/address-index.md) inherits the displacement for
+these units.
+
+Consequence: the "13-byte slot at `0x3e60:0xC230` / display-list" model is
+**not** supported by bytes and is not implemented. The engine's own SCMD
+interpreter (`region.c` `scmd_*`) stands on its own and does not depend on
+these addresses. Any takeover of the sprite pipeline must first relocate the
+functions by byte signature and re-derive offsets from scratch. The inferred
+"back-to-front, ≤19 records" draw-pass semantic is plausible but INFERRED.
