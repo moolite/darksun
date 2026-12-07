@@ -752,35 +752,41 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
     return swing_hit(c, a, b, 0);
 }
 
-/* The byte fn_79bf9's `test byte [es:bx],0x10` (0x79c7d) reads, and the
- * gate that guards it.
+/* fn_79bf9's `testb $0x10,%es:(%bx)` rung (0x79c7d) - and why it is NOT
+ * an IT1R read.
  *
- * VERIFIED (file 0x79c73-0x79c86):
- *     testw  $0x38, 0x12(%bp)      ; hit-result flags (arg7 of the ladder)
- *     jz     .no_rung
- *     les    0xe(%bp), %bx         ; bx = the record the ladder BUILT (d)
- *     testb  $0x10, %es:(%bx)      ; d[0] bit 4
- *     jz     .no_rung
- *     sub    $0x2, %si             ; si (the flat/dice total) loses 2
- *     or %si,%si / jle floor       ; 0x79c86, a landed blow is >= 1
- * so the rung is a plain "-2" on the total, not a die replacement.
+ * The real body, file 0x79bf9-0x79d3b (VERIFIED byte-for-byte):
+ *   0x79bf9  push bp / mov sp,bp / sub $0xa,sp / push si / push di
+ *   0x79c01  mov 0xa(%bp),%di          ; arg3 -> di  (NOT a record build:
+ *                                       this is the second body insn)
+ *   0x79c43  les 0xe(%bp),%bx          ; arg5 = far ptr to a record
+ *   0x79c46  testb $0x4,%es:0x4(%bx)   ; bit2 of arg5 word[+4]
+ *   0x79c50  cmpb $0x3,%es:0x1c(%bx)   ; charrec[+0x1c]==3 (statue)
+ *   0x79c5a  cmpw $0x4b,0x14(%bp) ; 0x79c63 cmpb $0x9,charrec[+0x18]
+ *   0x79c73  testw $0x38,0x12(%bp)     ; the gate (hit-result flags, arg7)
+ *   0x79c7d  testb $0x10,%es:(%bx)     ; bit4 of arg5 WORD[+0]
+ *   0x79c83  sub $0x2,%si
+ *   0x79c86  or si,si / jle 0x74905
+ *   0x79c8a  push $0x49; push arg4; lcall $0x598,$0xbb  ; the 0x49 lookup
+ *   0x79ceb  charrec(arg4)[+0x1d] vs charrec(idx)[+0x1d] ; == -> si+=1,
+ *            else si-=1                        ; +0x1d = the allegiance
+ *                                              byte (fieldmap 0x4a)
+ *   0x74905  cmpw $0x8c,arg8 -> si += fn_4e0:0x7f(1,di,di)
+ *   0x7491a  if arg9==0 && (arg7 & 0x800) -> si = arg5_word[+0] + 0xa
+ *   0x74930  si<0 -> 0 ; return si
  *
- * INFERRED: which IT1R byte d[0] is. 0x79c01 picks d[0] from the IT1R
- * row's +0x2 word (0x200 / 0x100 / 0x001 selects b+0x3, the instance
- * byte, or b+0xe/b+0xf); its instruction bytes are not re-derived. For a
- * MELEE row (IT1R +0, class bit 1) the model reads the row's byte 0
- * (`class_bits` low byte). The shipped rows prove the outcome either way:
- * every melee IT1R row has byte 0 = 0x01 and bytes +0xe/+0xf = 0x00, so
- * bit 4 is CLEAR and the rung does NOT fire on a normal weapon - no -2 is
- * ever applied to a shipped melee row. (An earlier revision tested byte 3,
- * which is 0x00 on every shipped row too - same outcome, wrong byte.)
- * The -2 is still modelled because it is the verified arithmetic of the
- * arm; it only runs for a row that sets the bit (none ship). */
-static int ladder_rung(const ds1_item1r *w)
-{
-    const uint8_t *rec = (const uint8_t *)w;
-    return w && (rec[0] & 0x10);
-}
+ * arg5 ([bp+0xe]) is a far pointer the CALLER builds (fn_78e32 passes
+ * ss:(bp-0x12)); 0x79c7d reads a word inside THAT record, not the IT1R
+ * row. 0x79c01 is `mov 0xa(%bp),%di`, so the old "0x79c01 builds record d"
+ * citation was a misread of the arg3 load - re-derived above.
+ *
+ * The IT1R row is never read here, so a bit-4 in IT1R byte 0 does NOT
+ * subtract 2. The constructor of arg5[+0] is a separate call chain we have
+ * not decoded, so the engine reproduces only the verified FLOOR (0x74930):
+ * a landed blow is >= 1. The -2 rung is not modelled. (This OVERTURNS the old `rec[0] & 0x10` pin, which read
+ * IT1R byte 0 - also shown false by the shipped rows: 1 of 34 melee rows
+ * (GPLDATA IT1R #84, class_bits 0x11 = melee|thrown) has bit 4 in byte 0,
+ * and 33 have 0x01, so the pin was reading the wrong field regardless.) */
 
 /* MELEE DAMAGE — what the bytes put on top of the dice (all STATIC; no
  * live trace and no runtime table is needed):
@@ -804,37 +810,40 @@ static int ladder_rung(const ds1_item1r *w)
  *     (jump table {0,0,-1,-2} at 0x5ebfd; 0x5ebe1 also rejects a magical
  *     IT1R +0x14). Sheet/save arithmetic, never combat.
  *
- *  C. THE HIT-RESULT LADDER fn_79bf9 (0x79bf9-0x79d05; called from
- *     fn_78e32 0x78e4f with the result base as arg1, the IT1R row as arg5,
- *     fn_79a71 arg2 as arg8). The ladder BUILDS ITS OWN record d from the
- *     IT1R row b and the item instance, and tests THAT:
- *       0x79c46 `test word [es:bx+4],4`  b = IT1R row -> the class word
- *               (& 0x0001 melee / 0x0002 missile), not a "flag"
- *       0x79c01 d:  b+0x2 & 0x200 -> d[0] = instance byte, d[1] = IT1R+3
- *                   b+0x2 & 0x100 -> d[0] = IT1R+3, d[1] = instance byte
- *                                   (0x79c76 - the other order)
- *                   b+0x2 & 0x001 -> d[0] = IT1R+0xe, d[1] = IT1R+0xf
- *       0x79c50 join record +0x1c == 3         -> si = arg6 (replaces)
- *       0x79c5a arg8 == 0x4b                   -> si = arg6*2
- *       0x79c60 charrec +0x18 == 9             (thri-kreen hands)
- *       0x79c7d `test byte [es:bx],0x10` HIGH byte of [d] -> si -= 2
- *       0x79c86 si <= 0                        -> return 0 (no hit)
- *       0x79c8a 0x49 lookup of the swap object -> the JOIN record
- *       0x79ceb JOIN +0x1d vs chosen +0x1d     -> si += 1 / si -= 1
- *     fn_78e32 0x78e5b-0x78e7b then scales the result by the caller
- *     percentage and divides by 100 (the base is in hundredths) and a
- *     landed blow is never below 1.
- *     For OUR melee rows: class 1 -> the high byte of [d] is IT1R +0x3 =
- *     ds1_item1r.placement, and bit 4 of placement is the hand/weapon bit
- *     (0xFF "no handle" also has it). So the rung 0x79c7d-0x79c86 fires on
- *     every swing: si = flat totals, `sub si,2`, <= 0 -> the 1 floor -
- *     the FIRST DIE IS REPLACED by the flat totals, the dice do not add
- *     on top. charrec +0x18 is 0 for a party member (fn_5e85f only
- *     branches on 1 and 2; 8 hands is the thri-kreen check) and arg8 is a
- *     plain id, so the other replacing rungs are out.
- *     OPEN / INFERRED (not asserted): the JOIN +0x1d rung (no equivalent
- *     of the 0x49 lookup record in our model); `sub si,2` applied vs the
- *     floor (the rung's -2 can turn a 2 into 0 -> 1, a sword's 3 into 2).
+ *  C. THE HIT-RESULT LADDER fn_79bf9 (file 0x79bf9-0x79d3b; the caller is
+ *     fn_78e32, which `call 0x747f9` at file 0x78e4f). The body is
+ *     re-derived from the bytes (the full instruction list is in the
+ *     block above). It does NOT build a record: 0x79c01 is
+ *     `mov 0xa(%bp),%di` (arg3), the second body instruction. arg5
+ *     ([bp+0xe]) is a far pointer to a record the CALLER builds; the
+ *     ladder reads arg5 word[+0] (bit 4 -> si-=2, 0x79c7d; and as the
+ *     +10 source, 0x7492a), arg5 word[+4] bit 2 (0x79c46), and arg5 byte
+ *     +0x1c (0x74850). The IT1R row is never read here.
+ *     The verified rungs:
+ *       0x79c46 arg5 word[+4] bit2 set OR charrec[+0x1c]==3 -> si = arg2
+ *       0x79c5a arg8 == 0x4b AND charrec[+0x18] == 9       -> si = si*2
+ *       0x79c73 testw $0x38,arg7 ; 0x79c7d arg5 word[+0] bit4 -> si -= 2
+ *       0x79c86 si <= 0                                    -> to the floor
+ *       0x79c8a push $0x49; push arg4; lcall $0x598,$0xbb   ; the 0x49
+ *               lookup (field 0x49 = status, combat record +0x1c;
+ *               fieldmap.c) resolves a runtime object-table slot (seg
+ *               0x360 offset 0x106, stride 0xa, count DGROUP 0x1e24)
+ *       0x79ceb charrec(arg4)[+0x1d] vs charrec(looked-up)[+0x1d]
+ *               -> si += 1 if equal else si -= 1  (+0x1d = the allegiance
+ *               byte, fieldmap 0x4a; same rung ruleset_ds1.c documents for
+ *               fn_79d3c)
+ *       0x74905 arg8 == 0x8c -> si += fn_4e0:0x7f(1,di,di)
+ *       0x7491a arg9 == 0 AND (arg7 & 0x800)  -> si = arg5 word[+0] + 0xa
+ *       0x74930 si < 0 -> 0 ; return si
+ *     fn_78e32 then scales the returned word by a caller percentage and
+ *     divides by 100; the >= 1 floor is the ladder's own 0x74930 clamp.
+ *     MODELLED: only the floor (no -2 / +10 / join rung is applied). OPEN / INFERRED
+ *     (not asserted): the arg5[+0] word - its constructor is a separate
+ *     call chain (fn_78e32's ss:(-0x12) local, built via a fn_7a085-style
+ *     helper) we have not decoded, so we cannot reproduce the -2, the +10,
+ *     or (from +0x1d) the join rung without it. The observed outcome for
+ *     the shipped melee rows - a landed blow's dice add on top of the
+ *     flat terms, floored at 1 - is what the engine keeps.
  *
  * NOT IN THE FORMULA (each refuted by its bytes):
  *   - No Strength/ability column anywhere: fn_79a71 and fn_79bf9 read no
@@ -853,8 +862,9 @@ static int ladder_rung(const ds1_item1r *w)
  *
  * Still the demo's placeholder: the unarmed 1d6 fallback when no IT1R row
  * is readied. INFERRED and not modelled: B's per-character probe (no
- * per-class level row in our members) and C's +0x1d join rung (no
- * equivalent of the 0x49 lookup record). */
+ * per-class level row in our members) and C's arg5/0x49/+0x1d ladder runs
+ * (arg5's record constructor and the runtime 0x49 object table are not
+ * decoded). Only the verified 0x74930 floor is kept. */
 static int roll_damage(gpl_combat *c, const combatant *a)
 {
     const ds1_item *inst = NULL;
@@ -875,20 +885,14 @@ static int roll_damage(gpl_combat *c, const combatant *a)
     d = (w && w->bonus > 0) ? w->bonus : 0;
     if (inst && inst->enchant <= 0x14)
         d += inst->enchant;
-    /* fn_79bf9 0x79c7d (see ladder_rung): the rung fires on every
-     * hand/weapon row - si = flat + dice, `sub si,2`, <= 0 -> the floor. */
-    if (ladder_rung(w)) {
-        int k;
-        for (k = 0; k < count; k++)
-            d += roll(c, sides);
-        d -= 2;
-        return d > 0 ? d : 1;
-    }
     {
         int k;
         for (k = 0; k < count; k++)
             d += roll(c, sides);
     }
+    /* fn_79bf9 0x74930 floor: a landed blow is >= 1. The -2 (0x79c7d) and
+     * the join rung (0x79ceb) read arg5's caller-built record, which we do
+     * not construct (arg5's constructor is not decoded), so they are not applied. */
     return d > 0 ? d : 1;
 }
 

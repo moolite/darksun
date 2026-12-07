@@ -118,8 +118,9 @@ typedef struct ds1_item1r {
      *   +15 flags        (rec[15]: 0x02 missile, 0x40 two-handed, 0x80 armor)
      *   +16 legal_class  (u16)
      *   +18 base_ac      (rec[18], signed)
-     * fn_79bf9's 0x79c7d tests byte +0 of the record it builds; the model
-     * uses class_bits' low byte (see combat.c ladder_rung). */
+     * fn_79bf9's 0x79c7d (file 0x7487d) tests bit 4 of a word inside a
+     * record its CALLER builds - it does NOT read this row; a bit-4 in
+     * byte +0 here subtracts nothing (see combat.c roll_damage). */
     uint16_t class_bits;
     uint16_t damage_type;
     uint16_t weight;
