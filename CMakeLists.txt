@@ -150,6 +150,11 @@ add_executable(test_gplroll tests/test_gplroll.c)
 target_link_libraries(test_gplroll PRIVATE darksun)
 add_test(NAME gplroll COMMAND test_gplroll)
 
+# adversarial contract for the RECORD-WRITE opcodes (0x40 setrecord,
+# 0x49 setthing), read off DSUN.EXE handlers 0xaf1e / 0xabda
+add_executable(test_gplrecord tests/test_gplrecord.c)
+target_link_libraries(test_gplrecord PRIVATE darksun)
+add_test(NAME gplrecord COMMAND test_gplrecord)
 add_executable(test_combat tests/test_combat.c)
 target_link_libraries(test_combat PRIVATE darksun)
 add_test(NAME combat COMMAND test_combat)

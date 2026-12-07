@@ -3,6 +3,7 @@
 
 #include "engine/map.h"
 #include "engine/rules.h"
+#include "engine/fieldmap.h"
 
 #include <string.h>
 
@@ -1349,6 +1350,120 @@ static int resolve_other(gpl_world *w, long v)
     return 0;
 }
 
+/* ---- 0x40 setrecord host side ----------------------------------------
+ *
+ * VERIFIED (DSUN.EXE file 0xaf1e, the 0x40 handler). The handler pops the
+ * complex access (call 0xc568: object word, depth byte, field ids) into
+ * ebp-0x46 / ebp-2 / ebp-4 and cases on the COMPLEX OBJECT WORD:
+ *
+ *   obj >= 0x8000 (signed compare at 0xaf2d, fail -> `76 41` @0xaf34):
+ *       value = eval(); qword -> accum (@0xaf4a); one write
+ *       fcall 0x1a0a:0x3cb(value64, obj, &depth, &fields) (@0xaf59).
+ *   obj == 0 (@0xaf6f): the same 0x3cb write with the value, then the
+ *       loop re-reads a value from eval() (`e8 b2 21`, discarded) and runs
+ *       the obj<0x8000 walk below.
+ *   obj < 0 (signed, `76 41` @0xaf5c): the walk loads its chain into the
+ *       handler's own locals and returns -- NO write.
+ *   0 < obj < 0x8000 (@0xafc8): EACH iteration writes
+ *       fcall 0x1a0a:0x34d(-obj, depth, &fields) with value+1 (the local
+ *       ebp-4 is incremented before the call) and loops until the call's
+ *       qword result matches 0x270f in its low word (@0xb01b `89 46 fc`).
+ *       The field id is therefore -obj (`6b c0 ff` @0xb018).
+ *   none of the paths stores an accumulator value (@0xaf59 `83 c4 0a`
+ *   with no store) -> a bare write leaves 0 (INFERRED).
+ *
+ * INFERRED: which record the complex object word names. The original goes
+ * through the runtime handle table (0x1a0a:0x3cb / 0x1a0a:0x34d, both
+ * undecoded); the world keys objects by OJFF handle, so 0x8000+k names
+ * entity slot k (the setother mapping, entity_handle) and 0x270f is the
+ * end-of-group sentinel. The field chain writes one BYTE at record offset
+ * fields[depth-1] of the type-2 combat record (the same per-type offset
+ * row dsun_field_read uses) - the width/offset row of the write is not
+ * decodable from these bytes. Party members resolve by slot 37+i or by
+ * the id dsun_field_resolve uses for them (-32000-i). */
+/* Resolve the record a setrecord write targets, MIRRORING the read path
+ * (dsun_field_resolve): a party-member object resolves to its combat record.
+ * The write offset is dsun_field_offset(type, field) — the SAME table the
+ * read uses — so a setrecord write is observable through dsun_field_read.
+ * (The 1a0a:0x3cb / 0x34d write routines are undecoded, so the target
+ * mapping is INFERRED to be the read path's.) */
+static uint8_t *setrecord_record(gpl_world *w, int32_t obj, unsigned *len)
+{
+    gpl_party_member *m = gpl_world_party_for_object(w, (unsigned)obj);
+    if (m) {
+        *len = GPL_COMBAT_RECORD_LEN;
+        return m->combat;
+    }
+    return NULL;
+}
+
+static long w_setrecord(void *ud, unsigned object, const uint8_t *fields,
+                        int depth, long value)
+{
+    gpl_world *w = ud;
+    int32_t obj = (int32_t)(object & 0xffff);
+
+    if (obj < 0)
+        return 0; /* @0xaf5c: the chain only loads, no write */
+    if (obj == 0)
+        obj = w->self; /* obj==0: the complex chain's current object */
+    if (obj == 0x270f)
+        return 0;
+    if (obj == 0) {
+        /* INFERRED: 0x3cb with no object resolves to the walk's chain, not
+         * a record -> the walk writes nothing */
+        return 0;
+    }
+    if (!fields || depth < 2)
+        return 0; /* the loaded chain has depth >= 2 (a shorter chain makes
+                   * the loader read the handler's own frame bytes) */
+    {
+        /* the complex-access chain is {type[, ...], field}; the last byte is
+         * the field id, the first the record type. The write offset uses the
+         * SAME dsun_field_offset table as the read path. */
+        unsigned field = fields[depth - 1];
+        unsigned type = fields[0];
+        int width = dsun_field_width(field);
+        long off;
+        unsigned len = 0;
+        uint8_t *rec;
+        if (width <= 0)
+            width = 1;
+        off = dsun_field_offset(type, field);
+        if (off == DSUN_FIELD_UNRESOLVED) {
+            /* INFERRED fallback: the raw field byte is the offset */
+            off = (long)field;
+        }
+        rec = setrecord_record(w, obj, &len);
+        if (!rec || off < 0 || (unsigned)off + (unsigned)width > len)
+            return 0;
+        {
+            int i;
+            for (i = 0; i < width; i++)
+                rec[off + i] = (uint8_t)(value >> (8 * i));
+        }
+    }
+    return 0;
+}
+
+/* setthing (0x49 @file 0xabda) object lookup. VERIFIED: the reader resolves
+ * through the undecoded 0x1a0a:0x261e; 0x270f means "no such object". The
+ * world resolves an object handle, a party member slot, or an entity slot
+ * handle (entity_handle, the setother 0x8000+k mapping). INFERRED mapping. */
+static int resolve_thing(gpl_world *w, int32_t obj, long value)
+{
+    int k;
+    (void)value; /* the value write is inside 0x1a0a:0x261e (INFERRED) */
+    if (obj == 0x270f)
+        return 0;
+    if (find_obj(w, obj) || gpl_world_party_for_object(w, (unsigned)obj))
+        return 1;
+    for (k = 0; k < 64; k++)
+        if (entity_handle(k) == obj)
+            return find_order_object(w, obj) != NULL;
+    return 0;
+}
+
 /* Engine services: movement orders, inventory transfer, money, queries.
  * The ORDER OBJECT of hunting/fetch/follow/flee/go/goxy is PARAM 0
  * (es:0xb4 = VM 0x369); setother writes a different register (VM 0x361) and
@@ -1499,6 +1614,18 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
     case 0x2A: /* clearpic: no accumulator store, side effect only -> 0 */
         w->picture_visible = 0;
         return 0;
+    case 0x49: /* setthing (DSUN.EXE file 0xabda). VERIFIED: `push 2;
+                * call 0xd57a` pops obj -> es:0xb4 (param0) and the value ->
+                * es:0xb8 (param1); fcall 0x1a0a:0x261e(obj) then stores 1
+                * into the accum dword [cs:0x31b] when the result == 0x270f
+                * (@0xabfe..0xac10) and 0 otherwise (@0xac14..0xac1c) - the
+                * INVERSE of a truth test: 1 is the failed lookup. INFERRED:
+                * what the thing's value write is (the handler body between
+                * the two tests is call-free; the change happens inside the
+                * undecoded 0x1a0a:0x261e), so no record byte is touched. */
+        if (n < 2)
+            break;
+        return resolve_thing(w, (int32_t)p[0], p[1]) ? 0 : 1;
     case 0x2F: /* drop object,item,count */
         if (n >= 3) {
             long q = gpl_world_quantity(w, (int32_t)p[0], (int32_t)p[1]);
@@ -1741,6 +1868,7 @@ void gpl_world_host_init(gpl_host *host, gpl_world *world)
     host->elevator = w_elevator;
     host->send = w_send;
     host->set_quantity = w_set_quantity;
+    host->setrecord = w_setrecord;
     host->chunk_flag = w_chunk_flag;
     host->apply = w_apply;
     host->arm_unknown = w_unknown;
