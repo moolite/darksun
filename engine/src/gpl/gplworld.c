@@ -1052,6 +1052,122 @@ static long w_check(void *ud, int32_t object, long a2, long a3)
     return (long)roll < a2 ? 1 : 0;
 }
 
+/* 0x58 skillroll / 0x59 statroll (@file 0x10767 / 0x10813).
+ *
+ * VERIFIED handler frame:
+ *   - THREE params (`push 3; call 0xd57a`) land in es:0xb4/b8/bc = p0/p1/p2;
+ *   - the accumulator is zeroed FIRST (`mov dword es:[0x31b],0`);
+ *   - p0 == 0x7FFE takes the enumeration branch; otherwise the helper
+ *     far 0x4251:0x8e (skill) / 0x4251:0x93 (stat) is called with
+ *     (p0, p1, p2) and its result is `mov ah,0; movsx eax,ax` into the
+ *     accumulator - a SIGNED BYTE;
+ *   - the 0x7FFE loop exits "success" on a non-zero result or keeps
+ *     enumerating through far 0x1a0a:0x2e5 (the next-object walker) and
+ *     calling the helper with the enumerated object in p0; the 0x270f
+ *     terminator leaves the accumulator at 0.
+ *
+ * INFERRED (the overlay-20 helper bodies are not decoded - all four entry
+ * points take (object, stat, difficulty) words; which word is which, how
+ * the object's stat value is looked up and whether the check is a d100
+ * roll is NOT verified). Opends models the shape only: the roll succeeds
+ * with (100 - difficulty) percent, every result is a byte, and a roll that
+ * names no live object fails (0) - matching the "0 = fail" accumulator the
+ * handler already holds.
+ *
+ * The helpers keep a single flat call frame on purpose: w_service must not
+ * make a nested call whose stack frame shares w_service's frame layout. */
+static long w_roll(void *ud, long object, long difficulty)
+{
+    gpl_world *w = world_of(ud);
+    unsigned roll;
+    int ok = 0, i;
+
+    /* resolve the object (no helper call: a flat frame) */
+    if (object != 0 && (uint32_t)object != 0x270fu) {
+        if (object < 0) {
+            for (i = 0; i < w->nobjects; i++)
+                if (w->objects[i].id == (int32_t)object) {
+                    ok = 1;
+                    break;
+                }
+            if (!ok)
+                ok = gpl_world_party_for_object(w, (unsigned)object) != NULL;
+        } else if (object >= 0x8000 && object <= 0xffff) {
+            int32_t k = (int32_t)object - 0x8000;
+            ok = gpl_world_party_for_object(w, (unsigned)k) != NULL;
+            for (i = 0; !ok && i < w->nobjects; i++)
+                if (w->objects[i].id == -37 - 2 * k)
+                    ok = 1;
+        }
+    }
+    if (!ok)
+        return 0;
+    if (difficulty <= 0)
+        return 1;
+    if (difficulty >= 100)
+        return 0;
+    w->rng = w->rng * 0x015A4E35u + 1u;
+    roll = (w->rng >> 16) & 0x7FFFu;
+    roll = (roll * 100) / 32768;
+    return (long)roll < 100 - difficulty ? 1 : 0;
+}
+
+/* 0x7FFE: walk the session's objects and succeed on the first check that
+ * passes (the handler's loop: accum != 0 -> done). INFERRED walk order. */
+static long w_roll_all(void *ud, long difficulty)
+{
+    gpl_world *w = world_of(ud);
+    int i;
+    for (i = 0; i < w->nparty; i++)
+        if (w_roll(ud, w->party[i].object, difficulty))
+            return 1;
+    for (i = 0; i < w->nobjects; i++)
+        if (w_roll(ud, w->objects[i].id, difficulty))
+            return 1;
+    return 0; /* the 0x270f terminator: accum stays 0 */
+}
+
+/* 0x0B damage (ppoint, flag 1) / 0x2D damage (saturate, flag 0).
+ *
+ * VERIFIED frame: the wrappers push 1 / 0 and call the shared routine
+ * 0xa45a, which pops TWO params (es:0xb4 = p0, es:0xb8 = p1), compares p0
+ * (dword) against cs:0xd5a = {0x00007ffe, 0x00007fff} (0x7ffe = return,
+ * 0x7fff = enumerate), calls near 0xa536 for each (object, amount) - which
+ * far-calls 0x4251:0x3e when the flag is 1 and 0x4251:0x39 when it is 0 -
+ * and never stores the accumulator.
+ *
+ * INFERRED: the HP effect of the flagged calls. Opends applies it to the
+ * named party member as plain damage; the flag's distinct rule (point vs
+ * saturate) lives in the undecoded helpers. Flat frame (no nested call). */
+static long w_damage(void *ud, int flag, long object, long amount)
+{
+    gpl_world *w = world_of(ud);
+    gpl_party_member *m;
+    int found = 0, i;
+
+    if (amount <= 0)
+        return 0;
+    if ((uint32_t)object == 0x7ffeu || (uint32_t)object == 0x7fffu)
+        return 0;
+    m = gpl_world_party_for_object(w, (unsigned)object);
+    if (m && m->hp > 0) {
+        m->hp -= (int)amount;
+        if (m->hp < 0)
+            m->hp = 0;
+        found = 1;
+    }
+    if (!found) {
+        for (i = 0; i < w->nobjects; i++)
+            if (w->objects[i].id == (int32_t)object) {
+                found = 1; /* an entity object: the helper decides
+                            * (INFERRED) */
+                break;
+            }
+    }
+    (void)flag;
+    return found;
+}
+
 static long w_get_global(void *ud)
 {
     return (long)world_of(ud)->global_word;
@@ -1399,6 +1515,18 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
         }
         break;
     }
+    /* 0x58/0x59 skillroll/statroll and 0x0B/0x2D damage keep their own
+     * dispatch: the switch above is the order/inventory/query table and its
+     * jump table must stay exhaustively generated. */
+    if (op == 0x58 || op == 0x59) { /* skillroll / statroll: 3 params */
+        if (n < 3)
+            return 0; /* the accumulator stays 0 until the helper call */
+        if ((uint32_t)p[0] == 0x7ffeu)
+            return w_roll_all(ud, p[2]);
+        return w_roll(ud, p[0], p[2]);
+    }
+    if (op == 0x0B || op == 0x2D) /* damage ppoint (1) / saturate (0) */
+        return n >= 1 ? w_damage(ud, op == 0x0B, p[0], n >= 2 ? p[1] : 0) : 0;
     return 0;
 }
 
