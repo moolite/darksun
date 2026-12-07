@@ -159,6 +159,13 @@ add_executable(test_combat tests/test_combat.c)
 target_link_libraries(test_combat PRIVATE darksun)
 add_test(NAME combat COMMAND test_combat)
 
+# adversarial contract for the MELEE DAMAGE composition (the swing result
+# ladder fn_79bf9 0x79bf9, the IT1R +0xe/enchant terms, and the absence of
+# any PHB ability column), read off DSUN.EXE
+add_executable(test_damage tests/test_damage.c)
+target_link_libraries(test_damage PRIVATE darksun)
+add_test(NAME damage COMMAND test_damage)
+
 add_executable(test_fade tests/test_fade.c)
 target_link_libraries(test_fade PRIVATE darksun)
 add_test(NAME fade COMMAND test_fade)
