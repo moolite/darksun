@@ -453,3 +453,34 @@ interpreter (`region.c` `scmd_*`) stands on its own and does not depend on
 these addresses. Any takeover of the sprite pipeline must first relocate the
 functions by byte signature and re-derive offsets from scratch. The inferred
 "back-to-front, ≤19 records" draw-pass semantic is plausible but INFERRED.
+
+### SCMD animator advance: one record per tick (verified 2026-12-08)
+
+The animator advance loop's real body is at **file 0x1ffaf** (`55 8b ec 81
+ec 4c 06 56 57`), advance loop 0x20323–0x205b6 — *not* the `0x202d9` the
+`units/*.asm` deck claims (that region is byte-displaced; see the address-model
+note above). Verified flow:
+
+- `0x20536`: `movb $0,es:0x10; mov al,-0x1fc(bp); mov al,es:0x11` — a **pure
+  index write**. A jump record (flag 0x01) is never drawn; its target draws on
+  the **next** tick. The "jump record double-shows at 2× rate" belief was a
+  misreading of two compares against the *same* 6-byte entry.
+- `0x205b6`: `cmpw $0,-0x16(bp)` closes every path — **one record per call**,
+  no catch-up loop.
+
+The engine previously had a 64-iteration catch-up loop in `object_animate`
+(not oracle behaviour) and has been changed to one record per tick, stamping
+with `now` like the oracle. `test_jump_rate` (`tests/test_region_anim.c`) pins
+the exact 24-tick sequence at oracle speed (`region_view_scmd_speed(1,1)`).
+
+### Offset discipline (read this before citing any address)
+
+`objdump` at `addr = file − 0x5400` identifies **resident** units only. Overlay
+payload (roughly file ≥ 0x58000), runtime-relocated code and DGROUP/key
+offsets (e.g. `0x5d0`, `0x138c`, `0x3e60`, `0x1f74`) are **not** file offsets.
+The same number there is a different instruction or garbage. In one session
+five agents cited non-code offsets this way, and the `units/*.asm` deck's
+"resident" addresses for 0x1e000–0x24000 (and elsewhere) are byte-displaced.
+**Always disassemble the exact offset and paste the line before trusting it**;
+for overlays resolve `segment:offset` from a live `EV`/byte read first. This is
+enforced in `AGENTS.md` → "Offset discipline".
