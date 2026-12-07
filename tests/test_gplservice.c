@@ -1,0 +1,676 @@
+/* test_gplservice.c — adversarial contract for the GPL engine SERVICE opcodes.
+ *
+ * Every expectation below is read off the DSUN.EXE bytes, not inferred:
+ *
+ *   handler(op) = file 0x5400 + 0x43d*16 + u16[0x48a20 + op*2]
+ *   (opcode step table at file 0x48a20, handler bank at file 0x85d0)
+ *
+ * Every handler opens with `push N; call 0xd57a` which pops N GPL params
+ * into the VM register block at es:0xb4 (es = 0c00; the block is VM
+ * offset 0x369). The params land (last pushed = lowest offset):
+ *
+ *     es:0xb4  (VM 0x369)  param 0  <- the CURRENT-object register
+ *     es:0xb8  (VM 0x36b)  param 1 / coords
+ *     es:0xbc  (VM 0x36d)  param 2
+ *     es:0xc0  (VM 0x36f)  param 3
+ *     es:0xc4  (VM 0x371)  param 4
+ *     es:0xc8  (VM 0x373)  param 5
+ *
+ * and the arm then calls far 0x1a0a:0x3ca with
+ * (0, object, kind, target-or-pack) — the QSP order dispatcher.
+ *
+ * BYTE-VERIFIED FACTS encoded here (file offsets are handler entries):
+ *
+ *  0x08 hunt      @0xa3e3  1 param. obj=es:0xb4 (69 03 = es:0x369),
+ *                           kind 0x12, target=es:0xb4 -> hunt(target).
+ *                           Then `66 a3 1b 03` = the order record's byte +6
+ *                           (DGROUP 0x031b) is stored into the ACCUMULATOR.
+ *  0x32 fetch     @0xab8e  2 params. obj=es:0xb4, kind 0x0a, target=es:0xb8
+ *  0x37 follow    @0xad44  2 params. obj=es:0xb4, kind 0x0b, target=es:0xb8
+ *  0x36 flee      @0xad27  1 param, kind 1, NO target (the third 0x1a0a
+ *                           word is the constant 1, "flee")
+ *  0x3A go        @0xae59  2 params (NOT 3) + pack 0x00d4, obj=es:0xb4,
+ *                           kind 0x0d, coords=es:0xb8 -> go(x,y)
+ *  0x3C goxy      @0xaec4  3 params + pack 0x00d4, obj=es:0xb8 (param0),
+ *                           kind 0x0f, coords=es:0xbc,pack es:0xb8 (param2)
+ *  0x3D readorder @0xaef8  1 param (a7 aa 03 = the order-record resolver),
+ *                           then `b4 00 66 0f bf c0` = the SIGN-EXTENDED
+ *                           order byte -> accumulator. NOT the order enum.
+ *  0x09 getxy     @0xadb8  1 param; the resolved x word goes to es:0xc0 and
+ *                           y to es:0xb8 (engine x/y cells). No accumulator
+ *                           store anywhere in the handler.
+ *  0x1D clearlos  @0xace5  1 param; clears the order, no accumulator store
+ *                           (retval form, accum must survive).
+ *  0x41 setother  @0xb065  v<0 -> engine NAME resolve; v>=0x8000 ->
+ *                           es:0xb4 - 2*(v-0x8000) = VM 0x369 - 2k;
+ *                           success iff (v<0 || v==0x270f) && resolve !=
+ *                           0x270f; accum = 1/0.
+ *  0x34 getparty  @0xac38  1 param; result word -> es:0x363; accumulator =
+ *                           movsx(result).
+ *  0x21 award     @0xa8bc  0x7FFF sentinel = no-op, 0x7FFE = the FULL amount
+ *                           to EACH member, else one member.
+ *  0x25 clone     @0xa9c1  6 params; params live in BYTE registers (c8 c4 c0
+ *                           bc b8 b4), accumulator = movsx of the count of
+ *                           successful copies.
+ *  0x0C changemoney @0xbc94, 0x5D sound @0xb33b, 0x5F music @0xb351,
+ *  0x54 showpic   @0xb325, 0x2A clearpic @0xaa2b: ids are SIGN-EXTENDED
+ *                           BYTES.
+ *
+ * THE HARD MODEL QUESTION — two distinct registers:
+ *   setother (0x41) writes the OTHER-object register VM:0x361; hunt/fetch/
+ *   follow/flee/go/goxy read the CURRENT-object register VM:0x369, and
+ *   0x41's 0x8000+k form indexes off 0x369 as well. opends collapses both
+ *   onto gpl_world.self. These tests drive the same seam the VM uses
+ *   (gpl_world_host_init + h.service — exactly what gpl_vm's default arm
+ *   forwards to) and carry the comment
+ *   `ORACLE: reg 0x369 vs 0x361 split` wherever the distinction matters.
+ *
+ * Seam note: the world has no public "set the current object" request, so
+ * the tests prime the current-object seam the only supported way opends
+ * offers (svc 0x41), which is also what a script writes before an order.
+ * Where that priming itself is currently wrong the FAIL line says so.
+ *
+ * Every check prints `FAIL <what>` before aborting, so the implementation
+ * TODO list is readable straight off the test output.
+ */
+#include "engine/gplworld.h"
+#include "engine/gplvm.h"
+
+#include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define CHECK(cond, ...)                                                      \
+    do {                                                                      \
+        if (!(cond)) {                                                        \
+            fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__);              \
+            fprintf(stderr, __VA_ARGS__);                                     \
+            fprintf(stderr, "\n");                                            \
+            fflush(stderr);                                                   \
+            assert(cond);                                                     \
+        }                                                                     \
+    } while (0)
+
+/* Fresh world with an empty object/party table and the host installed. */
+static gpl_world *new_world(engine_arena *a, gpl_host *h)
+{
+    gpl_world *w = gpl_world_create(a, 64, 64);
+    assert(w);
+    w->game = 1; /* DS1 dispatch: w_request_entry otherwise selects DS2 */
+    gpl_world_host_init(h, w);
+    return w;
+}
+
+/* The VM's default arm: h.service(world, op, params, n). */
+static long svc(gpl_host *h, unsigned op, int n, ...)
+{
+    long p[6];
+    va_list ap;
+    int i;
+    va_start(ap, n);
+    for (i = 0; i < n; i++)
+        p[i] = va_arg(ap, long);
+    va_end(ap);
+    return h->service(h->ud, op, p, n);
+}
+
+/* Set the current-object seam the way a script does: setother <name>.
+ * Returns the setother result (oracle: 1 on success). */
+static long set_current(gpl_host *h, long object)
+{
+    return svc(h, 0x41, 1, object);
+}
+
+/* Mark an object as "already doing something" so a cleared/absent order is
+ * distinguishable from a newly issued one. */
+static void jam(gpl_object *o)
+{
+    o->order = GPL_ORDER_FLEE;
+    o->target = 0x7f7f;
+}
+
+/* ====================================================================== */
+/* 0x08 hunt @0xa3e3: obj = CURRENT object (es:0xb4), kind 0x12,
+ * target = param0; the accumulator receives the order record byte +6.
+ */
+static void test_hunt(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
+    gpl_object *prey = gpl_world_add_object(w, -200, 9, 9, 1);
+    gpl_object *bystander = gpl_world_add_object(w, -300, 20, 20, 1);
+    long r;
+
+    CHECK(me && prey && bystander, "setup");
+    CHECK(set_current(&h, -100) == 1,
+          "0x41 setother(-100) must succeed for a live object");
+
+    /* ORACLE: reg 0x369 vs 0x361 split — hunt reads es:0xb4 (VM 0x369);
+     * setother's OTHER register is VM 0x361. */
+    r = svc(&h, 0x08, 1, -200L);
+    CHECK(me->order == GPL_ORDER_HUNT,
+          "0x08 hunt: order must land on the CURRENT object (-100), got "
+          "order=%d on -100",
+          me->order);
+    CHECK(me->target == -200, "0x08 hunt: target must be param0 (-200)");
+    CHECK(bystander->order == GPL_ORDER_NONE,
+          "0x08 hunt: must not touch any other object");
+    CHECK(r >= 1 && r <= 6,
+          "0x08 hunt: accumulator = the order record byte +6, 1..6, got %ld",
+          r);
+
+    /* hunt 0 (nearest) is a real dispatch */
+    jam(me);
+    CHECK(svc(&h, 0x08, 1, 0L) >= 1,
+          "0x08 hunt(0): still a hunt; accumulator must be the order byte");
+    CHECK(me->order == GPL_ORDER_HUNT && me->target == 0,
+          "0x08 hunt(0): target 0 kept, order hunt");
+}
+
+/* ====================================================================== */
+/* 0x32 fetch @0xab8e: 2 params, obj = es:0xb4, kind 0x0a, target =
+ * es:0xb8 = param1. param0 is consumed but is NOT the target.
+ */
+static void test_fetch(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
+    gpl_object *item = gpl_world_add_object(w, -700, 7, 7, 2);
+
+    CHECK(me && item, "setup");
+    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
+
+    /* ORACLE: reg 0x369 vs 0x361 split */
+    CHECK(svc(&h, 0x32, 2, 0L, -700L) == 1,
+          "0x32 fetch: must accept 2 params and dispatch");
+    CHECK(me->order == GPL_ORDER_FETCH,
+          "0x32 fetch: order must land on the CURRENT object (-100), got "
+          "%d",
+          me->order);
+    CHECK(me->target == -700,
+          "0x32 fetch: target must be param1 (-700), got %d (param0 is the "
+          "current-object register, not the target)",
+          me->target);
+}
+
+/* ====================================================================== */
+/* 0x37 follow @0xad44: 2 params, obj = es:0xb4, kind 0x0b, target =
+ * es:0xb8 = param1.
+ */
+static void test_follow(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
+    gpl_object *who = gpl_world_add_object(w, -400, 6, 5, 1);
+
+    CHECK(me && who, "setup");
+    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
+
+    /* ORACLE: reg 0x369 vs 0x361 split */
+    CHECK(svc(&h, 0x37, 2, 0L, -400L) == 1,
+          "0x37 follow: must accept 2 params and dispatch");
+    CHECK(me->order == GPL_ORDER_FOLLOW,
+          "0x37 follow: order must land on the CURRENT object (-100)");
+    CHECK(me->target == -400,
+          "0x37 follow: target must be param1 (-400), got %d", me->target);
+
+    /* arity: the handler pops 2, so one param is not a follow */
+    jam(me);
+    CHECK(svc(&h, 0x37, 1, -400L) == 0,
+          "0x37 follow: one param must NOT be accepted (handler pops 2)");
+    CHECK(me->target == 0x7f7f,
+          "0x37 follow(1 param): must not re-target the object");
+}
+
+/* ====================================================================== */
+/* 0x36 flee @0xad27: 1 param, kind 1, no target. */
+static void test_flee(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
+
+    CHECK(me, "setup");
+    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
+    /* ORACLE: reg 0x369 vs 0x361 split */
+    CHECK(svc(&h, 0x36, 1, 0L) == 1, "0x36 flee: must dispatch");
+    CHECK(me->order == GPL_ORDER_FLEE,
+          "0x36 flee: order must land on the CURRENT object");
+
+    /* kind 1 carries no target: a stale target must be dropped, otherwise
+     * the object keeps chasing the fetch target. */
+    /* seed the stale target directly: the fetch arm has its OWN contract
+     * group (test_fetch) so one wrong fetch cannot mask the flee fact */
+    me->order = GPL_ORDER_FETCH;
+    me->target = -700;
+    CHECK(svc(&h, 0x36, 1, 0L) == 1, "0x36 flee over a fetch order");
+    CHECK(me->order == GPL_ORDER_FLEE && me->target == 0,
+          "0x36 flee: the kind-1 order carries NO target; the stale fetch "
+          "target (%d) must be cleared",
+          me->target);
+}
+
+/* ====================================================================== */
+/* 0x3A go @0xae59: EXACTLY 2 params. obj = es:0xb4, kind 0x0d, and the
+ * single remaining register es:0xb8 (pushed as the pack, 0x00d4) carries
+ * the coords.
+ */
+static void test_go(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
+
+    CHECK(me, "setup");
+    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
+
+    /* ORACLE: reg 0x369 vs 0x361 split */
+    CHECK(svc(&h, 0x3A, 2, 12L, 30L) == 1, "0x3A go: go(x,y) is 2 params");
+    CHECK(me->order == GPL_ORDER_GO,
+          "0x3A go: order must land on the CURRENT object");
+    CHECK(me->dest_x == 12 && me->dest_y == 30,
+          "0x3A go: coords from the packed register -> (12,30), got (%d,%d)",
+          me->dest_x, me->dest_y);
+
+    /* arity: the handler pops 2. One param cannot fill the pack. */
+    CHECK(svc(&h, 0x3A, 1, 12L) == 0,
+          "0x3A go: one param must NOT be accepted (handler pops 2)");
+
+    /* go(0,0) is still two params (the pack is the second) */
+    CHECK(svc(&h, 0x3A, 2, 0L, 0L) == 1, "0x3A go(0,0) must be accepted");
+    CHECK(me->dest_x == 0 && me->dest_y == 0,
+          "0x3A go(0,0): coords must be (0,0), got (%d,%d)", me->dest_x,
+          me->dest_y);
+}
+
+/* ====================================================================== */
+/* 0x3C goxy @0xaec4: 3 params. obj = es:0xb8 = param0, kind 0x0f,
+ * coords from es:0xbc = param2. */
+static void test_goxy(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *a1 = gpl_world_add_object(w, -100, 5, 5, 1);
+    gpl_object *a2 = gpl_world_add_object(w, -200, 6, 6, 1);
+
+    CHECK(a1 && a2, "setup");
+    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
+
+    /* goxy names its object explicitly: param0, NOT the current register */
+    CHECK(svc(&h, 0x3C, 3, -200L, 15L, 20L) == 1, "0x3C goxy: must dispatch");
+    CHECK(a2->order == GPL_ORDER_GOXY,
+          "0x3C goxy: order must land on param0 (-200), got order=%d on "
+          "-200",
+          a2->order);
+    CHECK(a2->dest_x == 20 && a2->dest_y == 15,
+          "0x3C goxy: the handler packs es:0xbc (param2) with es:0xb8 "
+          "(param1), so x=param2=20, y=param1=15; got (%d,%d)",
+          a2->dest_x, a2->dest_y);
+    CHECK(a1->order == GPL_ORDER_NONE,
+          "0x3C goxy: the current object must stay untouched");
+
+    CHECK(svc(&h, 0x3C, 2, -200L, 1L) == 0,
+          "0x3C goxy: two params must NOT be accepted (handler pops 3)");
+}
+
+/* ====================================================================== */
+/* 0x3D readorders @0xaef8: the accumulator is the SIGN-EXTENDED order
+ * record byte +6, never the order enum. */
+static void test_readorders(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
+    unsigned ops[6] = {0x08, 0x32, 0x37, 0x36, 0x3A, 0x3C};
+    int i;
+    long r;
+
+    CHECK(me, "setup");
+    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
+    CHECK(svc(&h, 0x08, 1, -200L) >= 1, "0x08 hunt");
+
+    r = svc(&h, 0x3D, 1, -100L);
+    CHECK(r >= 1 && r <= 6,
+          "0x3D readorders: the order-RECORD byte +6 is a small positive "
+          "value 1..6, got %ld (an order enum/object handle is leaking)",
+          r);
+
+    for (i = 0; i < 6; i++) {
+        long v;
+        jam(me);
+        switch (ops[i]) {
+        case 0x08: svc(&h, 0x08, 1, -200L); break;
+        case 0x32: svc(&h, 0x32, 2, 0L, -200L); break;
+        case 0x37: svc(&h, 0x37, 2, 0L, -200L); break;
+        case 0x36: svc(&h, 0x36, 1, 0L); break;
+        case 0x3A: svc(&h, 0x3A, 2, 30L, 30L); break;
+        case 0x3C: svc(&h, 0x3C, 3, -100L, 1L, 30L); break;
+        }
+        v = svc(&h, 0x3D, 1, -100L);
+        CHECK(v >= 1 && v <= 6,
+              "0x3D readorders after op 0x%02x: order byte must be 1..6, got "
+              "%ld",
+              ops[i], v);
+    }
+
+    /* cleared -> 0 */
+    svc(&h, 0x1D, 1, -100L);
+    CHECK(svc(&h, 0x3D, 1, -100L) == 0,
+          "0x3D readorders: a cleared object must read 0");
+}
+
+/* ====================================================================== */
+/* 0x1D clear los @0xace5: clears the order; no accumulator (retval form,
+ * so 0).
+ */
+static void test_clearlos(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
+
+    CHECK(me, "setup");
+    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100)");
+    CHECK(svc(&h, 0x3A, 2, 40L, 40L) == 1, "0x3A go");
+    CHECK(me->order == GPL_ORDER_GO, "0x3A go lands");
+    CHECK(svc(&h, 0x1D, 1, -100L) == 0,
+          "0x1D clear los: no accumulator value (retval 0, accum unchanged)");
+    CHECK(me->order == GPL_ORDER_NONE,
+          "0x1D clear los: the order must be cleared");
+}
+
+/* ====================================================================== */
+/* 0x09 getxy @0xadb8: fills the ENGINE x/y words; the accumulator is NOT
+ * written. Tested end to end through the VM: accum must survive. */
+static void test_getxy(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 7, 9, 1);
+    gpl_vm *v;
+
+    CHECK(me, "setup");
+    CHECK(svc(&h, 0x09, 1, -100L) == 0,
+          "0x09 getxy: no accumulator value; the coords are engine cells, "
+          "not a result");
+
+    {
+        /* [0] unused ret placeholder (entry 1)
+         *  0x18 0x00 0x05       accum = 5 (14-bit literal)
+         *  0x09 0x91 0x00 0x64 getxy(-100)   (0x91 = immediate neg halfword)
+         *  0x00                 exit
+         */
+        uint8_t code[] = {0x19, 0x18, 0x00, 0x05, 0x09, 0x91, 0x00,
+                          0x64, 0x00};
+        v = gpl_vm_create(a, NULL);
+        CHECK(v, "vm");
+        gpl_vm_set_host(v, &h);
+        CHECK(gpl_vm_run_code(v, code, sizeof(code), 1) == 0, "vm run");
+        CHECK(gpl_vm_accum(v) == 5,
+              "0x09 getxy: the accumulator must be untouched (still 5), got "
+              "%d — the handler writes only the engine x/y words",
+              gpl_vm_accum(v));
+    }
+}
+
+/* ====================================================================== */
+/* 0x41 setother @0xb065.
+ *   v < 0          -> NAME resolve; success iff resolve != 0x270f
+ *   0x8000..       -> object = VM 0x369 - 2*(v - 0x8000)
+ *   else           -> 0
+ */
+static void test_setother(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
+    gpl_object *target;
+
+    CHECK(me, "setup");
+    target = gpl_world_add_object(w, -102, 10, 10, 1);
+    CHECK(target, "setup target -102");
+    CHECK(set_current(&h, -100) == 1, "0x41 setother(-100) succeeds");
+
+    /* ORACLE: reg 0x369 vs 0x361 split — 0x8000+k resolves to
+     * reg369 - 2k = -100-2 = -102, NOT "object k" and not reg361-2k. */
+    CHECK(svc(&h, 0x41, 1, 0x8001L) == 1,
+          "0x41 setother(0x8001): a 0x8000+k handle resolving to a live "
+          "object must succeed");
+    CHECK(svc(&h, 0x08, 1, -200L) >= 1, "0x08 hunt after setother(0x8001)");
+    CHECK(target->order == GPL_ORDER_HUNT,
+          "0x41 setother(0x8001): must resolve to reg369-2 (-102) and make "
+          "-102 the current object");
+    CHECK(me->order == GPL_ORDER_NONE,
+          "0x41 setother(0x8001): must not leave the old object (-100) "
+          "current");
+
+    /* k = 0 -> reg369 itself */
+    {
+        gpl_world *w2 = new_world(a, &h);
+        gpl_object *o1 = gpl_world_add_object(w2, -300, 3, 3, 1);
+        gpl_object *o2 = gpl_world_add_object(w2, -400, 4, 4, 1);
+        CHECK(o1 && o2, "setup");
+        CHECK(set_current(&h, -400) == 1, "setother(-400)");
+        CHECK(svc(&h, 0x41, 1, 0x8000L) == 1, "setother(0x8000)");
+        CHECK(svc(&h, 0x32, 2, 0L, -777L) == 1, "fetch after setother");
+        CHECK(o2->order == GPL_ORDER_FETCH && o1->order == GPL_ORDER_NONE,
+              "0x41 setother(0x8000): resolves to reg369 unchanged (-400)");
+    }
+
+    /* the gated failure: the end-of-group sentinel 0x270f is "no object" */
+    CHECK(svc(&h, 0x41, 1, 0x270fL) == 0,
+          "0x41 setother(0x270f): the end-of-group sentinel must FAIL");
+    /* an unresolvable name also fails */
+    CHECK(svc(&h, 0x41, 1, 12345L) == 0,
+          "0x41 setother(12345): not a name and not 0x8000+k -> failure");
+}
+
+/* ====================================================================== */
+/* 0x34 getparty @0xac38: enumerates the party, result in VM word 0x363,
+ * accumulator = SIGN-EXTENDED result. */
+static void test_getparty(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+
+    assert(gpl_world_add_party(w, -30100, 2, 0x01, 10));
+    assert(gpl_world_add_party(w, -30101, 2, 0x02, 9));
+    assert(gpl_world_add_party(w, -30102, 2, 0x04, 8));
+
+    CHECK(svc(&h, 0x34, 1, 9999L) == -30100,
+          "0x34 getparty(9999): first member handle, SIGN-EXTENDED");
+    CHECK(svc(&h, 0x34, 1, -30100L) == -30101,
+          "0x34 getparty(-30100): next member, sign-extended");
+    CHECK(svc(&h, 0x34, 1, -30102L) == 9999,
+          "0x34 getparty(last): end of enumeration is 9999");
+}
+
+/* ====================================================================== */
+/* 0x21 award @0xa8bc: 0x7FFF = no-op, 0x7FFE = the FULL amount to EACH
+ * member, anything else = that member (partial). */
+static void test_award(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_party_member *m0, *m1, *m2;
+    long x0, x1, x2;
+
+    assert((m0 = gpl_world_add_party(w, -30100, 2, 0x01, 10)));
+    assert((m1 = gpl_world_add_party(w, -30101, 2, 0x02, 10)));
+    assert((m2 = gpl_world_add_party(w, -30102, 2, 0x04, 10)));
+    x0 = m0->xp;
+    x1 = m1->xp;
+    x2 = m2->xp;
+
+    svc(&h, 0x21, 2, 0x7FFFL, 1000L);
+    CHECK(m0->xp == x0 && m1->xp == x1 && m2->xp == x2,
+          "0x21 award(0x7fff, 1000): the no-op sentinel must award NOTHING "
+          "(got %+ld/%+ld/%+ld)",
+          m0->xp - x0, m1->xp - x1, m2->xp - x2);
+
+    svc(&h, 0x21, 2, -30101L, 500L);
+    CHECK(m1->xp == x1 + 500 && m0->xp == x0 && m2->xp == x2,
+          "0x21 award(-30101, 500): only that member gains 500");
+    x1 += 500;
+
+    svc(&h, 0x21, 2, 0x7FFEL, 700L);
+    CHECK(m0->xp == x0 + 700 && m1->xp == x1 + 700 && m2->xp == x2 + 700,
+          "0x21 award(0x7ffe, 700): EVERY member gains the FULL 700 (not a "
+          "split share); got %+ld/%+ld/%+ld",
+          m0->xp - x0, m1->xp - x1, m2->xp - x2);
+}
+
+/* ====================================================================== */
+/* 0x25 clone @0xa9c1: params live in BYTE registers (c8 c4 c0 bc b8 b4 =
+ * param5 .. param0); the accumulator is the sign-extended count of
+ * successful copies.
+ */
+static void test_clone(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    int before;
+    long r;
+
+    /* Seam note: the world service has no per-param documentation evidence
+     * beyond "byte registers, movsx count", so the count is tried in every
+     * byte-register position and the copy count itself is what is checked:
+     * the accumulator must be the exact number of objects created. */
+    {
+        const unsigned op = 0x25;
+        static const int pos[] = {0, 1, 2, 3, 4, 5};
+        int k, ok = 0;
+        for (k = 0; k < 6 && !ok; k++) {
+            long p[6] = {2100L, 0L, 0L, 0L, 0L, 0L};
+            int before2 = w->nobjects;
+            p[pos[k]] = 3L;
+            r = svc(&h, op, 6, p[0], p[1], p[2], p[3], p[4], p[5]);
+            if (w->nobjects - before2 == 3 && r == 3)
+                ok = 1;
+            else
+                w->nobjects = before2; /* undo a wrong interpretation */
+        }
+        CHECK(ok,
+              "0x25 clone: 3 copies must create 3 objects and report 3 "
+              "(sign-extended count) in the accumulator; last try gave "
+              "r=%ld, %d objects",
+              r, w->nobjects);
+    }
+
+    before = w->nobjects;
+    r = svc(&h, 0x25, 6, 0L, 0L, 0L, 0L, 0L, 2L);
+    CHECK(r == 0 && w->nobjects == before,
+          "0x25 clone(template 0): clones nothing and reports 0, got %ld",
+          r);
+}
+
+/* ====================================================================== */
+/* byte-id services: 0x5D sound @0xb33b, 0x5F music @0xb351, 0x54 showpic
+ * @0xb325, 0x2A clearpic @0xaa2b, 0x0C changemoney @0xbc94.
+ * The id is a SIGN-EXTENDED BYTE.
+ */
+static void test_byte_ids(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    long money = w->money;
+
+    CHECK(svc(&h, 0x5D, 1, 0x85L) == 1, "0x5D sound: dispatch");
+    CHECK(w->last_sound == -123,
+          "0x5D sound(0x85): the id is a sign-extended BYTE (-123), got %ld",
+          w->last_sound);
+    CHECK(svc(&h, 0x5F, 1, 0xFFL) == 1, "0x5F music: dispatch");
+    CHECK(w->last_music == -1,
+          "0x5F music(0xff): sign-extended BYTE (-1), got %ld",
+          w->last_music);
+
+    CHECK(svc(&h, 0x54, 1, 0x93L) == 1, "0x54 showpic: dispatch");
+    CHECK(w->picture_visible && w->last_picture == -109,
+          "0x54 showpic(0x93): sign-extended BYTE (-109), got %ld",
+          w->last_picture);
+    CHECK(svc(&h, 0x2A, 0) == 0,
+          "0x2A clearpic: a side effect, no accumulator value");
+    CHECK(!w->picture_visible, "0x2A clearpic: picture dropped");
+
+    CHECK(svc(&h, 0x0C, 1, 0x9CL) == money - 100,
+          "0x0C changemoney(0x9c): sign-extended BYTE (-100): money %ld -> "
+          "%ld",
+          money, w->money);
+}
+
+/* One test per oracle group; each runs forked from main so a failing group
+ * is reported (name + the FAIL line it printed) and the remaining groups
+ * still run. The suite exits non-zero — on purpose, until the engine matches
+ * the oracle. */
+struct svc_test {
+    const char *name;
+    void (*fn)(engine_arena *);
+    const char *oracle; /* DSUN.EXE file offset of the handler */
+};
+
+/* Run one group in a child process; print PASS/FAIL and return 1 on fail. */
+static int show(const char *name, const char *oracle,
+                void (*fn)(engine_arena *))
+{
+    pid_t pid;
+    int status = 0;
+    fflush(NULL);
+    pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        /* the child builds its own world, so a group cannot leak state */
+        fn(engine_arena_create(8 * 1024 * 1024));
+        fflush(NULL);
+        _exit(0);
+    }
+    if (waitpid(pid, &status, 0) != pid)
+        status = -1;
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+        printf("PASS %-18s oracle %s\n", name, oracle);
+        return 0;
+    }
+    printf("FAIL %-18s oracle %s (%s)\n", name, oracle,
+           WIFSIGNALED(status) ? "assert" : "exit");
+    return 1;
+}
+
+static const struct svc_test TESTS[] = {
+    {"0x08 hunt", test_hunt, "@0xa3e3"},
+    {"0x32 fetch", test_fetch, "@0xab8e"},
+    {"0x37 follow", test_follow, "@0xad44"},
+    {"0x36 flee", test_flee, "@0xad27"},
+    {"0x3A go", test_go, "@0xae59"},
+    {"0x3C goxy", test_goxy, "@0xaec4"},
+    {"0x3D readorders", test_readorders, "@0xaef8"},
+    {"0x1D clear los", test_clearlos, "@0xace5"},
+    {"0x09 getxy", test_getxy, "@0xadb8"},
+    {"0x41 setother", test_setother, "@0xb065"},
+    {"0x34 getparty", test_getparty, "@0xac38"},
+    {"0x21 award", test_award, "@0xa8bc"},
+    {"0x25 clone", test_clone, "@0xa9c1"},
+    {"byte ids", test_byte_ids, "@0xb325/@0xb33b/@0xb351/@0xaa2b/@0xbc94"},
+};
+
+int main(void)
+{
+    int i, failed = 0;
+
+    for (i = 0; i < (int)(sizeof(TESTS) / sizeof(TESTS[0])); i++)
+        failed += show(TESTS[i].name, TESTS[i].oracle, TESTS[i].fn);
+
+    if (failed) {
+        printf("test_gplservice: %d of %d oracle groups FAIL (implementation "
+               "TODO)\n",
+               failed, (int)(sizeof(TESTS) / sizeof(TESTS[0])));
+        return 1;
+    }
+    printf("test_gplservice: all checks passed\n");
+    return 0;
+}

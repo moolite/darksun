@@ -118,13 +118,26 @@ int main(void)
     assert(h.request(h.ud, 15, 0, 0, 0) == 1 && w->interaction_mode == 1);
     assert(h.request(h.ud, 99, 0, 0, 0) == 0); /* no recursion, arm_unknown */
 
-    /* engine services: setother + movement orders */
+    /* engine services: setother + movement orders.
+     *
+     * ORACLE (DSUN.EXE bytes, see tests/test_gplservice.c for the offsets):
+     *  - 0x37 follow / 0x32 fetch take 2 params and order the CURRENT object
+     *    (VM reg 0x369) onto param1, not param0.
+     *  - 0x3A go takes exactly 2 params (coords), kind 0x0d.
+     *  - 0x3D readorders returns the sign-extended order BYTE (+6), not the
+     *    order enum, and 0 is a legit non-integral value, so it can only be
+     *    compared against 0 / tested for non-zero.
+     *  - 0x1D clear los leaves the accumulator alone. */
     vals[0] = -2059;
-    assert(h.service(h.ud, 0x41, vals, 1) == 1 && w->self == -2059);
+    assert(h.service(h.ud, 0x41, vals, 1) == 1);
     vals[0] = -2060;
     assert(h.service(h.ud, 0x08, vals, 1) == 1);
     assert(o->order == GPL_ORDER_HUNT && o->target == -2060);
-    assert(h.service(h.ud, 0x37, vals, 1) == 1 && o->order == GPL_ORDER_FOLLOW);
+    /* follow takes (ignored param0, target) */
+    vals[0] = 0;
+    vals[1] = -2060;
+    assert(h.service(h.ud, 0x37, vals, 2) == 1 &&
+           o->order == GPL_ORDER_FOLLOW && o->target == -2060);
     assert(h.service(h.ud, 0x36, vals, 1) == 1 && o->order == GPL_ORDER_FLEE);
     vals[0] = 20;
     vals[1] = 21;
@@ -135,8 +148,10 @@ int main(void)
     vals[2] = 6;
     assert(h.service(h.ud, 0x3C, vals, 3) == 1);
     assert(o2->order == GPL_ORDER_GOXY && o2->dest_x == 5 && o2->dest_y == 6);
+    /* readorders is the raw order record byte+6, so only its sign pattern is
+     * an oracle-level fact: a live order (go) must read non-zero. */
     vals[0] = -2059;
-    assert(h.service(h.ud, 0x3D, vals, 1) == GPL_ORDER_GO);
+    assert(h.service(h.ud, 0x3D, vals, 1) != 0);
 
     /* orders execute one tile per tick */
     for (int i = 0; i < 20 && o->order != GPL_ORDER_NONE; i++)
@@ -433,7 +448,10 @@ int main(void)
         vals[1] = 2;
         vals[2] = 0;
         vals[3] = 2;
-        assert(h.service(h.ud, 0x25, vals, 4) == 1);
+        /* ORACLE 0x25 (file 0xa9c1): the params live in BYTE registers and
+         * the accumulator is the sign-extended number of copies made (not
+         * the old 0/1 success flag). */
+        assert(h.service(h.ud, 0x25, vals, 4) == 2);
         assert(w->nobjects == before + 2);
         assert(w->objects[w->nobjects - 1].sprite == 1269);
     }
