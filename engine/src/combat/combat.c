@@ -12,10 +12,13 @@
  * fn_648c1 @0x648c1 draws), the to-hit base (fn_87666 @0x87666: 20 -
  * (HD-1)/12, stored as party-record +0x1f) and the swing itself (fn_79a71
  * @0x79a71 + fn_79d3c @0x79d3c: d20 score vs charrec +0x36, no THAC0 and
- * no ability column). The per-class spell/level terms (fn_7cbb0's bit sets
- * over runtime seg 0x3c0) are not in the image, so the PHB transcription in
- * engine/rules.h is still the stand-in there and is marked INFERRED at the
- * place it is used.
+ * no ability column). The melee DAMAGE side is traced too: fn_72976
+ * (0x72976) adds IT1R +0xe and the instance enchant, and the hit-result
+ * ladder fn_79bf9 (0x79bf9) - see roll_damage's comment, there is no
+ * ability column in it. The per-class spell/level terms (fn_7cbb0's bit
+ * sets over runtime seg 0x3c0) are not in the image, so the PHB
+ * transcription in engine/rules.h is still the stand-in there and is
+ * marked INFERRED at the place it is used.
  */
 #include "engine/combat.h"
 #include "engine/action_text.h"
@@ -113,10 +116,14 @@ static combatant *actor_of(gpl_combat *c, int32_t object)
  * 2^16 the recurrence is seed = seed*0x4E35+1, period 2^16), so
  * value*N/32768 is a fair die. The old code's `(seed >> 16) & 0x7FFF`
  * never reached 32768 and biased every roll. */
+/* fn_822 returns the HIGH word; a die is value*N/32768+1 (fn_648c1: imul
+ * sides / idiv 0x8000 / inc). value must be the 15-bit word (0..32767): the
+ * full 0..65535 word makes value*N/32768 span 0..2N-1 (d4 -> 1..9). LCG
+ * simulation shows &0x7FFF is uniform 1..N. */
 static int rng_value(gpl_combat *c)
 {
     c->rng = c->rng * 0x015A4E35u + 1u;
-    return (int)(c->rng >> 16);
+    return (int)((c->rng >> 16) & 0x7FFFu);
 }
 
 /* Die N (1..N inclusive), the oracle's shape (see rng_value above).
@@ -126,7 +133,7 @@ static int roll(gpl_combat *c, int sides)
 {
     if (sides < 1)
         sides = 1;
-    return rng_value(c) * sides / 32768 + 1;
+    return rng_value(c) * sides / 32768 + 1; /* signed mul, idiv 0x8000 */
 }
 
 /* 0..n-1 in one draw. ASSUMED shape: the mapped callers of the game RNG
@@ -667,11 +674,14 @@ static int hit_thac0(const combatant *a)
  * enchant <= 20) and the arena slot term (0x3b0:+0x4f>>5&7 -> +0xe, +1 per
  * point over 3, clamp 0x18; 0x7b832).
  * Ironskin makes physical attacks miss outright (engine effect rule). */
-static const ds1_item1r *melee_item(gpl_combat *c, const combatant *a)
+static const ds1_item1r *melee_weapon(gpl_combat *c, const combatant *a,
+                                      const ds1_item **instance)
 {
     ds1_item_chain chains[DS1_CHAIN_COUNT];
     gpl_party_member *m = party_of(c->world, a->object);
     int i;
+    if (instance)
+        *instance = NULL;
     if (!c->items || !m || !m->combat)
         return NULL;
     if (ds1_party_inventory(c->items, m->combat, chains) < 0)
@@ -680,8 +690,11 @@ static const ds1_item1r *melee_item(gpl_combat *c, const combatant *a)
         const ds1_item *item =
             &c->items->item[chains[DS1_CHAIN_WEAPONS].index[i]];
         const ds1_item1r *st = ds1_items_stats(c->items, item);
-        if (st && st->sides > 0 && (st->class_bits & 1))
+        if (st && st->sides > 0 && (st->class_bits & 1)) {
+            if (instance)
+                *instance = item;
             return st;
+        }
     }
     return NULL;
 }
@@ -702,7 +715,7 @@ static int arena_slot_term(const gpl_combat *c)
 static int swing_hit(gpl_combat *c, const combatant *a, combatant *b,
                      int ranged)
 {
-    const ds1_item1r *st = ranged ? NULL : melee_item(c, a);
+    const ds1_item1r *st = ranged ? NULL : melee_weapon(c, a, NULL);
     int delta = 0, score, threshold;
     if (st)
         delta = (st->flags & 0x10) ? (st->bonus < 0x10 ? st->bonus : 0)
@@ -739,24 +752,102 @@ static int roll_attack(gpl_combat *c, const combatant *a, combatant *b)
     return swing_hit(c, a, b, 0);
 }
 
+/* MELEE DAMAGE — what the bytes put on top of the dice (all STATIC; no
+ * live trace and no runtime table is needed):
+ *
+ *  A. THE DICE. IT1R +0xc (sides) and +0xd (dice), read by the attack
+ *     action builder fn_72976 (0x729e3/0x729f4 push +0xd then +0xc into
+ *     fn_508:0x5c) and by the weapon-sheet renderer fn_728b3 (0x728be
+ *     reads the +0xb..+0xe columns). Rolled with the RNG's die shape
+ *     (fn_648c1 0x648e0-0x648fd: value*N/0x8000+1).
+ *
+ *  B. THE FLAT TERMS. fn_72976 0x7299f..0x729d1, pushed to fn_508:0x5c
+ *     (0x729e3 +0xd dice, 0x729e2 +0xc sides, 0x729dd +0xe bonus):
+ *       flat = (signed)IT1R +0xe                     (weapon.bonus)
+ *            + (signed)INSTANCE +0x14 when 0..0x14   (ds1_item.enchant,
+ *              the byte range check - out of range means "not magical")
+ *            + fn_508:0x52 per-character term        (the same probe the
+ *              to-hit width uses, 0x729c6/0x729ca; INFERRED, see below)
+ *     fn_5eba9 is NOT here: its 0/-1/-2 material delta has three callers,
+ *     all on the character sheet (0x729c6 and 0x72a2d, fn_57010 0x57138,
+ *     fn_58892 0x588ea), and it returns 0 for the shipped materials 0/2
+ *     (jump table {0,0,-1,-2} at 0x5ebfd; 0x5ebe1 also rejects a magical
+ *     IT1R +0x14). Sheet/save arithmetic, never combat.
+ *
+ *  C. THE HIT-RESULT LADDER fn_79bf9 (0x79bf9-0x79d05; called from
+ *     fn_78e32 0x78e4f with the result base as arg1, the IT1R+instance
+ *     record as arg5, fn_79a71 arg2 as arg8). Verbatim:
+ *       0x79c46 ITEM +0x4 & 4                  -> si = arg6 (replaces)
+ *       0x79c50 join record +0x1c == 3         -> si = arg6 (replaces)
+ *       0x79c5a arg8 == 0x4b                   -> si = arg6*2
+ *       0x79c60 charrec +0x18 == 9
+ *       0x79c7d chosen record +0 & 0x10        -> si -= 2 (on the replace)
+ *       0x79c86 si <= 0                        -> return 0 (no hit)
+ *       0x79c8a 0x49 lookup of the swap object -> the JOIN record
+ *       0x79ceb JOIN +0x1d vs chosen record +0x1d -> si += 1 / si -= 1
+ *     fn_78e32 0x78e5b-0x78e7b then scales the result by a caller
+ *     percentage and divides by 100, so the base is in HUNDREDTHS and a
+ *     landed blow is never below 1.
+ *     Statically reachable for OUR swing: charrec +0x18 is 0 for a member
+ *     (fn_5e85f only branches on 1 and 2; 8 hands is a thri-kreen check)
+ *     and arg8 is a plain id, so the replacing rungs are out; what remains
+ *     is the floor (0x79c86) and the damage lands as dice + flat B.
+ *     OPEN and therefore NOT asserted: the chosen record's `[bx+0]` means
+ *     IT1R byte 4 (the damage-type word, whose 0x10 is the SLASH type -
+ *     a literal reading would strip a sword's flat bonus) and `[bx+0x1d]`
+ *     runs past both records. ds1_item1r.swing_flags carries the candidate
+ *     byte so a live trace can settle it; with it 0 nothing changes.
+ *
+ * NOT IN THE FORMULA (each refuted by its bytes):
+ *   - No Strength/ability column anywhere: fn_79a71 and fn_79bf9 read no
+ *     charrec stat byte and never call fn_7cbb0. The PHB
+ *     ds_rules_str_damage column that used to be added here had no byte
+ *     behind it and is no longer used by combat (it survives only as the
+ *     character-sheet line).
+ *   - fn_79d3c (0x79d3c-0x79e8b) is the TO-HIT ladder only: fn_79a71 adds
+ *     its return to the d20 at 0x79b9a, then stores it as a byte, so any
+ *     score of 21+ is truncated and misses. No damage caller exists.
+ *   - fn_77c1a is not the damage formula; the real fn_751a1 (file
+ *     0x751a1) is overlay-25 character-sheet code (arg5 == 0 formats an
+ *     actor stat, arg4 == 0xffffffff walks the record's item chain).
+ *
+ * Still the demo's placeholder: the unarmed 1d6 fallback when no IT1R row
+ * is readied. INFERRED and not modelled: B's per-character probe (no
+ * per-class level row in our members) and C's +0x1d join rung (no
+ * equivalent of the 0x49 lookup record). */
 static int roll_damage(gpl_combat *c, const combatant *a)
 {
-    /* ORDER: the dice come from the IT1R row (fn_728b3 file 0x728b3 reads
-     * dice/sides; the renderer fn_72ab1 prints them), and the bonus is
-     *     IT1R +0x14 (enchant) + fn_77c1a(...) + fn_5eba9(...)
-     * per wiki/exe/debugging.md's trace of the sheet formatter. fn_77c1a
-     * (file 0x751a) is a screen/message formatter in overlay 41, NOT the
-     * damage formula - the values it prints are worked out elsewhere. So
-     * the Strength part stays the PHB column.
-     * TODO combat math: the melee bonus term (fn_77c1a's inputs, file
-     * 0x751a..0x751e0) is not decoded. The unarmed 1d6 fallback is a
-     * placeholder. */
+    const ds1_item *inst = NULL;
+    const ds1_item1r *w = melee_weapon(c, a, &inst);
     int count = a->weapon_dice > 0 ? a->weapon_dice : ENEMY_DICE;
     int sides = a->weapon_sides > 0 ? a->weapon_sides : ENEMY_DICE_SIDES;
-    int d = a->weapon_bonus, k;
-    for (k = 0; k < count; k++)
+    int d;
+    if (w && inst) {
+        /* the row IS the weapon: no silent fallback to the unarmed 1d6 - a
+         * 0-sides row rolls the 1 of `roll`'s floor */
+        count = w->dice > 0 ? w->dice : 1;
+        sides = w->sides;
+    }
+    /* fn_72976 0x729aa/0x729bf: +0xe, then the instance enchant if the
+     * byte is really an enchantment (0..0x14) */
+    d = (w && w->bonus > 0) ? w->bonus : 0;
+    if (inst && inst->enchant <= 0x14)
+        d += inst->enchant;
+    /* fn_79bf9 0x79c7d: `test byte [es:bx],0x10` off the item-chosen
+     * record. When it fires the ladder RETURNS arg6 (0x79c83 `sub si,2`
+     * from the arg6 it loaded) - the first damage die REPLACED by the flat
+     * terms - so the dice do not add. 0x79c86 then rejects a base <= 0
+     * (no hit registered). */
+    if (w && (w->swing_flags & 0x10)) {
+        d -= 2;
         d += roll(c, sides);
-    d += ds_rules_str_damage(effective_str(a), 0);
+        return d > 0 ? d : 1;
+    }
+    {
+        int k;
+        for (k = 0; k < count; k++)
+            d += roll(c, sides);
+    }
     return d > 0 ? d : 1;
 }
 
@@ -1015,7 +1106,7 @@ static int absorb_attack(gpl_combat *c, combatant *t)
              * uniform clamp roll (fn_58c60 file 0x58c60: N draws of
              * value*range/32768) gives a top-exclusive value 0..images,
              * which is ASSUMED to be the image picker here. */
-            if (roll_range(c, e->charges) != 0) {
+            if (roll_range(c, e->charges + 1) != 0) {
                 e->charges--;
                 logf(c, "%s's mirror image shatters.", t->name);
                 return 1;

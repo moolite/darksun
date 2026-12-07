@@ -324,6 +324,9 @@ static void build_skill_lines(party_member_view *v, const gpl_party_member *m)
     format_attacks(a, sizeof(a), halves);
     snprintf(t, sizeof(t), "ATTACKS %s", a);
     skill_push(v, PARTY_LINE_ITEM, t);
+    /* PHB sheet line, NOT a combat number: the original's melee damage
+     * reads no ability score (fn_72976 adds IT1R +0xe and the instance
+     * enchant; fn_79bf9 tests record bytes only). */
     snprintf(t, sizeof(t), "STR DAMAGE %+d",
              ds_rules_str_damage(m->stats[0], 0));
     skill_push(v, PARTY_LINE_ITEM, t);

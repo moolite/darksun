@@ -1,7 +1,7 @@
 # arm the MOVE command from the icon bar and click a tile: the queued walk
 # runs exactly as a contextual click, but the command is consumed by it
 CONFIRM 700
-NONE 100
+NONE 200
 UCLICK@368,68 1
 NONE 10
 MOVE@200,140 4

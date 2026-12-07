@@ -56,7 +56,10 @@ int ds_rules_saving_throw(ds_rules_group group, int level,
 int ds_rules_race_adj(int race, int adj[6]);
 
 /* Strength to-hit and damage bonuses. `exceptional` is 1..100 for warrior
- * Strength 18/xx, else 0. */
+ * Strength 18/xx, else 0. INFERRED PHB columns: DSUN's swing reads no
+ * ability score (see ruleset_ds1.c). combat/combat.c MUST NOT use
+ * ds_rules_str_damage: the melee damage path is fn_72976 + fn_79bf9 and
+ * has no ability column (see its MELEE DAMAGE block). */
 int ds_rules_str_hit(int str, int exceptional);
 int ds_rules_str_damage(int str, int exceptional);
 
