@@ -492,12 +492,20 @@ the exact 24-tick sequence at oracle speed (`region_view_scmd_speed(1,1)`).
 
 ### Offset discipline (read this before citing any address)
 
-`objdump` at `addr = file − 0x5400` identifies **resident** units only. Overlay
-payload (roughly file ≥ 0x58000), runtime-relocated code and DGROUP/key
-offsets (e.g. `0x5d0`, `0x138c`, `0x3e60`, `0x1f74`) are **not** file offsets.
-The same number there is a different instruction or garbage. In one session
-five agents cited non-code offsets this way, and the `units/*.asm` deck's
-"resident" addresses for 0x1e000–0x24000 (and elsewhere) are byte-displaced.
-**Always disassemble the exact offset and paste the line before trusting it**;
-for overlays resolve `segment:offset` from a live `EV`/byte read first. This is
-enforced in `AGENTS.md` → "Offset discipline".
+An address lives in one of **three spaces**; name it and check it:
+
+- **code.bin offset** — `code.bin = DSUN.EXE[0x5400:]`, so
+  `file = codeoff + 0x5400`. This is what `units/*.asm`, the generated
+  address index and most notes use (`fn_20aff` = code.bin `0x20aff` =
+  file `0x25eff`).
+- **file offset** — a raw position in `DSUN.EXE` (e.g. the animator at
+  file `0x1ffaf`; a *different* function from code.bin `0x1fe55`).
+- **neither** — overlay payload, runtime-relocated code, DGROUP/key cells
+  (e.g. `0x5d0`, `0x138c`, `0x3e60`, `0x1f74`). Resolve these from a live
+  `EV`/byte read; a static `file − 0x5400` says nothing about them.
+
+Code.bin and file offsets differ by `0x5400`, so the same number is
+different bytes in each space. A whole round of "the sprite addresses are
+broken" came from reading code.bin numbers as file offsets. **Always
+disassemble the exact offset (in the right space) and paste the line before
+trusting it.** Enforced in `AGENTS.md` → "Offset discipline".
