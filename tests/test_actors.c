@@ -141,6 +141,25 @@ int main(void)
     region_view_render_objects(view, NULL, drawn, FW, FH, 0, 0);
     region_view_render_objects(view, w, NULL, FW, FH, 0, 0);
 
+    /* sprite draw-record clip (oracle code.bin 0x2050d): reject when the
+     * rect lies wholly past an edge; a rect touching an edge stays visible
+     * (the oracle's bounds tests are strict). Camera rect 0..319 x 0..199. */
+    {
+        sprite_draw_rec r;
+        r.w = 16;
+        r.h = 16;
+        r.zkey = 7;
+        r.x = 0;   r.y = 0;   assert(sprite_draw_rec_clip(&r, 0, 0, 319, 199));
+        r.x = 303; r.y = 183; assert(sprite_draw_rec_clip(&r, 0, 0, 319, 199));
+        r.x = 305; r.y = 0;   assert(sprite_draw_rec_clip(&r, 0, 0, 319, 199)); /* spans 305..320, touches 319 */
+        r.x = 320; r.y = 0;   assert(!sprite_draw_rec_clip(&r, 0, 0, 319, 199)); /* x > right */
+        r.x = -16; r.y = 0;   assert(sprite_draw_rec_clip(&r, 0, 0, 319, 199)); /* x+w==0 touches */
+        r.x = -17; r.y = 0;   assert(!sprite_draw_rec_clip(&r, 0, 0, 319, 199)); /* x+w < left */
+        r.x = 0;   r.y = 200; assert(!sprite_draw_rec_clip(&r, 0, 0, 319, 199)); /* y > bottom */
+        r.x = 0;   r.y = -17; assert(!sprite_draw_rec_clip(&r, 0, 0, 319, 199)); /* y+h < top */
+        assert(!sprite_draw_rec_clip(NULL, 0, 0, 319, 199));
+    }
+
     printf("test_actors: OK (oid %d, %dx%d)\n", (int)oid, sp.bm.w, sp.bm.h);
     return 0;
 }

@@ -1232,9 +1232,39 @@ static void draw_object(const dsun_region_view *v, const gpl_object *o,
     object_apply_anchor(o, &sp);
     sx = o->x * TILE + o->x_off - sp.xoff - vx * TILE;
     sy = o->y * TILE + o->y_off - o->zpos - sp.yoff - vy * TILE;
-    if (sx + sp.bm.w <= 0 || sy + sp.bm.h <= 0 || sx >= fw || sy >= fh)
-        return;
+    /* build the oracle's per-frame draw record (ds:0x57d0) and reject it
+     * against the camera rect before touching pixels (code.bin 0x2050d) */
+    {
+        sprite_draw_rec r;
+        r.x = sx;
+        r.y = sy;
+        r.w = sp.bm.w;
+        r.h = sp.bm.h;
+        r.zkey = o->id;
+        if (!sprite_draw_rec_clip(&r, 0, 0, fw - 1, fh - 1))
+            return;
+    }
     blit(frame, fw, fh, &sp.bm, sx, sy, (o->flags & 0x80) || o->mirrored);
+}
+
+/* Rectangle reject matching the oracle's clip test (code.bin 0x2050d):
+ * a record is hidden when its x is past the right edge, x+w before the left,
+ * y past the bottom, or y+h before the top. A rect that merely touches the
+ * edge is visible (the oracle's `jg`/`jl` are strict). Returns 1 = visible. */
+int sprite_draw_rec_clip(const sprite_draw_rec *r, int left, int top,
+                         int right, int bottom)
+{
+    if (!r)
+        return 0;
+    if (r->x > right)
+        return 0;
+    if (r->x + r->w < left)
+        return 0;
+    if (r->y > bottom)
+        return 0;
+    if (r->y + r->h < top)
+        return 0;
+    return 1;
 }
 
 static int object_level(const gpl_object *o)

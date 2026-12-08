@@ -211,4 +211,31 @@ void region_view_render_scene(const dsun_region_view *v, const gpl_world *w,
  * number of objects added, -1 on bad input. */
 int region_view_world_fill(const dsun_region_view *v, gpl_world *w);
 
+
+/* One per-frame sprite draw record, as the oracle builds them.
+ *
+ * VERIFIED (file 0x26baa region, code.bin 0x2176c): the per-object draw step
+ * writes 10-byte records in the DGROUP array at `ds:0x57d0`:
+ *     [si+0] x   = object record ds:0x6694[idx*0x20] +3
+ *     [si+2] y   = +5
+ *     [si+4] w   = +0x12 (signed byte)
+ *     [si+6] h   = +0x13 (signed byte)
+ *     [si+8] zkey = the OBJECT INDEX (a back-reference for hit-testing, not a
+ *                   depth value; the slot == the draw order the caller picked)
+ * The record array is what the blitter consumes, after a rectangle reject
+ * against the camera rect (code.bin 0x2050d: hidden when
+ * x > right || x+w < left || y > bottom || y+h < top).
+ *
+ * The engine keeps the same fields per drawn sprite so the model matches the
+ * bytes; the sort into slots stays the painter's-order pass. `clip` rejects a
+ * record that cannot touch the [left,top,right,bottom) rect (inclusive
+ * bounds like the oracle). */
+typedef struct sprite_draw_rec {
+    int x, y;     /* top-left pixel, viewport relative */
+    int w, h;     /* sprite extent */
+    int32_t zkey; /* the object's index (back-reference) */
+} sprite_draw_rec;
+
+int sprite_draw_rec_clip(const sprite_draw_rec *r, int left, int top,
+                         int right, int bottom);
 #endif
