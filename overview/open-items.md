@@ -534,3 +534,31 @@ Key code: `0x1fe55` animator/draw step (canonical: object = `0x6694 + slot*0x20`
 `0x20aff` slot allocator, `0x20ba6` list add/find, `0x2104f` z-sort,
 `0x20d63`/`0x20dd5` list insert/remove. The top-level per-frame loop that
 drives `0x1fe55` is still unsourced (reached by a far segment-table call).
+
+### Sprite draw records: implemented (2026-12-09)
+
+The live capture (write watch on `ds:0x57d0` in arena combat, code bp at the
+verified store) pinned the per-object draw step at **file 0x26baa = code.bin
+0x2176c**, which writes 10-byte records into the DGROUP array `ds:0x57d0`:
+
+| off | field | source |
+| --- | ----- | ------ |
+| +0 | x | object record (`ds:0x6694 + idx*0x20`) +3 |
+| +2 | y | +5 |
+| +4 | w | +0x12 (signed byte) |
+| +6 | h | +0x13 (signed byte) |
+| +8 | zkey | the object index (back-reference, **not** a depth) |
+
+The record is rectangle-rejected against the camera rect (code.bin `0x2050d`:
+hidden when `x > right`, `x+w < left`, `y > bottom`, `y+h < top`). Draw order
+is the caller-chosen slot (`ds:0x57d0 + slot*10`), not zkey.
+
+Engine: `sprite_draw_rec` + `sprite_draw_rec_clip` (engine/map.h) model this;
+`draw_object` builds the record and rejects before blitting; pinned in
+`tests/test_actors.c`.
+
+Live fact that settled an open question: in combat the active per-frame table
+is **`0x57d0`**, not the `ds:0x8e94` 8-byte display list — `ds:0x1f74` stayed
+`0` throughout. Still unmodelled: the slot **allocation/z-order** choice
+(upstream of the writer; the engine keeps its painter's-order sort) and the
+frame-index selection (`+7/+8`), also upstream.
