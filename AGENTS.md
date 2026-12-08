@@ -6,6 +6,7 @@ lives **outside** this repo (`~/decomp/drive`). These conventions exist
 because we keep hitting the same failure modes; follow them.
 
 ## Ground rules
+
 - **SL only.** DSUN2 / Wake of the Ravager come later. Do not implement DS2
   behaviour against DS1 data.
 - **The oracle is truth, not Ghidra.** Never invent semantics or numbers.
@@ -29,6 +30,7 @@ because we keep hitting the same failure modes; follow them.
   `--target X`.
 
 ## Adversarial test workflow (DEFAULT for any new semantics)
+
 When implementing or correcting behaviour that should match the original:
 
 1. **Byte-verify the facts first.** Disassemble the relevant handler before
@@ -54,27 +56,31 @@ Parallelise with **one git worktree per agent** (see below); reconcile into
 one changeset yourself.
 
 ## Worktrees (for parallel agents)
+
 Each agent gets its own `git worktree add ../<name> -b <name> <base>`, its
 own branch, and commits there. Reconcile by reviewing each SHA, building and
 testing each commit standalone, then merging. Never let two agents commit
 onto one shared dirty tree (that produced non-buildable commits before).
 
 ## Commit workflow
+
 - Contained, per-subsystem commits; each must build on its own.
 - For follow-ups to an existing commit use `git commit --fixup` (`fixup!`
   subject) / `--fixup=<sha>` for later `git rebase --autosquash`. Do NOT
   amend or rewrite commits you didn't create.
+- merge using rebase, do not leave merge commits
 - **Do not push** (and never force-push) unless explicitly asked. The `wiki`
   worktree is intentionally unpushed.
 
 ## Address model (read before decoding)
+
 - Resident code: `file = key + 0x5400` (for code units). **Data tables do
   NOT follow this** — xxd both candidates before trusting an offset.
 - Overlays: keyed by FBOV file offset (>= 0x52ea0). Overlay unit header
   "file 0xNNNN" is the position in the OVERLAY STREAM, not a DSUN.EXE file
   offset.
 - **GPL opcode handlers**: `handler_file = 0x5400 + 0x43d*16 + u16[0x48a20 +
-  op*2]`.
+op*2]`.
 - **DGROUP is the LIVE DS register**, not a constant (it varies run to run;
   0x3fdb / 0x4b7a have both been seen — 0x4b7a is often SS). Read registers
   with `exec "EV CS IP DS ES SS"` (values are on the line AFTER the label).
@@ -85,12 +91,13 @@ onto one shared dirty tree (that produced non-buildable commits before).
   the dispatch table base + offset, not unit heads.
 
 ## Offset discipline
+
 **Say which space an offset is in, and disassemble it before trusting it.**
 Two spaces are in use, and confusing them caused a whole round of false
 "the addresses are broken" claims:
 
 - **code.bin offset** — `code.bin = DSUN.EXE[0x5400:]`, so `file =
-  codeoff + 0x5400`. This is what `units/*.asm`, the address index and most
+codeoff + 0x5400`. This is what `units/*.asm`, the address index and most
   notes use (`fn_20aff` = code.bin 0x20aff = file 0x25eff).
 - **file offset** — a raw position in DSUN.EXE.
 
@@ -100,6 +107,7 @@ payload, runtime-relocated code and DGROUP/key offsets (e.g. "0x5d0",
 Full details: wiki `overview/open-items.md` ("Offset discipline").
 
 ## Claims to distrust (each has been FALSE at least once — verify, don't repeat)
+
 - **"The toolchain / compiler miscompiles X."** Always reproduce with a
   minimal, CORRECT program in `nix develop -c cc` printing operands AND
   result, and check whether the existing suite (which exercises that code)
@@ -112,9 +120,10 @@ Full details: wiki `overview/open-items.md` ("Offset discipline").
 - A previous agent's summary of "what blocks N" — re-derive it.
 
 ## Tools
+
 - `tools/gplh` (+`.py`) — file-safe GPL bytecode harness: craft bytes, inject
   into a scratch copy of GPLDATA.GFF, decode + trace (`tools/gplh value
-  '6-2-1'`). Encodings are INFIX, left-to-right, no precedence.
+'6-2-1'`). Encodings are INFIX, left-to-right, no precedence.
 - `tools/gplinject.c` — copy a GFF with one chunk replaced (scratch only).
 - `tools/debug/sl-dbg.sh`, `tools/debug/gpl-oracle.sh`, `tools/debug/mcpc.py`
   — drive the original under DOSBox-X (loopback MCP). Screenshot works in
