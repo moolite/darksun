@@ -696,7 +696,14 @@ void region_view_object_anchor(const gpl_object *o, dsun_sprite *sp)
 typedef struct scmd_step {
     int frame; /* record +0: bitmap frame (or jump target with flag 0x01) */
     int delay; /* record +1: delay in frames (see scmd_step_frames) */
-    int flags; /* record +2: 0x01 jump, 0x02 stop, 0x04 mirror */
+    /* record +2: 0x01 jump, 0x02 stop, 0x04 mirror, 0x20 sound-slot
+     * trigger, 0x40 keep object hotspot (see scmd_record_hotspot). 0x20 is
+     * TESTED by the oracle's record copy (code.bin 0x1fb42: `testb
+     * $0x20,es:0x2(%bx)`) to run a per-record sound: it sets object flag
+     * bit 2 and calls 0x10aff with the 0x6690-table slot. NOT modelled
+     * here (sound playback is out of scope); flagged so it is not mistaken
+     * for data noise. 0x41 appears on SCMD 3. */
+    int flags;
     int dx;    /* record +3: signed x nudge in pixels */
     int dy;    /* record +4: signed y nudge in pixels */
     int hotx;  /* record +5: hot-spot x override ... */
