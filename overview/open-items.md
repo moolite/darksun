@@ -509,3 +509,28 @@ different bytes in each space. A whole round of "the sprite addresses are
 broken" came from reading code.bin numbers as file offsets. **Always
 disassemble the exact offset (in the right space) and paste the line before
 trusting it.** Enforced in `AGENTS.md` → "Offset discipline".
+
+### Sprite pipeline: the two-stage model (reconciled 2026-12-08)
+
+The oracle draws sprites in three stages; the engine currently fuses them into
+one painter's-order pass over the object array (`region.c`).
+
+1. **Object records** — `DS:0x6694`, stride `0x20`, count `DS:0x1f72`
+   (live-verified: 4 records then `0xFF` sentinels).
+2. **Sprite records** — segment `0x3e60`, stride `0x10`: at code.bin `0x20a22`
+   the engine does `mov ax,0x3e60; mov es,ax` then `es:0x6(%bx)` (dword) and
+   `testb $0x2,es:0xe(%bx)` with `bx = si<<4`. Activity count `DS:0x1f84`
+   (cap `0x12c`). **Note:** `0x3e60` is a *relocated* segment constant, so a
+   raw `seg:off` dump of the literary value reads unrelated bytes; the
+   *structure* (stride 0x10, +6 dword, +0xe flags) is what is verified. The old
+   "`0x3e60:0xC230` 13-byte slots" was wrong on both counts.
+3. **Display list + draw records** — z-sorted 8-byte entries at `DS:0x8e94`
+   (count `DS:0x1f74`) built by `0x2104f`, then 10-byte draw records at
+   `DS:0x57d0` `{x, y, w, h, zkey}` written by the animator's inline record copy
+   (code.bin `0x203b2`), with a clip-rect test at `0x2050d` (rect
+   x∈[bp+0xa],[bp+0x6], y∈[bp+0xc],[bp+0x8]).
+
+Key code: `0x1fe55` animator/draw step (canonical: object = `0x6694 + slot*0x20`),
+`0x20aff` slot allocator, `0x20ba6` list add/find, `0x2104f` z-sort,
+`0x20d63`/`0x20dd5` list insert/remove. The top-level per-frame loop that
+drives `0x1fe55` is still unsourced (reached by a far segment-table call).
