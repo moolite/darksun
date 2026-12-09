@@ -32,6 +32,7 @@ add_library(darksun
     engine/src/ui/uicmd_clay.c
     engine/src/save/party.c
     engine/src/save/items.c
+    engine/src/save/shop.c
     engine/src/save/creator.c
     engine/src/combat/combat.c
     engine/src/combat/combat_anim.c
@@ -135,6 +136,10 @@ add_test(NAME toc COMMAND test_toc)
 add_executable(test_gplast tests/test_gplast.c)
 target_link_libraries(test_gplast PRIVATE darksun)
 add_test(NAME gplast COMMAND test_gplast)
+
+add_executable(test_shop tests/test_shop.c)
+target_link_libraries(test_shop PRIVATE darksun)
+add_test(NAME shop COMMAND test_shop)
 
 add_executable(test_gplworld tests/test_gplworld.c)
 target_link_libraries(test_gplworld PRIVATE darksun)
