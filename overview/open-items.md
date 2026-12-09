@@ -562,3 +562,25 @@ is **`0x57d0`**, not the `ds:0x8e94` 8-byte display list — `ds:0x1f74` stayed
 `0` throughout. Still unmodelled: the slot **allocation/z-order** choice
 (upstream of the writer; the engine keeps its painter's-order sort) and the
 frame-index selection (`+7/+8`), also upstream.
+
+### Sprite z-order: no spatial depth field (2026-12-09)
+
+The byte at `seg 0x3e60` record `+0xf` — which an earlier note called a
+"z-key" — is **always written as `0xFF`** by both sprite-record create paths
+(`code.bin 0x20ad1`, `0x20b9c`); no data field feeds it. The draw pass sorts
+by its current value (max 10-entry window, ascending), emits that window, then
+`decb`s the byte (`0x21148`). Since all records start equal at `0xFF`, the
+window is taken in **sprite-table (creation) order**, and successive passes
+walk the same order 10 at a time.
+
+So there is **no spatial depth field to decode**; the oracle's draw order is
+table order via a 10-record sliding window. The record's `+0xa/+0xc` are
+*packed coordinates* (helpers `0:0x60e` add / `0:0x431` compare), and there is
+no stored width/height box — extents come from the BMP frame. The 8-byte list
+at `ds:0x8e94` (count `ds:0x1f74`) is a coalesced distinct-position list
+(insert `0x20d63` / remove `0x20dd5`), not bounding boxes.
+
+Engine note: the current painter's-order sort is not the oracle's ordering,
+but matching the oracle means reproducing table order in 10-record windows —
+a visible ordering change that should be validated against screenshots before
+adopting.
