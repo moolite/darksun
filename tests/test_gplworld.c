@@ -117,6 +117,29 @@ int main(void)
     assert(h.request(h.ud, 1, 0, 0, 0) == 1 && w->resting == 1);
     assert(h.request(h.ud, 6, 0, 300, 0) == 1 && w->last_effect == 300);
     assert(h.request(h.ud, 16, 0, 3, 0) == 1 && w->last_music_branch == 3);
+    /* Arms 3/18 (group helper 0x801bd) return max(member[+0x10]) + P2, the
+     * value the scripts read back. The world carries the follower counter
+     * as an approximation of the creature record's +0x10 word. */
+    {
+        long r18;
+        int i;
+        gpl_host h18;
+        gpl_world_host_init(&h18, w);
+        h18.request = NULL;
+        for (i = 0; i < w->nparty; i++)
+            w->party[i].follower_counter = 0;
+        /* Code 3 returns DI = the helper's `best`; code 18 calls the same
+         * helper but the arm keeps DI = 0 (0x8008b: `push dword [bp+0xa];
+         * push si; call 0x81076`, then the epilogue). */
+        assert(gpl_request_ds1(&h18, 3, 0, 5, 0x01) == 5);
+        for (i = 0; i < w->nparty; i++)
+            assert(w->party[i].flags & 0x01);
+        w->party[w->nparty - 1].follower_counter = 7;
+        r18 = gpl_request_ds1(&h18, 3, 0, 5, 0);
+        assert(r18 == 12);
+        assert(gpl_request_ds1(&h18, 18, 0, 5, 0) == 0);
+        w->party[w->nparty - 1].follower_counter = 0;
+    }
     /* arm 19 only writes [0x116a] and returns; the flag is the effect */
     (void)h.request(h.ud, 19, 7, 0, 0);
     assert(w->in_combat == 1);

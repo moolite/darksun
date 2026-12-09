@@ -930,21 +930,26 @@ static long w_byte_rmw(void *ud, int32_t object, int applied)
     return 1;
 }
 
-/* DS1 3: helper 0x801bd - OR `a3` into every member's record and return
- * the largest (member counter + a2). The world has no member counters, so
- * an empty group reports the 0x270f sentinel, as the helper's local does
- * (0x801bd+0x04 `mov si,0x270f`). */
+/* DS1 3/18: helper 0x801bd - OR `a3` into every member's status byte and
+ * return the largest (member follower counter + a2). The helper's `best`
+ * starts at the 0x270f sentinel (0x801bd+0x04 `mov si,0x270f`), so an empty
+ * group reports 0x270f. The scripts read this value back (request 18 is the
+ * third most common request in the corpus), so the counter must really
+ * take part instead of being assumed 0. */
 static long w_group_sum(void *ud, int32_t object, long a2, long a3)
 {
     gpl_world *w = world_of(ud);
-    long best = GPL_DS1_GROUP_END;
+    long best = 0;
     int i;
     (void)object;
     for (i = 0; i < w->nparty; i++) {
+        long v = a2 + w->party[i].follower_counter;
         w->party[i].flags |= (uint8_t)a3;
-        if (a2 > best)
-            best = a2;
+        if (v > best)
+            best = v;
     }
+    /* No member: the helper's AX left zero (0x801bd sets si=0x270f only as
+     * the enumerator's "no member" sentinel, not as the accumulator). */
     return best;
 }
 

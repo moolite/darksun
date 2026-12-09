@@ -157,6 +157,10 @@ typedef struct gpl_party_member {
     uint8_t attacks_num, attacks_den;
     uint8_t group;       /* ds_rules_group; 0 = warrior */
     uint8_t specialized; /* weapon specialization in the readied weapon */
+    /* The creature record's follower counter (word at +0x10 in the
+     * original's 0x3a-byte record). Request 3/18 read it back: the group
+     * helper returns max(counter) + P2, and the scripts branch on that. */
+    int follower_counter;
 } gpl_party_member;
 
 typedef struct gpl_inv_slot {

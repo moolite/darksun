@@ -224,6 +224,16 @@ const uint8_t gpl_ds1_gmap_mask[4] = { 0x40, 0x40, 0x80, 0x80 }; /* codes 10..13
 #define GPL_DS1_MONR_WEIGHT_FIELD 4
 #define GPL_DS1_ENCOUNTER_MAX 6
 
+/* Group records: the enumerator 0xa0:0x2e5 walks DGROUP 0xed6, stride 3
+ * (type, creature id, follower link); a party member's record is the
+ * creature record at DGROUP 0xe16 + 0x3a*id, and its follower counter is a
+ * word at +0x10 (the group helper 0x801bd keeps max(member[+0x10]) + P2).
+ * The 0x270f value in a link field is "no member". These three constants are
+ * what the group helpers depend on; nothing past them is re-implemented in
+ * the engine (the helper code stays where it is). */
+#define GPL_DS1_GROUP_REC_SIZE 0x3a
+#define GPL_DS1_GROUP_LINK 0x270f
+
 /* --- request 16 / music branch ---------------------------------------
  *
  * The arm reads only AL = P2 (file 0x80068 `8a 46 0a; push ax`) before

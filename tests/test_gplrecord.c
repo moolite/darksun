@@ -85,7 +85,7 @@
 /* gpl_world's layout changed under the record code (the 0x8000+k /
  * -32000-i party slot keying landed with it): a test TU built against an
  * older header must fail here, not pass on a misread world. */
-typedef char gpl_world_layout_matches[sizeof(gpl_world) == 111848 ? 1 : -1];
+typedef char gpl_world_layout_matches[sizeof(gpl_world) == 111976 ? 1 : -1];
 
 #define INFERRED(...)                                                         \
     do {                                                                      \
