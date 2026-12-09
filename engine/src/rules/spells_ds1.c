@@ -393,6 +393,36 @@ static const ds_effect_rule ds1_effect_rules[] = {
     {28, 0, 0, 0, 0, 0, 0, 1 | 4 | 0x20 | 0x40, 0},
 };
 
+/* Effect-byte status over the 196 records (counted 2026-12-09 with the
+ * decoded table). Implemented = this file carries a usable rule and the
+ * combat code acts on its DS_EFFECT_* flag (or the rule's AC/save/damage
+ * numbers); everything else is a handler of the original's compiled cast
+ * path and stays inert here. The original's effect dispatch is indirect
+ * (byte-checked static sweep: no compare chain anywhere in the image, the
+ * status byte [actor+0x3c] is set through a computed pointer), so each
+ * remaining byte needs a handler decode, not a table read.
+ *
+ *   implemented: 0x02 0x0a 0x11 0x17 0x18 0x19 0x1a 0x1c 0x22 0x24 0x28
+ *                0x29 0x2c 0x2d 0x2e 0x2f 0x30 0x35 0x38 0x39 0x3b 0x3c
+ *                0x3f 0x49
+ *   handlers (unmodelled, by record count):
+ *     0x33 GREASE/WEB/ENTANGLE/QUICKSAND         6   (movement deny)
+ *     0x07 BLESS, 0x08 GLITTERDUST, 0x0b CONFUSION,
+ *     0x0c CURSE, 0x0d CAUSE DISEASE,
+ *     0x21 STINKING CLOUD, 0x23 POISON           2 each
+ *     0x01 ACID ARROW 0x04 BIOFEEDBACK 0x05 BLINK 0x09 CLOAK OF BRAVERY
+ *     0x0e FIND TRAPS 0x0f DETECT INVIS 0x10 ENLARGE 0x12 CLOAK OF FEAR
+ *     0x13 FEEBLEMIND 0x14 FIRE SHIELD 0x15 FREE ACTION 0x16 HASTE
+ *     0x1d PROT PARALYSIS 0x1e SYNAPTIC STATIC 0x1f LOWER RESIST
+ *     0x20 MIND BAR 0x25 ENERGY CONTAINMENT 0x26 PROT EVIL (area)
+ *     0x27 PROT EVIL 10' 0x2a NEG PLANE 0x2b GAZE REFLECTION
+ *     0x31 GRAFT WEAPON 0x32 DISPEL MAGIC 0x34 DISPEL EVIL 0x37 BLUR
+ *     0x3a DISPLACEMENT 0x3d ANIMAL AFFINITY 0x3e BODY WEAPONRY
+ *     0xdd NEUTRALIZE POISON 0xef REMOVE FEAR 0xf3 CURE DISEASE
+ *     0xf8 CURE BLINDNESS OR DEAFNESS           1 each
+ *   (0x49 PRAYER is implemented as a save bonus; its attack half is not.)
+ */
+
 /* Handler-side dice, from the SPIN descriptions. Everything else with an
  * empty damage word is still unseparated from its compiled handler. */
 static const ds_spell_handler ds1_spell_handlers[] = {
