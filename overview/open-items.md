@@ -687,3 +687,14 @@ the chain bytes as the next instruction — that mis-decode had corrupted corpus
 surveys. With the fix, accurate opcode frequencies over GPL chunks 1..60 are
 **clone 177, setrecord 43, go 19, shop 3**; `setthing` (0x49) and `search`
 (0x33) are used **nowhere** in the shipped scripts.
+
+Correction to the numbers above: once `gpldis` decoded the operand, the real
+depth distribution in GPL chunks 1..60 is **36 at depth 1, 7 at depth 2, none
+deeper** (the earlier "203 blocks / 137 at depth 1 / 30 at depth 6" came from a
+raw byte scan that counted false positives). The chain is
+`{u16 object, u8 depth, depth × field-id}` — verified at file `0xc79c`/`0xc84d`
+where the unpacker reads object, then depth (`mov ax,(%di)`), then loops
+`si = 1..depth` over the next-byte reader. **Every byte is a field id; there is
+no type byte** — the record type is the target's own (2 = combat record). The
+engine previously read `fields[0]` as a type for depth ≥ 2, writing the wrong
+offset on those 7 blocks; fixed, with depth1/depth2 tests.
