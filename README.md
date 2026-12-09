@@ -11,6 +11,9 @@ any later version.
 
 A copy of the GNU General Public License is included in the `LICENSE` file.
 
+Tools are, instead, released under BSD3 license, refer to the related
+[LICENSE](./tools/LICENSE) file.
+
 ### Third-party code
 
 Parts of this project (file format / package decoding logic) are derived from
