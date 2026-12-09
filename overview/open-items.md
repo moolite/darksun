@@ -680,3 +680,10 @@ Tooling gap: `gpldis` does not decode the chain block (it prints bare
 `setrecord` and mis-reads the chain bytes as the next opcode); the VM's
 `exec_setrecord` is correct. A `gpldis` fix should consume
 `complex_block_len()` like the VM.
+
+Tooling note: `gpldis` now decodes the `0x40 setrecord` complex operand
+(`obj 0xNNNN depth N .. = value`) instead of leaving it bare and re-reading
+the chain bytes as the next instruction — that mis-decode had corrupted corpus
+surveys. With the fix, accurate opcode frequencies over GPL chunks 1..60 are
+**clone 177, setrecord 43, go 19, shop 3**; `setthing` (0x49) and `search`
+(0x33) are used **nowhere** in the shipped scripts.
