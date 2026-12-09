@@ -11,6 +11,8 @@
  * art only — `WIND`/`BUTN`/`EBOX`/`APFM` (frame geometry and the ids each
  * widget points at) are not decoded here yet.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_UIART_H
 #define ENGINE_UIART_H
 

@@ -4,6 +4,8 @@
  * NotEqual, Greater, Less, GreaterEqual, LessEqual, Band, Bor, Bclr
  * (names per opends; arithmetic verified on synthetic programs).
  * Expressions: value { operator value }; parens recurse. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gplvm.h"
 #include "engine/gpl.h"
 

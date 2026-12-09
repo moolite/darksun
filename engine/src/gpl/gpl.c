@@ -1,6 +1,8 @@
 /* gpl.c — GPL expression decoder + instruction disassembler.
  * Ported from OpenDS gpl-disasm (MIT; itself from libgff gpl/parse.c,
  * MIT) and verified against their DS1 GPLDATA chunk-9 hand-trace. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gpl.h"
 
 #include <stdio.h>

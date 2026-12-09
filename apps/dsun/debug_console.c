@@ -6,6 +6,8 @@
  * snapshot is a debug view and keeping one line per entry is more useful
  * than reflowing it.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "debug_console.h"
 
 #include "clay.h"

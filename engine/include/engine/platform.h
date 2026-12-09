@@ -1,5 +1,7 @@
 /* engine/platform.h — the seam between the portable core and a platform
  * backend (sdl3, null, amiga...). The app picks exactly one at link time. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_PLATFORM_H
 #define ENGINE_PLATFORM_H
 

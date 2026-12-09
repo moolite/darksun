@@ -12,6 +12,8 @@
  * The formatter falls back on the message id the way fn_15874 fn H does:
  * the actor's name when the action names no other actor, otherwise the
  * event's own verb line. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/action_text.h"
 
 #include <stdio.h>

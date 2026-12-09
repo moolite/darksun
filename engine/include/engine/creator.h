@@ -33,6 +33,8 @@
  * template's 3000.  Hit points and PSP are rolled by the caller and passed
  * in; the original does not maximise them.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_CREATOR_H
 #define ENGINE_CREATOR_H
 

@@ -14,6 +14,8 @@
  * 4 = 2, 5 = 5/2) because the character sheet prints them that way and the
  * combat model carries the remainder across rounds.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_RULES_H
 #define ENGINE_RULES_H
 

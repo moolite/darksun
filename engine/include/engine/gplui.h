@@ -9,6 +9,8 @@
  * lines, wraps at the panel width, and mirrors every call into the signal
  * log so nothing is dropped silently.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_GPLUI_H
 #define ENGINE_GPLUI_H
 

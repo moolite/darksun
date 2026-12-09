@@ -6,6 +6,8 @@
  * or decompresses. Allocation is by id, sparse like the map's BMP table, so a
  * lookup is an array index.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/uiart.h"
 
 #include <string.h>

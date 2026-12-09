@@ -5,6 +5,8 @@
  * number). The formatter turns it into the line the action card shows;
  * the fill helper sets an event up from a world object the way the
  * combat front end does. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_ACTION_TEXT_H
 #define ENGINE_ACTION_TEXT_H
 

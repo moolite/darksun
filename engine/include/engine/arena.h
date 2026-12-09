@@ -1,5 +1,7 @@
 /* engine/arena.h — bump arenas: game-state + frame scratch.
  * No per-object free; memory is owned by lifetime. C99. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_ARENA_H
 #define ENGINE_ARENA_H
 

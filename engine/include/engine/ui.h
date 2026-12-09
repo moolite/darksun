@@ -8,6 +8,8 @@
  * ui_set_font has been called; until then a built-in 3x5 placeholder font
  * (4 px advance, 6 px line) keeps the panels readable.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_UI_H
 #define ENGINE_UI_H
 

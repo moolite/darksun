@@ -8,6 +8,8 @@
  * with its instance record (name, value, stats): the model never needs the
  * handle to move goods, it just reports the handle it matched when one
  * exists so a UI can show a name and price. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/shop.h"
 
 #include "engine/gplworld.h" /* the world this shop trades with */

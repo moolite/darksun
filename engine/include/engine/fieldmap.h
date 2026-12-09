@@ -19,6 +19,8 @@
  * 4 = 71-byte character record (save/7, 2026-11-24, checked field by field
  * against the live records); see the wiki for the type-2 numbering.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_FIELDMAP_H
 #define ENGINE_FIELDMAP_H
 

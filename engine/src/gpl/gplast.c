@@ -5,6 +5,8 @@
  * with an unmodelled parameter shape (custom/reserved opcodes, menu /
  * search / setrecord, malformed operands) keep their raw bytes.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gplast.h"
 #include "engine/gpl.h"
 

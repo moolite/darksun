@@ -22,6 +22,8 @@
  * transcription in engine/rules.h is still the stand-in there and is
  * marked INFERRED at the place it is used.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/combat.h"
 #include "engine/action_text.h"
 #include "engine/rules.h"

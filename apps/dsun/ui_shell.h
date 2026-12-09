@@ -9,6 +9,8 @@
  * The debug console is the first consumer. Future shell screens (inventory,
  * character sheet) join the same pass so Clay sees a single tree.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_UI_SHELL_H
 #define DSUN_UI_SHELL_H
 

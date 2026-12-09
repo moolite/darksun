@@ -17,6 +17,8 @@
  * rows ("Long Sword" -> IT1R 45/63/81). The instance's icon is a cache of
  * OJFF[id].bmp_id (SEGOBJEX.GFF), so a loader may derive it instead.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_ITEMS_H
 #define ENGINE_ITEMS_H
 

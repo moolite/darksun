@@ -8,6 +8,8 @@
  * The DS1 ruleset (Dark Sun: Shattered Lands, 2e + the boxed set) lives in
  * engine/src/rules/ruleset_ds1.c and is the default.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_RULESET_H
 #define ENGINE_RULESET_H
 

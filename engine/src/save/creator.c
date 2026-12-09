@@ -4,6 +4,8 @@
  * 0x3E188 template pair, 0x3E20B choice table) and from the live creator
  * states saved on 2026-11-25.  See engine/creator.h for the model.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/creator.h"
 
 #include "engine/rules.h"

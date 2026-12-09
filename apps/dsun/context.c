@@ -1,4 +1,6 @@
 /* context.c — dark-sun app context stack. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "context.h"
 
 #include <string.h>

@@ -6,6 +6,8 @@
  * be tested end-to-end; richer game state can replace it behind the same
  * gpl_host interface.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_GPLWORLD_H
 #define ENGINE_GPLWORLD_H
 

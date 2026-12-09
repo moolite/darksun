@@ -13,6 +13,8 @@
  * word 0xa1060120 and the level array gives FIREBALL level 3. The
  * extraction procedure is in wiki/rules/spells.md.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/spell.h"
 
 #include <stddef.h>

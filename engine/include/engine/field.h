@@ -8,6 +8,8 @@
  * class selects the load. When no handle table is supplied the object word is
  * an RDFF record name (`obj_name & 0x7fff`), as in the GPL corpus.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_FIELD_H
 #define ENGINE_FIELD_H
 

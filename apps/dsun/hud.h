@@ -9,6 +9,8 @@
  * dead) are pure palette swaps. The resulting display list is drawn natively
  * by SDL_GPU or replayed into the canvas by ui_cmd_render.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_HUD_H
 #define DSUN_HUD_H
 

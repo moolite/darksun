@@ -1,4 +1,6 @@
 /* engine/src/ui/font.c — decode and draw the RESOURCE.GFF bitmap font. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/font.h"
 
 #include <string.h>

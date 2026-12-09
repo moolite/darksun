@@ -11,6 +11,8 @@
  * (psionicist experience table). Provenance for each number is in
  * wiki/rules/manual.md.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/ruleset.h"
 #include "engine/spell.h"
 

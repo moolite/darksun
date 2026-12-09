@@ -17,6 +17,8 @@
  * The RDFF path kept here is the corpus-object convention the GPL scan uses
  * (obj_name & 0x7fff names an RDFF record; the slot scan matches field 0x48
  * of an entity against the id). It is not the oracle's get_field. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/field.h"
 #include "engine/fieldmap.h"
 

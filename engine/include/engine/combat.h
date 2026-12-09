@@ -19,6 +19,8 @@
  * 17, engine/spell.h DS_EFFECT_FEAR): a failed save leaves it spending its
  * turns moving away (combat.c feared() / flee_step), on either side.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_COMBAT_H
 #define ENGINE_COMBAT_H
 

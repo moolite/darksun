@@ -1,5 +1,7 @@
 /* engine/src/save/items.c — DS1 item instances, handle table, IT1R/NAME.
  * See engine/items.h for the three-layer model. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/items.h"
 
 #include <string.h>

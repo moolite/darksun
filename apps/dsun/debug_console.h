@@ -4,6 +4,8 @@
  * input back into the engine. It must be called between dsun_shell_begin()
  * and dsun_shell_end().
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_DEBUG_CONSOLE_H
 #define DSUN_DEBUG_CONSOLE_H
 

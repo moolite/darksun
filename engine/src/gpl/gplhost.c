@@ -1,4 +1,6 @@
 /* gplhost.c — helpers for the GPL host interface. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gplhost.h"
 
 static long request_fallback(gpl_host *h, int code, int32_t object, long a2,

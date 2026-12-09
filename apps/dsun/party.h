@@ -7,6 +7,8 @@
  * left band is the member selector; arrow keys move the page member; C/Esc
  * closes.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_PARTY_H
 #define DSUN_PARTY_H
 

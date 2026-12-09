@@ -10,6 +10,8 @@
  * Coordinates are snapped to whole pixels by the producer: this engine has
  * no sub-pixel UI grid.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_UICMD_H
 #define ENGINE_UICMD_H
 

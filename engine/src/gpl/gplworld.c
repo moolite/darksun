@@ -1,4 +1,6 @@
 /* gplworld.c — concrete world-side implementations of the typed GPL arms. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gplworld.h"
 
 #include "engine/map.h"

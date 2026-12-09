@@ -5,6 +5,8 @@
  * the snapshot portable means the debug content is testable and the engine
  * core does not depend on a GUI library.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_DEBUG_H
 #define ENGINE_DEBUG_H
 

@@ -1,5 +1,7 @@
 /* engine/res.h — resource layer: region chunks, TILE/WALL bitmaps, palettes.
  * Layouts verified in wiki/formats/rgn.md and against OpenDS. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_RES_H
 #define ENGINE_RES_H
 

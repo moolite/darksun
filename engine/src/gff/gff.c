@@ -12,6 +12,8 @@
  *   lists it last): u32 entry_count, then { u32 loc, u32 len } entries.
  *   seg_count == sum of run chunks == entry_count.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gff.h"
 
 #include <stdio.h>

@@ -5,6 +5,8 @@
  * frame-local, the list is not, and the GPU renderer will consume the same
  * buffer later.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "ui_shell.h"
 
 #include "clay.h"

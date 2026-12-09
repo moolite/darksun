@@ -8,6 +8,8 @@
  * screens over the whole canvas. These are canvas game pixels: the integer
  * window scale multiplies them.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_UI_CANVAS_H
 #define DSUN_UI_CANVAS_H
 

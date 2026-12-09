@@ -10,6 +10,8 @@
  * Field encodings vary per file family; this API exposes the common
  * "simple" field format { label:4s, u32 type, u32 count, u32 off, u32 size }
  * (regions) plus raw table access for the labeled-group variant (CHARSAVE). */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_GFF_H
 #define ENGINE_GFF_H
 

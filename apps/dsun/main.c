@@ -13,6 +13,8 @@
  * defaults to 1, the usual body offset); text/menu/input panels come from the
  * gpl_ui bridge, requests reach the world arms and their screens, and the
  * context is stepped on the script's result. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "context.h"
 #include "debug_console.h"
 #include "hud.h"

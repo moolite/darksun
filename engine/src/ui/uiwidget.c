@@ -1,4 +1,6 @@
 /* engine/src/ui/uiwidget.c — decode RESOURCE.GFF WIND/EBOX records. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/uiwidget.h"
 
 #include <string.h>

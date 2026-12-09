@@ -1,4 +1,6 @@
 /* ui_skin.c — hand-sliced original interface art, composed as Clay pieces. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "ui_skin.h"
 
 #include "clay.h"

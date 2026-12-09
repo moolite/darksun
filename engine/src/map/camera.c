@@ -10,6 +10,8 @@
  * point) and a tile is 0x10 pixels (file 0x160D9, fn_160c2 derives a tile
  * as `pixel >> 4`). The actor's view pixel is `tile * 16 + 8`, half a tile
  * (file 0x16B87, fn_160c2). */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/camera.h"
 
 #include "engine/combat_anim.h"

@@ -11,6 +11,8 @@
  * drawn 1:1 at the layout size, edges tile the source sub-rect along their
  * run. The descriptors live in ui_skin, so they outlive the layout pass.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_UI_SKIN_H
 #define DSUN_UI_SKIN_H
 

@@ -26,6 +26,8 @@
  * layer or the app. A screen renders ds1_shop once ds1_shop_open succeeded
  * and closes it with ds1_shop_close.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_SHOP_H
 #define ENGINE_SHOP_H
 

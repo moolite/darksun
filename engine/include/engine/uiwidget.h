@@ -14,6 +14,8 @@
  * these records (including the table at +264) are not decoded yet, so this
  * yields geometry and art ids only — not element positions inside a window.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_UIWIDGET_H
 #define ENGINE_UIWIDGET_H
 

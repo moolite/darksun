@@ -7,6 +7,8 @@
  *   span: u8 startx, u8 flags (bit0 startx+=256, bit7 last span),
  *         u8 unused, u8 clen, clen code bytes
  *   codes: even -> code/2+1 literals; odd -> next byte x code/2+1. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/res.h"
 
 #include <string.h>

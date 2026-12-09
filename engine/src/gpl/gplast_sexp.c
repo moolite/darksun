@@ -16,6 +16,8 @@
  * `;` starts a comment to end of line. The reader is deliberately small:
  * atoms are symbols/numbers, strings use C-ish escapes.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gplast.h"
 #include "engine/gpl.h"
 

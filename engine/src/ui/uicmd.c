@@ -1,4 +1,6 @@
 /* engine/uicmd.c — software replay of the widget display list. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/uicmd.h"
 #include "engine/uiart.h"
 

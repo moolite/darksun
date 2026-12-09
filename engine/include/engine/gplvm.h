@@ -11,6 +11,8 @@
  * Branch semantics per OpenDS §5a: branch params are absolute byte
  * offsets within the chunk. Entry points: offsets 0 and 1 plus every
  * local/global sub target. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_GPLVM_H
 #define ENGINE_GPLVM_H
 

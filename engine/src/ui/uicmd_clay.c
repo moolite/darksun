@@ -1,4 +1,6 @@
 /* engine/uicmd_clay.c — the Clay bridge and its single implementation TU. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #define CLAY_IMPLEMENTATION
 #include "engine/uicmd_clay.h"
 

@@ -10,6 +10,8 @@
  * breakpoint (the book's bracketed level ranges); that is what the bracket
  * walk below does.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/rules.h"
 #include "engine/ruleset.h"
 

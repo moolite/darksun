@@ -14,6 +14,8 @@
  * inserted or removed. Operands that do not match a label (data regions,
  * computed targets) are emitted unchanged.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_GPLAST_H
 #define ENGINE_GPLAST_H
 

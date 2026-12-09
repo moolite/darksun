@@ -6,6 +6,8 @@
  * original plaque. The window floats over the still-rendered world; the
  * HUD's left band selects the member.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "inventory.h"
 
 #include "clay.h"

@@ -21,6 +21,8 @@
  * DSUN.EXE, cross-checked against the verified dispatcher table at
  * 0x800a7 (tools/gplreq.py).
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gplhost.h"
 
 /* --- dispatcher (file 0x7ff30, overlay 34 module 0x0000) --------------

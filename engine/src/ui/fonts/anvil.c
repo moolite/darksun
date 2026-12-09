@@ -6,6 +6,8 @@
  *
  * Generated file — edit the BDF or the baker, not this.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/fonts.h"
 
 const uint8_t dsun_font_anvil[] = {

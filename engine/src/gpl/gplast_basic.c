@@ -27,6 +27,8 @@
  * Binary operator tokens (0xd1..0xdf) print infix; the semantics are the
  * VM's (engine/gplvm.c apply_op, from OpenDS).
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gplast.h"
 #include "engine/gpl.h"
 

@@ -14,6 +14,8 @@
  * The derived damage formulas match the printed spell text (Manual and the
  * SPIN descriptions); see wiki/rules/spells.md.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_SPELL_H
 #define ENGINE_SPELL_H
 

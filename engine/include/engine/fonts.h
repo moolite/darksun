@@ -15,6 +15,8 @@
  * credit "Anvil/Bitty font by DamienG https://damieng.com/zx-origins" if the
  * project has a credits section. They must not be re-hosted as font files.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_FONTS_H
 #define ENGINE_FONTS_H
 

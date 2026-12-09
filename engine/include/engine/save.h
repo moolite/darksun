@@ -10,6 +10,8 @@
  * char_index 0..3 and hp > 0. NPC combat records use region handles
  * (-29, -90, ...) with char_index 10..16, and unused slots are zero.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_SAVE_H
 #define ENGINE_SAVE_H
 

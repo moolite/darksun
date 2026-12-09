@@ -6,6 +6,8 @@
  * from the app snapshot, filled from the live party/combat models each
  * frame. The world between the bands stays unobstructed.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "hud.h"
 
 #include "clay.h"

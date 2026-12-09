@@ -1,4 +1,6 @@
 /* engine/map.h — region viewport renderer (floors, walls, entities). */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_MAP_H
 #define ENGINE_MAP_H
 

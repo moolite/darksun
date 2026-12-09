@@ -4,6 +4,8 @@
  * pixel drawn at the frame's top-left corner. Per-tile scaling makes the
  * step one tile, and the region clamp keeps the view inside the 0x20 x
  * 0x20 tile map the original scrolls over. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_CAMERA_H
 #define ENGINE_CAMERA_H
 

@@ -1,6 +1,8 @@
 /* region.c — layered region renderer.
  * Layouts: wiki/formats/rgn.md + OpenDS region-formats (ETAB/OJFF anchors,
  * GMAP wall bits, 128x98 tile grid of 16px). */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/map.h"
 
 #include <stdlib.h>

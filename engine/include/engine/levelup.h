@@ -24,6 +24,8 @@
  * level is at or over the 0x270f sentinel keeps its stored level (the same
  * unsigned bound the walker applies) instead of overflowing the byte.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_LEVELUP_H
 #define ENGINE_LEVELUP_H
 

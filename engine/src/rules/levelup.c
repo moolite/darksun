@@ -42,6 +42,8 @@
  * 500000 step the row already uses (16th 2000000 -> 17th 2500000) and are
  * marked INFERRED in ruleset_ds1.c.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/levelup.h"
 
 #include <stdio.h>

@@ -1,4 +1,6 @@
 /* engine/src/save/party.c — DS1 active party from DARKRUN.GFF. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/save.h"
 #include "engine/rules.h"
 

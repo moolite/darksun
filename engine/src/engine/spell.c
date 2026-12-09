@@ -5,6 +5,8 @@
  * the packed words and answers rules questions about them. The packing is
  * the game's own (wiki/rules/spells.md).
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/spell.h"
 #include "engine/ruleset.h"
 

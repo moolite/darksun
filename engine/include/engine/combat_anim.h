@@ -4,6 +4,8 @@
  * The original runs an actor's action as a timed beat (wind-up, strike,
  * recoil, stand) and keeps the camera centred on whoever is acting. This
  * is the presentation side of combat; engine/combat.h owns the rules. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_COMBAT_ANIM_H
 #define ENGINE_COMBAT_ANIM_H
 

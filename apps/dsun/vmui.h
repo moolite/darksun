@@ -7,6 +7,8 @@
  * the GPU draw the VM's text with the native vector face; renderer/null
  * replay the same list with ui_cmd_render.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_VMUI_H
 #define DSUN_VMUI_H
 

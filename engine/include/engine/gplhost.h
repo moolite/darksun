@@ -10,6 +10,8 @@
  * in wiki/exe/gpl-host-api.md). Names below cover the codes documented so
  * far; unknown codes should be ignored by hosts.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_GPLHOST_H
 #define ENGINE_GPLHOST_H
 

@@ -10,6 +10,8 @@
  * own length, so the tick count passed to engine_fade_start() is taken as
  * that interval (the app passes ENGINE_FADE_DEFAULT_TICKS = 8).
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/fade.h"
 
 #include <string.h>

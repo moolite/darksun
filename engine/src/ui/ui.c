@@ -5,6 +5,8 @@
  * (4 px advance, 6 px line) keeps the panels readable. Panel chrome is still
  * drawn with primitives — the WIND/BUTN frame art is not wired yet.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/ui.h"
 #include "engine/uiart.h"
 

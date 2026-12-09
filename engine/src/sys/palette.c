@@ -1,6 +1,8 @@
 /* palette.c — 6-bit VGA DAC values to 8-bit, the way the hardware/DOSBox
  * expands them: (v << 2) | (v >> 4). This matches res_dac8() and the
  * verified map-view behaviour (plain <<2 is two levels dark). */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/platform.h"
 
 void engine_palette_from_dac6(engine_palette *out, const uint8_t *dac6)

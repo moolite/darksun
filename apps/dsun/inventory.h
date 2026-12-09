@@ -9,6 +9,8 @@
  * descriptors: BMP 12000 item plaques and the BMP 10000 detail panel. Item
  * icons come from the OJFF/BMP object tables.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_INVENTORY_H
 #define DSUN_INVENTORY_H
 

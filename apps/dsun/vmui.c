@@ -14,6 +14,8 @@
  * The game cursor is a separate canvas-space layer added after the screen
  * builders, so it stays on top of the panels, the side chrome and the HUD.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "vmui.h"
 
 #include "clay.h"

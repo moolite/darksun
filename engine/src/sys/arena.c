@@ -1,5 +1,7 @@
 /* arena.c — bump allocator. Two instances live in the app: game state and
  * frame scratch. Amiga-friendly: one contiguous block per arena. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/arena.h"
 
 #include <stdint.h>

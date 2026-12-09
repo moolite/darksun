@@ -7,6 +7,8 @@
  * the software replay (ui_cmd_render) draws into the indexed frame and the
  * SDL_GPU path will upload later.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_UICMD_CLAY_H
 #define ENGINE_UICMD_CLAY_H
 

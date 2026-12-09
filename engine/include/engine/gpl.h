@@ -3,6 +3,8 @@
  * Encoding per OpenDS gpl-bytecode.md + gpl-disasm (MIT), verified
  * against their DS1 hand-traces. Expression decoder ports libgff's
  * gpl_read_number. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_GPL_H
 #define ENGINE_GPL_H
 

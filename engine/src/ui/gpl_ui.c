@@ -1,4 +1,6 @@
 /* engine/src/ui/gpl_ui.c — GPL text opcodes into the console panel. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/gplui.h"
 
 #include <stdio.h>

@@ -6,6 +6,8 @@
  * Input and ticks are routed to the top frame; only exploration advances the
  * world.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef DSUN_CONTEXT_H
 #define DSUN_CONTEXT_H
 

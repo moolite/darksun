@@ -17,6 +17,8 @@
  * done when nothing changes any more.  Time is not kept in here — the
  * caller drives engine_fade_step() on the 8-frame cadence.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_FADE_H
 #define ENGINE_FADE_H
 

@@ -11,6 +11,8 @@
  *          The advance is width + leading; the shipped FONT has leading 0 for
  *          every glyph, so its cells abut.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #ifndef ENGINE_FONT_H
 #define ENGINE_FONT_H
 

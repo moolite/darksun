@@ -6,6 +6,8 @@
  * 20000+figure are the faces. The window floats over the still-rendered
  * world; the HUD's left band is its member selector.
  */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "party.h"
 
 #include "clay.h"

@@ -5,6 +5,8 @@
  * (wiki/exe/gpl-field-resolver.md). The field type codes and the type-2
  * offset row below were read from the running game (DGROUP 0x537a /
  * 0x4cb4) and are reproduced verbatim. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/fieldmap.h"
 
 /* Per-field type codes, ids 0x00..0x5F (original DGROUP 0x537a). The code

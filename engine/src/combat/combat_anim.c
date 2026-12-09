@@ -4,6 +4,8 @@
  * the tile of a pixel is `pixel >> 4`) and the 0x20-byte object records
  * live at 0x6694 (file 0x16499, fn_160c2) with +0 frames, +3 x, +5 y,
  * +0x15 animation index and +0x17 frame (file 0x166A9, fn_160c2). */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* copyright (c) 2026 Lorenzo Giuliani */
 #include "engine/combat_anim.h"
 
 #include <string.h>
