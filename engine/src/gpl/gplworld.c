@@ -1511,16 +1511,24 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
                          0))
             break;
         return 1;
-    case 0x3A: { /* go: object = param0, packed coords = param1 (2 params) */
-        long pack;
-        int x, y;
+    case 0x3A: { /* go: mover = param0, DESTINATION OBJECT = param1.
+                  *
+                  * VERIFIED from shipped data (chunks 1..60, 21 sites): the
+                  * second operand is always an object id, never a tile - e.g.
+                  * chunk 14 `clone -55,3,85,65,6,0` then `go -41,-55` reuses
+                  * the cloned -55; other sites use -103/-148/-318 and
+                  * GNAM[37]/GNAM[38]. (goxy 0x3C is the 3-arg tile form:
+                  * object, x, y.) So `go` walks the mover to where the target
+                  * STANDS when the order is issued - snapshot the tile now,
+                  * unlike follow (0x37) which keeps tracking. */
+        gpl_object *t;
         if (n < 2)
             break;
-        pack = p[1] & 0xff; /* one BYTE tile index (x = y = the tile) */
-        /* INFERRED: the QSP dispatcher's pack decode. DSUN.EXE reads one
-         * byte (the 0x00d4 pack), so the low byte is the destination tile. */
-        x = y = (int)pack;
-        return issue_order(w, (int32_t)p[0], GPL_ORDER_GO, 0, x, y) ? 1 : 0;
+        t = find_order_object(w, (int32_t)p[1]);
+        if (!t)
+            break;
+        return issue_order(w, (int32_t)p[0], GPL_ORDER_GO, 0, t->x, t->y) ? 1
+                                                                        : 0;
     }
     case 0x3C: /* goxy: object = param0, coords = params 1,2 */
         if (n < 3)

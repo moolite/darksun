@@ -131,11 +131,14 @@ int main(void)
      *  - 0x08 hunt(p): object=target=p (one param does both). */
     vals[0] = -2059;
     assert(h.service(h.ud, 0x41, vals, 1) == 1); /* setother: separate reg */
-    /* go(obj, packed): o goes to the coords in the second param */
+    /* go(obj, target-object): o walks to where the target (-2060) stands.
+     * RE-DERIVED 2026-12-09: shipped go sites pass object ids (-55/-103/
+     * GNAM[37]), not packed tiles (chunk 14 clone -55 then go -41,-55). */
     vals[0] = -2059;
-    vals[1] = 21;
+    vals[1] = -2060;
     assert(h.service(h.ud, 0x3A, vals, 2) != 0);
     assert(o->order == GPL_ORDER_GO);
+    assert(o->dest_x == o2->x && o->dest_y == o2->y);
     /* readorders is the raw order record byte+6: a live order reads non-zero */
     vals[0] = -2059;
     assert(h.service(h.ud, 0x3D, vals, 1) != 0);
@@ -153,11 +156,12 @@ int main(void)
     /* flee(obj) */
     vals[0] = -2059;
     assert(h.service(h.ud, 0x36, vals, 1) != 0 && o->order == GPL_ORDER_FLEE);
-    /* go again to drive the tick loop below */
+    /* go again to drive the tick loop below: walk o to where o2 stands */
     vals[0] = -2059;
-    vals[1] = 21;
+    vals[1] = -2060;
     assert(h.service(h.ud, 0x3A, vals, 2) != 0);
     assert(o->order == GPL_ORDER_GO);
+    assert(o->dest_x == o2->x && o->dest_y == o2->y);
     /* goxy(obj, p1, p2): object=param0 = o2 (-2060) */
     vals[0] = -2060;
     vals[1] = 5;

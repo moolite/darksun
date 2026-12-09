@@ -263,20 +263,28 @@ static void test_go(engine_arena *a)
 
     CHECK(me, "setup");
 
-    /* OBJECT = param0, packed coords = param1. go is TWO params. */
-    CHECK(svc(&h, 0x3A, 2, -100L, 30L) == 1,
-          "0x3A go: go(obj,packed) is 2 params");
-    CHECK(me->order == GPL_ORDER_GO,
-          "0x3A go: the ordered object is param0 (-100)");
-    /* the exact coord decode of the packed param depends on the undecoded
-     * QSP dispatcher; assert only that the order is a go on param0. */
+    /* go(mover, TARGET OBJECT): 2 params, param1 is an object id.
+     * RE-DERIVED 2026-12-09 from shipped data: every go site passes an
+     * object (-55 after `clone -55`, -103/-148/-318, GNAM[37]), never a
+     * packed tile. This OVERTURNS the earlier "go(obj,packed)" reading. */
+    {
+        gpl_object *tgt = gpl_world_add_object(w, -101, 9, 7, 1);
+        CHECK(tgt, "setup target");
+        CHECK(svc(&h, 0x3A, 2, -100L, -101L) == 1,
+              "0x3A go: go(mover,target) is 2 params");
+        CHECK(me->order == GPL_ORDER_GO,
+              "0x3A go: the ordered object is param0 (-100)");
+        CHECK(me->dest_x == 9 && me->dest_y == 7,
+              "0x3A go: destination is the target's tile, got %d,%d",
+              me->dest_x, me->dest_y);
+        /* a go to an unknown object issues nothing */
+        CHECK(svc(&h, 0x3A, 2, -100L, -999L) == 0,
+              "0x3A go: unknown target object is not issued");
+    }
 
-    /* arity: the handler pops 2. One param cannot fill the pack. */
+    /* arity: the handler pops 2. */
     CHECK(svc(&h, 0x3A, 1, 12L) == 0,
           "0x3A go: one param must NOT be accepted (handler pops 2)");
-
-    /* The packed-coord decode is INFERRED (QSP 0x1a0a:0x3ca undecoded), so the
-     * exact dest for go(0,0) is not asserted; only that 2 params dispatch. */
 }
 
 /* ====================================================================== */
@@ -377,7 +385,9 @@ static void test_clearlos(engine_arena *a)
     gpl_object *me = gpl_world_add_object(w, -100, 5, 5, 1);
 
     CHECK(me, "setup");
-    CHECK(svc(&h, 0x3A, 2, -100L, 40L) == 1, "0x3A go");
+    gpl_object *go_t = gpl_world_add_object(w, -101, 3, 4, 1);
+    CHECK(go_t, "setup go target");
+    CHECK(svc(&h, 0x3A, 2, -100L, -101L) == 1, "0x3A go");
     CHECK(me->order == GPL_ORDER_GO, "0x3A go lands on param0");
     CHECK(svc(&h, 0x1D, 1, -100L) == 0,
           "0x1D clear los: no accumulator value (retval 0, accum unchanged)");
