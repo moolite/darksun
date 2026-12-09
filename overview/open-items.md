@@ -617,3 +617,16 @@ keeper's item chain (no `give`/`take`/`setthing` near the calls).
 **App still needs**: render `w->shop` (goods + sell lists, prices, money), route
 clicks to `ds1_shop_buy/sell`, call `gpl_world_shop_close`, and call
 `gpl_world_set_items` after loading SAVE/7 + IT1R/NAME.
+
+### GPL `0x3A go` targets an object, not a tile (2026-12-09)
+
+Evidence from shipped chunks (1..60, 21 `go` sites): param 1 is always an
+**object id**, never coordinates — e.g. chunk 14 `clone -55, 3, ...` then
+`go -41, -55` (same −55 = the cloned template); others pass −103/−148/−318 and
+`GNAM[37]`/`GNAM[38]`. The 3-arg tile form is `0x3C goxy` (`goxy 82, 34, -41`),
+and `0x09 getxy` packs x=low byte / y=high byte.
+
+The engine previously read param 1 as a packed byte tile and set `x = y`. Now
+`go` walks the mover to the **target's tile, snapshotted at issue time**
+(distinct from `0x37 follow`, which keeps tracking). Opcode usage across the
+corpus: clone 175, setrecord 44, **go 21**, setthing 1.
