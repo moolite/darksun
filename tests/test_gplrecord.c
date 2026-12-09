@@ -382,6 +382,28 @@ static void test_setrecord_readback(engine_arena *a)
           "0x40 setrecord: dsun_field_read(.47) must see the write");
 }
 
+/* Depth 1: the COMMON shipped shape. Corpus scan (2026-12-09) of GPLDATA
+ * GPL chunks 1..60: 203 setrecord blocks, 137 at depth 1, e.g.
+ * `40 | 80 2c | 01 | 4b` = object 0x802c, depth 1, field 0x4b (the
+ * combat-record +0x1e "data" byte, 108/203 sites). The type is the target's
+ * own (2). Overturns the earlier "depth < 2 writes nothing" INFERRED guard. */
+static void test_setrecord_depth1(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    /* 0x8025 & 0x7fff = 37 = party slot 0 (the corpus' 0x802c is slot 7). */
+    gpl_party_member *m = add_member(w, 0x8025, -32000);
+    uint8_t chain[1] = {0x4b}; /* depth 1: just the field id */
+
+    (void)w;
+    memset(m->combat, 0, sizeof(m->combat));
+    h.setrecord(h.ud, 0x8025u, chain, 1, 7);
+    /* dsun_field_offset(2, 0x4b) == 0x1e */
+    CHECK(m->combat[0x1e] == 7,
+          "0x40 setrecord depth 1 (.4b): must write record+0x1e = 7, got %d",
+          (int)m->combat[0x1e]);
+}
+
 /* ====================================================================== */
 struct rec_test {
     const char *name;
@@ -420,6 +442,7 @@ static const struct rec_test TESTS[] = {
     {"0x40 obj>0", test_setrecord_low, "@0xafc8"},
     {"0x40 accum/return", test_setrecord_accum, "@0xaf59"},
     {"0x40 readback", test_setrecord_readback, "@0xaf59"},
+    {"0x40 depth1", test_setrecord_depth1, "@0xaf1e"},
     {"0x49 accum", test_setthing_accum, "@0xabda"},
     {"0x49 effect", test_setthing_effect, "@0xac01"},
     {"0x49 params", test_setthing_params, "@0xabe2"},

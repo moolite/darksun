@@ -1429,15 +1429,22 @@ static long w_setrecord(void *ud, unsigned object, const uint8_t *fields,
          * a record -> the walk writes nothing */
         return 0;
     }
-    if (!fields || depth < 2)
-        return 0; /* the loaded chain has depth >= 2 (a shorter chain makes
-                   * the loader read the handler's own frame bytes) */
+    if (!fields || depth < 1)
+        return 0;
     {
-        /* the complex-access chain is {type[, ...], field}; the last byte is
-         * the field id, the first the record type. The write offset uses the
-         * SAME dsun_field_offset table as the read path. */
+        /* The complex-access chain is {u16 object, u8 depth, depth bytes}.
+         * RE-DERIVED 2026-12-09: depth 1 is the COMMON form - the shipped
+         * corpus has 137 of 203 setrecord blocks at depth 1 (e.g.
+         * `40 | 80 2c | 01 | 4b` = object 0x802c, depth 1, field 0x4b), and
+         * 0x4b (combat-record +0x1e "data") dominates at 108 sites. The old
+         * `depth < 2` guard made almost every shipped setrecord a no-op and
+         * mis-read a depth-1 byte as a record TYPE.
+         * For depth 1 the single byte IS the field id and the record type is
+         * the target's own (2 = combat record, which is what
+         * setrecord_record returns). For depth >= 2 the first byte is the
+         * type and the last is the field (prior reading, kept). */
         unsigned field = fields[depth - 1];
-        unsigned type = fields[0];
+        unsigned type = depth >= 2 ? fields[0] : 2;
         int width = dsun_field_width(field);
         long off;
         unsigned len = 0;
