@@ -619,6 +619,41 @@ size_t gpl_disasm_insn(const uint8_t *b, size_t len, size_t pos,
         }
         return (size_t)(pos - start);
     }
+    if (gpl_param_kind(op) == GPL_P_SETRECORD) {
+        /* complex operand {u16BE object, u8 depth, depth field bytes} then
+         * the value expression. Renders `obj 0xNNNN depth N fields ..  = <v>`
+         * and consumes BOTH - the old code consumed neither, so the chain
+         * bytes were re-decoded as the next instruction (e.g. `80 gpl get
+         * range`). Mirrors gplvm exec_setrecord/complex_block_len. */
+        unsigned obj;
+        unsigned depth;
+        size_t q = pos;
+        long val = -1;
+        char txt[200];
+        size_t used;
+        if (q + 3 > len)
+            return (size_t)(pos - start);
+        obj = ((unsigned)b[q] << 8) | b[q + 1];
+        depth = b[q + 2];
+        if ((uint64_t)q + 3 + depth > len)
+            return (size_t)(pos - start);
+        q += 3;
+        o += (size_t)snprintf(out + o, outsz - o, "  obj 0x%04x depth %u",
+                              obj, depth);
+        {
+            unsigned k;
+            for (k = 0; k < depth; k++)
+                o += (size_t)snprintf(out + o, outsz - o, " %02x",
+                                      b[q + k]);
+        }
+        q += depth;
+        used = gpl_read_number(b, len, q, &val, txt, sizeof(txt));
+        if (used) {
+            o += (size_t)snprintf(out + o, outsz - o, " = %s", txt);
+            q += used;
+        }
+        return (size_t)(q - start);
+    }
     if (gpl_param_kind(op) == GPL_P_LOG) {
         char sbuf[256];
         size_t used = gpl_read_text(b, len, pos, sbuf, sizeof(sbuf));
