@@ -378,6 +378,15 @@ static const ds_effect_rule ds1_effect_rules[] = {
 
     {36, DS_EFFECT_RESIST_COLD, 0, 0, 0, 0, 0, 4, 0},
     {40, DS_EFFECT_RESIST_FIRE, 0, 0, 0, 0, 0, 2, 0},
+    /* Minor Spell Turning (0x2c) turns back spells of levels 1-3, the same
+     * band as the Minor Globe ("spells of 3rd level or less"). */
+    {44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3},
+    /* Minor Malison (0x2d): every enemy in the area saves at -2. */
+    {45, DS_EFFECT_SAVE_PENALTY, 0, 0, 0, 0, 2, 0, 0},
+    /* Slow (0x2f): half the attack rate, the inverse of Haste. */
+    {47, DS_EFFECT_SLOW},
+    /* Prayer (0x49): the caster's side attacks and saves at +1. */
+    {73, DS_EFFECT_PRAYER, 0, 0, 0, 0, 1, 0, 0},
     {41, 0, 0, 0, 0, 0, 0, 0x80, 0}, /* Protection from Lightning */
     /* Inertial Barrier halves poison/gas, cold/ice, piercing missiles and
      * acid (the text's list). */

@@ -58,6 +58,9 @@ typedef enum {
 #define DS_EFFECT_FEAR 0x0004      /* flees */
 #define DS_EFFECT_INVISIBLE 0x0008 /* cannot be targeted */
 #define DS_EFFECT_RESIST_FIRE 0x0010
+#define DS_EFFECT_SLOW 0x0200        /* half attack rate (Slow) */
+#define DS_EFFECT_SAVE_PENALTY 0x0400 /* targets save with the rule's save bonus */
+#define DS_EFFECT_PRAYER 0x0800      /* caster's side: +1 attack and saves */
 #define DS_EFFECT_RESIST_COLD 0x0020
 #define DS_EFFECT_MIRROR 0x0040     /* charges are mirror images */
 #define DS_EFFECT_STRENGTH 0x0080   /* handler sets the Strength score */
@@ -67,7 +70,8 @@ typedef enum {
  * usable when their rule carries AC/save/damage modifiers. */
 #define DS_EFFECT_IMPLEMENTED_FLAGS \
     (DS_EFFECT_HELD | DS_EFFECT_FEAR | DS_EFFECT_INVISIBLE | DS_EFFECT_CHARM | \
-     DS_EFFECT_MIRROR | DS_EFFECT_STRENGTH | DS_EFFECT_FLESH_ARMOR)
+     DS_EFFECT_MIRROR | DS_EFFECT_STRENGTH | DS_EFFECT_FLESH_ARMOR | \
+     DS_EFFECT_SLOW | DS_EFFECT_SAVE_PENALTY | DS_EFFECT_PRAYER)
 
 typedef struct ds_effect_rule {
     int effect;      /* record's effect byte */

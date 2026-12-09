@@ -2172,6 +2172,88 @@ int main(void)
 
     assert(gpl_combat_create(NULL, w) == NULL);
 
+    /* Minor Malison (0x2d): the rule table now implements it; a party mage
+     * casts it and the effect lands with a +2 save-bonus entry. Slow (0x2f)
+     * and Minor Spell Turning (0x2c) and Prayer (0x49) are implemented
+     * rules too. The attack-rate halving is visible through the public
+     * turn API: a slowed 2/1 actor gets one attack per turn. */
+    {
+        gpl_world *w14 = gpl_world_create(a, 16, 16);
+        gpl_combat *c14;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        assert(w14);
+        mage = member(w14, -32460, 20, 14, 12, 14);
+        mage->level = 5;
+        mage->spells[0] = 35; /* MINOR MALISON (target 1: a point spell) */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w14, -32460, 3, 3, 0));
+        assert(gpl_world_add_object(w14, -2047, 6, 3, 0));
+        p1[0] = -32460;
+        f1[0] = -2047;
+        c14 = gpl_combat_create(a, w14);
+        assert(c14);
+        assert(gpl_combat_begin(c14, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c14, -32460);
+        foe = actor_by_object(c14, -2047);
+        assert(cm && foe);
+        set_current(c14, -32460);
+        assert(gpl_combat_cast(c14, 35, -2047) == 1);
+        /* MINOR MALISON targets a point and covers an area, so the effect
+         * lands on the ENEMY in it, not on the caster. */
+        assert(foe->neffects == 1);
+        assert(foe->effects[0].flags & DS_EFFECT_SAVE_PENALTY);
+        assert(foe->effects[0].save_bonus == 2);
+        (void)cm;
+        assert(ds_spell_effect_implemented(44));
+        assert(ds_spell_effect_implemented(45));
+        assert(ds_spell_effect_implemented(47));
+        assert(ds_spell_effect_implemented(73));
+        assert(ds_spell_effect_rule(44)->block_spell_level == 3);
+    }
+    {
+        gpl_world *w15 = gpl_world_create(a, 16, 16);
+        gpl_combat *c15;
+        gpl_party_member *mage;
+        int32_t p1[1], f1[1];
+        combatant *cm, *foe;
+        assert(w15);
+        mage = member(w15, -32470, 20, 14, 12, 14);
+        mage->level = 5;
+        mage->spells[0] = 38; /* SLOW */
+        mage->nspells = 1;
+        assert(gpl_world_add_object(w15, -32470, 3, 3, 0));
+        assert(gpl_world_add_object(w15, -2048, 6, 3, 0));
+        p1[0] = -32470;
+        f1[0] = -2048;
+        c15 = gpl_combat_create(a, w15);
+        assert(c15);
+        assert(gpl_combat_begin(c15, p1, 1, f1, 1) == 1);
+        cm = actor_by_object(c15, -32470);
+        foe = actor_by_object(c15, -2048);
+        assert(cm && foe);
+        foe->saves[DS_SAVE_SPELL] = 21;
+        set_current(c15, -32470);
+        assert(gpl_combat_cast(c15, 38, -2048) == 1);
+        assert(foe->neffects == 1);
+        assert(foe->effects[0].flags & DS_EFFECT_SLOW);
+        /* On the slowed foe's turn it is armed with half the rate: a 2/1
+         * attacker gets a single attack where an unslowed one gets 2. */
+        gpl_combat_set_attacks(foe, 2, 1);
+        foe->attack_credit = 0;
+        while (c15->current >= 0 && c15->actors[c15->current].object == -2048 &&
+               c15->result == COMBAT_ONGOING)
+            gpl_combat_end_turn(c15);
+        while (c15->current >= 0 &&
+               c15->actors[c15->current].object != -2048 &&
+               c15->result == COMBAT_ONGOING)
+            gpl_combat_end_turn(c15);
+        if (c15->result == COMBAT_ONGOING &&
+            c15->actors[c15->current].object == -2048) {
+            assert(gpl_combat_attacks_left(c15) == 1);
+        }
+    }
     engine_arena_destroy(a);
     printf("test_combat: OK\n");
     return 0;

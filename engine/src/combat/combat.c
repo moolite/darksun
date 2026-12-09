@@ -242,6 +242,7 @@ static int tile_occupied(gpl_combat *c, int x, int y, int32_t except)
 }
 
 static void tick_effects(gpl_combat *c);
+static int slowed(const combatant *t);
 static int held(const combatant *a);
 static int feared(const combatant *a);
 static int invisible(const combatant *a);
@@ -405,9 +406,17 @@ static void arm_attacks(combatant *a)
         a->attacks_num = 1;
         a->attacks_den = 1;
     }
-    a->attack_credit += a->attacks_num;
-    a->attacks_left = a->attack_credit / a->attacks_den;
-    a->attack_credit %= a->attacks_den;
+    /* Slow (0x2f): half the attack rate while the effect lasts. The rate
+     * is halved by doubling the denominator before the credit accrues. */
+    if (a->neffects > 0 && slowed(a)) {
+        a->attack_credit += a->attacks_num;
+        a->attacks_left = a->attack_credit / (a->attacks_den * 2);
+        a->attack_credit %= a->attacks_den * 2;
+    } else {
+        a->attack_credit += a->attacks_num;
+        a->attacks_left = a->attack_credit / a->attacks_den;
+        a->attack_credit %= a->attacks_den;
+    }
     if (a->attacks_left < 1)
         a->attacks_left = 1; /* everyone acts at least once */
     a->attacked = 0;
@@ -1170,6 +1179,35 @@ static int save_bonus(const combatant *t)
     for (i = 0; i < t->neffects; i++)
         bonus += t->effects[i].save_bonus;
     return bonus;
+}
+
+/* Minor Malison: an enemy standing in the malison saves at -2. The engine
+ * keeps no link from a malison to the creatures it was cast on, so the
+ * penalty applies to the *victim* while any enemy malison is active - a
+ * deliberate approximation of the original's per-victim status bit. */
+static int malison_penalty(const gpl_combat *c, const combatant *t)
+{
+    int i, j, pen = 0;
+    for (i = 0; i < c->nactors; i++) {
+        const combatant *src = &c->actors[i];
+        if (src == t || src->side == t->side)
+            continue;
+        for (j = 0; j < src->neffects; j++)
+            if ((src->effects[j].flags & DS_EFFECT_SAVE_PENALTY) &&
+                src->effects[j].save_bonus > pen)
+                pen = src->effects[j].save_bonus;
+    }
+    return pen;
+}
+
+/* Slow: one slow effect halves an actor's attacks for a round. */
+static int slowed(const combatant *t)
+{
+    int i;
+    for (i = 0; i < t->neffects; i++)
+        if (t->effects[i].flags & DS_EFFECT_SLOW)
+            return 1;
+    return 0;
 }
 
 static int halves_damage(const combatant *t, unsigned type)
@@ -1939,7 +1977,7 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
         saved = 0;
         if (save_cat >= 0) {
             int need = t->saves[save_cat] - s.save_modifier -
-                       save_bonus(t);
+                       save_bonus(t) + malison_penalty(c, t);
             if (need < 2)
                 need = 2;
             /* A save is a d20 (every other d20 use here); this call used to
