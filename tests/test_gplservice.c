@@ -562,29 +562,32 @@ static void test_clone(engine_arena *a)
     int before;
     long r;
 
-    /* Seam note: the world service has no per-param documentation evidence
-     * beyond "byte registers, movsx count", so the count is tried in every
-     * byte-register position and the copy count itself is what is checked:
-     * the accumulator must be the exact number of objects created. */
+    /* VERIFIED param order (file 0xa9c1 handler -> 0xcc27 routine): the
+     * handler pops 6 cells (es:0xb4..0xc8) and pushes them as
+     *   p0 template, p1 COUNT (loop bound), p2 x, p3 y, p4 byte, p5 byte.
+     * 0xcc27 loops si<count calling far 0x4251:0x43(template, x, y, b4, b5)
+     * and returns the OR of AX. Shipped shapes: (t,1,X,Y,6,0) x141 etc.,
+     * X/Y = GNAM[33]/GNAM[34]. */
     {
-        const unsigned op = 0x25;
-        static const int pos[] = {0, 1, 2, 3, 4, 5};
-        int k, ok = 0;
-        for (k = 0; k < 6 && !ok; k++) {
-            long p[6] = {2100L, 0L, 0L, 0L, 0L, 0L};
-            int before2 = w->nobjects;
-            p[pos[k]] = 3L;
-            r = svc(&h, op, 6, p[0], p[1], p[2], p[3], p[4], p[5]);
-            if (w->nobjects - before2 == 3 && r == 3)
-                ok = 1;
-            else
-                w->nobjects = before2; /* undo a wrong interpretation */
-        }
-        CHECK(ok,
-              "0x25 clone: 3 copies must create 3 objects and report 3 "
-              "(sign-extended count) in the accumulator; last try gave "
-              "r=%ld, %d objects",
-              r, w->nobjects);
+        int before2 = w->nobjects;
+        gpl_object *c;
+        r = svc(&h, 0x25, 6, -1415L, 3L, 12L, 34L, 6L, 0L);
+        CHECK(w->nobjects - before2 == 3 && r == 3,
+              "0x25 clone(template,-count=3,x=12,y=34,6,0) creates 3, got "
+              "n=%d r=%ld",
+              w->nobjects - before2, r);
+        c = gpl_world_find_object(w, w->objects[w->nobjects - 1].id);
+        CHECK(c && c->x == 12 && c->y == 34,
+              "0x25 clone places copies at the x/y params (want 12,34)");
+        CHECK(c && c->sprite == 1415,
+              "0x25 clone uses |template| as the sprite (want 1415)");
+        CHECK(c && c->state == 6 && c->byte == 0,
+              "0x25 clone carries the two byte params (want state=6 byte=0)");
+        /* count is the second param: 0 makes nothing */
+        before2 = w->nobjects;
+        r = svc(&h, 0x25, 6, -1415L, 0L, 1L, 1L, 6L, 0L);
+        CHECK(w->nobjects == before2 && r == 0,
+              "0x25 clone with count 0 creates nothing, got r=%ld", r);
     }
 
     before = w->nobjects;

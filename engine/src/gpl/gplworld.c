@@ -1537,21 +1537,57 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
                            (int32_t)p[1], (int32_t)p[2])
                    ? 1
                    : 0;
-    case 0x25: { /* clone: byte count = the number of copies to make */
+    case 0x25: { /* clone: SIX params (all 175 shipped sites).
+                  *
+                  * ORACLE (file 0xa9c1): `push 6; call 0xd57a` pops six VM
+                  * cells, then pushes es:0xc8, es:0xc4 (BYTES), es:0xc0,
+                  * es:0xbc, es:0xb8, es:0xb4 (WORDS) into the clone routine
+                  * 0xcc27 and stores its sign-extended AX into es:0x31b
+                  * (the accumulator). es:0xb4 is param0 (see the order
+                  * comment above), and the cells are consecutive, so the
+                  * params map in order:
+                  *   p0 = 0xb4 template   (callee [bp+4], pushed each iter)
+                  *   p1 = 0xb8 COUNT      (callee [bp+6], the loop bound)
+                  *   p2 = 0xbc x          ([bp+8],  pushed to spawn 0x4251:0x43)
+                  *   p3 = 0xc0 y          ([bp+0xa])
+                  *   p4 = 0xc4 byte       ([bp+0xc])
+                  *   p5 = 0xc8 byte       ([bp+0xe])
+                  * 0xcc27 loops si < count, calling far 0x4251:0x43 with
+                  * (p0, p2, p3, byte p4, byte p5) and ORs each AX into a
+                  * result byte, which it returns.
+                  *
+                  * Shipped shapes: (template, 1, X, Y, 6, 0) x141,
+                  * (.., 5, ..) x22, (.., 6, 1) x11, (.., 1, 0) x1 - X/Y are
+                  * GNAM[33]/GNAM[34] (the acting party position).
+                  * INFERRED: p4/p5 are the overlay's spawn-kind bytes; they
+                  * are carried to the object (state/byte) until the overlay
+                  * 0x4251:0x43 body is resolved. */
         int32_t template_id;
         int count, created = 0, i;
-        if (n < 1)
+        int x = 0, y = 0;
+        uint8_t kind4 = 0, kind5 = 0;
+        if (n < 2)
             break;
         template_id = (int32_t)p[0];
         count = signed_byte(p, 1);
+        if (n >= 3)
+            x = (int)(int16_t)(uint16_t)(p[2] & 0xffff);
+        if (n >= 4)
+            y = (int)(int16_t)(uint16_t)(p[3] & 0xffff);
+        if (n >= 5)
+            kind4 = (uint8_t)(p[4] & 0xff);
+        if (n >= 6)
+            kind5 = (uint8_t)(p[5] & 0xff);
         if (template_id == 0 || count < 1)
             return 0;
         for (i = 0; i < count; i++) {
             gpl_object *c = gpl_world_add_object(
-                w, 0x20000000 + w->nobjects, 0, 0, 0);
+                w, 0x20000000 + w->nobjects, x, y, 0);
             if (!c)
                 break;
             c->sprite = template_id < 0 ? -template_id : template_id;
+            c->state = kind4;
+            c->byte = kind5;
             created++;
         }
         return created;
