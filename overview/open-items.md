@@ -584,3 +584,36 @@ Engine note: the current painter's-order sort is not the oracle's ordering,
 but matching the oracle means reproducing table order in 10-record windows —
 a visible ordering change that should be validated against screenshots before
 adopting.
+
+### Shop (GPL 0x24): contract verified, engine model implemented (2026-12-09)
+
+**Handler** (`code.bin 0x5562`): `call 0x7d5f` (eval operand) → `push ax` →
+`lcall 0x4251:0x98` (shop UI, an **FBOV overlay**, not statically readable) →
+`pop cx` → `ret`. It **discards the result and stores no accumulator**, so
+`0x24` has no return value.
+
+**Operand**: a **shopkeeper entity** (`0x91 <u16BE>` = −106/−107 = `OJFF[abs]`).
+Used exactly three times in the shipped GPL: chunk 23 `@0x1d0`, chunk 25
+`@0x44e` and `@0x590`.
+
+**Purchase detection is `search` (0x33), not shop's result** — chunk 25:
+`retval(33)→GNUM[33]`, `shop -107`, `retval(33)→LNUM[0]`, then
+`GNUM[33] > LNUM[0]` → "Thank you for your business" else "Perhaps you'll buy…"
+(`GNUM[33] == 0` → "I have nothing left to sell"). `retval(0xNN)` is the nested
+`0x8C 0xNN` call's return, and 0x33 is the opcode that stores the accumulator,
+so the value behaves as the shopkeeper's **stock count**.
+
+**Engine**: `engine/include/engine/shop.h` + `engine/src/save/shop.c` provide a
+UI-agnostic model (`ds1_shop_open/refresh/price/cost/buy/sell/close`, status
+enum, stock and sell lists). `w_service`'s `0x24` records the keeper and opens
+the model; `w_search` returns the **stock count** for a shopkeeper (other
+targets keep the old handle/`0xffff` mapping), so buying lowers the next search
+result and the script's before/after test fires. Pinned by `tests/test_shop.c`.
+
+**INFERRED / unknown**: the shop UI internals and the **price rule** (in the
+overlay) — the model defaults to `ds1_item.value` at scale 1/1. Stock = the
+keeper's item chain (no `give`/`take`/`setthing` near the calls).
+
+**App still needs**: render `w->shop` (goods + sell lists, prices, money), route
+clicks to `ds1_shop_buy/sell`, call `gpl_world_shop_close`, and call
+`gpl_world_set_items` after loading SAVE/7 + IT1R/NAME.
