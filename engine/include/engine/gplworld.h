@@ -11,6 +11,8 @@
 
 #include "engine/arena.h"
 #include "engine/gplhost.h"
+#include "engine/items.h"
+#include "engine/shop.h"
 
 #define GPL_WORLD_MAX_OBJECTS 1024
 #define GPL_WORLD_MAX_PARTY 16
@@ -195,6 +197,14 @@ typedef struct gpl_world {
     int interaction_mode; /* DGROUP 0x11b8 equivalent */
     long money;
     int32_t self; /* current object set by GPL setother (0x41) */
+
+    /* Shop (GPL 0x24). The script names a shopkeeper OBJECT; 0x24 stores no
+     * accumulator (file 0x5562), so this only records the keeper and opens
+     * the engine model on it. Purchases show up through search (0x33), which
+     * reports the keeper's stock count. */
+    ds1_shop *shop;        /* the screen currently open on this world */
+    int32_t last_shop;     /* the last 0x24 keeper operand */
+    const ds1_items *items; /* item tables the shop decorates its lines with */
     long last_effect;
     long last_music_branch;
     long last_sound;
@@ -294,6 +304,23 @@ int gpl_world_party_step(gpl_world *w);
 int gpl_world_path_step(gpl_world *w, int sx, int sy, int tx, int ty,
                         int *nx, int *ny, int *dist);
 long gpl_world_quantity(gpl_world *w, int32_t object, int32_t item);
+/* Set (or, with count == 0 and no slot yet, create) a world inventory slot;
+ * appends a slot when there is table room. The engine entry the GPL
+ * give/take/drop opcodes use (w_set_quantity is the host wrapper).
+ * Returns 1 on success, 0 when the table is full. */
+long gpl_world_set_quantity(gpl_world *w, int32_t object, long item,
+                            long count);
+/* Shop (0x24). gpl_world_shop_open opens the world's shop on a keeper
+ * object (engine/shop.h) and binds it as the world's open screen; the 0x24
+ * service calls it with the world's item tables. A UI closes the screen with
+ * gpl_world_shop_close (nonzero = the player bought or sold something, for
+ * the app's own dialogue; the GPL script does not read it -- it compares
+ * search results). gpl_world_shop_stock is the keeper's remaining stock, the
+ * count search (0x33) reports for a shopkeeper object. */
+int gpl_world_shop_open(gpl_world *w, const ds1_items *items,
+                        int32_t keeper_object);
+int gpl_world_shop_close(gpl_world *w);
+long gpl_world_shop_stock(const gpl_world *w, int32_t keeper);
 uint8_t gpl_world_gmap(const gpl_world *w, int x, int y);
 /* Advance movement orders by one tile; returns the number of objects that
  * moved. Orders clear when the destination/target is reached. */

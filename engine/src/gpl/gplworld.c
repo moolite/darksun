@@ -1200,9 +1200,15 @@ static long w_send(void *ud, int32_t object, long x, long y)
     return w_place(ud, object, x, y);
 }
 
-static long w_set_quantity(void *ud, int32_t object, long item, long count)
+void gpl_world_set_items(gpl_world *w, const ds1_items *items)
 {
-    gpl_world *w = world_of(ud);
+    if (w)
+        w->items = items;
+}
+
+long gpl_world_set_quantity(gpl_world *w, int32_t object, long item,
+                            long count)
+{
     int i;
     for (i = 0; i < w->ninv; i++)
         if (w->inv[i].object == object && w->inv[i].item == (int32_t)item) {
@@ -1216,6 +1222,13 @@ static long w_set_quantity(void *ud, int32_t object, long item, long count)
     w->inv[w->ninv].quantity = count;
     w->ninv++;
     return 1;
+}
+
+/* The host callback form of gpl_world_set_quantity (the public entry lives
+ * near gpl_world_quantity; hosts get it through gpl_host.set_quantity). */
+static long w_set_quantity(void *ud, int32_t object, long item, long count)
+{
+    return gpl_world_set_quantity(world_of(ud), object, item, count);
 }
 
 static long w_chunk_flag(void *ud, int set, long a, long b)
@@ -1563,6 +1576,24 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
         w->self = (int32_t)(p[0] < 0 ? p[0]
                                      : entity_handle((int32_t)p[0] - 0x8000));
         return 1;
+    case 0x24: /* shop (chunk 23 `shop -106`, chunk 25 `shop -107`): the one
+                * argument is the SHOPKEEPER OBJECT. ORACLE (handler file
+                * 0x5562): eval operand, push ax, lcall 0x4251:0x98 (the shop
+                * UI), pop cx, ret -- the handler DISCARDS the UI's return and
+                * stores NO accumulator, so 0x24 has no value. The scripts
+                * detect a purchase through search (0x33): chunk 25 reads
+                * retval(33) into GNUM[33] BEFORE `shop -107`, the same after
+                * it, and compares them (`GNUM[33] > LNUM[0]` = "Thank you for
+                * your business"). The shop therefore only records the keeper
+                * and opens the engine model; its stock count is what w_search
+                * reports, so a purchase lowers the next search result.
+                * INFERRED: the screen itself is an FBOV overlay (not
+                * byte-readable); the app renders engine/shop.h instead. */
+        if (n < 1)
+            break;
+        w->last_shop = (int32_t)p[0];
+        gpl_world_shop_open(w, w->items, (int32_t)p[0]);
+        return 0;
     case 0x0C: /* changemoney: the amount is a sign-extended byte */
         if (n < 1)
             break;
@@ -1629,7 +1660,7 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
     case 0x2F: /* drop object,item,count */
         if (n >= 3) {
             long q = gpl_world_quantity(w, (int32_t)p[0], (int32_t)p[1]);
-            return w_set_quantity(ud, (int32_t)p[0], p[1], q - p[2]);
+            return gpl_world_set_quantity(w, (int32_t)p[0], p[1], q - p[2]);
         }
         break;
     case 0x39: /* give from,to,item,count */
@@ -1637,8 +1668,8 @@ static long w_service(void *ud, unsigned op, const long *p, int n)
         if (n >= 4) {
             long from = gpl_world_quantity(w, (int32_t)p[0], (int32_t)p[2]);
             long to = gpl_world_quantity(w, (int32_t)p[1], (int32_t)p[2]);
-            w_set_quantity(ud, (int32_t)p[0], p[2], from - p[3]);
-            return w_set_quantity(ud, (int32_t)p[1], p[2], to + p[3]);
+            gpl_world_set_quantity(w, (int32_t)p[0], p[2], from - p[3]);
+            return gpl_world_set_quantity(w, (int32_t)p[1], p[2], to + p[3]);
         }
         break;
     }
@@ -1754,6 +1785,27 @@ static long w_get_range(void *ud, long a, long b)
  * VERIFIED (oracle): the picker returns the selected handle / 0xffff and the
  * result lands in the accumulator. INFERRED (engine): the deterministic
  * live-object resolution. */
+/* The remaining stock of a shopkeeper object: the sum of the quantities in
+ * its inventory slots (the item chain the shop sells from). */
+long gpl_world_shop_stock(const gpl_world *w, int32_t keeper)
+{
+    long total = 0;
+    int i;
+    if (!w)
+        return 0;
+    for (i = 0; i < w->ninv; i++)
+        if (w->inv[i].object == keeper && w->inv[i].quantity > 0)
+            total += w->inv[i].quantity;
+    return total;
+}
+
+/* 0x33 search: object search. The scripts use the result as a STOCK COUNT
+ * for a shopkeeper (chunk 25 @0x0443/0x0452: retval(33) before and after
+ * `shop -107`; lower after = the player bought; chunk-5x "I have nothing
+ * left to sell" tests it against 0). So an object with inventory slots
+ * reports that count. INFERRED: the qualifier/range tail is not decoded;
+ * every other target keeps the old mapping (a live object handle comes back
+ * as itself, anything else 0xffff). */
 static long w_search(void *ud, long target, const uint8_t *tail,
                      size_t tail_len)
 {
@@ -1762,8 +1814,10 @@ static long w_search(void *ud, long target, const uint8_t *tail,
     (void)tail_len;
     if (target == -1 || target == 0xffff || target == 0x7fff)
         return 0xffff;
-    if (find_obj(w, (int32_t)target))
-        return target;
+    if (find_obj(w, (int32_t)target)) {
+        long stock = gpl_world_shop_stock(w, (int32_t)target);
+        return stock > 0 ? stock : target;
+    }
     return 0xffff;
 }
 
