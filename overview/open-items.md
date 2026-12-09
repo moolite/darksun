@@ -630,3 +630,30 @@ The engine previously read param 1 as a packed byte tile and set `x = y`. Now
 `go` walks the mover to the **target's tile, snapshotted at issue time**
 (distinct from `0x37 follow`, which keeps tracking). Opcode usage across the
 corpus: clone 175, setrecord 44, **go 21**, setthing 1.
+
+### GPL `0x25 clone`: six params, with a position (2026-12-09)
+
+Handler at **file `0xa9c1`** (note: plain file offset; code.bin `0xa9c1` is
+zeroed): `push 6; call 0xd57a` pops six VM cells, then pushes `es:0xc8`,
+`es:0xc4` (bytes) and `es:0xc0`, `es:0xbc`, `es:0xb8`, `es:0xb4` (words) into
+routine `0xcc27`, and stores its sign-extended AX into `es:0x31b`. `es:0xb4` is
+param0 and the cells are consecutive, so:
+
+| param | cell | meaning |
+| ----- | ---- | ------- |
+| p0 | 0xb4 | template (sprite = \|p0\|) |
+| p1 | 0xb8 | **count** (the loop bound in `0xcc27`) |
+| p2 | 0xbc | x |
+| p3 | 0xc0 | y |
+| p4 | 0xc4 | byte (spawn kind) |
+| p5 | 0xc8 | byte (spawn kind) |
+
+`0xcc27` loops `si < count`, calling far `0x4251:0x43` with
+(template, x, y, byte4, byte5) and ORing each AX into the returned byte.
+All 175 shipped sites pass exactly six args, with x/y = `GNAM[33]`/`GNAM[34]`
+(the acting party position); p4 ∈ {1,5,6}, p5 ∈ {0,1}.
+
+The engine previously created the copies at `(0,0)` and read only p0/p1. It now
+applies the position, sprite and the two byte params (carried as `state`/`byte`;
+their meaning lives in the unreadable `0x4251:0x43` overlay body, marked
+INFERRED).
