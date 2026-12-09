@@ -404,6 +404,25 @@ static void test_setrecord_depth1(engine_arena *a)
           (int)m->combat[0x1e]);
 }
 
+/* Depth 2: two FIELD ids, not {type, field}. Verified at file 0xc79c/0xc84d:
+ * the unpacker reads object, then depth (`mov ax,(%di)`), then loops
+ * si=1..depth over 0xc5f8 (next byte) storing each into the fields array. So
+ * `40 | 8045 | 02 | 48 4b | = 5` writes 0x4b (the LAST field). */
+static void test_setrecord_depth2(engine_arena *a)
+{
+    gpl_host h;
+    gpl_world *w = new_world(a, &h);
+    gpl_party_member *m = add_member(w, 0x8025, -32000);
+    uint8_t chain[2] = {0x48, 0x4b}; /* two field ids */
+
+    (void)w;
+    memset(m->combat, 0, sizeof(m->combat));
+    h.setrecord(h.ud, 0x8025u, chain, 2, 5);
+    CHECK(m->combat[0x1e] == 5,
+          "0x40 setrecord depth 2 (.48 .4b): last field +0x1e = 5, got %d",
+          (int)m->combat[0x1e]);
+}
+
 /* ====================================================================== */
 struct rec_test {
     const char *name;
@@ -443,6 +462,7 @@ static const struct rec_test TESTS[] = {
     {"0x40 accum/return", test_setrecord_accum, "@0xaf59"},
     {"0x40 readback", test_setrecord_readback, "@0xaf59"},
     {"0x40 depth1", test_setrecord_depth1, "@0xaf1e"},
+    {"0x40 depth2", test_setrecord_depth2, "@0xaf1e"},
     {"0x49 accum", test_setthing_accum, "@0xabda"},
     {"0x49 effect", test_setthing_effect, "@0xac01"},
     {"0x49 params", test_setthing_params, "@0xabe2"},

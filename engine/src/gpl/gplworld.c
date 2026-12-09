@@ -1433,18 +1433,21 @@ static long w_setrecord(void *ud, unsigned object, const uint8_t *fields,
         return 0;
     {
         /* The complex-access chain is {u16 object, u8 depth, depth bytes}.
-         * RE-DERIVED 2026-12-09: depth 1 is the COMMON form - the shipped
-         * corpus has 137 of 203 setrecord blocks at depth 1 (e.g.
-         * `40 | 80 2c | 01 | 4b` = object 0x802c, depth 1, field 0x4b), and
-         * 0x4b (combat-record +0x1e "data") dominates at 108 sites. The old
-         * `depth < 2` guard made almost every shipped setrecord a no-op and
-         * mis-read a depth-1 byte as a record TYPE.
-         * For depth 1 the single byte IS the field id and the record type is
-         * the target's own (2 = combat record, which is what
-         * setrecord_record returns). For depth >= 2 the first byte is the
-         * type and the last is the field (prior reading, kept). */
+         * RE-DERIVED 2026-12-09 (disassembler-verified counts, GPL chunks
+         * 1..60): 36 setrecord blocks at depth 1, 7 at depth 2, none deeper.
+         * Depth 1 is e.g. `40 | 80 2c | 01 | 4b` (field 0x4b = combat-record
+         * +0x1e); 0x4b dominates. The old `depth < 2` guard made the 36
+         * depth-1 writes no-ops and mis-read their byte as a record TYPE.
+         * The chain is {u16 object, u8 depth, depth FIELD-ID bytes} - every
+         * byte is a field id, in order; there is no type byte. VERIFIED at
+         * file 0xc79c/0xc84d: after reading the object (0xc5d7) and the
+         * depth (`mov ax,(%di)`), it loops si=1..depth calling 0xc5f8 for
+         * each field word. So depth 2 (`48 4b`) is TWO fields (0x48 = obj id
+         * +6, 0x4b = +0x1e), not {type,field}. The record type is the
+         * target's own (2 = combat record, which setrecord_record returns).
+         * The last field is the one written (the walk's final offset). */
         unsigned field = fields[depth - 1];
-        unsigned type = depth >= 2 ? fields[0] : 2;
+        unsigned type = 2;
         int width = dsun_field_width(field);
         long off;
         unsigned len = 0;
