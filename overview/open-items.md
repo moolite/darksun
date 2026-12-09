@@ -657,3 +657,26 @@ The engine previously created the copies at `(0,0)` and read only p0/p1. It now
 applies the position, sprite and the two byte params (carried as `state`/`byte`;
 their meaning lives in the unreadable `0x4251:0x43` overlay body, marked
 INFERRED).
+
+### GPL `0x40 setrecord`: depth 1 is the common form (2026-12-09)
+
+Chain encoding: `0x40 | u16BE object | u8 depth | depth field bytes | value`.
+A corpus scan of GPL chunks 1..60 found **203** setrecord blocks: **137 at
+depth 1**, 21 at depth 2, 30 at depth 6 (plus a few others). The dominant
+field id is **`0x4b`** (108 sites) = combat-record `+0x1e`; then `0x48`
+(`+6`, the object id) and a scattering.
+
+Objects: `>= 0x8000` mask to `0x7fff` and index party slots (`37 + slot`), so
+`0x802c` = slot 7; `< 0x8000` are OJFF handles resolved through the runtime
+handle table (`0x1a0a:0x623`).
+
+The engine had an INFERRED `depth < 2 → no write` guard that made **137 of 203
+shipped writes no-ops**, and read a depth-1 byte as the record *type*. Fixed:
+depth 1 means the single byte is the field id and the record type is the
+target's own (2 = combat record); depth ≥ 2 keeps the `{type,…,field}`
+reading.
+
+Tooling gap: `gpldis` does not decode the chain block (it prints bare
+`setrecord` and mis-reads the chain bytes as the next opcode); the VM's
+`exec_setrecord` is correct. A `gpldis` fix should consume
+`complex_block_len()` like the VM.
