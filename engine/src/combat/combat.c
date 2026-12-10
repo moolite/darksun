@@ -1173,6 +1173,11 @@ static int effective_str(const combatant *t)
     return str;
 }
 
+static int save_bonus(const combatant *t);
+static int malison_penalty(const gpl_combat *c, const combatant *t);
+static int combat_save(gpl_combat *c, const combatant *t,
+                       const ds_spell_info *s, int save_cat);
+
 static int save_bonus(const combatant *t)
 {
     int bonus = 0, i;
@@ -1199,6 +1204,44 @@ static int malison_penalty(const gpl_combat *c, const combatant *t)
     }
     return pen;
 }
+
+/* THE SAVING THROW — the decoded rule (enhanced-repo sub_81E61, exe
+ * 0x79A71), cross-checked against our image where it can be (the category
+ * map DS:1E75 reads {1,1,1,2,3,3,4,5,5,5} at file 0x4a7d5):
+ *
+ *  - the record's save-flags byte bit 0 enables the save; bits 5..7 are
+ *    the category and category 6 means "no save" (no shipped record uses
+ *    6, so that case is unreachable in practice);
+ *  - a target whose combat status is 3 (out cold) does not save;
+ *  - d20: 1 always fails, 20 always saves; when the record's damage mask
+ *    has 0x86 the roll doubles, kept in a byte;
+ *  - the roll, the adjustment and the signed modifier are summed in a
+ *    BYTE and compared UNSIGNED with the save value: saved when the total
+ *    reaches it (AD&D 2e - the save value is what the adjusted d20 must
+ *    reach, lower is better).
+ *
+ * `saves[]` already holds that save value per category. */
+static int combat_save(gpl_combat *c, const combatant *t,
+                       const ds_spell_info *s, int save_cat)
+{
+    int total, roll;
+
+    if (save_cat < 0 || save_cat >= DS_SAVE_CATEGORIES)
+        return 0;
+    if (party_status(c, t) == COMBAT_STATUS_STATUE)
+        return 0; /* out cold: no save */
+    roll = rng_value(c) * 20 / 0x8000 + 1; /* d20, 1..20 */
+    if (roll == 1)
+        return 0;
+    if (roll == 20)
+        return 1;
+    if ((s->effect_type & 0x86) != 0)
+        roll = (roll << 1) & 0xFF;
+    total = (roll - s->save_modifier + save_bonus(t) -
+             malison_penalty(c, t)) & 0xFF;
+    return (unsigned)total >= (unsigned)t->saves[save_cat];
+}
+
 
 /* Slow: one slow effect halves an actor's attacks for a round. */
 static int slowed(const combatant *t)
@@ -1974,21 +2017,9 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
             logf(c, "%s's minor globe absorbs the spell.", t->name);
             continue;
         }
-        saved = 0;
-        if (save_cat >= 0) {
-            int need = t->saves[save_cat] - s.save_modifier -
-                       save_bonus(t) + malison_penalty(c, t);
-            if (need < 2)
-                need = 2;
-            /* A save is a d20 (every other d20 use here); this call used to
-             * be roll(c, 100), compared against a THAC0-style number - with
-             * the game's real RNG (1..65535) that almost never saved and
-             * with a d100 it failed against any target above 2. */
-            if (rng_value(c) * 20 / 0x8000 + 1 >= need) { /* d20, 1..20 */
-                saved = 1;
-                logf(c, "%s saves.", t->name);
-            }
-        }
+        saved = combat_save(c, t, &s, save_cat);
+        if (saved)
+            logf(c, "%s saves.", t->name);
         if (s.handler == DS_SPELL_HANDLER_SAVE_OR_DIE) {
             if (!saved) {
                 logf(c, "%s is disintegrated!", t->name);
@@ -2044,7 +2075,9 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
                 domination_cost(t->level, &bi, &bu);
                 eu = bu;
             }
+            fprintf(stderr, "AE obj=%d side=%d dmg=%d saved=%d\n", (int)t->object, t->side, dmg, saved);
             apply_effect(c, a, t, &s, eu);
+            fprintf(stderr, "AE2 obj=%d side=%d eff=%d\n", (int)t->object, t->side, t->neffects);
         }
         if (c->result != COMBAT_ONGOING)
             break;

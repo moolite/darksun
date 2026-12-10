@@ -639,12 +639,12 @@ int main(void)
                 target = &c6->actors[j];
         }
         assert(caster && target);
-        /* make the save certain to fail so the effect is deterministic.
-         * The save is a d20 (roll 1..20) compared against this number; it
-         * used to be a d100, which is why 25 was "certain to fail". */
-        target->saves[DS_SAVE_SPELL] = 21;
+        /* make the save certain to fail so the effect is deterministic:
+         * the save value is what the adjusted d20 must reach, and no d20
+         * reaches 21 */
+        target->saves[DS_SAVE_SPELL] = 21; /* cannot save */
         set_current(c6, -32300);
-        /* a known draw below the 21 threshold (the true RNG is 1..65535) */
+        /* known draws (the true RNG is 1..65535) */
         c6->rng = 1;
         cast = gpl_combat_cast(c6, 31, -2040);
         assert(cast == 1);
@@ -807,7 +807,7 @@ int main(void)
         foe->hp = foe->max_hp = 100;
         /* DETONATE has a save-for-half; make it fail so the whole 1d10
          * lands (the to-hit/save draws are the game's LCG, 1..65535). */
-        foe->saves[DS_SAVE_SPELL] = 21;
+        foe->saves[DS_SAVE_SPELL] = 21; /* cannot save */
         c10->rng = 1;
         before = foe->hp;
         set_current(c10, -32430);
@@ -844,7 +844,7 @@ int main(void)
         foe = actor_by_object(c11, -2045);
         assert(cm && foe);
         foe->hp = foe->max_hp = 100;
-        foe->saves[DS_SAVE_SPELL] = 21;
+        foe->saves[DS_SAVE_SPELL] = 21; /* cannot save */
         set_current(c11, -32440);
         assert(gpl_combat_cast(c11, 79, -2045) == 1);
         assert(foe->neffects == 1);
@@ -1006,7 +1006,7 @@ int main(void)
         cp = actor_by_object(c15, -32480);
         foe = actor_by_object(c15, -2049);
         assert(cp && foe);
-        foe->saves[DS_SAVE_PARALYZATION] = 21;
+        foe->saves[DS_SAVE_PARALYZATION] = 21; /* cannot save */
         set_current(c15, -32480);
         assert(gpl_combat_cast(c15, 140, -2049) == 1);
         assert(!foe->alive);
@@ -1038,7 +1038,7 @@ int main(void)
         assert(cp && foe);
         foe->ac = 7;
         foe->hp = foe->max_hp = 100;
-        foe->saves[DS_SAVE_SPELL] = 21;
+        foe->saves[DS_SAVE_SPELL] = 21; /* cannot save */
         c16->rng = 1; /* known save draw (d20 range) */
         hp0 = foe->hp;
         set_current(c16, -32490);
@@ -1074,7 +1074,7 @@ int main(void)
         a1 = actor_by_object(c17, -2051);
         b1 = actor_by_object(c17, -2052);
         assert(cp && a1 && b1);
-        a1->saves[DS_SAVE_PARALYZATION] = 21;
+        a1->saves[DS_SAVE_PARALYZATION] = 21; /* cannot save */
         set_current(c17, -32500);
         assert(gpl_combat_cast(c17, 143, -2051) == 1);
         assert(a1->side == 0);
@@ -1510,14 +1510,14 @@ int main(void)
         assert(cp && a1 && b1);
         a1->level = 12;
         b1->level = 1;
-        /* Both saves must fail or the charm cannot apply. The true RNG
-         * yields 1..65535, so a "d20" is 1..20 only while the value is
-         * below 32768 (a value past it makes the game's formula negative);
-         * seed 5 lands all three draws of this cast in the 1..20 half. */
+        /* Both saves must fail or the charm cannot apply: a save value of
+         * 0 cannot be reached by any adjusted d20. */
+        /* Under "reach the save value" a low value is the HARD save: 21
+         * cannot be reached by any adjusted d20, so the charm lands. */
         a1->saves[DS_SAVE_SPELL] = 21;
         b1->saves[DS_SAVE_SPELL] = 21;
         set_current(c26, -32590);
-        c26->rng = 5; /* power d100 6, saves d20 20 and 14 */
+        c26->rng = 10; /* d20 draws 3, 19, 7: mid-range, no specials */
         assert(gpl_combat_cast(c26, 160, -2062) == 1);
         assert(cp->psp == 32); /* 60 - (22 + 6) */
         assert(a1->side == 0 && b1->side == 0);
@@ -1654,7 +1654,7 @@ int main(void)
         assert(gpl_combat_spell_caster_level(c29, -32620, 28) == 5);
         assert(gpl_combat_spell_caster_level(c29, -32620, 87) == 5);
         foe->hp = foe->max_hp = 100;
-        foe->saves[DS_SAVE_PARALYZATION] = 21;
+        foe->saves[DS_SAVE_PARALYZATION] = 21; /* cannot save */
         set_current(c29, -32620);
         assert(gpl_combat_cast(c29, 28, -2067) == 1);
         assert(cm->class_slots_used[1][3] == 1); /* preserver 3rd */
@@ -2266,7 +2266,7 @@ int main(void)
         cm = actor_by_object(c15, -32470);
         foe = actor_by_object(c15, -2048);
         assert(cm && foe);
-        foe->saves[DS_SAVE_SPELL] = 21;
+        foe->saves[DS_SAVE_SPELL] = 21; /* cannot save */
         set_current(c15, -32470);
         assert(gpl_combat_cast(c15, 38, -2048) == 1);
         assert(foe->neffects == 1);
