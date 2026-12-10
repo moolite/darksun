@@ -232,6 +232,54 @@ static void test_option_table(const char *dir)
     assert(memcmp(exe_tab, combat_option_table, sizeof exe_tab) == 0);
 }
 
+/* The option dispatcher: directions walk, 15 ends the turn. */
+static void test_option_dispatch(void)
+{
+    engine_arena *ar = engine_arena_create(4 * 1024 * 1024);
+    gpl_world *w;
+    gpl_combat *c;
+    int32_t p[1], f[1];
+    combatant *a;
+    int32_t x0, y0;
+    int32_t round0;
+    int guard;
+
+    assert(ar);
+    w = gpl_world_create(ar, 16, 16);
+    assert(w);
+    member(w, -33200, 20, 14, 12, 14);
+    assert(gpl_world_add_object(w, -33200, 8, 8, 0));
+    assert(gpl_world_add_object(w, -2120, 8, 12, 0));
+    p[0] = -33200;
+    f[0] = -2120;
+    c = gpl_combat_create(ar, w);
+    assert(c && gpl_combat_begin(c, p, 1, f, 1) == 1);
+    a = actor_by_object(c, -33200);
+    assert(a);
+    set_current(c, -33200);
+
+    assert(gpl_combat_option(c, 0) == 0); /* out of range */
+    assert(gpl_combat_option(c, 21) == 0);
+    /* option 3 is East: one press may spend the whole walk allowance, so
+     * only the axis is asserted */
+    x0 = gpl_world_find_object(w, -33200)->x;
+    y0 = gpl_world_find_object(w, -33200)->y;
+    assert(gpl_combat_option(c, 3) == 1);
+    assert(gpl_world_find_object(w, -33200)->x > x0);
+    assert(gpl_world_find_object(w, -33200)->y == y0);
+    /* the walk allowance caps a press */
+    a->moved = COMBAT_MOVE_ALLOWANCE;
+    assert(gpl_combat_option(c, 2) == 0);
+    /* 15 ends the turn: the round moves on (the foe then acts) */
+    round0 = gpl_combat_round(c);
+    for (guard = 0; guard < 8 && gpl_combat_active(c) &&
+                    gpl_combat_round(c) == round0; guard++) {
+        a->moved = 0;
+        assert(gpl_combat_option(c, 15) == 1);
+    }
+    assert(!gpl_combat_active(c) || gpl_combat_round(c) != round0);
+}
+
 static void test_key_table(void)
 {
     assert(combat_key_action('1') == 1);
@@ -398,6 +446,7 @@ int main(void)
     test_facing_array();
     test_action_timing();
     test_action_state();
+    test_option_dispatch();
     test_key_table();
     test_option_table(getenv("DARKSUN_SL"));
     test_active_table();

@@ -570,6 +570,48 @@ static int move_step(gpl_combat *c, combatant *a, int dx, int dy)
     return 1;
 }
 
+/* The combat option dispatcher (file 0x8027b, its 20-entry table copied
+ * as combat_option_table). Option 1..8 are the eight direction steps, 12
+ * steps each along the same facing while the walk stays legal; the step
+ * helpers of the original bound one walk at 0x140 (a repeated press
+ * keeps stepping), so our 12 is the per-press cap and the caller may hold
+ * the key. Option 15 (0x14) is End Turn. */
+enum {
+    COMBAT_OPTION_LAST = 20,
+    COMBAT_OPTION_END_TURN = 15,
+    COMBAT_OPTION_STEPS = 12
+};
+
+int gpl_combat_option(gpl_combat *c, int option)
+{
+    combatant *a;
+    int i, taken = 0;
+    const int8_t *step;
+
+    if (!c || c->result != COMBAT_ONGOING || c->current < 0)
+        return 0;
+    if (option < 1 || option > COMBAT_OPTION_LAST)
+        return 0;
+    a = &c->actors[c->current];
+    if (!a->alive)
+        return 0;
+    if (option == COMBAT_OPTION_END_TURN) {
+        gpl_combat_end_turn(c);
+        return 1;
+    }
+    if (option > 8)
+        return 0; /* the remaining options need the spell/attack surface */
+    if (held(a) || feared(a))
+        return 0;
+    step = combat_facing_step[option - 1];
+    for (i = 0; i < COMBAT_OPTION_STEPS; i++) {
+        if (!move_step(c, a, step[1], step[0]))
+            break;
+        taken++;
+    }
+    return taken > 0;
+}
+
 int gpl_combat_move_step(gpl_combat *c, int dx, int dy)
 {
     combatant *a;

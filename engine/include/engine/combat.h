@@ -225,6 +225,13 @@ int gpl_combat_attack_nearest(gpl_combat *c);
  * Returns 1 when cast. */
 int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target);
 
+/* The combat option menu's choice (the original's dispatcher sub_7ff30,
+ * options 1..0x14). 1..8 are the eight directions: step along the facing
+ * until the walk is blocked (up to 12 tiles per call). 15 ends the turn.
+ * The other options (spells, items, the rest of the menu) are not wired
+ * yet and answer 0. Returns 1 when the option took effect. */
+int gpl_combat_option(gpl_combat *c, int option);
+
 /* Finish the current turn; opponents then act automatically until it is a
  * living party member's turn again (or the fight ends). */
 void gpl_combat_end_turn(gpl_combat *c);
