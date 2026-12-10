@@ -2002,7 +2002,10 @@ int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target)
             n = roll_dice(c, &dice);
             if (n < 1)
                 n = 1; /* a successful save never turns 1 HP into 0 */
-            if (saved)
+            /* The save halves the damage only when the record asks for it
+             * (word +17 bit 0x8000); with the bit clear the original set
+             * the damage percentage to 0. */
+            if (saved && (s.special & 0x8000) != 0)
                 n /= 2;
             if (n > 0 && halves_damage(t, (unsigned)s.effect_type))
                 n /= 2;

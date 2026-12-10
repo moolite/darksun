@@ -59,6 +59,9 @@ static int decode(const ds_spells *set, int index, ds_spell_info *out)
     out->area = (uint16_t)(r[9] | (r[10] << 8));
     out->area_per_level = r[11];
     out->target = r[12];
+    /* word +17: the record flags. 0x8000 = a successful save halves the
+     * damage; a clear bit means the save cancels it (the original sets the
+     * damage percentage to 0). */
     out->special = (uint16_t)(r[17] | (r[18] << 8));
     out->hit = rd16(r + 20);
     out->aoe_id = (int8_t)r[23];
