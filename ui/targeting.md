@@ -192,3 +192,32 @@ at `0x140` cells).
 Engine: `gpl_combat_option()` is our single action entry; the arrow keys
 map onto it as a UX shortcut while the icon grid is not modelled. The
 action numbers are ours (`COMBAT_ACTION_*`), not the game's icon ids.
+
+### `0x2BCD + n` is a GUI control id, not an art id (verified 2026-12-10)
+
+The combatant loop at file `0x7eef0..0x7f120` and the spell path at
+`0x7f050..` both do:
+
+```
+mov ax, [bx+23]          ; the record's aoe_id
+add ax, 0x2BCD           ; -> a GUI control id
+(GffGetChunk "ICON" ...) ; the art behind that control
+```
+
+`0x2BCD` is the **first list control** of the party/inventory windows
+(`ScreenIds.FirstListControl` in the cross-check project; the container
+window uses `0x2BCD..0x2BD2`, the spell picker `0x2BCD..0x2BE1`, the
+effect screen `0x2BCD..0x2BEF`). So `0x2BCD + aoe_id` is an icon's
+**button slot**, and the ICON chunk id the loop passes (`+0x0b` at
+`0x7f0xx`, i.e. `aoe_id + 0x2bd8`) is a *different* art-space id.
+
+The 196-record `aoe_id` column is a dense enum: 46 records carry 0..44
+(unique per spell: COLOR SPRAY 0, GREASE 1, ... FLAME STRIKE 37, and the
+unused innate powers 38..44), 149 carry 0xFF (none). So the icon control
+of a spell is `0x2BCD + its aoe_id`; the effect-icon table at `0x7f2c2`
+(42 entries, descending `0x3eb..0x48`) is the art offset table for those
+controls, and the walker limit `0x7ffe` is a generic "skip" sentinel,
+not 0x7ffe = 32766.
+
+Open: which ICON chunk id each control resolves to (the `+0x0b` addend at
+`0x7f0a9`), and the 0x48-byte record the combat loop reads.
