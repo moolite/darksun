@@ -114,7 +114,8 @@ through DOSBox-X's own mouse state (`Mouse_DebugSetPosition` in
 clicks reach the guest no matter what SDL or the X server are doing:
 
 ```
-MOUSEMOVE x y            # absolute *guest* coordinates (INT 33h pixels)
+MOUSEMOVE x y [user]     # absolute *guest* coordinates (INT 33h pixels);
+                         # queues a motion event so INT 33h fn 3 sees it
 MOUSEBUTTON left|middle|right down|up
 ```
 

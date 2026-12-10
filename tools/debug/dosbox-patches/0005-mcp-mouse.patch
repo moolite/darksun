@@ -7,7 +7,7 @@
 +/* Debugger/MCP: place the guest pointer at absolute guest coordinates,
 + * clamped to the range the guest registered with INT 33h. Bypasses SDL and
 + * the debugger's motion filter, so it works headless. */
-+void Mouse_DebugSetPosition(int x, int y);
++void Mouse_DebugSetPosition(int x, int y, int user);
 +/* Debugger/MCP: report the guest pointer and button mask. */
 +void Mouse_DebugGetState(int &x, int &y, unsigned &buttons);
 +/* Debugger/MCP: press/release while bypassing the PS/2-callback guard,
@@ -20,17 +20,43 @@
  void Mouse_AutoLock(bool enable);
 --- a/src/ints/mouse.cpp
 +++ b/src/ints/mouse.cpp
-@@ -1334,6 +1334,40 @@
+@@ -1334,6 +1334,66 @@
      on_mouse_event_for_serial(0,0,mouse.buttons);
  }
  
-+void Mouse_DebugSetPosition(int x, int y) {
-+    mouse.x = x;
-+    mouse.y = y;
++static void Mouse_DebugClamp(void) {
 +    if (mouse.x > mouse.max_x) mouse.x = mouse.max_x;
 +    if (mouse.x < mouse.min_x) mouse.x = mouse.min_x;
 +    if (mouse.y > mouse.max_y) mouse.y = mouse.max_y;
 +    if (mouse.y < mouse.min_y) mouse.y = mouse.min_y;
++}
++
++/* Queue a motion event as if the hardware had moved, so a guest that polls
++ * INT 33h function 3 (position) sees the new spot and one that uses the
++ * event queue (function 5/6 / PS/2 callback) gets a packet too. The PS/2
++ * guard is lifted for the queueing call, exactly like Mouse_DebugButton:
++ * without it Mouse_AddEvent() returns immediately and the pointer only
++ * ever moves for guests that read mouse.x indirectly at press time. */
++static void Mouse_DebugMotion(void) {
++    bool saved = useps2callback;
++    useps2callback = false;
++    Mouse_AddEvent(MOUSE_HAS_MOVED);
++    useps2callback = saved;
++}
++
++/* Set the pointer to absolute guest pixels. `raw` keeps DOSBox's own float
++ * position (what the INT 33h range/granularity rules apply to), while
++ * `user` optionally overrides the *displayed* OS cursor - MCP callers pass
++ * false so the emulated pointer is authoritative even headless. */
++void Mouse_DebugSetPosition(int x, int y, int user) {
++    mouse.x = x;
++    mouse.y = y;
++    Mouse_DebugClamp();
++    if (user) {
++        user_cursor_x = x;
++        user_cursor_y = y;
++    }
++    Mouse_DebugMotion();
 +}
 +
 +void Mouse_DebugGetState(int &x, int &y, unsigned &buttons) {
@@ -89,7 +115,7 @@
           request.command == "TYPE" || request.command == "LOADSTATE" ||
           request.command == "SAVESTATE" || request.command == "WRITEBIN") &&
              request.payload.empty()) {
-@@ -840,6 +845,62 @@
+@@ -840,6 +845,67 @@
          return;
      }
  
@@ -106,12 +132,17 @@
 +    }
 +
 +    if (request.command == "MOUSEMOVE") {
-+        int x = 0, y = 0;
-+        if (std::sscanf(request.payload.c_str(), "%d %d", &x, &y) != 2) {
-+            SendResponse(request.id, false, {"usage: MOUSEMOVE x y"});
++        int x = 0, y = 0, user = 0;
++        int got = std::sscanf(request.payload.c_str(), "%d %d %d", &x, &y,
++                              &user);
++        if (got < 2) {
++            SendResponse(request.id, false, {"usage: MOUSEMOVE x y [user]"});
 +            return;
 +        }
-+        Mouse_DebugSetPosition(x, y);
++        /* Queues a motion event (see Mouse_DebugMotion): the guest sees the
++         * new position through INT 33h function 3 as well as through the
++         * press records that MOUSEBUTTON writes. */
++        Mouse_DebugSetPosition(x, y, user);
 +        SendResponse(request.id, true, {"OK"});
 +        return;
 +    }

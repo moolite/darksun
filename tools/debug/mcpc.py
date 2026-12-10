@@ -796,10 +796,20 @@ def cmd_key(a):
 
 
 def cmd_mouse(a):
+    """Place the guest pointer at absolute INT 33h pixels.
+
+    The MCP verb now also queues a motion event (see the 0005 patch), so a
+    guest that polls INT 33h function 3 -- Dark Sun does -- sees the move
+    immediately, not only in the press record written by MOUSEBUTTON."""
     d = state_dir(a.state_dir)
     for ln in read_block(d, f"MOUSEMOVE {a.x} {a.y}"):
         print(ln)
     return 0
+
+
+def mouse_move(d, x, y):
+    """Move only (no click); usable as a helper from other scripts."""
+    return read_block(d, f"MOUSEMOVE {x} {y}")
 
 
 def cmd_mousestate(a):
