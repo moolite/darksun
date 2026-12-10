@@ -2809,7 +2809,7 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
                          int *seen)
 {
     gpl_combat *c = battlep ? *battlep : NULL;
-    int dx = 0, dy = 0;
+    int dx = 0, dy = 0, direction_option;
     const char *notice = NULL;
     if (!c || !panel || !panel->open || !in)
         return;
@@ -2871,10 +2871,22 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
         dx--;
     if (in->buttons & ENGINE_BTN_RIGHT)
         dx++;
+    /* A single direction goes through the option dispatcher, like a click
+     * on the combat option menu (options 1..8, N..NW). A diagonal has no
+     * option and falls back to a raw step. */
+    direction_option = 0;
+    if (dx && !dy)
+        direction_option = dx < 0 ? 7 : 3;
+    else if (dy && !dx)
+        direction_option = dy < 0 ? 1 : 5;
     if ((dx || dy) && gpl_combat_is_party_turn(c)) {
         gpl_combat_events_clear(c);
-        if (gpl_combat_move_step(c, dx, dy))
+        if (direction_option) {
+            if (gpl_combat_option(c, direction_option))
+                app_events_start(c, APP_NOW_MS);
+        } else if (gpl_combat_move_step(c, dx, dy)) {
             app_events_start(c, APP_NOW_MS);
+        }
     } else if ((in->buttons & ENGINE_BTN_CONFIRM) &&
                gpl_combat_is_party_turn(c)) {
         gpl_combat_events_clear(c);
