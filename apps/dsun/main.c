@@ -2871,9 +2871,10 @@ static void combat_input(dsun_context_stack *ctx, gpl_combat **battlep,
         dx--;
     if (in->buttons & ENGINE_BTN_RIGHT)
         dx++;
-    /* A single direction goes through the option dispatcher, like a click
-     * on the combat option menu (options 1..8, N..NW). A diagonal has no
-     * option and falls back to a raw step. */
+    /* UX shortcut: the arrow keys stand in for the original's icon grid
+     * (which is mouse-driven; see gpl_combat_option in engine/combat.h).
+     * A single direction maps to the matching compass action; a diagonal
+     * has no action and falls back to a raw step. */
     direction_option = 0;
     if (dx && !dy)
         direction_option = dx < 0 ? 7 : 3;

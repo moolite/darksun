@@ -225,11 +225,23 @@ int gpl_combat_attack_nearest(gpl_combat *c);
  * Returns 1 when cast. */
 int gpl_combat_cast(gpl_combat *c, int spell_id, int32_t target);
 
-/* The combat option menu's choice (the original's dispatcher sub_7ff30,
- * options 1..0x14). 1..8 are the eight directions: step along the facing
- * until the walk is blocked (up to 12 tiles per call). 15 ends the turn.
- * The other options (spells, items, the rest of the menu) are not wired
- * yet and answer 0. Returns 1 when the option took effect. */
+/* One combat ACTION, as the game's icon menus present it. This is the
+ * engine's abstraction: the original has no numbered "options" to call -
+ * the player clicks an icon (handler sub_7ff30, file 0x8027b, which turns
+ * the mouse pixel DS:0369 >> 5 into an icon index; the groups themselves
+ * are walked by sub_801d0) and the icon's id selects the action.
+ *
+ * The numbers below are OUR stable action ids, not the original's icon
+ * ids. They exist so input (keys today, the icon grid later) has one entry
+ * point. 1..8 = the eight directions (the app's arrow keys); 15 = end
+ * turn. Everything else answers 0 until the icon grid and the spell,
+ * attack and item actions are modelled.
+ *
+ * Returns 1 when the action took effect. */
+enum {
+    COMBAT_ACTION_N = 1,  /* the compass actions are 1..8, N..NW   */
+    COMBAT_ACTION_END_TURN = 15
+};
 int gpl_combat_option(gpl_combat *c, int option);
 
 /* Finish the current turn; opponents then act automatically until it is a

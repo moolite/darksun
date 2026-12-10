@@ -570,12 +570,25 @@ static int move_step(gpl_combat *c, combatant *a, int dx, int dy)
     return 1;
 }
 
-/* The combat option dispatcher (file 0x8027b, its 20-entry table copied
- * as combat_option_table). Option 1..8 are the eight direction steps, 12
- * steps each along the same facing while the walk stays legal; the step
- * helpers of the original bound one walk at 0x140 (a repeated press
- * keeps stepping), so our 12 is the per-press cap and the caller may hold
- * the key. Option 15 (0x14) is End Turn. */
+/* gpl_combat_option: the engine's single entry for a combat ACTION.
+ *
+ * WHAT THE ORIGINAL DOES (verified from the bytes, 2026-12-10): the
+ * handler at file 0x8027b is ICON-driven. It reads the mouse pixel
+ * DS:0369, shifts it right 5 to get the pixel's map/icon cell, and uses
+ * that as the pointer into the icon table ([bx+0x15] * 0x48); 0x22 (34)
+ * is the index used when the pointer is over no icon. The groups of icons
+ * are walked by sub_801d0(index, delta, value) (file 0x801c6), which
+ * clamps to 0..0x23 and wraps at 0x7ffe, skipping empty entries. The
+ * 20-entry switch at 0x800a3 therefore selects ICON-GRID entries, not
+ * movement steps.
+ *
+ * The eight directions come from the WALKER copy of the switch (file
+ * 0x812d6), a different routine that keeps stepping while the walk stays
+ * legal (bounded at 0x140 cells). We expose the directions here because
+ * they are the only combat action the keyboard can ask for today; the
+ * icon grid will map its entries onto the same entry point. The numbers
+ * are OUR action ids (see COMBAT_ACTION_* in combat.h), not the original's
+ * icon ids. */
 enum {
     COMBAT_OPTION_LAST = 20,
     COMBAT_OPTION_END_TURN = 15,
