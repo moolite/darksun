@@ -1,19 +1,17 @@
 /* test_region_palette.c — the per-region screen palette selector.
  *
- * Checks engine/src/map/region.c against the oracle table and the captures:
- *  - the region -> `PAL ` id table is the 46-byte list at DSUN.EXE 0x4ca20,
- *    reproduced verbatim except region 0x1A, which the live capture proves is
- *    PAL 42 (the image byte there reads 2);
- *  - region 0x1A resolves to GPLDATA PAL 42 at offset 0x12a4b7, region 0x1C
- *    to PAL 41 at 0x12a1b7 (the two areas proven by positional screen
- *    matching, wiki/formats/palettes.md), region 0x2A to PAL 41;
- *  - a table entry of 0 means "keep the screen palette" -> the boot palette,
- *    PAL 39, which the captures show for the early outdoor regions;
+ * Checks engine/src/map/region.c against the oracle routine:
+ *  - the region number IS the `PAL ` id. The loader `fn_31ADB` (file 0x26EDB,
+ *    code.bin 0x21ADB) is GffGetChunk("PAL ", 0, region) -> DAC write, with
+ *    no table lookup and no remap (wiki/formats/palettes.md);
+ *  - GPLDATA.GFF carries exactly `PAL ` ids 1..45, one per region, so every
+ *    shipped region resolves to its own block at 0x1229b7 + id * 0x300;
+ *  - a region with no block of its own (0, >45) yields 0 = "no region
+ *    palette" and the view falls through to CPAL/boot;
  *  - region_view_palette hands back that chunk through the DAC scaling
- *    res_dac8 (v << 2) | (v >> 4);
- *  - the DSUN.EXE table really sits where it is said to (bytes 0x19..0x2D),
- *    0x1A reads 2 there, and the other entries match the C copy - so the
- *    copy cannot drift from the image.
+ *    res_dac8 (v << 2) | (v >> 4).
+ * The 46-byte table at DSUN.EXE:0x4ca20 is kept under test only as a
+ * historical lead: its value for 0x1A (2) is not what the screen shows.
  * Skips when the game data is not available (DARKSUN_SL). */
 #include "engine/arena.h"
 #include "engine/gff.h"
@@ -25,7 +23,7 @@
 #include <string.h>
 
 /* From region.c: the selector's answer for a region number (the table id,
- * 0 = keep the screen palette).  Declared here, not in map.h: only
+ * 0 = no region palette).  Declared here, not in map.h: only
  * region_view_palette and this test call it. */
 int region_view_palette_id(const dsun_region_view *v, int region);
 
@@ -39,7 +37,7 @@ static int fails;
         }                                                                     \
     } while (0)
 
-/* The oracle's table, read straight from the shipped executable. */
+/* The dead lead table, read straight from the shipped executable. */
 static int read_exe_table(const char *dir, uint8_t *tab)
 {
     char path[512];
@@ -55,16 +53,6 @@ static int read_exe_table(const char *dir, uint8_t *tab)
     fclose(f);
     return ok;
 }
-
-/* The table as region.c carries it (image copy, 0x1A patched from the
- * proven capture). */
-static const uint8_t C_TABLE[46] = {
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 19, 2,
-    2, 4, 5, 6, 8, 8, 8, 20, 21, 5, 19,
-    14, 22, 5, 17, 2, 30, 41, 44, 40, 40, 40,
-    40, 40, 41, 44, 40, 40, 40, 5, 5, 41, 23,
-    23, 14,
-};
 
 static dsun_region_view *open_region(engine_arena *arena, gff_file *res,
                                      gff_file *gpl, gff_file *obj,
@@ -125,7 +113,6 @@ int main(void)
     gff_file *res, *gpl, *obj;
     const gff_chunk *c;
     uint8_t exe_tab[46];
-    engine_palette pal;
     int i, have_exe;
 
     if (!dir) {
@@ -148,51 +135,47 @@ int main(void)
         return 0;
     }
 
-    /* --- the table itself ------------------------------------------- */
+    /* --- the lead table: it exists, and 0x1A reads 2 there ----------- */
     have_exe = read_exe_table(dir, exe_tab);
     if (have_exe) {
-        CHECK(exe_tab[0x1A] == 2);  /* overridden by the proven capture */
-        CHECK(exe_tab[0x1C] == 41);
-        CHECK(exe_tab[0x2A] == 41);
-        for (i = 2; i <= 8; i++)
-            CHECK(exe_tab[i] == 0); /* keep the palette */
-        for (i = 0; i < 46; i++) {
-            if (i == 0x1A)
-                continue;
-            CHECK(exe_tab[i] == C_TABLE[i]);
-        }
+        /* exactly why it cannot be the selector: the outside desert is 42 */
+        CHECK(exe_tab[0x1A] == 2);
+        CHECK(region_view_palette_id(NULL, 0x1A) != exe_tab[0x1A]);
     } else {
-        printf("test_region_palette: DSUN.EXE absent, table not "
+        printf("test_region_palette: DSUN.EXE absent, lead table not "
                "cross-checked\n");
     }
 
-    /* --- the selector ------------------------------------------------ */
-    CHECK(region_view_palette_id(NULL, 0x1A) == 42); /* capture-proven */
-    CHECK(region_view_palette_id(NULL, 0x1C) == 41); /* capture-proven */
-    CHECK(region_view_palette_id(NULL, 0x2A) == 41); /* capture-proven */
-    for (i = 2; i <= 8; i++)
-        CHECK(region_view_palette_id(NULL, i) == 39); /* table 0 -> boot */
-    CHECK(region_view_palette_id(NULL, 0x7F) == 39);  /* unknown region */
-    CHECK(region_view_palette_id(NULL, -3) == 39);
+    /* --- the selector: the region number is the PAL id ---------------- */
+    for (i = 1; i <= 45; i++)
+        CHECK(region_view_palette_id(NULL, i) == i);
+    CHECK(region_view_palette_id(NULL, 0) == 0);   /* no region palette */
+    CHECK(region_view_palette_id(NULL, 0x7F) == 0);
+    CHECK(region_view_palette_id(NULL, -3) == 0);
 
-    /* --- the chunks the ids name ------------------------------------ */
-    c = gff_find(gpl, "PAL", 42);
+    /* --- one contiguous block per region, PAL 1 first ---------------- */
+    for (i = 1; i <= 45; i++) {
+        c = gff_find(gpl, "PAL", i);
+        CHECK(c != NULL && c->length == 768);
+        if (c)
+            CHECK(c->location == 0x1229b7u + (uint32_t)(i - 1) * 0x300);
+    }
+    c = gff_find(gpl, "PAL", 42); /* outside desert */
     CHECK(c != NULL && c->location == 0x12a4b7);
-    c = gff_find(gpl, "PAL", 41);
+    c = gff_find(gpl, "PAL", 41); /* prison, arena */
     CHECK(c != NULL && c->location == 0x12a1b7);
-    CHECK(gff_find(gpl, "PAL", 39) != NULL);
+    CHECK(gff_find(gpl, "PAL", 46) == NULL);
 
     /* --- region_view_palette per area ------------------------------- */
-    expect_region(arena, res, gpl, obj, dir, 0x1A, 42);
-    expect_region(arena, res, gpl, obj, dir, 0x1C, 41);
-    expect_region(arena, res, gpl, obj, dir, 0x2A, 41);
-    expect_region(arena, res, gpl, obj, dir, 0x02, 39);
+    expect_region(arena, res, gpl, obj, dir, 0x1A, 0x1A);
+    expect_region(arena, res, gpl, obj, dir, 0x1C, 0x1C);
+    expect_region(arena, res, gpl, obj, dir, 0x2A, 0x2A);
+    expect_region(arena, res, gpl, obj, dir, 0x02, 0x02);
 
     /* the DAC scaling, on the region 0x1A chunk */
-    c = gff_find(gpl, "PAL", 42);
+    c = gff_find(gpl, "PAL", 0x1A);
     if (c) {
         const uint8_t *d = gff_file_bytes(gpl) + c->location;
-        (void)pal;
         CHECK(res_dac8(d[0]) == (uint8_t)((d[0] << 2) | (d[0] >> 4)));
         CHECK(res_dac8(63) == 255);
         CHECK(res_dac8(0) == 0);
