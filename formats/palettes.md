@@ -42,48 +42,52 @@ produces is `(v << 2) | (v >> 4)`, i.e. the 6-bit value replicated into the
 top bits. The engine's palette loaders now go through `res_dac8()`
 (`engine/include/engine/res.h`), which applies exactly that.
 
-## Which palette an area uses — verified per area, selector still unknown
+## Which palette an area uses — the region number IS the `PAL ` id (verified 2026-12-10)
 
-GPLDATA ships 45 raw-DAC blocks (`PAL ` ids 1..45, 768 B each, 0x300 apart
-from `0x1229b7`), and the palettes are **per-area variants of the same art**:
-each area's floor ramp sits at different entries. Which block an area uses is
-established from screen captures by exact entry correspondence — for every
-index the aligned screen uses, the block must hold exactly the colour the game
-showed. That is much stricter than comparing dominant colours.
+GPLDATA ships 45 raw-DAC blocks (`PAL ` ids 1..45, 768 B each, one per
+region, `0x1229b7 + (id-1)*0x300`).
 
-| region | area | PAL id | evidence |
+**The selector is `fn_31ADB`** — file `0x26EDB`, code.bin `0x21ADB` (crash
+unit `0x31ADB`). It takes the region number and loads `PAL `/<region>:
+
+```
+26ee3  mov si,[bp+6]               ; arg0 = region number
+26f69  movsx eax,si
+26f6f  pushd 'PAL ' / push 0 / push eax / call 0x2460:0x4a4
+                                   ; GffGetChunk("PAL ", 0, region)
+26f8b  call 0x22f8:0x514           ; hand 0x1000000 bytes to the DAC writer
+26fa9  pushd 'RMAP' ...            ; same rule for the map record
+```
+
+No table lookup, no remap. `or di,di; je` (0x26fbf) only skips the RMAP step
+when the caller asks for no map; a region with no chunk leaves the DAC alone.
+
+**Correction to earlier captures.** Two of the old pairs were read off the
+wrong block:
+
+| region | area | PAL id | note |
 |---|---|---:|---|
-| `0x1C` | prison | **41** | floor ramp 101..105 agrees, uniquely among all 45 blocks + RESOURCE `CPAL 200/300`, `PAL 1000/1001` |
-| `0x1A` | outside | **42** | sand ramp 105..111 `(190,130,109)…(255,227,203)` agrees, uniquely |
-| `0x2A` | arena | **41** | the dialogue band: ink `(255,166,0)`, shade `(32,32,56)`, panel face `(125,125,150)` and shadow `(113,113,138)` are exactly PAL 41 entries 45, 17, 26 and 25 |
-| `0x02`..`0x08` | early outdoor | **39** (default) | renders sand `(154,138,121)`; every other candidate is orange, lavender or magenta |
+| `0x1A` | outside desert | **0x1A = 26** | was 42 |
+| `0x1C` | prison | **0x1C = 28** | was 41 |
+| `0x2A` | arena | **0x2A = 42** | was 41 |
+| `0x02`..`0x08` | early outdoor | **2..8** | was 39 |
 
-`engine/src/map/region.c` holds the verified entries in
-`sl_region_palette_id()`; anything not verified falls back to
-`SL_DEFAULT_PALETTE_ID` (39). Add an entry whenever a capture of a new area
-turns up.
+The palette capture method (exact entry correspondence on matched screen
+indices) stays valid; the mapping from region to block does not. PAL 42 vs 41
+differ in 72 of 256 entries, 2 vs 41 in 74 — the "about 70" the author
+remembered. The old 0x2A→41 guess showed the arena with the prison palette.
 
-### The DSUN.EXE table at 0x4ca20 is a lead, not the selector
+### The table at `DSUN.EXE:0x4ca20` is dead code
 
-A 46-byte table at `DSUN.EXE:0x4ca20` (index = region number, value = `PAL `
-id) is right for region `0x1C` (41) but **wrong for `0x1A`**, where it says 2 —
-and PAL 2 renders that desert bright yellow `(255,207,77)`, not sand. PAL 42,
-the block the capture actually matches, never appears in the table at all, so
-the table cannot be the palette selector. No other byte table in `DSUN.EXE` or
-`GPLDATA.GFF` satisfies both known pairs either. The code keeps the table only
-as a fallback hint for regions with no capture yet.
+The 46-byte table at `0x4ca20` (index = region, value = `PAL ` id) sits in
+the all-zero block between the start-up code and the FBOV tables. No
+instruction reaches it, its zeros are not "keep the boot palette", and its
+entry for `0x1A` is 2 — which is not the desert the screen shows. Same for
+`sl_region_palette_id()`'s old C copy of it: removed.
 
-### Table entry 0 = "keep the current palette" = PAL 39
-
-Regions 2–8 have a 0 in that table, which reads as "leave the DAC alone" — the
-game keeps the palette it started with. That is **`PAL 39`**
-(`GPLDATA.GFF@0x129bb7`): regions 2, 3 and 5 render **sand**,
-`(154,138,121)` / `(150,138,117)`, while every other candidate turns them
-orange or lavender. Falling through to `PAL/<region number>` instead is what
-made the arena background lavender — `PAL/2` is not a map palette at all.
-
-
-
+`SL_DEFAULT_PALETTE_ID` existed only for that dead table and is gone;
+regions outside 1..45 simply skip the region step and fall through to
+CPAL/boot (`res_palette_load`: CPAL 200 → PAL 1000 → lowest PAL).
 
 ## Palette-cycle pump (the engine's global faux-animation)
 
@@ -113,8 +117,8 @@ Per-region `PAL` block (0x300 B) inside every `RGN*.GFF` — confirmed raw-DAC
 ## TODO
 
 - [ ] Identify the RESOURCE.GFF field label for the main palette.
-- [ ] Confirm the DSUN.EXE area→palette table entries other than region 0x1C
-      against clean captures of other areas.
+- [ ] Spot-check a few more areas live now that the rule is region → PAL id
+      (e.g. region 0x2B, 0x26) against `region_view_palette`.
 - [ ] Verify the palette-cycle record table (`flags`/`reload`) live and the
       exact pump pass rate; the engine approximates both.
 - [ ] DAC write timing (game sets DAC entries directly).
