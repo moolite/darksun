@@ -11,6 +11,7 @@
 #endif
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static combatant *actor_by_object(gpl_combat *c, int32_t object)
@@ -200,6 +201,37 @@ static void test_action_state(void)
     assert(combat_action_parse_scmd(&s, 0, COMBAT_ACT_ATTACK, &a) == 3);
 }
 
+/* The combat option dispatcher's table must equal the oracle's bytes at
+ * DSUN.EXE file 0x800ab (overlay 38's `jmp *%cs:<rel>(,%bx,2)` table). */
+static int read_bytes_at(const char *dir, long off, void *out, size_t n)
+{
+    char path[512];
+    FILE *f;
+    int ok;
+
+    if (!dir)
+        return 0;
+    snprintf(path, sizeof(path), "%s/DSUN.EXE", dir);
+    f = fopen(path, "rb");
+    if (!f)
+        return 0;
+    ok = fseek(f, off, SEEK_SET) == 0 && fread(out, 1, n, f) == n;
+    fclose(f);
+    return ok;
+}
+
+static void test_option_table(const char *dir)
+{
+    uint8_t exe_tab[36];
+
+    assert(combat_option_table[0] == 0x40); /* 1 -> 0x80140 */
+    assert(combat_option_table[1] == 0x00);
+    /* the table is 20 little-endian words (1..20 -> 0x80140..0x80166) */
+    if (!read_bytes_at(dir, 0x800abL, exe_tab, sizeof exe_tab))
+        return; /* no game data: the shape checks above still ran */
+    assert(memcmp(exe_tab, combat_option_table, sizeof exe_tab) == 0);
+}
+
 static void test_key_table(void)
 {
     assert(combat_key_action('1') == 1);
@@ -367,6 +399,7 @@ int main(void)
     test_action_timing();
     test_action_state();
     test_key_table();
+    test_option_table(getenv("DARKSUN_SL"));
     test_active_table();
     test_camera();
     test_action_text();

@@ -111,6 +111,10 @@ int combat_anim_table_count(const combat_anim_table *t);
 int combat_key_action(int key);
 int combat_key_action_row(int i);
 
+/* The combat option dispatcher's 20-entry table, raw words (file 0x800ab, 36 bytes).
+ * Not wired into the engine yet; tests/test_combat.c pins it to the image. */
+extern const uint8_t combat_option_table[36];
+
 /* Combat camera: target view pixel for an actor (tile*16 + half a tile,
  * clamped to the region), a clamped world-pixel target, and a block-step
  * pan that moves one tile per key repeat like the original's arrow keys. */

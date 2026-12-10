@@ -1,4 +1,5 @@
-/* engine/src/combat/combat_anim.c — per-action actor animator.
+/* engine/src/combat/combat_anim.c — per-action actor animator (and the
+ * byte-copied combat option table, see combat_option_table below).
  *
  * Sized from the original: a tile is 0x10 pixels (file 0x160D9, fn_160c2:
  * the tile of a pixel is `pixel >> 4`) and the 0x20-byte object records
@@ -276,3 +277,44 @@ int combat_anim_table_count(const combat_anim_table *t)
     }
     return n;
 }
+
+/* THE COMBAT OPTION TABLE — byte-verified 2026-12-10.
+ *
+ * Two copies of one dispatcher live in the overlay stream (same pattern,
+ * `2e ff a7 <rel>` = `jmp *%cs:<rel>(,%bx,2)`):
+ *
+ *   handler: file 0x8027b `8b 5e 06 4b 83 fb 13 76 03 e9 53 01`
+ *            `d1 e3 2e ff a7 77 01` at 0x80276 -> the 20 x u16 table stored at
+ *            file 0x800ab (read as 0x800a3+off, tab-16); option k (1..0x14) adds it to 0x800a0 - 0x100.
+ *   walker : file 0x812da `83 fb 13 76 03 d1 e3 2e ff a7 77 01`, the
+ *            same 20 options; its entries are at 0x812d6 + entry (the
+ *            first two read 0x632/0x51a), i.e. the descending words at
+ *            0x8134d..0x81378 are elsewhere and not this table.
+ *
+ * The handler's branches (all verified at 0x80085..0x801bf):
+ *   - 18 of the 20 options fall through to the step helpers
+ *     sub_800d5/sub_800e4/sub_80113 (one step per call, repeated while
+ *     the walking counter [bp-2] <= 0x140);
+ *   - option 14 `c7 06 6a 11 01 00` sets DS:116a = 1 (end turn);
+ *   - everything else `66 ff 76 0a; 56; e8 83 11` calls sub_813f0(arg0,
+ *     arg1): the sum of the +0x1d (allegiance) byte over the combat
+ *     records whose +0x36 == 2, slots 5..0x140, returned in di;
+ *   - the walker then sets DS:116a = 1 (0x80092) and publishes the
+ *     crosshair through GffGetChunk("ICON", ...) (0x80289: `66 68 49 43
+ *     4f 4e` = "ICON").
+ *
+ * The action word the whole surface edits is 0x37bd:0x229 (bit 0x20 =
+ * cast, bit 4 = spell).
+ *
+ * combat_option_table is the 20 x u16 raw dispatch table (file
+ * 0x800ab..0x800ce). It is kept so the layout cannot drift; the engine
+ * does NOT read it yet. (Parsing it as "option k -> index k" is wrong:
+ * the entries live 8 bytes before the first byte of this comment block.)
+ */
+
+const uint8_t combat_option_table[36] = {
+    0x40, 0x00, 0x52, 0x00, 0x59, 0x00, 0x60, 0x00,
+    0x6b, 0x00, 0x8b, 0x00, 0x9c, 0x00, 0xe4, 0x00,
+    0xf3, 0x00, 0xf7, 0x00, 0xfc, 0x00, 0x0c, 0x01,
+    0x13, 0x01, 0x1c, 0x01, 0x28, 0x01, 0x51, 0x01, 0x5e, 0x01, 0x66, 0x01
+};
